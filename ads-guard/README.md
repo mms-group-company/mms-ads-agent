@@ -11,26 +11,34 @@ Hệ thống tự host, **không cần thư viện ngoài** (Node.js ≥ 22.13, 
 | `src/sync.js` | Mỗi giờ kéo dữ liệu Google Ads, GA4, Search Console; đẩy chuyển đổi có GCLID về Google Ads |
 | Dashboard `/` | KPI, cảnh báo bất thường campaign, biểu đồ, **duyệt chặn IP** (1 bấm → đẩy vào loại trừ IP của Google Ads) |
 
-## 1. Cài đặt nhanh
+## 1. Cài đặt (không cần biết code)
 
-```bash
-cp .env.example .env          # rồi điền thông tin
-npm start                     # http://localhost:8080  (đăng nhập bằng ADMIN_USER / ADMIN_PASSWORD)
-npm test                      # chạy test bộ chấm điểm
-```
+Sau khi deploy (xem mục 5), mở địa chỉ của hệ thống:
 
-Xem thử với dữ liệu mẫu:
+1. **Lần đầu** trang yêu cầu tạo tài khoản quản trị. Nếu đã đặt biến `ADMIN_PASSWORD` thì đăng nhập bằng `admin` + mật khẩu đó.
+2. Vào **⚙️ Cài đặt** và làm theo 7 bước trên màn hình:
+   - **Đăng nhập Google**: trang hướng dẫn tạo OAuth Client (Web application) và hiện sẵn *Redirect URI* để sao chép. Dán Client ID/secret → bấm **Đăng nhập bằng Google**.
+   - **Gắn mã theo dõi**: sao chép đoạn `<script>` vào Google Tag Manager → bấm **Kiểm tra**.
+   - **GA4 / Search Console / Google Ads**: hệ thống tự liệt kê thuộc tính, website, tài khoản quảng cáo (kể cả tài khoản dưới MCC) để chọn.
+   - **Chuyển đổi offline**: chọn hoặc bấm **Tạo tự động** hành động chuyển đổi để đẩy chuyển đổi website về Google Ads.
+   - **Chống click ảo**: kéo ngưỡng điểm, thêm IP văn phòng bằng 1 nút.
+3. Lỗi từ Google (API chưa bật, developer token mới ở mức Test, thiếu quyền, hết phiên đăng nhập) hiện bằng tiếng Việt kèm nút mở đúng trang để sửa.
+
+Mọi cài đặt lưu trong cơ sở dữ liệu (thư mục `data/`); biến môi trường trong `.env.example` chỉ là giá trị mặc định, không bắt buộc.
+
+Chạy trên máy (dành cho dev):
 ```bash
-DB_PATH=./data/demo.db npm run seed-demo
-DB_PATH=./data/demo.db ADMIN_PASSWORD=demo npm start
+npm start          # http://localhost:8080
+npm test           # test chấm điểm + trang quản trị (giả lập Google)
+DB_PATH=./data/demo.db npm run seed-demo   # dữ liệu mẫu
 ```
 
 ## 2. Gắn vào website
 
-Dán trước `</body>` ở mọi trang (hoặc tạo thẻ Custom HTML trong Google Tag Manager, trigger All Pages):
+Dán trước `</body>` ở mọi trang (hoặc thẻ Custom HTML trong Google Tag Manager, trigger All Pages) — trang Cài đặt hiện sẵn đoạn mã đúng địa chỉ:
 
 ```html
-<script src="https://track.ten-mien-cua-sep.vn/t.js" async></script>
+<script src="https://dia-chi-he-thong/t.js" async></script>
 ```
 
 Chuyển đổi tự bắt: gửi form có ô SĐT/email (`form_submit`), bấm `tel:` (`call_click`), Zalo, Messenger.
@@ -44,21 +52,13 @@ Ghi chuyển đổi riêng (ví dụ trang cảm ơn đặt hàng):
 Bỏ qua 1 form: thêm thuộc tính `data-ag-ignore`. Đặt tên chuyển đổi cho form: `data-ag-name="dang_ky_tu_van"`.
 Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
 
-## 3. Kết nối Google (Ads, GA4, Search Console)
+## 3. Lưu ý về Google
 
-1. **Google Cloud Console** → tạo project → bật *Google Ads API*, *Google Analytics Data API*, *Google Search Console API*.
-2. Tạo **OAuth Client ID** loại *Desktop app* → điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-3. Lấy refresh token (chạy trên máy có trình duyệt):
-   `node scripts/get-refresh-token.js` → dán `GOOGLE_REFRESH_TOKEN` vào `.env`.
-4. **Developer token** Google Ads: tài khoản MCC → *Công cụ → Trung tâm API*. Token mức *Test* chỉ dùng được với tài khoản test; cần xin *Basic access* để chạy tài khoản thật.
-5. `GOOGLE_ADS_CUSTOMER_ID` (bỏ dấu gạch), `GOOGLE_ADS_LOGIN_CUSTOMER_ID` nếu đi qua MCC.
-6. `GA4_PROPERTY_ID` (Quản trị → Thông tin chi tiết thuộc tính), `GSC_SITE_URL` (vd `sc-domain:example.vn`).
-7. (Tùy chọn) Đẩy chuyển đổi web về Ads: tạo Conversion Action loại *Import → Lượt nhấp* trong Google Ads,
-   điền `GOOGLE_ADS_CONVERSION_ACTION=customers/<id>/conversionActions/<id>`. Chuyển đổi bị đánh dấu nghi ảo **không** được đẩy.
-   Lưu ý: tránh đếm trùng nếu đã có tag chuyển đổi Google Ads cho cùng hành động — chỉ để 1 cái là *Primary*.
-
-Bấm **Đồng bộ Google** trên dashboard để chạy ngay; mục *Trạng thái đồng bộ* hiện lỗi chi tiết nếu sai cấu hình.
-Nếu Google báo phiên bản API hết hạn, đổi `GOOGLE_ADS_API_VERSION` sang phiên bản mới nhất.
+- OAuth Client phải là loại **Web application**, Redirect URI = `https://<địa-chỉ-hệ-thống>/oauth/callback` (trang Cài đặt hiện sẵn).
+- Màn hình đồng ý OAuth loại *External* phải **Publish app**, nếu không Google tự thu hồi đăng nhập sau 7 ngày.
+- Bật 4 API: Google Ads API, Google Analytics Data API, Google Analytics Admin API, Google Search Console API.
+- Developer token Google Ads mức *Test* chỉ dùng với tài khoản test; xin *Basic access* trong Trung tâm API (MCC).
+- Chạy sau proxy (Railway, Nginx…) cần `TRUST_PROXY=true` để Redirect URI là `https://`. Có thể ép bằng biến `PUBLIC_URL`.
 
 ## 4. Cách chấm điểm click ảo
 
@@ -77,7 +77,13 @@ Khi Sếp bấm **Duyệt chặn**: IP được thêm vào loại trừ IP của
 nên chặn IP chỉ hiệu quả với click ảo dùng wifi/IP cố định/datacenter. Vì vậy hệ thống để **Sếp duyệt** chứ không tự chặn.
 Thêm IP văn phòng/nhân viên vào `WHITELIST_IPS`. Google vẫn tự lọc và hoàn tiền click không hợp lệ (cột *Click không hợp lệ*).
 
-## 5. Triển khai lên VPS
+## 5. Triển khai
+
+**Railway (không cần code):** New Project → Deploy from GitHub repo → chọn repo (để *Root Directory* trống) →
+Settings → Networking → *Generate Domain* → thêm **Volume** mount `/app/data` → Variables: `TRUST_PROXY=true`, `DB_PATH=/app/data/ads-guard.db`.
+Mở domain → tạo tài khoản → làm tiếp trong trang Cài đặt.
+
+**VPS:**
 
 ```bash
 # Ubuntu, Node 22+
@@ -93,17 +99,22 @@ server {
     proxy_pass http://127.0.0.1:8080;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Host $host;
   }
 }
 ```
 Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư mục `data/`.
 
-## 6. API
+## 6. API (dành cho dev)
 
 | Method | Đường dẫn | Mô tả |
 |---|---|---|
 | GET | `/t.js` | Script tracker (công khai) |
 | POST | `/collect` | Nhận sự kiện (công khai, giới hạn 120 req/phút/IP, kiểm tra `ALLOWED_ORIGINS`) |
-| GET | `/api/summary?days=30` | Toàn bộ số liệu dashboard (Basic Auth) |
+| GET | `/api/summary?days=30` | Toàn bộ số liệu dashboard (cần đăng nhập) |
+| GET/POST | `/api/settings` | Đọc / lưu cài đặt (không bao giờ trả về mã bí mật) |
+| GET | `/oauth/start`, `/oauth/callback` | Đăng nhập Google |
+| GET | `/api/discover/ga4` \| `gsc` \| `ads` \| `conversions` | Tự liệt kê tài khoản |
 | POST | `/api/flags/:ip/approve` \| `reject` \| `reset` | Duyệt chặn / bỏ qua / xem lại IP |
 | POST | `/api/sync` | Đồng bộ Google ngay |

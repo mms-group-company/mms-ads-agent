@@ -37,7 +37,7 @@ export const config = {
 };
 
 export const enabled = {
-  oauth: !!(config.google.clientId && config.google.clientSecret && config.google.refreshToken),
+  get oauth() { return !!(config.google.clientId && config.google.clientSecret && config.google.refreshToken); },
   get ads() { return this.oauth && !!(config.ads.developerToken && config.ads.customerId); },
   get ga4() { return this.oauth && !!config.ga4PropertyId; },
   get gsc() { return this.oauth && !!config.gscSiteUrl; },
@@ -49,4 +49,45 @@ export function loadDatacenterCidrs() {
   if (!f || !fs.existsSync(f)) return [];
   return fs.readFileSync(path.resolve(f), 'utf8')
     .split(/\r?\n/).map((l) => l.replace(/#.*/, '').trim()).filter(Boolean);
+}
+
+// ---------- Cài đặt lưu trong DB (trang quản trị) ghi đè biến môi trường ----------
+// key trong bảng settings → cách áp vào config
+const SETTERS = {
+  'google.clientId': (v) => { config.google.clientId = v; },
+  'google.clientSecret': (v) => { config.google.clientSecret = v; },
+  'google.refreshToken': (v) => { config.google.refreshToken = v; },
+  'google.email': (v) => { config.google.email = v; },
+  'ads.developerToken': (v) => { config.ads.developerToken = v; },
+  'ads.customerId': (v) => { config.ads.customerId = String(v).replace(/-/g, ''); },
+  'ads.customerName': (v) => { config.ads.customerName = v; },
+  'ads.loginCustomerId': (v) => { config.ads.loginCustomerId = String(v).replace(/-/g, ''); },
+  'ads.conversionAction': (v) => { config.ads.conversionAction = v; },
+  'ga4PropertyId': (v) => { config.ga4PropertyId = String(v).replace(/^properties\//, ''); },
+  'ga4PropertyName': (v) => { config.ga4PropertyName = v; },
+  'gscSiteUrl': (v) => { config.gscSiteUrl = v; },
+  'allowedOrigins': (v) => { config.allowedOrigins = list(v); },
+  'fraudThreshold': (v) => { config.fraudThreshold = Number(v) || 60; },
+  'whitelistIps': (v) => { config.whitelistIps = new Set(list(v)); },
+  'expectedTimezones': (v) => { config.expectedTimezones = list(v); },
+};
+export const SETTING_KEYS = Object.keys(SETTERS);
+
+// Giá trị gốc từ biến môi trường để khôi phục khi xóa 1 cài đặt
+const ENV_DEFAULTS = {
+  'google.clientId': env.GOOGLE_CLIENT_ID || '', 'google.clientSecret': env.GOOGLE_CLIENT_SECRET || '',
+  'google.refreshToken': env.GOOGLE_REFRESH_TOKEN || '', 'google.email': '',
+  'ads.developerToken': env.GOOGLE_ADS_DEVELOPER_TOKEN || '', 'ads.customerId': env.GOOGLE_ADS_CUSTOMER_ID || '',
+  'ads.customerName': '', 'ads.loginCustomerId': env.GOOGLE_ADS_LOGIN_CUSTOMER_ID || '',
+  'ads.conversionAction': env.GOOGLE_ADS_CONVERSION_ACTION || '',
+  'ga4PropertyId': env.GA4_PROPERTY_ID || '', 'ga4PropertyName': '', 'gscSiteUrl': env.GSC_SITE_URL || '',
+  'allowedOrigins': env.ALLOWED_ORIGINS || '', 'fraudThreshold': env.FRAUD_THRESHOLD || '60',
+  'whitelistIps': env.WHITELIST_IPS || '', 'expectedTimezones': env.EXPECTED_TIMEZONES || 'Asia/Ho_Chi_Minh,Asia/Saigon',
+};
+
+export function applySettings(map) {
+  for (const k of SETTING_KEYS) {
+    const v = map[k] !== undefined && map[k] !== null ? map[k] : ENV_DEFAULTS[k];
+    SETTERS[k](v ?? '');
+  }
 }

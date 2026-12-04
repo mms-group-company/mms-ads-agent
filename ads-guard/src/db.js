@@ -76,6 +76,8 @@ export function openDb(file = config.dbPath) {
     CREATE TABLE IF NOT EXISTS gsc_queries (
       query TEXT PRIMARY KEY, clicks INTEGER, impressions INTEGER, ctr REAL, position REAL, updated_at INTEGER
     );
+    -- Cài đặt nhập từ trang quản trị
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER);
     CREATE TABLE IF NOT EXISTS sync_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, ok INTEGER, message TEXT, at INTEGER
     );

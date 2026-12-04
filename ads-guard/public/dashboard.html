@@ -51,6 +51,8 @@
   .tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; }
   .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
   .empty { color: var(--muted); padding: 12px 0; }
+  .setup { background: var(--amber-bg); border-color: transparent; }
+  .setup a { color: inherit; font-weight: 600; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
 </style>
 </head>
@@ -60,10 +62,12 @@
   <div class="row">
     <select id="days"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select>
     <button id="syncBtn">Đồng bộ Google</button>
+    <a href="/settings" style="text-decoration:none"><button>⚙️ Cài đặt</button></a>
     <span id="syncInfo" class="muted"></span>
   </div>
 </header>
 <main>
+  <section class="card setup" id="setupBanner" hidden></section>
   <section class="kpis" id="kpis"></section>
   <section class="card" id="alertsCard"><h2>Cảnh báo Google Ads</h2><div id="alerts"></div></section>
 
@@ -125,6 +129,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.displa
 
 async function load() {
   const r = await fetch('/api/summary?days=' + $('#days').value);
+  if (r.status === 401) { location.href = '/login'; return; }
   data = await r.json();
   render();
 }
@@ -240,6 +245,13 @@ $('#syncBtn').addEventListener('click', async () => {
   $('#syncBtn').disabled = false; $('#syncInfo').textContent = ''; toast(j.message || 'Đồng bộ xong'); load();
 });
 load(); setInterval(load, 60_000);
+fetch('/api/settings').then((r) => r.ok ? r.json() : null).then((s) => {
+  if (!s) return;
+  const left = s.checklist.filter((c) => !c.done);
+  if (!left.length) return;
+  const b = $('#setupBanner'); b.hidden = false;
+  b.innerHTML = `<b>Hoàn tất cài đặt (${s.checklist.length - left.length}/${s.checklist.length})</b> — còn: ${left.map((c) => esc(c.label)).join(' · ')}. <a href="/settings">Mở Cài đặt →</a>`;
+});
 </script>
 </body>
 </html>

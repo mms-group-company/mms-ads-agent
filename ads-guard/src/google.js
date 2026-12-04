@@ -2,11 +2,51 @@
 // Không cần thư viện ngoài.
 import { config } from './config.js';
 
-let tokenCache = { token: '', exp: 0 };
+let tokenCache = { token: '', exp: 0, rt: '' };
+export function resetTokenCache() { tokenCache = { token: '', exp: 0, rt: '' }; }
+
+// Lỗi Google dịch sang tiếng Việt dễ hiểu, kèm link sửa nếu có
+export class GoogleError extends Error {
+  constructor(message, { code = 'GOOGLE_ERROR', fixUrl = null, raw = '' } = {}) {
+    super(message); this.code = code; this.fixUrl = fixUrl; this.raw = raw;
+  }
+}
+function friendly(status, j, text, url) {
+  const err = Array.isArray(j) ? j[0]?.error : j?.error;
+  const msg = err?.message || (typeof j === 'string' ? j.slice(0, 300) : '');
+  const details = JSON.stringify(err?.details || '');
+  const api = url.includes('googleads') ? 'Google Ads API' : url.includes('analyticsadmin') ? 'Google Analytics Admin API'
+    : url.includes('analyticsdata') ? 'Google Analytics Data API' : url.includes('webmasters') ? 'Google Search Console API' : 'Google API';
+  const act = /"activationUrl":"([^"]+)"/.exec(details)?.[1] || /(https:\/\/console\.developers\.google\.com\/apis\/api\/[^\s"]+)/.exec(msg)?.[1];
+  if (/SERVICE_DISABLED|has not been used in project|is disabled/i.test(msg + details)) {
+    return new GoogleError(`${api} chưa được bật trong Google Cloud. Bấm "Bật API", chờ 1–2 phút rồi thử lại.`, { code: 'API_DISABLED', fixUrl: act, raw: msg });
+  }
+  if (/DEVELOPER_TOKEN_NOT_APPROVED|only approved for use with test accounts/i.test(msg + details)) {
+    return new GoogleError('Developer token mới ở mức Test, chưa dùng được với tài khoản thật. Cần xin "Basic access" trong Trung tâm API của tài khoản MCC.', { code: 'DEV_TOKEN_TEST', fixUrl: 'https://ads.google.com/aw/apicenter', raw: msg });
+  }
+  if (/DEVELOPER_TOKEN_INVALID|developer token is not valid/i.test(msg + details)) {
+    return new GoogleError('Developer token không đúng. Kiểm tra lại trong Trung tâm API (MCC).', { code: 'DEV_TOKEN_INVALID', fixUrl: 'https://ads.google.com/aw/apicenter', raw: msg });
+  }
+  if (/USER_PERMISSION_DENIED|CUSTOMER_NOT_ENABLED|does not have permission|PERMISSION_DENIED/i.test(msg + details) || status === 403) {
+    return new GoogleError(`Tài khoản Google đã kết nối không có quyền truy cập (${api}). Hãy cấp quyền cho email này hoặc đăng nhập bằng email khác.`, { code: 'NO_PERMISSION', raw: msg });
+  }
+  if (status === 401 || /invalid_grant|UNAUTHENTICATED/i.test(msg + details)) {
+    return new GoogleError('Phiên đăng nhập Google đã hết hạn hoặc bị thu hồi. Bấm "Đăng nhập Google" lại.', { code: 'REAUTH', raw: msg });
+  }
+  return new GoogleError(`${api} lỗi ${status}: ${msg}`, { raw: details.slice(0, 500) });
+}
+
+// fetch có báo lỗi mạng bằng tiếng Việt
+async function netFetch(url, opts) {
+  try { return await fetch(url, opts); } catch (e) {
+    throw new GoogleError(`Không kết nối được tới máy chủ Google (${new URL(url).host}). Thử lại sau ít phút.`, { code: 'NETWORK', raw: e.message });
+  }
+}
 
 async function accessToken() {
-  if (tokenCache.token && Date.now() < tokenCache.exp - 60_000) return tokenCache.token;
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  if (!config.google.refreshToken) throw new GoogleError('Chưa đăng nhập Google.', { code: 'REAUTH' });
+  if (tokenCache.token && tokenCache.rt === config.google.refreshToken && Date.now() < tokenCache.exp - 60_000) return tokenCache.token;
+  const res = await netFetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -17,36 +57,39 @@ async function accessToken() {
     }),
   });
   const j = await res.json();
-  if (!res.ok) throw new Error(`OAuth lỗi: ${j.error_description || j.error || res.status}`);
-  tokenCache = { token: j.access_token, exp: Date.now() + j.expires_in * 1000 };
+  if (!res.ok) {
+    if (j.error === 'invalid_grant') throw new GoogleError('Phiên đăng nhập Google đã hết hạn hoặc bị thu hồi. Bấm "Đăng nhập Google" lại.', { code: 'REAUTH' });
+    if (j.error === 'invalid_client') throw new GoogleError('Client ID hoặc Client secret không đúng.', { code: 'BAD_CLIENT' });
+    throw new GoogleError(`OAuth lỗi: ${j.error_description || j.error || res.status}`);
+  }
+  tokenCache = { token: j.access_token, exp: Date.now() + j.expires_in * 1000, rt: config.google.refreshToken };
   return tokenCache.token;
 }
 
-async function gfetch(url, body, extraHeaders = {}) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json', ...extraHeaders },
-    body: JSON.stringify(body),
+async function gfetch(url, body, extraHeaders = {}, method) {
+  const res = await netFetch(url, {
+    method: method || (body === undefined ? 'GET' : 'POST'),
+    headers: { authorization: `Bearer ${await accessToken()}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...extraHeaders },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
   let j; try { j = JSON.parse(text); } catch { j = text; }
-  if (!res.ok) {
-    const msg = Array.isArray(j) ? j[0]?.error?.message : j?.error?.message;
-    const detail = JSON.stringify(Array.isArray(j) ? j[0]?.error?.details : j?.error?.details || '').slice(0, 500);
-    throw new Error(`${url.split('?')[0]} → ${res.status}: ${msg || text.slice(0, 300)} ${detail}`);
-  }
+  if (!res.ok) throw friendly(res.status, j, text, url);
   return j;
 }
 
 // ---------------- Google Ads ----------------
-const adsBase = () => `https://googleads.googleapis.com/${config.ads.apiVersion}/customers/${config.ads.customerId}`;
-const adsHeaders = () => ({
+const ADS_ROOT = () => `https://googleads.googleapis.com/${config.ads.apiVersion}`;
+const adsBase = (cid = config.ads.customerId) => `${ADS_ROOT()}/customers/${cid}`;
+const adsHeaders = (login = config.ads.loginCustomerId) => ({
   'developer-token': config.ads.developerToken,
-  ...(config.ads.loginCustomerId ? { 'login-customer-id': config.ads.loginCustomerId } : {}),
+  ...(login ? { 'login-customer-id': login } : {}),
 });
 
-export async function adsQuery(gaql) {
-  const chunks = await gfetch(`${adsBase()}/googleAds:searchStream`, { query: gaql }, adsHeaders());
+export async function adsQuery(gaql, { customerId, loginCustomerId } = {}) {
+  const cid = customerId || config.ads.customerId;
+  const login = customerId ? loginCustomerId : config.ads.loginCustomerId;
+  const chunks = await gfetch(`${adsBase(cid)}/googleAds:searchStream`, { query: gaql }, adsHeaders(login));
   return chunks.flatMap((c) => c.results || []);
 }
 
@@ -123,7 +166,7 @@ export async function uploadClickConversions(convs) {
       currencyCode: c.currency || 'VND',
     })),
   };
-  return gfetch(`https://googleads.googleapis.com/${config.ads.apiVersion}/customers/${config.ads.customerId}:uploadClickConversions`, body, adsHeaders());
+  return gfetch(`${adsBase()}:uploadClickConversions`, body, adsHeaders());
 }
 
 // ---------------- GA4 ----------------
@@ -156,4 +199,110 @@ export async function fetchGscDaily(from, to) {
 export async function fetchGscQueries(from, to) {
   const j = await gfetch(gscUrl(), { startDate: from, endDate: to, dimensions: ['query'], rowLimit: 200 });
   return (j.rows || []).map((r) => ({ query: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
+}
+
+// ================= Đăng nhập Google (OAuth web) =================
+export const OAUTH_SCOPES = [
+  'openid', 'email',
+  'https://www.googleapis.com/auth/adwords',
+  'https://www.googleapis.com/auth/analytics.readonly',
+  'https://www.googleapis.com/auth/webmasters.readonly',
+];
+
+export function oauthUrl(redirectUri, state) {
+  return 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: config.google.clientId, redirect_uri: redirectUri, response_type: 'code',
+    access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true',
+    scope: OAUTH_SCOPES.join(' '), state,
+  });
+}
+
+export async function exchangeCode(code, redirectUri) {
+  const res = await netFetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ code, client_id: config.google.clientId, client_secret: config.google.clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code' }),
+  });
+  const j = await res.json();
+  if (!res.ok) {
+    if (j.error === 'redirect_uri_mismatch') throw new GoogleError('Địa chỉ chuyển hướng (Redirect URI) chưa được khai báo trong OAuth Client.', { code: 'REDIRECT_MISMATCH' });
+    throw new GoogleError(`Google từ chối đăng nhập: ${j.error_description || j.error}`);
+  }
+  if (!j.refresh_token) throw new GoogleError('Google không trả về refresh token. Vào myaccount.google.com/permissions xóa quyền của ứng dụng rồi đăng nhập lại.', { fixUrl: 'https://myaccount.google.com/permissions' });
+  let email = '';
+  try { email = JSON.parse(Buffer.from(j.id_token.split('.')[1], 'base64url').toString()).email || ''; } catch { /* không có id_token */ }
+  return { refreshToken: j.refresh_token, email, scopes: (j.scope || '').split(' ') };
+}
+
+export async function revokeToken(token) {
+  try { await fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(token), { method: 'POST' }); } catch { /* bỏ qua */ }
+}
+
+// ================= Tự dò tài khoản =================
+export async function listGa4Properties() {
+  const out = [];
+  let pageToken = '';
+  do {
+    const j = await gfetch(`https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=200${pageToken ? '&pageToken=' + pageToken : ''}`);
+    for (const a of j.accountSummaries || []) {
+      for (const p of a.propertySummaries || []) {
+        out.push({ id: p.property.replace('properties/', ''), name: p.displayName, account: a.displayName });
+      }
+    }
+    pageToken = j.nextPageToken || '';
+  } while (pageToken);
+  return out;
+}
+
+export async function listGscSites() {
+  const j = await gfetch('https://www.googleapis.com/webmasters/v3/sites');
+  return (j.siteEntry || [])
+    .filter((s) => s.permissionLevel !== 'siteUnverifiedUser')
+    .map((s) => ({ url: s.siteUrl, permission: s.permissionLevel }))
+    .sort((a, b) => a.url.localeCompare(b.url));
+}
+
+// Trả về danh sách tài khoản quảng cáo (không phải MCC) kèm login-customer-id phù hợp
+export async function listAdsAccounts() {
+  const j = await gfetch(`${ADS_ROOT()}/customers:listAccessibleCustomers`, undefined, { 'developer-token': config.ads.developerToken });
+  const ids = (j.resourceNames || []).map((r) => r.split('/')[1]);
+  const seen = new Map();
+  for (const id of ids.slice(0, 30)) {
+    let info;
+    try {
+      [info] = await adsQuery('SELECT customer.id, customer.descriptive_name, customer.manager, customer.test_account, customer.currency_code FROM customer LIMIT 1', { customerId: id, loginCustomerId: id });
+    } catch (e) {
+      if (['DEV_TOKEN_TEST', 'DEV_TOKEN_INVALID', 'API_DISABLED'].includes(e.code)) throw e;
+      continue; // tài khoản bị hủy/không truy cập được
+    }
+    const c = info?.customer;
+    if (!c) continue;
+    if (!c.manager) {
+      if (!seen.has(id)) seen.set(id, { id, name: c.descriptiveName || id, loginCustomerId: id, via: '', test: !!c.testAccount, currency: c.currencyCode });
+      continue;
+    }
+    const children = await adsQuery(`SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status, customer_client.test_account, customer_client.currency_code
+      FROM customer_client WHERE customer_client.level <= 3 AND customer_client.manager = FALSE AND customer_client.status = 'ENABLED'`, { customerId: id, loginCustomerId: id }).catch(() => []);
+    for (const ch of children) {
+      const cc = ch.customerClient, cid = String(cc.id);
+      if (!seen.has(cid)) seen.set(cid, { id: cid, name: cc.descriptiveName || cid, loginCustomerId: id, via: c.descriptiveName || id, test: !!cc.testAccount, currency: cc.currencyCode });
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function listUploadConversionActions() {
+  const rows = await adsQuery(`SELECT conversion_action.resource_name, conversion_action.name, conversion_action.status, conversion_action.primary_for_goal
+    FROM conversion_action WHERE conversion_action.type = 'UPLOAD_CLICKS' AND conversion_action.status = 'ENABLED'`);
+  return rows.map((r) => ({ resourceName: r.conversionAction.resourceName, name: r.conversionAction.name, primary: !!r.conversionAction.primaryForGoal }));
+}
+
+export async function createUploadConversionAction(name = 'Ads Guard - Chuyển đổi website') {
+  const j = await gfetch(`${adsBase()}/conversionActions:mutate`, {
+    operations: [{ create: {
+      name, type: 'UPLOAD_CLICKS', category: 'SUBMIT_LEAD_FORM', status: 'ENABLED',
+      countingType: 'ONE_PER_CLICK', primaryForGoal: false,
+      valueSettings: { defaultValue: 0, alwaysUseDefaultValue: false },
+    } }],
+  }, adsHeaders());
+  return j.results?.[0]?.resourceName;
 }

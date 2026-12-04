@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cài đặt Ads Guard</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 3; }
+  header h1 { font-size: 18px; margin: 0; }
+  header nav { display: flex; gap: 6px; }
+  a { color: var(--accent); }
+  main { max-width: 880px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; min-width: 0; }
+  .card > h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; margin: 0 0 4px; }
+  .num { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--soft); font-size: 14px; font-weight: 700; }
+  .num.done { background: var(--green); color: #fff; }
+  .desc { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+  textarea { min-height: 64px; resize: vertical; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.google { background: #fff; color: #1f1f1f; border-color: #dadce0; padding: 10px 18px; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .btn.sm { padding: 5px 10px; font-size: 13px; font-weight: 500; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .row > input, .row > select { flex: 1 1 220px; width: auto; }
+  .ok { background: var(--green-bg); color: var(--green); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .warn { background: var(--amber-bg); color: var(--amber); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .bad { background: var(--red-bg); color: var(--red); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .info { background: var(--blue-bg); border-radius: 8px; padding: 12px 14px; font-size: 14px; }
+  .msg:empty { display: none; }
+  .msg { margin-top: 12px; }
+  .msg .btn { margin-top: 8px; }
+  ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; }
+  code, .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; background: var(--soft); border-radius: 6px; padding: 2px 6px; word-break: break-all; }
+  .copybox { display: flex; gap: 8px; align-items: stretch; margin-top: 6px; }
+  .copybox .code { flex: 1; padding: 9px 11px; display: block; min-width: 0; }
+  .progress { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); text-decoration: none; }
+  .pill.done { background: var(--green-bg); color: var(--green); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 14px; margin-top: 12px; }
+  input[type=range] { padding: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚙️ Cài đặt</h1>
+  <nav><a class="btn sm" href="/">← Dashboard</a><button class="btn sm" id="logout">Đăng xuất</button></nav>
+</header>
+<main>
+  <section class="card">
+    <h2>Tiến độ cài đặt</h2>
+    <p class="desc">Làm lần lượt từ trên xuống. Mỗi bước xong sẽ có dấu ✓.</p>
+    <div class="progress" id="progress"></div>
+    <div class="msg" id="topMsg"></div>
+  </section>
+
+  <!-- 1. GOOGLE -->
+  <section class="card" id="sec-google">
+    <h2><span class="num" data-step="google">1</span> Đăng nhập Google</h2>
+    <p class="desc">Một lần đăng nhập dùng chung cho Google Ads, Analytics và Search Console.</p>
+
+    <div id="gConnected" hidden>
+      <div class="ok">✓ Đã kết nối bằng <b id="gEmail"></b></div>
+      <div class="row">
+        <a class="btn sm" href="/oauth/start">Đăng nhập lại / đổi tài khoản</a>
+        <button class="btn sm" id="gDisconnect">Ngắt kết nối</button>
+      </div>
+    </div>
+
+    <div id="gReady" hidden>
+      <div class="row" style="margin-top:0">
+        <a class="btn google" href="/oauth/start">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>
+          Đăng nhập bằng Google
+        </a>
+      </div>
+      <p class="muted" style="margin-top:10px">Chọn email có quyền vào Google Ads, GA4 và Search Console. Nếu Google báo "ứng dụng chưa được xác minh": bấm <b>Nâng cao → Tiếp tục</b>. Nhớ <b>tick đủ các quyền</b>.</p>
+      <details><summary>Đổi Client ID / Client secret</summary><div id="clientFormSlot2"></div></details>
+    </div>
+
+    <div id="gSetup" hidden>
+      <div class="info">
+        <b>Chuẩn bị 1 lần (~5 phút) trong Google Cloud</b> — làm theo thứ tự:
+        <ol class="steps" style="margin-top:10px">
+          <li>Bật 4 API (mỗi nút mở 1 trang, bấm <b>Enable / Bật</b>):
+            <div class="row" style="margin-top:6px">
+              <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/googleads.googleapis.com">Google Ads API</a>
+              <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com">Analytics Data API</a>
+              <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com">Analytics Admin API</a>
+              <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/searchconsole.googleapis.com">Search Console API</a>
+            </div>
+          </li>
+          <li>Mở <a target="_blank" rel="noopener" href="https://console.cloud.google.com/auth/audience">Đối tượng (Audience)</a>: nếu email công ty dùng Google Workspace chọn <b>Internal</b>; nếu là <b>External</b> thì bấm <b>Publish app</b> (nếu không, kết nối sẽ tự mất sau 7 ngày).</li>
+          <li>Mở <a target="_blank" rel="noopener" href="https://console.cloud.google.com/auth/clients/create">Tạo OAuth Client</a> → Application type: <b>Web application</b> → mục <b>Authorized redirect URIs</b> bấm <b>Add URI</b> và dán:
+            <div class="copybox"><span class="code" id="redirectUri"></span><button class="btn sm" data-copy="#redirectUri">Sao chép</button></div>
+          </li>
+          <li>Bấm <b>Create</b>, rồi dán 2 mã Google vừa hiện vào ô bên dưới.</li>
+        </ol>
+      </div>
+      <div id="clientFormSlot1"></div>
+    </div>
+
+    <template id="clientForm">
+      <label>Client ID</label>
+      <input name="clientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+      <label>Client secret</label>
+      <input name="clientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off">
+      <div class="row"><button class="btn primary" data-save-client>Lưu</button></div>
+    </template>
+    <div class="msg" id="gMsg"></div>
+  </section>
+
+  <!-- 2. TRACKING -->
+  <section class="card" id="sec-tracking">
+    <h2><span class="num" data-step="tracking">2</span> Gắn mã theo dõi lên website</h2>
+    <p class="desc">Để bắt click quảng cáo, chuyển đổi (form, gọi điện, Zalo, Messenger) và phát hiện click ảo.</p>
+    <label>Website chạy quảng cáo (cách nhau dấu phẩy)</label>
+    <div class="row" style="margin-top:0"><input id="origins" placeholder="mmsgroup.vn, shop.mmsgroup.vn"><button class="btn primary" id="saveOrigins">Lưu</button></div>
+    <label>Mã theo dõi</label>
+    <div class="copybox"><span class="code" id="snippet"></span><button class="btn sm" data-copy="#snippet">Sao chép</button></div>
+    <details open><summary>Cách gắn bằng Google Tag Manager</summary>
+      <ol class="steps" style="margin-top:8px">
+        <li>Vào <a href="https://tagmanager.google.com" target="_blank" rel="noopener">tagmanager.google.com</a> → chọn website → <b>Thẻ → Mới</b>.</li>
+        <li>Cấu hình thẻ: <b>HTML tùy chỉnh</b> → dán mã theo dõi ở trên.</li>
+        <li>Trình kích hoạt: <b>All Pages / Tất cả các trang</b> → Lưu → <b>Gửi → Xuất bản</b>.</li>
+        <li>Mở website trên điện thoại, cuộn trang vài giây rồi bấm <b>Kiểm tra</b> bên dưới.</li>
+      </ol>
+      <p class="muted">Không dùng GTM? Gửi mã cho người làm web, dán trước thẻ <code>&lt;/body&gt;</code>. Website WordPress: dùng plugin "Insert Headers and Footers".</p>
+    </details>
+    <div class="row"><button class="btn" id="checkTracking">Kiểm tra</button></div>
+    <div class="msg" id="tMsg"></div>
+  </section>
+
+  <!-- 3. GA4 -->
+  <section class="card" id="sec-ga4">
+    <h2><span class="num" data-step="ga4">3</span> Google Analytics 4</h2>
+    <p class="desc">Chọn thuộc tính GA4 của website.</p>
+    <div class="needs-google">
+      <div class="row" style="margin-top:0"><select id="ga4Select"><option>Đang tải…</option></select><button class="btn primary" id="saveGa4">Lưu</button><button class="btn sm" data-reload="ga4">↻</button></div>
+    </div>
+    <div class="msg" id="ga4Msg"></div>
+  </section>
+
+  <!-- 4. GSC -->
+  <section class="card" id="sec-gsc">
+    <h2><span class="num" data-step="gsc">4</span> Google Search Console</h2>
+    <p class="desc">Chọn website trong Search Console để theo dõi từ khóa tự nhiên.</p>
+    <div class="needs-google">
+      <div class="row" style="margin-top:0"><select id="gscSelect"><option>Đang tải…</option></select><button class="btn primary" id="saveGsc">Lưu</button><button class="btn sm" data-reload="gsc">↻</button></div>
+    </div>
+    <div class="msg" id="gscMsg"></div>
+  </section>
+
+  <!-- 5. ADS -->
+  <section class="card" id="sec-ads">
+    <h2><span class="num" data-step="ads">5</span> Google Ads</h2>
+    <p class="desc">Google bắt buộc có <b>Developer token</b> (lấy 1 lần trong tài khoản quản lý MCC). Có token rồi, hệ thống tự liệt kê tài khoản quảng cáo để Sếp chọn.</p>
+    <div class="needs-google">
+      <label>Developer token <span id="devTokenState" class="muted"></span></label>
+      <div class="row" style="margin-top:0"><input id="devToken" type="password" placeholder="Dán developer token" autocomplete="off"><button class="btn primary" id="saveDevToken">Lưu</button></div>
+      <details><summary>Lấy Developer token ở đâu?</summary>
+        <ol class="steps" style="margin-top:8px">
+          <li>Chưa có tài khoản MCC? Tạo miễn phí tại <a href="https://ads.google.com/home/tools/manager-accounts/" target="_blank" rel="noopener">đây</a> rồi liên kết tài khoản quảng cáo vào.</li>
+          <li>Trong MCC mở <a href="https://ads.google.com/aw/apicenter" target="_blank" rel="noopener">Trung tâm API</a>, điền form → nhận token.</li>
+          <li>Bấm <b>Apply for Basic Access</b> (mô tả: "Công cụ nội bộ theo dõi hiệu suất và loại trừ IP click ảo cho tài khoản công ty"). Google duyệt vài ngày; trong lúc chờ các phần khác vẫn chạy.</li>
+        </ol>
+      </details>
+      <div id="adsAccountBox" hidden>
+        <label>Tài khoản quảng cáo</label>
+        <div class="row" style="margin-top:0"><select id="adsSelect"><option>Đang tải…</option></select><button class="btn primary" id="saveAds">Lưu</button><button class="btn sm" data-reload="ads">↻</button></div>
+      </div>
+      <div id="convBox" hidden>
+        <label>Đẩy chuyển đổi website về Google Ads <span class="muted">(tùy chọn — giúp Google tối ưu theo khách thật)</span></label>
+        <div class="row" style="margin-top:0"><select id="convSelect"></select><button class="btn primary" id="saveConv">Lưu</button><button class="btn" id="createConv">+ Tạo tự động</button></div>
+        <p class="muted">Hành động tạo tự động để ở chế độ <b>phụ (Secondary)</b> để không đếm trùng với thẻ chuyển đổi đang có. Muốn Google tối ưu theo nó, vào Google Ads → Mục tiêu → Chuyển đổi và đặt thành Primary.</p>
+      </div>
+    </div>
+    <div class="msg" id="adsMsg"></div>
+  </section>
+
+  <!-- 6. FRAUD -->
+  <section class="card" id="sec-fraud">
+    <h2><span class="num">6</span> Chống click ảo</h2>
+    <p class="desc">IP có điểm từ ngưỡng trở lên sẽ vào danh sách <b>Chờ duyệt</b> trên dashboard. Sếp bấm duyệt thì IP mới bị chặn trên Google Ads.</p>
+    <label>Ngưỡng nghi ngờ: <b id="thrVal"></b> điểm <span class="muted">(thấp = bắt nhiều hơn nhưng dễ nhầm; khuyến nghị 60)</span></label>
+    <input type="range" id="thr" min="40" max="90" step="5">
+    <label>IP không bao giờ chặn (văn phòng, nhân viên)</label>
+    <textarea id="whitelist" placeholder="Mỗi IP cách nhau dấu phẩy"></textarea>
+    <div class="row"><button class="btn sm" id="addMyIp"></button></div>
+    <details><summary>Nâng cao</summary>
+      <label>Múi giờ khách hàng mục tiêu</label>
+      <input id="tz">
+    </details>
+    <div class="row"><button class="btn primary" id="saveFraud">Lưu</button></div>
+    <div class="msg" id="fMsg"></div>
+  </section>
+
+  <!-- 7. ACCOUNT -->
+  <section class="card" id="sec-account">
+    <h2><span class="num">7</span> Tài khoản quản trị</h2>
+    <p class="desc">Đổi tên đăng nhập / mật khẩu vào trang này.</p>
+    <label>Tên đăng nhập</label><input id="accUser" autocomplete="username">
+    <label>Mật khẩu hiện tại</label><input id="accCur" type="password" autocomplete="current-password">
+    <label>Mật khẩu mới (tối thiểu 8 ký tự)</label><input id="accNew" type="password" autocomplete="new-password">
+    <div class="row"><button class="btn primary" id="saveAcc">Đổi mật khẩu</button></div>
+    <div class="msg" id="accMsg"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let S = null;
+
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
+function msg(el, kind, text, fixUrl, fixLabel) {
+  $(el).innerHTML = text ? `<div class="${kind}">${esc(text)}${fixUrl ? `<br><a class="btn sm" target="_blank" rel="noopener" href="${esc(fixUrl)}">${esc(fixLabel || 'Mở trang sửa lỗi')}</a>` : ''}</div>` : '';
+}
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) {
+    const j = await r.json().catch(() => ({}));
+    if (j.code === 'LOGIN') { location.href = '/login?next=/settings'; throw new Error('login'); }
+    throw Object.assign(new Error(j.error || 'Cần đăng nhập Google lại'), j);
+  }
+  const j = await r.json();
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Có lỗi'), j);
+  return j;
+}
+function showErr(el, e) {
+  const label = e.code === 'API_DISABLED' ? 'Bật API' : e.code === 'REAUTH' ? null : 'Mở trang sửa lỗi';
+  msg(el, 'bad', e.message, e.code === 'REAUTH' ? '/oauth/start' : e.fixUrl, e.code === 'REAUTH' ? 'Đăng nhập Google lại' : label);
+  if (e.code === 'REAUTH') $(el).querySelector('a')?.removeAttribute('target');
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
+
+function render() {
+  // tiến độ
+  $('#progress').innerHTML = S.checklist.map((c, i) => `<a class="pill ${c.done ? 'done' : ''}" href="#sec-${c.key}">${c.done ? '✓' : i + 1 + '.'} ${esc(c.label)}</a>`).join('');
+  S.checklist.forEach((c) => { const n = document.querySelector(`[data-step="${c.key}"]`); if (n) { n.classList.toggle('done', c.done); n.textContent = c.done ? '✓' : n.dataset.n || n.textContent; } });
+
+  // google
+  const hasClient = !!(S.google.clientId && S.google.hasSecret);
+  $('#gConnected').hidden = !S.google.connected;
+  $('#gReady').hidden = S.google.connected || !hasClient;
+  $('#gSetup').hidden = hasClient;
+  $('#gEmail').textContent = S.google.email || '(không rõ email)';
+  $('#redirectUri').textContent = S.redirectUri;
+  const slot = hasClient ? '#clientFormSlot2' : '#clientFormSlot1';
+  if (!$(slot).children.length) { $('#clientFormSlot1').innerHTML = ''; $('#clientFormSlot2').innerHTML = ''; $(slot).append($('#clientForm').content.cloneNode(true)); }
+  const ci = $(slot).querySelector('[name=clientId]'); if (ci && !ci.value) ci.value = S.google.clientId || '';
+  const cs = $(slot).querySelector('[name=clientSecret]'); if (cs) cs.placeholder = S.google.hasSecret ? `Đã lưu ${S.google.secretMasked} — để trống nếu không đổi` : 'GOCSPX-…';
+  document.querySelectorAll('.needs-google').forEach((el) => el.hidden = !S.google.connected);
+  for (const id of ['#ga4Msg', '#gscMsg']) if (!S.google.connected) msg(id, 'warn', 'Cần đăng nhập Google ở bước 1 trước.');
+  if (!S.google.connected) msg('#adsMsg', 'warn', 'Cần đăng nhập Google ở bước 1 trước.');
+
+  // tracking
+  $('#snippet').textContent = S.tracking.snippet;
+  if (document.activeElement !== $('#origins')) $('#origins').value = S.tracking.allowedOrigins;
+
+  // ads
+  $('#devTokenState').textContent = S.ads.hasDevToken ? `(đã lưu ${S.ads.devTokenMasked})` : '';
+  $('#adsAccountBox').hidden = !S.ads.hasDevToken;
+  $('#convBox').hidden = !(S.ads.hasDevToken && S.ads.customerId);
+
+  // fraud
+  $('#thr').value = S.fraud.threshold; $('#thrVal').textContent = S.fraud.threshold;
+  if (document.activeElement !== $('#whitelist')) $('#whitelist').value = S.fraud.whitelist;
+  $('#tz').value = S.fraud.timezones;
+  $('#addMyIp').textContent = `+ Thêm IP hiện tại của tôi (${S.myIp})`;
+  $('#accUser').value = S.account.user;
+}
+
+// ---------- Tải danh sách tự động ----------
+const loaders = {
+  async ga4() {
+    if (!S.google.connected) return;
+    msg('#ga4Msg', '', '');
+    try {
+      const { items } = await api('/api/discover/ga4');
+      $('#ga4Select').innerHTML = items.length
+        ? `<option value="">— Chọn thuộc tính —</option>` + items.map((p) => `<option value="${esc(p.id)}" data-name="${esc(p.name)}" ${p.id === S.ga4.id ? 'selected' : ''}>${esc(p.name)} — ${esc(p.account)} (${esc(p.id)})</option>`).join('')
+        : '<option value="">Không có thuộc tính nào</option>';
+      if (!items.length) msg('#ga4Msg', 'warn', `Email ${S.google.email} chưa có quyền vào GA4 nào. Vào GA4 → Quản trị → Quản lý quyền truy cập, thêm email này với vai trò Người xem.`);
+      else if (S.ga4.id) msg('#ga4Msg', 'ok', `✓ Đang dùng: ${S.ga4.name || S.ga4.id}`);
+    } catch (e) { $('#ga4Select').innerHTML = '<option value="">Không tải được</option>'; showErr('#ga4Msg', e); }
+  },
+  async gsc() {
+    if (!S.google.connected) return;
+    msg('#gscMsg', '', '');
+    try {
+      const { items } = await api('/api/discover/gsc');
+      $('#gscSelect').innerHTML = items.length
+        ? `<option value="">— Chọn website —</option>` + items.map((s) => `<option value="${esc(s.url)}" ${s.url === S.gsc.url ? 'selected' : ''}>${esc(s.url.replace('sc-domain:', 'Miền: '))}</option>`).join('')
+        : '<option value="">Không có website nào</option>';
+      if (!items.length) msg('#gscMsg', 'warn', `Email ${S.google.email} chưa có quyền vào Search Console. Vào Search Console → Cài đặt → Người dùng và quyền, thêm email này.`);
+      else if (S.gsc.url) msg('#gscMsg', 'ok', `✓ Đang dùng: ${S.gsc.url}`);
+    } catch (e) { $('#gscSelect').innerHTML = '<option value="">Không tải được</option>'; showErr('#gscMsg', e); }
+  },
+  async ads() {
+    if (!S.google.connected || !S.ads.hasDevToken) return;
+    msg('#adsMsg', '', '');
+    $('#adsSelect').innerHTML = '<option>Đang tải… (có thể mất 10–20 giây)</option>';
+    try {
+      const { items } = await api('/api/discover/ads');
+      $('#adsSelect').innerHTML = items.length
+        ? `<option value="">— Chọn tài khoản —</option>` + items.map((a) => `<option value="${esc(a.id)}" data-name="${esc(a.name)}" data-login="${esc(a.loginCustomerId)}" ${a.id === S.ads.customerId ? 'selected' : ''}>${esc(a.name)} (${a.id.replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3')})${a.via ? ' — qua MCC ' + esc(a.via) : ''}${a.test ? ' [TEST]' : ''}</option>`).join('')
+        : '<option value="">Không có tài khoản nào</option>';
+      if (!items.length) msg('#adsMsg', 'warn', `Email ${S.google.email} chưa có quyền vào tài khoản Google Ads nào.`);
+      else if (S.ads.customerId) { msg('#adsMsg', 'ok', `✓ Đang dùng: ${S.ads.customerName || S.ads.customerId}`); loaders.conv(); }
+    } catch (e) { $('#adsSelect').innerHTML = '<option value="">Không tải được</option>'; showErr('#adsMsg', e); }
+  },
+  async conv() {
+    if (!S.ads.customerId) return;
+    try {
+      const { items } = await api('/api/discover/conversions');
+      $('#convSelect').innerHTML = `<option value="">— Không đẩy chuyển đổi —</option>` + items.map((c) => `<option value="${esc(c.resourceName)}" ${c.resourceName === S.ads.conversionAction ? 'selected' : ''}>${esc(c.name)}${c.primary ? ' (Primary)' : ''}</option>`).join('');
+    } catch (e) { $('#convSelect').innerHTML = '<option value="">Không tải được</option>'; }
+  },
+};
+
+// ---------- Sự kiện ----------
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.copy) { navigator.clipboard.writeText($(b.dataset.copy).textContent).then(() => toast('Đã sao chép')); return; }
+  if (b.dataset.reload) { busy(b, () => loaders[b.dataset.reload]()); return; }
+  if (b.hasAttribute('data-save-client')) {
+    const box = b.closest('div').parentElement;
+    busy(b, async () => {
+      try {
+        S = await api('/api/settings', { clientId: box.querySelector('[name=clientId]').value, clientSecret: box.querySelector('[name=clientSecret]').value });
+        render(); msg('#gMsg', 'ok', 'Đã lưu. Bấm "Đăng nhập bằng Google" để kết nối.');
+      } catch (err) { msg('#gMsg', 'bad', err.message); }
+    });
+  }
+});
+$('#gDisconnect').onclick = (e) => busy(e.target, async () => { if (!confirm('Ngắt kết nối Google? Dữ liệu đã đồng bộ vẫn giữ nguyên.')) return; S = await api('/api/google/disconnect', {}); render(); });
+$('#saveOrigins').onclick = (e) => busy(e.target, async () => {
+  try { S = await api('/api/settings', { allowedOrigins: $('#origins').value }); render(); msg('#tMsg', 'ok', 'Đã lưu. Chỉ các website này được gửi dữ liệu về hệ thống.'); }
+  catch (err) { msg('#tMsg', 'bad', 'Tên miền không hợp lệ: ' + err.message); }
+});
+$('#checkTracking').onclick = (e) => busy(e.target, async () => {
+  S = await api('/api/settings'); render();
+  const s = S.tracking.sites;
+  if (!s.length) return msg('#tMsg', 'warn', 'Chưa nhận được lượt truy cập nào. Kiểm tra đã Xuất bản GTM chưa, mở website rồi bấm Kiểm tra lại sau 1 phút.');
+  $('#tMsg').innerHTML = `<div class="ok">✓ Đã nhận dữ liệu từ website</div><table style="margin-top:8px"><tr><th>Website</th><th>Lượt truy cập 7 ngày</th><th>Gần nhất</th></tr>${s.map((x) => `<tr><td>${esc(x.host)}</td><td>${x.sessions}</td><td>${new Date(x.last).toLocaleString('vi-VN', { hour12: false })}</td></tr>`).join('')}</table>`;
+});
+$('#saveGa4').onclick = (e) => busy(e.target, async () => {
+  const o = $('#ga4Select').selectedOptions[0]; if (!o?.value) return msg('#ga4Msg', 'warn', 'Hãy chọn 1 thuộc tính');
+  S = await api('/api/settings', { ga4: { id: o.value, name: o.dataset.name } }); render(); api('/api/settings/saved', {});
+  msg('#ga4Msg', 'ok', `✓ Đã lưu ${o.dataset.name}. Dữ liệu sẽ có trên dashboard sau 1–2 phút.`);
+});
+$('#saveGsc').onclick = (e) => busy(e.target, async () => {
+  const v = $('#gscSelect').value; if (!v) return msg('#gscMsg', 'warn', 'Hãy chọn 1 website');
+  S = await api('/api/settings', { gscSiteUrl: v }); render(); api('/api/settings/saved', {});
+  msg('#gscMsg', 'ok', `✓ Đã lưu ${v}. Search Console có độ trễ 2–3 ngày.`);
+});
+$('#saveDevToken').onclick = (e) => busy(e.target, async () => {
+  const v = $('#devToken').value.trim(); if (!v) return msg('#adsMsg', 'warn', 'Hãy dán developer token');
+  S = await api('/api/settings', { developerToken: v }); $('#devToken').value = ''; render(); loaders.ads();
+});
+$('#saveAds').onclick = (e) => busy(e.target, async () => {
+  const o = $('#adsSelect').selectedOptions[0]; if (!o?.value) return msg('#adsMsg', 'warn', 'Hãy chọn 1 tài khoản');
+  try {
+    S = await api('/api/settings', { adsAccount: { id: o.value, name: o.dataset.name, loginCustomerId: o.dataset.login } }); render(); api('/api/settings/saved', {});
+    msg('#adsMsg', 'ok', `✓ Đã lưu ${o.dataset.name}. Nút "Duyệt chặn" IP giờ sẽ tự đẩy vào Google Ads.`); loaders.conv();
+  } catch (err) { msg('#adsMsg', 'bad', err.message); }
+});
+$('#saveConv').onclick = (e) => busy(e.target, async () => { S = await api('/api/settings', { conversionAction: $('#convSelect').value }); render(); toast($('#convSelect').value ? 'Đã bật đẩy chuyển đổi' : 'Đã tắt đẩy chuyển đổi'); });
+$('#createConv').onclick = (e) => busy(e.target, async () => {
+  try { S = await api('/api/ads/conversion-action', {}); render(); await loaders.conv(); toast('Đã tạo hành động chuyển đổi "Ads Guard - Chuyển đổi website"'); }
+  catch (err) { showErr('#adsMsg', err); }
+});
+$('#thr').oninput = () => { $('#thrVal').textContent = $('#thr').value; };
+$('#addMyIp').onclick = () => { const w = $('#whitelist'); const list = w.value.split(/[\s,]+/).filter(Boolean); if (!list.includes(S.myIp)) list.push(S.myIp); w.value = list.join(', '); };
+$('#saveFraud').onclick = (e) => busy(e.target, async () => {
+  try { S = await api('/api/settings', { fraudThreshold: $('#thr').value, whitelistIps: $('#whitelist').value, timezones: $('#tz').value }); render(); msg('#fMsg', 'ok', '✓ Đã lưu'); }
+  catch (err) { msg('#fMsg', 'bad', err.message); }
+});
+$('#saveAcc').onclick = (e) => busy(e.target, async () => {
+  try { await api('/api/account', { user: $('#accUser').value, current: $('#accCur').value, password: $('#accNew').value }); $('#accCur').value = $('#accNew').value = ''; msg('#accMsg', 'ok', '✓ Đã đổi mật khẩu'); }
+  catch (err) { msg('#accMsg', 'bad', err.message); }
+});
+$('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
+
+// ---------- Khởi động ----------
+(async () => {
+  document.querySelectorAll('[data-step]').forEach((n) => n.dataset.n = n.textContent);
+  S = await api('/api/settings'); render();
+  const q = new URLSearchParams(location.search);
+  if (q.get('connected')) {
+    msg('#gMsg', 'ok', `✓ Đã kết nối Google (${S.google.email}). Giờ chọn GA4, Search Console và Google Ads ở các bước dưới.`);
+    if (q.get('missing')) msg('#topMsg', 'warn', 'Sếp chưa tick đủ quyền khi đăng nhập Google (' + q.get('missing') + '). Bấm "Đăng nhập lại" và tick tất cả các ô.');
+  }
+  if (q.get('err')) { msg('#gMsg', 'bad', q.get('err')); $('#sec-google').scrollIntoView(); }
+  if (q.size) history.replaceState(null, '', '/settings');
+  loaders.ga4(); loaders.gsc(); loaders.ads();
+  if (S.tracking.sites.length) $('#checkTracking').click();
+})();
+</script>
+</body>
+</html>

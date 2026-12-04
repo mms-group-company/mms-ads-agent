@@ -17,7 +17,14 @@ async function step(db, source, isOn, fn) {
   try { log(db, source, true, await fn()); } catch (e) { log(db, source, false, e.message); }
 }
 
-export async function runSync(db) {
+let running = null;
+// Không chạy chồng 2 lượt đồng bộ cùng lúc
+export function runSync(db) {
+  if (!running) running = doSync(db).finally(() => { running = null; });
+  return running;
+}
+
+async function doSync(db) {
   const from = daysAgo(30), to = daysAgo(0);
 
   await step(db, 'google_ads', enabled.ads, async () => {
@@ -64,15 +71,16 @@ export async function runSync(db) {
   });
 }
 
+// Luôn chạy vòng lặp; mỗi lượt tự kiểm tra đã kết nối chưa (cài đặt có thể đổi trên trang quản trị)
 export function startSyncLoop(db) {
-  if (!enabled.oauth) { console.log('[sync] Chưa cấu hình Google OAuth — bỏ qua đồng bộ.'); return; }
-  const tick = () => runSync(db).catch((e) => console.error('[sync]', e));
-  tick();
+  const tick = () => { if (enabled.oauth) runSync(db).catch((e) => console.error('[sync]', e)); };
+  setTimeout(tick, 5000).unref();
   setInterval(tick, config.syncIntervalMinutes * 60_000).unref();
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const db = openDb();
+  (await import('./settings.js')).makeSettings(db);
   if (!enabled.oauth) console.log('Chưa cấu hình GOOGLE_CLIENT_ID / SECRET / REFRESH_TOKEN trong .env');
   await runSync(db);
 }
