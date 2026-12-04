@@ -1,0 +1,65 @@
+// Tạo dữ liệu mẫu để xem thử dashboard khi chưa kết nối Google. KHÔNG chạy trên DB thật.
+import { openDb } from '../src/db.js';
+import { makeCollector } from '../src/collector.js';
+import { config } from '../src/config.js';
+
+if (!process.argv.includes('--yes') && !config.dbPath.includes('demo')) {
+  console.error('Để an toàn, chỉ seed vào DB có tên chứa "demo": DB_PATH=./data/demo.db npm run seed-demo');
+  process.exit(1);
+}
+const db = openDb();
+const c = makeCollector(db);
+let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const ymd = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+const now = Date.now();
+const camps = [['111', 'Search - Dịch vụ chính', 'SEARCH', 900000], ['222', 'Search - Thương hiệu', 'SEARCH', 200000], ['333', 'PMax - Toàn bộ', 'PERFORMANCE_MAX', 600000]];
+
+for (let d = 30; d >= 1; d--) {
+  const date = ymd(now - d * 86400_000);
+  for (const [id, name, ch, budget] of camps) {
+    const clicks = Math.round(budget / 6000 * (0.7 + r() * 0.5) * (id === '111' && d === 1 ? 1.4 : 1));
+    const cost = clicks * (4500 + r() * 3000) * (id === '111' && d === 1 ? 1.6 : 1);
+    const conv = Math.max(0, Math.round(clicks * (0.04 + r() * 0.03) * (id === '111' && d === 1 ? 0.3 : 1)));
+    db.prepare('INSERT OR REPLACE INTO ads_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(date, id, name, ch, 'ENABLED', clicks * 18, clicks, cost, conv, conv * 2500000, Math.round(clicks * r() * 0.08), budget);
+  }
+  for (const [ch, s] of [['Paid Search', 300], ['Organic Search', 420], ['Direct', 150], ['Organic Social', 90], ['Referral', 25]]) {
+    const sessions = Math.round(s * (0.8 + r() * 0.4));
+    db.prepare('INSERT OR REPLACE INTO ga4_daily VALUES (?,?,?,?,?,?,?)').run(date, ch, sessions, Math.round(sessions * 0.85), Math.round(sessions * 0.6), Math.round(sessions * 0.03), 0);
+  }
+  const imp = Math.round(9000 + r() * 3000 + (30 - d) * 60);
+  db.prepare('INSERT OR REPLACE INTO gsc_daily VALUES (?,?,?,?,?)').run(date, Math.round(imp * 0.045), imp, 0.045, 11 - (30 - d) * 0.05);
+}
+const qs = ['dịch vụ seo', 'thiết kế website', 'quảng cáo google', 'chạy quảng cáo google ads', 'công ty marketing', 'bảng giá quảng cáo google', 'seo tổng thể', 'thiết kế web giá rẻ'];
+qs.forEach((q, i) => { const im = Math.round(5000 / (i + 1)); db.prepare('INSERT OR REPLACE INTO gsc_queries VALUES (?,?,?,?,?,?)').run(q, Math.round(im * (0.08 - i * 0.006)), im, 0.08 - i * 0.006, 3 + i * 1.7, now); });
+
+const UA_M = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
+const UA_D = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
+let k = 0;
+for (let d = 14; d >= 0; d--) {
+  const base = now - d * 86400_000 - 2 * 3600_000;
+  // khách thật
+  for (let i = 0; i < 25; i++) {
+    const sid = `real${k++}`, t = base + r() * 3600_000, ip = `113.161.${Math.floor(r() * 255)}.${Math.floor(r() * 255)}`;
+    const ad = r() < 0.6;
+    c.handle({ type: 'pv', sid, pid: sid, vid: sid, url: 'https://example.vn/dich-vu', gclid: ad ? 'Cj' + sid : null, utm: ad ? {} : { utm_source: 'facebook' }, timezone: 'Asia/Ho_Chi_Minh', language: 'vi-VN', screen: '390x844', fingerprint: 'fp' + sid }, { ip, userAgent: r() < 0.7 ? UA_M : UA_D }, t);
+    c.handle({ type: 'end', sid, pid: sid, duration_ms: 20000 + r() * 120000, touches: 5 + Math.floor(r() * 30), max_scroll: 40 + Math.floor(r() * 60) }, { ip, userAgent: UA_M }, t + 60000);
+    if (r() < 0.08) c.handle({ type: 'conv', sid, vid: sid, name: ['form_submit', 'call_click', 'zalo_click'][Math.floor(r() * 3)], gclid: ad ? 'Cj' + sid : null, url: 'https://example.vn/lien-he' }, { ip, userAgent: UA_M }, t + 90000);
+  }
+  // đối thủ click ảo: vài IP click liên tục, thoát nhanh, đổi IP 4G
+  if (d <= 6) {
+    for (const ip of ['27.72.104.33', '171.244.15.201', '14.231.' + (100 + d) + '.9']) {
+      const n = 3 + Math.floor(r() * 4);
+      for (let i = 0; i < n; i++) {
+        const sid = `bad${k++}`, t = base + i * 70_000;
+        c.handle({ type: 'pv', sid, pid: sid, vid: 'bad', url: 'https://example.vn/dich-vu', gclid: 'Bad' + sid, timezone: 'Asia/Ho_Chi_Minh', language: 'vi-VN', screen: '412x915', fingerprint: 'doi-thu-01' }, { ip, userAgent: UA_M }, t);
+        c.handle({ type: 'end', sid, pid: sid, duration_ms: 800 + r() * 2000 }, { ip, userAgent: UA_M }, t + 2500);
+      }
+    }
+    const sid = `bot${k++}`;
+    c.handle({ type: 'pv', sid, pid: sid, vid: sid, url: 'https://example.vn/', gclid: 'Bot' + sid, webdriver: true, timezone: 'America/Los_Angeles', language: 'en-US', screen: '800x600', fingerprint: 'bot' }, { ip: '35.247.10.' + d, userAgent: 'Mozilla/5.0 HeadlessChrome/131.0' }, base);
+  }
+}
+c.sweep(now);
+db.prepare("UPDATE ip_flags SET status='pushed', push_result='Đã chặn 27.72.104.33 trên 2 campaign', decided_at=? WHERE ip='27.72.104.33'").run(now);
+db.prepare("INSERT INTO sync_log (source, ok, message, at) VALUES ('google_ads',1,'90 dòng campaign/ngày (DEMO)',?),('ga4',1,'150 dòng (DEMO)',?),('search_console',1,'30 ngày, 8 từ khóa (DEMO)',?)").run(now, now, now);
+console.log('Đã tạo dữ liệu demo:', db.prepare('SELECT COUNT(*) n FROM sessions').get().n, 'sessions,', db.prepare('SELECT COUNT(*) n FROM ip_flags').get().n, 'IP bị đánh dấu');

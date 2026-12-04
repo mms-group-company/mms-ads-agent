@@ -1,0 +1,88 @@
+// Nhận sự kiện từ t.js, cập nhật session, chấm điểm click ảo.
+import { config } from './config.js';
+import { scoreSession, evaluateIp, upsertIpFlag } from './fraud.js';
+
+const str = (v, n = 500) => (v == null ? null : String(v).slice(0, n));
+const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e12) : 0; };
+
+export function makeCollector(db) {
+  const getSession = db.prepare('SELECT * FROM sessions WHERE id = ?');
+  const insertSession = db.prepare(`INSERT INTO sessions
+    (id, visitor_id, ip, user_agent, fingerprint, gclid, gbraid, wbraid, utm_source, utm_medium, utm_campaign, utm_term,
+     landing_url, referrer, timezone, language, screen, webdriver, started_at, last_seen_at, pageviews)
+    VALUES (:id,:visitor_id,:ip,:user_agent,:fingerprint,:gclid,:gbraid,:wbraid,:utm_source,:utm_medium,:utm_campaign,:utm_term,
+     :landing_url,:referrer,:timezone,:language,:screen,:webdriver,:now,:now,1)`);
+  const upsertPage = db.prepare(`INSERT INTO pages VALUES (:sid,:pid,:url,:duration_ms,:mouse_moves,:key_presses,:clicks,:touches,:max_scroll)
+    ON CONFLICT(sid,pid) DO UPDATE SET duration_ms=MAX(duration_ms,excluded.duration_ms), mouse_moves=MAX(mouse_moves,excluded.mouse_moves),
+      key_presses=MAX(key_presses,excluded.key_presses), clicks=MAX(clicks,excluded.clicks),
+      touches=MAX(touches,excluded.touches), max_scroll=MAX(max_scroll,excluded.max_scroll)`);
+  const aggregate = db.prepare(`UPDATE sessions SET
+      duration_ms = (SELECT SUM(duration_ms) FROM pages WHERE sid = :sid),
+      mouse_moves = (SELECT SUM(mouse_moves) FROM pages WHERE sid = :sid),
+      key_presses = (SELECT SUM(key_presses) FROM pages WHERE sid = :sid),
+      clicks = (SELECT SUM(clicks) FROM pages WHERE sid = :sid),
+      touches = (SELECT SUM(touches) FROM pages WHERE sid = :sid),
+      max_scroll = (SELECT MAX(max_scroll) FROM pages WHERE sid = :sid),
+      pageviews = (SELECT COUNT(*) FROM pages WHERE sid = :sid),
+      last_seen_at = :now, ended = MAX(ended, :ended)
+    WHERE id = :sid`);
+  const setScore = db.prepare('UPDATE sessions SET fraud_score = ?, fraud_reasons = ?, finalized = ? WHERE id = ?');
+
+  function rescore(sid, now = Date.now(), finalize = false) {
+    const s = getSession.get(sid);
+    if (!s) return;
+    const { score, reasons } = scoreSession(s, now);
+    setScore.run(score, JSON.stringify(reasons), finalize ? 1 : s.finalized, sid);
+    if (s.gclid || s.gbraid || s.wbraid) upsertIpFlag(db, evaluateIp(db, s.ip, now));
+  }
+
+  function handle(ev, { ip, userAgent }, now = Date.now()) {
+    const sid = str(ev.sid, 64);
+    if (!sid || !ev.type) return { ok: false };
+    let s = getSession.get(sid);
+
+    if (!s) {
+      const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
+      insertSession.run({
+        id: sid, visitor_id: str(ev.vid, 64), ip, user_agent: str(userAgent, 400), fingerprint: str(ev.fingerprint, 64),
+        gclid: str(ev.type === 'conv' ? null : ev.gclid, 200), gbraid: str(ev.gbraid, 200), wbraid: str(ev.wbraid, 200),
+        utm_source: str(utm.utm_source, 100), utm_medium: str(utm.utm_medium, 100), utm_campaign: str(utm.utm_campaign, 200), utm_term: str(utm.utm_term, 200),
+        landing_url: str(ev.url, 1000), referrer: str(ev.referrer, 1000), timezone: str(ev.timezone, 64), language: str(ev.language, 32),
+        screen: str(ev.screen, 20), webdriver: ev.webdriver ? 1 : 0, now,
+      });
+      s = getSession.get(sid);
+    }
+
+    if (ev.pid) {
+      upsertPage.run({
+        sid, pid: str(ev.pid, 64), url: str(ev.url, 1000), duration_ms: num(ev.duration_ms), mouse_moves: num(ev.mouse_moves),
+        key_presses: num(ev.key_presses), clicks: num(ev.clicks), touches: num(ev.touches), max_scroll: Math.min(100, num(ev.max_scroll)),
+      });
+      aggregate.run({ sid, now, ended: ev.type === 'end' ? 1 : 0 });
+    }
+
+    if (ev.type === 'conv') {
+      const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
+      const flag = db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed')").get(ip);
+      const suspicious = (s.fraud_score >= config.fraudThreshold || flag) ? 1 : 0;
+      db.prepare(`INSERT INTO conversions (session_id, visitor_id, ip, name, value, currency, gclid, utm_source, utm_campaign, page_url, meta, created_at, suspicious)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        sid, str(ev.vid, 64), ip, str(ev.name, 64) || 'conversion', num(ev.value), str(ev.currency, 3) || 'VND',
+        str(ev.gclid, 200), str(utm.utm_source, 100), str(utm.utm_campaign, 200), str(ev.url, 1000),
+        ev.meta ? str(JSON.stringify(ev.meta), 1000) : null, now, suspicious);
+    }
+
+    rescore(sid, now, ev.type === 'end');
+    return { ok: true };
+  }
+
+  // Quét định kỳ: session quảng cáo đã im lặng > 60s thì chấm điểm lần cuối (bắt các ca thoát ngay)
+  function sweep(now = Date.now()) {
+    const rows = db.prepare(`SELECT id FROM sessions WHERE finalized = 0 AND last_seen_at < ? AND last_seen_at > ?`)
+      .all(now - 60_000, now - 2 * 86400_000);
+    for (const r of rows) rescore(r.id, now, true);
+    return rows.length;
+  }
+
+  return { handle, sweep };
+}

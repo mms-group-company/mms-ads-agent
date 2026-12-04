@@ -1,0 +1,14 @@
+{
+  "name": "ads-guard",
+  "version": "1.0.0",
+  "description": "Theo dõi Google Ads, GA4, Search Console, chuyển đổi website và chống click ảo (tự host)",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "sync": "node --no-warnings src/sync.js --once",
+    "seed-demo": "node --no-warnings scripts/seed-demo.js",
+    "test": "node --no-warnings --test test/*.test.js"
+  }
+}

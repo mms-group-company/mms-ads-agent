@@ -1,0 +1,11 @@
+# Dải IP datacenter/cloud/VPN — mỗi dòng 1 CIDR. Click quảng cáo từ đây gần như chắc chắn không phải khách thật.
+# Sao chép thành data/datacenter-cidrs.txt rồi bổ sung (danh sách đầy đủ: các nhà cung cấp cloud công bố dải IP của họ,
+# ví dụ Google Cloud: https://www.gstatic.com/ipranges/cloud.json, AWS: https://ip-ranges.amazonaws.com/ip-ranges.json)
+34.64.0.0/10
+35.184.0.0/13
+3.0.0.0/9
+52.0.0.0/10
+54.64.0.0/11
+13.64.0.0/11
+20.0.0.0/11
+104.16.0.0/13

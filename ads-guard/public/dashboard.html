@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ads Guard</title>
+<script src="/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec;
+    --accent: #2f6fdf; --accent2: #12a38a; --red: #d93a3a; --amber: #c98a00; --green: #1f9d55;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038;
+      --accent: #6b9cff; --accent2: #3cc9ad; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .kpi .label { color: var(--muted); font-size: 12px; }
+  .kpi .val { font-size: 22px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  .chart { position: relative; height: 260px; }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  td.wrap { white-space: normal; min-width: 260px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-muted { background: var(--line); color: var(--muted); }
+  .alert { padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .muted { color: var(--muted); }
+  ul.reasons { margin: 0; padding-left: 16px; font-size: 12px; }
+  .score { font-weight: 700; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .empty { color: var(--muted); padding: 12px 0; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Ads Guard</h1>
+  <div class="row">
+    <select id="days"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select>
+    <button id="syncBtn">Đồng bộ Google</button>
+    <span id="syncInfo" class="muted"></span>
+  </div>
+</header>
+<main>
+  <section class="kpis" id="kpis"></section>
+  <section class="card" id="alertsCard"><h2>Cảnh báo Google Ads</h2><div id="alerts"></div></section>
+
+  <section class="grid2">
+    <div class="card"><h2>Chi phí & click Google Ads</h2><div class="chart"><canvas id="cAds"></canvas></div></div>
+    <div class="card"><h2>Click quảng cáo về web: thật vs nghi ảo</h2><div class="chart"><canvas id="cFraud"></canvas></div></div>
+  </section>
+
+  <section class="card">
+    <h2>IP nghi click ảo <span class="muted" id="thr"></span></h2>
+    <div class="tabs" id="flagTabs">
+      <button data-s="pending" class="active">Chờ duyệt</button><button data-s="pushed">Đã chặn</button>
+      <button data-s="approved">Đã duyệt (chưa đẩy)</button><button data-s="push_failed">Lỗi đẩy</button><button data-s="rejected">Bỏ qua</button>
+    </div>
+    <div class="tbl"><table><thead><tr><th>IP</th><th class="num">Điểm</th><th class="num">Click QC 24h</th><th>Lý do</th><th>Lần cuối</th><th></th></tr></thead><tbody id="flags"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Chiến dịch</h2>
+    <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Loại</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CTR</th><th class="num">CPC</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th><th class="num">Click không hợp lệ</th></tr></thead><tbody id="camps"></tbody></table></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card"><h2>Chuyển đổi website (tracker riêng)</h2>
+      <div class="tbl"><table><thead><tr><th>Loại</th><th class="num">Số lượng</th><th class="num">Từ Ads</th><th class="num">Nghi ảo</th><th class="num">Đã đẩy về Ads</th></tr></thead><tbody id="convNames"></tbody></table></div>
+    </div>
+    <div class="card"><h2>Google Analytics 4 theo kênh</h2>
+      <div class="tbl"><table><thead><tr><th>Kênh</th><th class="num">Phiên</th><th class="num">Tương tác</th><th class="num">Sự kiện chính</th><th class="num">Doanh thu</th></tr></thead><tbody id="ga4"></tbody></table></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card"><h2>Search Console — click & hiển thị</h2><div class="chart"><canvas id="cGsc"></canvas></div></div>
+    <div class="card"><h2>Từ khóa tự nhiên hàng đầu (28 ngày)</h2>
+      <div class="tbl"><table><thead><tr><th>Từ khóa</th><th class="num">Click</th><th class="num">Hiển thị</th><th class="num">CTR</th><th class="num">Vị trí</th></tr></thead><tbody id="gscq"></tbody></table></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Chuyển đổi gần đây</h2>
+    <div class="tbl"><table><thead><tr><th>Thời gian</th><th>Loại</th><th class="num">Giá trị</th><th>Nguồn</th><th>IP</th><th>Trạng thái</th><th>Trang</th></tr></thead><tbody id="convs"></tbody></table></div>
+  </section>
+
+  <section class="card"><h2>Trạng thái đồng bộ</h2><div id="sync"></div></section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const money = (v) => nf.format(Math.round(v || 0)) + ' ₫';
+const n = (v, d = 0) => (v == null || isNaN(v)) ? '–' : new Intl.NumberFormat('vi-VN', { maximumFractionDigits: d }).format(v);
+const pct = (v) => (v == null || isNaN(v) || !isFinite(v)) ? '–' : (v * 100).toFixed(1) + '%';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dt = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour12: false }) : '–';
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let data, flagStatus = 'pending', charts = {};
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
+
+async function load() {
+  const r = await fetch('/api/summary?days=' + $('#days').value);
+  data = await r.json();
+  render();
+}
+
+function kpi(label, val, sub) { return `<div class="card kpi"><div class="label">${label}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`; }
+
+function render() {
+  const k = data.kpi;
+  $('#kpis').innerHTML = [
+    kpi('Chi phí Ads', money(k.cost), `${n(k.clicks)} click · CPC ${money(k.avgCpc)}`),
+    kpi('Chuyển đổi (Ads)', n(k.adsConversions, 1), k.adsConversions ? 'CPA ' + money(k.cost / k.adsConversions) : ''),
+    kpi('Chuyển đổi website', n(k.siteConversions), 'đã loại chuyển đổi nghi ảo'),
+    kpi('Click QC nghi ảo', n(k.suspiciousAdSessions), `${pct(k.suspiciousRate)} số click về web`),
+    kpi('Ước tính tiền mất', money(k.estWasted), 'click nghi ảo × CPC TB'),
+    kpi('IP chờ duyệt', n(k.pendingFlags), `${n(k.blockedIps)} IP đã chặn`),
+    kpi('Google báo click lỗi', n(k.invalidClicks), 'Google tự hoàn tiền'),
+    kpi('Search Console', n(k.gscClicks) + ' click', n(k.gscImpressions) + ' lượt hiển thị'),
+    kpi('GA4 phiên', n(k.ga4Sessions), ''),
+  ].join('');
+  $('#thr').textContent = `(ngưỡng ${data.threshold} điểm)`;
+
+  $('#alerts').innerHTML = data.alerts.length
+    ? data.alerts.map((a) => `<div class="alert ${a.level}">${a.level === 'critical' ? '🔴' : '🟡'} <b>${esc(a.campaign)}</b> (${a.date}): ${esc(a.msg)}</div>`).join('')
+    : `<div class="badge b-green">🟢 Không có bất thường</div> <span class="muted">${data.enabled.ads ? 'Biến động nhỏ được coi là bình thường.' : 'Chưa kết nối Google Ads API.'}</span>`;
+
+  renderFlags();
+
+  $('#camps').innerHTML = data.campaigns.length ? data.campaigns.map((c) => `<tr>
+    <td>${esc(c.campaign_name)} ${c.status === 'ENABLED' ? '' : `<span class="badge b-muted">${esc(c.status)}</span>`}</td><td>${esc(c.channel)}</td>
+    <td class="num">${money(c.cost)}</td><td class="num">${n(c.clicks)}</td><td class="num">${pct(c.clicks / c.impressions)}</td>
+    <td class="num">${money(c.clicks ? c.cost / c.clicks : 0)}</td><td class="num">${n(c.conversions, 1)}</td>
+    <td class="num">${c.conversions ? money(c.cost / c.conversions) : '–'}</td><td class="num">${c.cost ? n(c.conv_value / c.cost, 2) : '–'}</td>
+    <td class="num">${n(c.invalid_clicks)}</td></tr>`).join('') : `<tr><td colspan="10" class="empty">Chưa có dữ liệu Google Ads.</td></tr>`;
+
+  $('#convNames').innerHTML = data.convByName.length ? data.convByName.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${n(c.n)}</td><td class="num">${n(c.from_ads)}</td><td class="num">${n(c.suspicious)}</td><td class="num">${n(c.uploaded)}</td></tr>`).join('')
+    : `<tr><td colspan="5" class="empty">Chưa có chuyển đổi.</td></tr>`;
+  $('#ga4').innerHTML = data.ga4Channels.length ? data.ga4Channels.map((c) => `<tr><td>${esc(c.channel)}</td><td class="num">${n(c.sessions)}</td><td class="num">${pct(c.engaged / c.sessions)}</td><td class="num">${n(c.conversions)}</td><td class="num">${money(c.revenue)}</td></tr>`).join('')
+    : `<tr><td colspan="5" class="empty">Chưa kết nối GA4.</td></tr>`;
+  $('#gscq').innerHTML = data.gscQueries.length ? data.gscQueries.map((q) => `<tr><td>${esc(q.query)}</td><td class="num">${n(q.clicks)}</td><td class="num">${n(q.impressions)}</td><td class="num">${pct(q.ctr)}</td><td class="num">${n(q.position, 1)}</td></tr>`).join('')
+    : `<tr><td colspan="5" class="empty">Chưa kết nối Search Console.</td></tr>`;
+
+  $('#convs').innerHTML = data.recentConversions.length ? data.recentConversions.map((c) => `<tr>
+    <td>${dt(c.created_at)}</td><td>${esc(c.name)}</td><td class="num">${c.value ? money(c.value) : '–'}</td>
+    <td>${c.gclid ? '<span class="badge b-green">Google Ads</span>' : esc(c.utm_source || 'Khác')} ${esc(c.utm_campaign || '')}</td>
+    <td>${esc(c.ip)}</td>
+    <td>${c.suspicious ? '<span class="badge b-red">Nghi ảo</span>' : c.uploaded_to_ads === 1 ? '<span class="badge b-green">Đã đẩy về Ads</span>' : c.uploaded_to_ads === -1 ? `<span class="badge b-amber" title="${esc(c.upload_error)}">Lỗi đẩy</span>` : '<span class="badge b-muted">Hợp lệ</span>'}</td>
+    <td class="muted">${esc((c.page_url || '').replace(/^https?:\/\/[^/]+/, '').slice(0, 60))}</td></tr>`).join('') : `<tr><td colspan="7" class="empty">Chưa có chuyển đổi.</td></tr>`;
+
+  const src = { google_ads: 'Google Ads', ga4: 'GA4', search_console: 'Search Console', offline_conversions: 'Đẩy chuyển đổi về Ads' };
+  const en = { google_ads: data.enabled.ads, ga4: data.enabled.ga4, search_console: data.enabled.gsc, offline_conversions: data.enabled.offlineConversions };
+  $('#sync').innerHTML = '<div class="tbl"><table><tbody>' + Object.keys(src).map((s) => {
+    const l = data.sync.find((x) => x.source === s);
+    const st = !en[s] ? '<span class="badge b-muted">Chưa cấu hình</span>' : !l ? '<span class="badge b-amber">Chưa chạy</span>' : l.ok ? '<span class="badge b-green">OK</span>' : '<span class="badge b-red">Lỗi</span>';
+    return `<tr><td>${src[s]}</td><td>${st}</td><td>${l ? dt(l.at) : ''}</td><td class="wrap muted">${esc(l?.message || '')}</td></tr>`;
+  }).join('') + '</tbody></table></div>';
+
+  drawCharts();
+}
+
+function renderFlags() {
+  document.querySelectorAll('#flagTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === flagStatus));
+  const rows = data.flags.filter((f) => f.status === flagStatus);
+  $('#flags').innerHTML = rows.length ? rows.map((f) => `<tr>
+    <td><b>${esc(f.ip)}</b></td>
+    <td class="num"><span class="badge ${f.score >= 80 ? 'b-red' : 'b-amber'} score">${f.score}</span></td>
+    <td class="num">${n(f.ad_clicks)}</td>
+    <td class="wrap"><ul class="reasons">${f.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${f.push_result ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(f.push_result)}</div>` : ''}</td>
+    <td>${dt(f.last_seen)}</td>
+    <td>${f.status === 'pending' || f.status === 'push_failed' || f.status === 'approved'
+      ? `<div class="row"><button class="ok" data-act="approve" data-ip="${esc(f.ip)}">${f.status === 'pending' ? 'Duyệt chặn' : 'Thử lại'}</button>${f.status === 'pending' ? `<button data-act="reject" data-ip="${esc(f.ip)}">Bỏ qua</button>` : ''}</div>`
+      : f.status === 'rejected' ? `<button data-act="reset" data-ip="${esc(f.ip)}">Xem xét lại</button>` : ''}</td></tr>`).join('')
+    : `<tr><td colspan="6" class="empty">Không có IP nào.</td></tr>`;
+}
+
+function drawCharts() {
+  Chart.defaults.color = css('--muted'); Chart.defaults.borderColor = css('--line');
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  const mk = (id, cfg) => { charts[id]?.destroy(); charts[id] = new Chart($(id), cfg); };
+  const opts = (y1) => ({ responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } },
+    scales: { x: { grid: { display: false } }, y: { beginAtZero: true }, ...(y1 ? { y1: { beginAtZero: true, position: 'right', grid: { display: false } } } : {}) } });
+  const lab = (arr) => arr.map((r) => r.date.slice(5));
+
+  mk('#cAds', { type: 'bar', data: { labels: lab(data.adsDaily), datasets: [
+    { label: 'Chi phí (₫)', data: data.adsDaily.map((r) => r.cost), backgroundColor: css('--accent'), borderRadius: 3, yAxisID: 'y' },
+    { label: 'Click', type: 'line', data: data.adsDaily.map((r) => r.clicks), borderColor: css('--accent2'), backgroundColor: css('--accent2'), pointRadius: 0, tension: .3, yAxisID: 'y1' },
+  ] }, options: opts(true) });
+
+  mk('#cFraud', { type: 'bar', data: { labels: lab(data.siteDaily), datasets: [
+    { label: 'Click QC hợp lệ', data: data.siteDaily.map((r) => r.ad_sessions - r.suspicious_ad_sessions), backgroundColor: css('--accent2'), stack: 's', borderRadius: 3 },
+    { label: 'Click QC nghi ảo', data: data.siteDaily.map((r) => r.suspicious_ad_sessions), backgroundColor: css('--red'), stack: 's', borderRadius: 3 },
+  ] }, options: { ...opts(false), scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } } });
+
+  mk('#cGsc', { type: 'line', data: { labels: lab(data.gscDaily), datasets: [
+    { label: 'Click', data: data.gscDaily.map((r) => r.clicks), borderColor: css('--accent'), backgroundColor: css('--accent'), pointRadius: 0, tension: .3, yAxisID: 'y' },
+    { label: 'Hiển thị', data: data.gscDaily.map((r) => r.impressions), borderColor: css('--amber'), backgroundColor: css('--amber'), pointRadius: 0, tension: .3, yAxisID: 'y1' },
+  ] }, options: opts(true) });
+}
+
+$('#flagTabs').addEventListener('click', (e) => { if (e.target.dataset.s) { flagStatus = e.target.dataset.s; renderFlags(); } });
+$('#flags').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  if (b.dataset.act === 'approve' && !confirm(`Chặn IP ${b.dataset.ip} trên các chiến dịch Google Ads Search/Display/Video?`)) return;
+  b.disabled = true;
+  const r = await fetch(`/api/flags/${encodeURIComponent(b.dataset.ip)}/${b.dataset.act}`, { method: 'POST' });
+  const j = await r.json(); toast(j.message || (j.ok ? 'Đã cập nhật' : 'Có lỗi'));
+  load();
+});
+$('#days').addEventListener('change', load);
+$('#syncBtn').addEventListener('click', async () => {
+  $('#syncBtn').disabled = true; $('#syncInfo').textContent = 'Đang đồng bộ…';
+  const r = await fetch('/api/sync', { method: 'POST' }); const j = await r.json();
+  $('#syncBtn').disabled = false; $('#syncInfo').textContent = ''; toast(j.message || 'Đồng bộ xong'); load();
+});
+load(); setInterval(load, 60_000);
+</script>
+</body>
+</html>

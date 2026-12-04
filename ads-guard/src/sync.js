@@ -1,0 +1,78 @@
+// Đồng bộ dữ liệu từ Google Ads / GA4 / Search Console + đẩy chuyển đổi offline.
+import { pathToFileURL } from 'node:url';
+import { config, enabled } from './config.js';
+import { openDb } from './db.js';
+import * as g from './google.js';
+
+const ymd = (d) => d.toISOString().slice(0, 10);
+const daysAgo = (n) => ymd(new Date(Date.now() + 7 * 3600_000 - n * 86400_000));
+
+function log(db, source, ok, message) {
+  db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run(source, ok ? 1 : 0, String(message).slice(0, 1000), Date.now());
+  console.log(`[sync] ${source}: ${ok ? 'OK' : 'LỖI'} — ${message}`);
+}
+
+async function step(db, source, isOn, fn) {
+  if (!isOn) return;
+  try { log(db, source, true, await fn()); } catch (e) { log(db, source, false, e.message); }
+}
+
+export async function runSync(db) {
+  const from = daysAgo(30), to = daysAgo(0);
+
+  await step(db, 'google_ads', enabled.ads, async () => {
+    const rows = await g.fetchAdsDaily(from, to);
+    const st = db.prepare(`INSERT OR REPLACE INTO ads_daily VALUES (:date,:campaign_id,:campaign_name,:channel,:status,:impressions,:clicks,:cost,:conversions,:conv_value,:invalid_clicks,:budget)`);
+    for (const r of rows) st.run(r);
+    return `${rows.length} dòng campaign/ngày`;
+  });
+
+  await step(db, 'ga4', enabled.ga4, async () => {
+    const rows = await g.fetchGa4Daily(from, to);
+    const st = db.prepare(`INSERT OR REPLACE INTO ga4_daily VALUES (:date,:channel,:sessions,:users,:engaged_sessions,:conversions,:revenue)`);
+    for (const r of rows) st.run(r);
+    return `${rows.length} dòng`;
+  });
+
+  // Search Console trễ ~2-3 ngày
+  await step(db, 'search_console', enabled.gsc, async () => {
+    const days = await g.fetchGscDaily(daysAgo(33), daysAgo(1));
+    const st = db.prepare(`INSERT OR REPLACE INTO gsc_daily VALUES (:date,:clicks,:impressions,:ctr,:position)`);
+    for (const r of days) st.run(r);
+    const qs = await g.fetchGscQueries(daysAgo(29), daysAgo(1));
+    db.exec('DELETE FROM gsc_queries');
+    const sq = db.prepare(`INSERT INTO gsc_queries VALUES (:query,:clicks,:impressions,:ctr,:position,:updated_at)`);
+    for (const q of qs) sq.run({ ...q, updated_at: Date.now() });
+    return `${days.length} ngày, ${qs.length} từ khóa`;
+  });
+
+  await step(db, 'offline_conversions', enabled.offlineConversions, async () => {
+    const pending = db.prepare(`SELECT * FROM conversions WHERE gclid IS NOT NULL AND gclid != '' AND uploaded_to_ads = 0 AND suspicious = 0 AND created_at < ? LIMIT 200`)
+      .all(Date.now() - 10 * 60_000); // chờ 10 phút để chắc gclid đã ghi nhận
+    if (!pending.length) return 'Không có chuyển đổi mới';
+    const res = await g.uploadClickConversions(pending);
+    const failedIdx = new Map();
+    for (const d of res.partialFailureError?.details || []) {
+      for (const e of d.errors || []) {
+        const idx = e.location?.fieldPathElements?.find((f) => f.fieldName === 'conversions')?.index;
+        if (idx !== undefined) failedIdx.set(idx, e.message);
+      }
+    }
+    const up = db.prepare('UPDATE conversions SET uploaded_to_ads = ?, upload_error = ? WHERE id = ?');
+    pending.forEach((c, i) => up.run(failedIdx.has(i) ? -1 : 1, failedIdx.get(i) || null, c.id));
+    return `Đẩy ${pending.length - failedIdx.size}/${pending.length} chuyển đổi`;
+  });
+}
+
+export function startSyncLoop(db) {
+  if (!enabled.oauth) { console.log('[sync] Chưa cấu hình Google OAuth — bỏ qua đồng bộ.'); return; }
+  const tick = () => runSync(db).catch((e) => console.error('[sync]', e));
+  tick();
+  setInterval(tick, config.syncIntervalMinutes * 60_000).unref();
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const db = openDb();
+  if (!enabled.oauth) console.log('Chưa cấu hình GOOGLE_CLIENT_ID / SECRET / REFRESH_TOKEN trong .env');
+  await runSync(db);
+}
