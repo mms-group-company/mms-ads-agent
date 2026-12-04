@@ -1,0 +1,10 @@
+{
+  "name": "mms-ads-agent",
+  "private": true,
+  "description": "Chạy ads-guard từ thư mục gốc (Railway/Render tự nhận diện)",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "npm --prefix ads-guard start",
+    "test": "npm --prefix ads-guard test"
+  }
+}
