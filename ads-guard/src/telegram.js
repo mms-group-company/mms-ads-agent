@@ -3,13 +3,14 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { anomalies } from './api.js';
 import { wastedTerms } from './terms.js';
+import { STATUSES, QUALITY, channelOf } from './leads.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const money = (v) => `${Math.round(v || 0).toLocaleString('vi-VN')} ₫`;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
 const vnHour = (ms = Date.now()) => new Date(ms + 7 * 3600_000).getUTCHours();
 
-export function makeTelegram({ db, settings, actions }) {
+export function makeTelegram({ db, settings, actions, leads }) {
   const enabled = () => !!(config.telegram.botToken && config.telegram.chatId);
 
   async function call(method, body, token = config.telegram.botToken) {
@@ -63,7 +64,7 @@ export function makeTelegram({ db, settings, actions }) {
     return {
       hasToken: !!config.telegram.botToken, botUsername: settings.get('_tgBotUsername') || '',
       chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', dailyHour: config.telegram.dailyHour,
-      buttons: !!settings.get('_tgWebhook'), enabled: enabled(),
+      buttons: !!settings.get('_tgWebhook'), enabled: enabled(), leadAlerts: config.leadAlerts,
     };
   }
 
@@ -81,12 +82,23 @@ export function makeTelegram({ db, settings, actions }) {
       await call('answerCallbackQuery', { callback_query_id: q.id, text: 'Không có quyền' }).catch(() => {});
       return ok();
     }
-    const [act, ip] = String(q.data || '').split('|');
+    const [act, ip, arg] = String(q.data || '').split('|');
+    const who = q.from?.first_name || q.from?.username || '';
+    if (act === 'ld' && leads) {
+      let text;
+      try { const l = leads.update(Number(ip), { status: arg }); text = `Đã chuyển lead #${l.id} sang "${STATUSES[l.status]}"`; }
+      catch (e) { text = e.message; }
+      await call('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});
+      await call('editMessageText', {
+        chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
+        text: `${q.message.text ? esc(q.message.text) : ''}\n\n${arg === 'junk' ? '🚫' : '📞'} <b>${esc(text)}</b>${who ? ` — ${esc(who)}` : ''}`,
+      }).catch(() => {});
+      return ok();
+    }
     const map = { ap: 'approve', rj: 'reject' };
     if (map[act] && ip) {
       const r = await actions.decideFlag(ip, map[act]);
       await call('answerCallbackQuery', { callback_query_id: q.id, text: r.message.slice(0, 190) }).catch(() => {});
-      const who = q.from?.first_name || q.from?.username || '';
       await call('editMessageText', {
         chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
         text: `${q.message.text ? esc(q.message.text) : ''}\n\n${r.ok ? (act === 'ap' ? '✅' : '➖') : '⚠️'} <b>${esc(r.message)}</b>${who ? ` — ${esc(who)}` : ''}`,
@@ -106,6 +118,35 @@ export function makeTelegram({ db, settings, actions }) {
       const markup = f.status === 'pending' ? { reply_markup: { inline_keyboard: [[{ text: '✅ Chặn trên Google Ads', callback_data: `ap|${f.ip}` }, { text: '❌ Bỏ qua', callback_data: `rj|${f.ip}` }]] } } : {};
       await send(text, markup);
       db.prepare('UPDATE ip_flags SET notified = 1 WHERE ip = ?').run(f.ip);
+    }
+  }
+
+  // ---- Lead mới: gửi ngay cho sale gọi ----
+  async function flushLeads() {
+    if (config.leadAlerts === 'off') { db.prepare('UPDATE leads SET notified = 1 WHERE notified = 0').run(); return; }
+    db.prepare('UPDATE leads SET notified = 1 WHERE notified = 0 AND created_at < ?').run(Date.now() - 6 * 3600_000); // không gửi dồn lead cũ
+    const rows = db.prepare(`SELECT l.*, m.campaign_name ads_campaign, m.keyword ads_keyword FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid
+      WHERE l.notified = 0 ORDER BY l.id LIMIT 10`).all();
+    for (const l of rows) {
+      db.prepare('UPDATE leads SET notified = 1 WHERE id = ?').run(l.id);
+      if (config.leadAlerts === 'good' && l.quality === 'spam') continue;
+      const reasons = JSON.parse(l.quality_reasons || '[]');
+      const icon = { ok: '✅', suspect: '⚠️', spam: '🚫', dup: '🔁' }[l.quality];
+      const camp = l.ads_campaign || l.utm_campaign, kw = l.ads_keyword || l.utm_term;
+      const extra = l.extra ? Object.entries(JSON.parse(l.extra)).slice(0, 4).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ') : '';
+      const lines = [
+        `🆕 <b>Lead mới${l.name ? ': ' + esc(l.name) : ''}</b>`,
+        l.phone ? `📞 <b>${esc(l.phone)}</b>` : null,
+        l.email ? `✉️ ${esc(l.email)}` : null,
+        l.message ? `📝 ${esc(l.message.slice(0, 400))}` : null,
+        extra ? `📋 ${extra}` : null,
+        `📍 ${esc(channelOf(l))}${camp ? ` · ${esc(camp)}` : ''}${kw ? ` · từ khóa "${esc(kw)}"` : ''}`,
+        `${icon} Chất lượng: <b>${QUALITY[l.quality]}</b>${reasons.length ? '\n' + reasons.slice(0, 4).map((r) => '• ' + esc(r)).join('\n') : ''}`,
+        dashUrl() ? `<a href="${esc(dashUrl())}/leads">Mở danh sách lead</a>` : null,
+      ].filter(Boolean).join('\n');
+      const markup = settings.get('_tgWebhook') ? { reply_markup: { inline_keyboard: [[
+        { text: '📞 Đã liên hệ', callback_data: `ld|${l.id}|contacted` }, { text: '🚫 Rác', callback_data: `ld|${l.id}|junk` }]] } } : {};
+      await send(lines, markup);
     }
   }
 
@@ -136,6 +177,10 @@ export function makeTelegram({ db, settings, actions }) {
       FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
       WHERE s.started_at >= ? AND s.started_at < ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`).get(config.fraudThreshold, dayStart, dayEnd);
     const pending = db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n;
+    const ld = db.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN quality IN ('ok','suspect') THEN 1 ELSE 0 END) ok, SUM(CASE WHEN quality = 'spam' THEN 1 ELSE 0 END) spam
+      FROM leads WHERE created_at >= ? AND created_at < ? AND source = 'web'`).get(dayStart, dayEnd);
+    const wonY = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(value),0) v FROM leads WHERE status = 'won' AND won_at >= ? AND won_at < ?").get(dayStart, dayEnd);
+    const fresh = db.prepare("SELECT COUNT(*) n FROM leads WHERE status = 'new' AND quality != 'spam' AND created_at > ?").get(now - 7 * 86400_000).n;
     const blocked = db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pushed' AND decided_at >= ?").get(dayStart).n;
     const wt = wastedTerms(db);
     const alerts = anomalies(db);
@@ -146,6 +191,9 @@ export function makeTelegram({ db, settings, actions }) {
       `🖱 Click: ${d.clicks.toLocaleString('vi-VN')} · CPC TB ${money(d.clicks ? d.cost / d.clicks : 0)}`,
       `🎯 Chuyển đổi (Ads): <b>${Math.round(d.conv * 10) / 10}</b>${d.conv ? ` · CPA ${money(d.cost / d.conv)}` : ''}${delta(d.conv, avg('conv'))}`,
       `🌐 Chuyển đổi website: ${(site.n || 0) - (site.s || 0)} hợp lệ${site.s ? `, ${site.s} nghi ảo` : ''}`,
+      ld.n ? `📥 Lead form: <b>${ld.ok || 0}</b> hợp lệ${ld.spam ? `, ${ld.spam} rác/ảo` : ''}${d.cost && ld.ok ? ` · ${money(d.cost / ld.ok)}/lead` : ''}` : null,
+      wonY.n ? `🏆 Chốt ${wonY.n} đơn: <b>${money(wonY.v)}</b>` : null,
+      fresh ? `☎️ ${fresh} lead chưa liên hệ (7 ngày)` : null,
       '',
       `🛡 Click QC về web: ${ads.n || 0}, nghi ảo <b>${ads.bad || 0}</b>${ads.n ? ` (${Math.round((ads.bad || 0) / ads.n * 100)}%)` : ''}`,
       `🚫 IP đã chặn hôm qua: ${blocked} · ⏳ chờ duyệt: <b>${pending}</b>`,
@@ -165,7 +213,7 @@ export function makeTelegram({ db, settings, actions }) {
 
   async function tick() {
     if (!enabled()) return;
-    try { await flushFlags(); await flushAnomalies(); await maybeDaily(); }
+    try { await flushLeads(); await flushFlags(); await flushAnomalies(); await maybeDaily(); }
     catch (e) { console.error('[telegram]', e.message); }
   }
 
@@ -173,7 +221,8 @@ export function makeTelegram({ db, settings, actions }) {
     setInterval(tick, 60_000).unref();
     // Lúc mới bật Telegram: không gửi dồn các IP cũ
     db.prepare('UPDATE ip_flags SET notified = 1 WHERE notified = 0 AND last_seen < ?').run(Date.now() - 86400_000);
+    db.prepare('UPDATE leads SET notified = 1 WHERE notified = 0 AND created_at < ?').run(Date.now() - 6 * 3600_000);
   }
 
-  return { enabled, status, connectBot, detectChat, setupWebhook, handleWebhook, send, dailyText, tick, start, flushFlags };
+  return { enabled, status, connectBot, detectChat, setupWebhook, handleWebhook, send, dailyText, tick, start, flushFlags, flushLeads };
 }

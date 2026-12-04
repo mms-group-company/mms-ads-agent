@@ -192,7 +192,7 @@ export async function excludeIpInAds(ip) {
 }
 
 // Đẩy chuyển đổi website về Google Ads theo GCLID
-export async function uploadClickConversions(convs) {
+export async function uploadClickConversions(convs, action = config.ads.conversionAction) {
   const fmt = (ms) => {
     // Định dạng yyyy-mm-dd hh:mm:ss+07:00 theo giờ Việt Nam
     const d = new Date(ms + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
@@ -202,7 +202,7 @@ export async function uploadClickConversions(convs) {
     partialFailure: true,
     conversions: convs.map((c) => ({
       gclid: c.gclid,
-      conversionAction: config.ads.conversionAction,
+      conversionAction: action,
       conversionDateTime: fmt(c.created_at),
       conversionValue: c.value || 0,
       currencyCode: c.currency || 'VND',
@@ -338,10 +338,18 @@ export async function listUploadConversionActions() {
   return rows.map((r) => ({ resourceName: r.conversionAction.resourceName, name: r.conversionAction.name, primary: !!r.conversionAction.primaryForGoal }));
 }
 
-export async function createUploadConversionAction(name = 'Ads Guard - Chuyển đổi website') {
+// GCLID → chiến dịch / từ khóa của 1 ngày (click_view chỉ cho truy vấn từng ngày)
+export async function fetchClickView(date) {
+  const rows = await adsQuery(`SELECT click_view.gclid, click_view.keyword_info.text, click_view.keyword_info.match_type,
+      campaign.id, campaign.name, ad_group.name, segments.date FROM click_view WHERE segments.date = '${date}'`);
+  return rows.map((r) => ({ gclid: r.clickView?.gclid, date: r.segments?.date, campaign_id: String(r.campaign?.id || ''), campaign_name: r.campaign?.name,
+    ad_group_name: r.adGroup?.name || '', keyword: r.clickView?.keywordInfo?.text || '', match_type: r.clickView?.keywordInfo?.matchType || '' }));
+}
+
+export async function createUploadConversionAction(name = 'Ads Guard - Chuyển đổi website', category = 'SUBMIT_LEAD_FORM') {
   const j = await gfetch(`${adsBase()}/conversionActions:mutate`, {
     operations: [{ create: {
-      name, type: 'UPLOAD_CLICKS', category: 'SUBMIT_LEAD_FORM', status: 'ENABLED',
+      name, type: 'UPLOAD_CLICKS', category, status: 'ENABLED',
       countingType: 'ONE_PER_CLICK', primaryForGoal: false,
       valueSettings: { defaultValue: 0, alwaysUseDefaultValue: false },
     } }],

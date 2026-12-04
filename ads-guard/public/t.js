@@ -1,6 +1,8 @@
 /*! ads-guard tracker — gắn vào mọi trang:
  *  <script src="https://track.ten-mien-cua-sep.vn/t.js" async></script>
  *  Ghi chuyển đổi thủ công:  adsGuard('conversion', 'dat_hang', { value: 1500000 })
+ *  Ghi lead thủ công:        adsGuard('lead', { name: 'A', phone: '0912345678', message: '...' })
+ *  Không lấy nội dung form: thêm data-ag-nolead vào thẻ <form>.
  *  Tắt tự bắt form/điện thoại/Zalo: thêm data-auto="0" vào thẻ script.
  */
 (function () {
@@ -89,14 +91,45 @@
     if (sent[key] && Date.now() - sent[key] < 5000) return; // chống bắn trùng
     sent[key] = Date.now();
     var u = {}; try { u = JSON.parse(getCookie('_ag_utm') || '{}'); } catch (e) { }
-    send('conv', { name: name, value: opts.value || 0, currency: opts.currency || 'VND', gclid: getCookie('_ag_gclid') || null, utm: u, meta: opts.meta || null });
+    send('conv', { name: name, value: opts.value || 0, currency: opts.currency || 'VND', gclid: getCookie('_ag_gclid') || null, utm: u, meta: opts.meta || null, lead: opts.lead || null });
+  }
+
+  // ---- Lấy thông tin khách từ form (tên, SĐT, email, nội dung) — bỏ qua mật khẩu, thẻ, OTP ----
+  var SKIP = /pass|card|cvv|cvc|otp|token|captcha|csrf|nonce|cmnd|cccd|cmt|bank|stk|so_?tk|account_?no/i;
+  var focusAt = {};
+  document.addEventListener('focusin', function (e) {
+    var f = e.target && e.target.form; if (!f) return;
+    var k = f.id || f.getAttribute('name') || f.action || 'f';
+    if (!focusAt[k]) focusAt[k] = Date.now();
+  }, true);
+  function readForm(f) {
+    var lead = { extra: {} }, n = 0;
+    var els = f.elements || [];
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], type = (el.type || '').toLowerCase(), v = el.value;
+      if (!v || /^(password|hidden|file|submit|button|reset|image)$/.test(type)) continue;
+      if ((type === 'checkbox' || type === 'radio') && !el.checked) continue;
+      var key = [el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label'), el.getAttribute('autocomplete')].join(' ').toLowerCase();
+      if (SKIP.test(key)) continue;
+      v = String(v).slice(0, 2000);
+      if (!lead.phone && (type === 'tel' || /phone|sdt|s\u1ed1 \u0111i\u1ec7n|so.?dien|dien.?thoai|\u0111i\u1ec7n tho\u1ea1i|mobile|tel\b|hotline|s\u0111t/.test(key)) && /\d{6,}/.test(v.replace(/\D/g, ''))) lead.phone = v;
+      else if (!lead.email && (type === 'email' || /mail/.test(key)) && v.indexOf('@') > 0) lead.email = v;
+      else if (!lead.name && el.tagName !== 'TEXTAREA' && /name|\bten\b|t\u00ean|h\u1ecd|ho.?ten|fullname/.test(key) && !/company|cong.?ty|c\u00f4ng ty|user/.test(key)) lead.name = v;
+      else if (!lead.message && (el.tagName === 'TEXTAREA' || /message|noi.?dung|n\u1ed9i dung|ghi.?chu|ghi ch\u00fa|note|yeu.?cau|y\u00eau c\u1ea7u|content|comment|tin.?nhan/.test(key))) lead.message = v;
+      else if (n < 8 && el.name && !/^(_|g-recaptcha|wpcf7|action|utm_|gclid)/.test(el.name)) { lead.extra[el.name.slice(0, 60)] = v.slice(0, 300); n++; }
+    }
+    var k = f.id || f.getAttribute('name') || f.action || 'f';
+    if (focusAt[k]) lead.fill_ms = Date.now() - focusAt[k];
+    lead.form = f.id || f.getAttribute('name') || f.getAttribute('action') || '';
+    return lead;
   }
 
   if (AUTO) {
     document.addEventListener('submit', function (e) {
       var f = e.target; if (!f || f.getAttribute('data-ag-ignore') !== null) return;
-      if (f.querySelector('input[type=email],input[type=tel],input[name*=phone],input[name*=sdt],input[name*=email]')) {
-        conversion(f.getAttribute('data-ag-name') || 'form_submit', { meta: { form: f.id || f.getAttribute('name') || f.action } });
+      var lead = f.getAttribute('data-ag-nolead') !== null ? null : readForm(f);
+      if ((lead && (lead.phone || lead.email)) || f.querySelector('input[type=email],input[type=tel],input[name*=phone],input[name*=sdt],input[name*=email]')) {
+        conversion(f.getAttribute('data-ag-name') || 'form_submit', { meta: { form: f.id || f.getAttribute('name') || f.action }, lead: lead });
       }
     }, true);
     document.addEventListener('click', function (e) {
@@ -109,6 +142,9 @@
   }
 
   var q = (window.adsGuard && window.adsGuard.q) || [];
-  window.adsGuard = function (cmd, a, b2) { if (cmd === 'conversion') conversion(a, b2); };
+  window.adsGuard = function (cmd, a, b2) {
+    if (cmd === 'conversion') conversion(a, b2);
+    else if (cmd === 'lead') conversion((a && a.conversion) || 'lead', { value: a && a.value, lead: a || {} });
+  };
   q.forEach(function (args) { window.adsGuard.apply(null, args); });
 })();

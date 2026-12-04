@@ -65,7 +65,7 @@ export function summary(db, days = 30) {
 
   return {
     days, threshold: config.fraudThreshold,
-    enabled: { ads: enabled.ads, ga4: enabled.ga4, gsc: enabled.gsc, offlineConversions: enabled.offlineConversions,
+    enabled: { ads: enabled.ads, ga4: enabled.ga4, gsc: enabled.gsc, offlineConversions: enabled.offlineConversions, wonLeads: enabled.ads && !!config.ads.wonConversionAction,
       adsScript: !!db.prepare("SELECT 1 FROM sync_log WHERE source = 'google_ads_script' LIMIT 1").get() },
     kpi: {
       cost: adCost, clicks: adClicks, impressions: totals(adsDaily, 'impressions'),

@@ -33,6 +33,21 @@ export function saveSearchTerms(db, rows) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// GCLID → chiến dịch / nhóm QC / từ khóa (để biết lead đến từ từ khóa nào)
+export function saveGclidMap(db, rows) {
+  const st = db.prepare('INSERT OR REPLACE INTO gclid_map VALUES (?,?,?,?,?,?,?)');
+  db.exec('BEGIN');
+  try {
+    for (const r of rows) {
+      if (!r.gclid) continue;
+      st.run(String(r.gclid).slice(0, 200), String(r.date || '').slice(0, 10), String(r.campaign_id || ''), String(r.campaign_name || '').slice(0, 300),
+        String(r.ad_group_name || '').slice(0, 300), String(r.keyword || '').slice(0, 300), String(r.match_type || '').slice(0, 20));
+    }
+    db.prepare('DELETE FROM gclid_map WHERE date < ?').run(new Date(Date.now() - 100 * 86400_000).toISOString().slice(0, 10));
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 let running = null;
 // Không chạy chồng 2 lượt đồng bộ cùng lúc
 export function runSync(db) {
@@ -54,6 +69,12 @@ async function doSync(db) {
     const rows = await g.fetchSearchTerms();
     saveSearchTerms(db, rows);
     return `${rows.length} cụm từ tìm kiếm`;
+  });
+
+  await step(db, 'click_view', enabled.ads, async () => {
+    const rows = [...await g.fetchClickView(daysAgo(0)), ...await g.fetchClickView(daysAgo(1))];
+    saveGclidMap(db, rows);
+    return `${rows.length} click (GCLID → từ khóa)`;
   });
 
   await step(db, 'ga4', enabled.ga4, async () => {
@@ -80,17 +101,34 @@ async function doSync(db) {
       .all(Date.now() - 10 * 60_000); // chờ 10 phút để chắc gclid đã ghi nhận
     if (!pending.length) return 'Không có chuyển đổi mới';
     const res = await g.uploadClickConversions(pending);
-    const failedIdx = new Map();
-    for (const d of res.partialFailureError?.details || []) {
-      for (const e of d.errors || []) {
-        const idx = e.location?.fieldPathElements?.find((f) => f.fieldName === 'conversions')?.index;
-        if (idx !== undefined) failedIdx.set(idx, e.message);
-      }
-    }
+    const failedIdx = failures(res);
     const up = db.prepare('UPDATE conversions SET uploaded_to_ads = ?, upload_error = ? WHERE id = ?');
     pending.forEach((c, i) => up.run(failedIdx.has(i) ? -1 : 1, failedIdx.get(i) || null, c.id));
     return `Đẩy ${pending.length - failedIdx.size}/${pending.length} chuyển đổi`;
   });
+
+  // Đơn chốt (lead Chốt đơn) kèm doanh thu thật
+  await step(db, 'won_leads', enabled.ads && !!config.ads.wonConversionAction, async () => {
+    const pending = db.prepare(`SELECT id, gclid, value, won_at AS created_at, created_at AS lead_at FROM leads WHERE status = 'won' AND won_uploaded = 0
+      AND gclid IS NOT NULL AND gclid != '' AND won_at < ? AND created_at > ? LIMIT 200`).all(Date.now() - 10 * 60_000, Date.now() - 85 * 86400_000);
+    if (!pending.length) return 'Không có đơn chốt mới';
+    const res = await g.uploadClickConversions(pending.map((p) => ({ ...p, created_at: Math.max(p.created_at, p.lead_at + 60_000), currency: 'VND' })), config.ads.wonConversionAction);
+    const failedIdx = failures(res);
+    const up = db.prepare('UPDATE leads SET won_uploaded = ?, won_upload_error = ? WHERE id = ?');
+    pending.forEach((c, i) => up.run(failedIdx.has(i) ? -1 : 1, failedIdx.get(i) || null, c.id));
+    return `Đẩy ${pending.length - failedIdx.size}/${pending.length} đơn chốt`;
+  });
+}
+
+function failures(res) {
+  const failedIdx = new Map();
+  for (const d of res.partialFailureError?.details || []) {
+    for (const e of d.errors || []) {
+      const idx = e.location?.fieldPathElements?.find((f) => f.fieldName === 'conversions')?.index;
+      if (idx !== undefined) failedIdx.set(idx, e.message);
+    }
+  }
+  return failedIdx;
 }
 
 // Luôn chạy vòng lặp; mỗi lượt tự kiểm tra đã kết nối chưa (cài đặt có thể đổi trên trang quản trị)

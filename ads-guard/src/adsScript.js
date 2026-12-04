@@ -2,9 +2,9 @@
 // Script mỗi giờ: gửi số liệu chiến dịch về đây + lấy danh sách IP đã duyệt để tự chặn.
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { saveSearchTerms } from './sync.js';
+import { saveSearchTerms, saveGclidMap } from './sync.js';
 
-export const SCRIPT_VERSION = 2;
+export const SCRIPT_VERSION = 3;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -60,6 +60,7 @@ export function makeAdsScript({ db, settings }) {
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
       if (Array.isArray(b.terms)) saveSearchTerms(db, b.terms.slice(0, 50000));
+      if (Array.isArray(b.clicks)) saveGclidMap(db, b.clicks.slice(0, 50000));
       settings.set({ _scriptVersion: String(Number(b.version) || 1), _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
       db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
       json(res, 200, { ok: true, received: rows.length }); return true;
@@ -83,19 +84,35 @@ export function makeAdsScript({ db, settings }) {
       for (const r of Array.isArray(b.results) ? b.results : []) up.run(r.ok ? 'pushed' : 'push_failed', String(r.message || '').slice(0, 500), Date.now(), Number(r.id));
       json(res, 200, { ok: true }); return true;
     }
-    // Chuyển đổi website có GCLID, chờ ≥ 3 giờ để Google kịp ghi nhận lượt click
+    // Chuyển đổi website có GCLID (chờ ≥ 3 giờ để Google kịp ghi nhận lượt click) + đơn chốt kèm doanh thu
     if (url.pathname === '/api/ads-script/conversions' && req.method === 'GET') {
-      if (settings.get('offlineViaScript') !== '1') { json(res, 200, { enabled: false, items: [] }); return true; }
-      const rows = db.prepare(`SELECT id, gclid, value, currency, created_at FROM conversions
-        WHERE gclid IS NOT NULL AND gclid != '' AND suspicious = 0 AND uploaded_to_ads = 0 AND created_at < ? AND created_at > ? ORDER BY created_at LIMIT 2000`)
-        .all(Date.now() - 3 * 3600_000, Date.now() - 85 * 86400_000);
-      const fmt = (ms) => new Date(ms + 7 * 3600_000).toISOString().replace(/[-:]/g, '').replace('T', ' ').slice(0, 15); // yyyyMMdd HHmmss (giờ VN)
-      json(res, 200, { enabled: true, name: config.offlineConvName, items: rows.map((r) => ({ id: r.id, gclid: r.gclid, time: `${fmt(r.created_at)} Asia/Ho_Chi_Minh`, value: r.value || 0, currency: r.currency || 'VND' })) });
+      const conv = settings.get('offlineViaScript') === '1';
+      const won = settings.get('wonViaScript') === '1' && Number(settings.get('_scriptVersion') || 1) >= 3;
+      if (!conv && !won) { json(res, 200, { enabled: false, items: [] }); return true; }
+      const fmt = (ms) => `${new Date(ms + 7 * 3600_000).toISOString().replace(/[-:]/g, '').replace('T', ' ').slice(0, 15)} Asia/Ho_Chi_Minh`; // yyyyMMdd HHmmss (giờ VN)
+      const items = [];
+      if (conv) {
+        const rows = db.prepare(`SELECT id, gclid, value, currency, created_at FROM conversions
+          WHERE gclid IS NOT NULL AND gclid != '' AND suspicious = 0 AND uploaded_to_ads = 0 AND created_at < ? AND created_at > ? ORDER BY created_at LIMIT 2000`)
+          .all(Date.now() - 3 * 3600_000, Date.now() - 85 * 86400_000);
+        for (const r of rows) items.push({ id: r.id, gclid: r.gclid, name: config.offlineConvName, time: fmt(r.created_at), value: r.value || 0, currency: r.currency || 'VND' });
+      }
+      if (won) {
+        const rows = db.prepare(`SELECT id, gclid, value, won_at, created_at FROM leads WHERE status = 'won' AND won_uploaded = 0 AND gclid IS NOT NULL AND gclid != ''
+          AND won_at < ? AND created_at > ? ORDER BY won_at LIMIT 1000`).all(Date.now() - 3 * 3600_000, Date.now() - 85 * 86400_000);
+        for (const r of rows) items.push({ id: 'L' + r.id, gclid: r.gclid, name: config.wonConvName, time: fmt(Math.max(r.won_at, r.created_at + 60_000)), value: r.value || 0, currency: 'VND' });
+      }
+      json(res, 200, { enabled: true, name: config.offlineConvName, items });
       return true;
     }
     if (url.pathname === '/api/ads-script/conversion-result' && req.method === 'POST') {
       const up = db.prepare('UPDATE conversions SET uploaded_to_ads = ?, upload_error = ? WHERE id = ?');
-      for (const id of Array.isArray(b.ids) ? b.ids.slice(0, 5000) : []) up.run(b.ok ? 1 : -1, b.ok ? null : String(b.message || '').slice(0, 300), Number(id));
+      const upL = db.prepare('UPDATE leads SET won_uploaded = ?, won_upload_error = ? WHERE id = ?');
+      const err = b.ok ? null : String(b.message || '').slice(0, 300);
+      for (const id of Array.isArray(b.ids) ? b.ids.slice(0, 5000) : []) {
+        if (/^L\d+$/.test(String(id))) upL.run(b.ok ? 1 : -1, err, Number(String(id).slice(1)));
+        else up.run(b.ok ? 1 : -1, err, Number(id));
+      }
       json(res, 200, { ok: true }); return true;
     }
     json(res, 404, { error: 'not found' }); return true;
@@ -115,7 +132,8 @@ const SCRIPT = `/**
  * - Gửi số liệu 30 ngày của các chiến dịch + cụm từ tìm kiếm về Ads Guard
  * - Chặn (loại trừ) các IP / dải IP click ảo đã được duyệt
  * - Thêm từ khóa phủ định đã được duyệt
- * - Tải chuyển đổi website (theo GCLID) về Google Ads nếu đã bật trong Ads Guard
+ * - Tải chuyển đổi website và đơn chốt kèm doanh thu (theo GCLID) về Google Ads nếu đã bật trong Ads Guard
+ * - Gửi GCLID → chiến dịch / từ khóa để biết lead đến từ từ khóa nào
  * KHÔNG chia sẻ đoạn mã này: nó chứa khóa riêng của hệ thống.
  */
 var SERVER = '__SERVER__';
@@ -177,8 +195,22 @@ function sendReport() {
       cost: Number(t.metrics.costMicros || 0) / 1e6, conversions: Number(t.metrics.conversions || 0)
     });
   }
-  var out = call('/api/ads-script/report', 'post', { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms: terms });
-  Logger.log('Đã gửi ' + out.received + ' dòng số liệu, ' + terms.length + ' cụm từ tìm kiếm về Ads Guard');
+  var clicks = [];
+  try {
+    for (var d = 0; d < 2; d++) {
+      var day = Utilities.formatDate(new Date(Date.now() - d * 86400000), tz, 'yyyy-MM-dd');
+      var cv = AdsApp.search(
+        "SELECT click_view.gclid, click_view.keyword_info.text, click_view.keyword_info.match_type, campaign.id, campaign.name, ad_group.name, segments.date " +
+        "FROM click_view WHERE segments.date = '" + day + "'");
+      while (cv.hasNext() && clicks.length < 20000) {
+        var c = cv.next(), kw = c.clickView.keywordInfo || {};
+        clicks.push({ gclid: c.clickView.gclid, date: c.segments.date, campaign_id: c.campaign.id, campaign_name: c.campaign.name,
+          ad_group_name: c.adGroup ? c.adGroup.name : '', keyword: kw.text || '', match_type: kw.matchType || '' });
+      }
+    }
+  } catch (e) { Logger.log('Không lấy được click_view: ' + e); }
+  var out = call('/api/ads-script/report', 'post', { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms: terms, clicks: clicks });
+  Logger.log('Đã gửi ' + out.received + ' dòng số liệu, ' + terms.length + ' cụm từ tìm kiếm, ' + clicks.length + ' click về Ads Guard');
 }
 
 function blockApprovedIps() {
@@ -242,7 +274,7 @@ function uploadConversions() {
     upload.forOfflineConversions();
     for (var i = 0; i < data.items.length; i++) {
       var c = data.items[i];
-      upload.append({ 'Google Click ID': c.gclid, 'Conversion Name': data.name, 'Conversion Time': c.time,
+      upload.append({ 'Google Click ID': c.gclid, 'Conversion Name': c.name || data.name, 'Conversion Time': c.time,
         'Conversion Value': c.value, 'Conversion Currency': c.currency });
       ids.push(c.id);
     }

@@ -88,6 +88,36 @@ export function openDb(file = config.dbPath) {
       status TEXT DEFAULT 'approved', result TEXT, created_at INTEGER, done_at INTEGER,
       UNIQUE (campaign_id, text, match_type)
     );
+    -- Khách hàng tiềm năng (lead) từ form website hoặc nhập tay
+    CREATE TABLE IF NOT EXISTS leads (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conv_id INTEGER, session_id TEXT, visitor_id TEXT, ip TEXT, fingerprint TEXT,
+      name TEXT, phone TEXT, email TEXT, message TEXT, extra TEXT, form TEXT, page_url TEXT,
+      source TEXT,                       -- web | call | zalo | other (nhập tay)
+      gclid TEXT, utm_source TEXT, utm_campaign TEXT, utm_term TEXT, referrer TEXT,
+      created_at INTEGER,
+      quality TEXT DEFAULT 'ok',         -- ok | suspect | spam | dup
+      quality_score INTEGER DEFAULT 0, quality_reasons TEXT DEFAULT '[]',
+      status TEXT DEFAULT 'new',         -- new | contacted | won | lost | junk
+      value REAL DEFAULT 0, note TEXT, updated_at INTEGER, won_at INTEGER,
+      won_uploaded INTEGER DEFAULT 0, won_upload_error TEXT,
+      notified INTEGER DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_leads_time ON leads(created_at);
+    CREATE INDEX IF NOT EXISTS idx_leads_phone ON leads(phone);
+    -- GCLID → chiến dịch / từ khóa (lấy từ click_view của Google Ads)
+    CREATE TABLE IF NOT EXISTS gclid_map (
+      gclid TEXT PRIMARY KEY, date TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_name TEXT, keyword TEXT, match_type TEXT
+    );
+    -- Giám sát website
+    CREATE TABLE IF NOT EXISTS monitor_checks (
+      url TEXT, at INTEGER, ok INTEGER, status INTEGER, ms INTEGER, error TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_mon ON monitor_checks(url, at);
+    CREATE TABLE IF NOT EXISTS monitor_state (
+      url TEXT PRIMARY KEY, up INTEGER DEFAULT 1, fails INTEGER DEFAULT 0, slow INTEGER DEFAULT 0,
+      since INTEGER, last_at INTEGER, last_status INTEGER, last_ms INTEGER, last_error TEXT
+    );
     -- Chống gửi trùng cảnh báo Telegram
     CREATE TABLE IF NOT EXISTS alerts_sent (key TEXT PRIMARY KEY, at INTEGER);
     -- Cài đặt nhập từ trang quản trị

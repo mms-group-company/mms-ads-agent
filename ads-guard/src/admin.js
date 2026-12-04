@@ -3,11 +3,12 @@ import crypto from 'node:crypto';
 import { config, enabled } from './config.js';
 import * as g from './google.js';
 import { parseCookies, publicBaseUrl, isHttps } from './auth.js';
+import { monitorTargets } from './monitor.js';
 
 const mask = (s) => (s ? `••••${String(s).slice(-4)}` : '');
 const ipRe = /^[0-9a-fA-F:.]+$/;
 
-export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, telegram }) {
+export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, telegram, monitor }) {
   const redirectUri = (req) => `${publicBaseUrl(req)}/oauth/callback`;
   const syncSoon = () => { if (enabled.oauth) runSync(db).catch(() => {}); };
 
@@ -35,11 +36,13 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       ga4: { id: config.ga4PropertyId, name: config.ga4PropertyName || '' },
       gsc: { url: config.gscSiteUrl },
       adsScript: { ...adsScript.status(), code: adsScript.code(base) },
-      ads: { hasDevToken: !!config.ads.developerToken, devTokenMasked: mask(config.ads.developerToken), customerId: config.ads.customerId, customerName: config.ads.customerName || '', loginCustomerId: config.ads.loginCustomerId, conversionAction: config.ads.conversionAction },
+      ads: { hasDevToken: !!config.ads.developerToken, devTokenMasked: mask(config.ads.developerToken), customerId: config.ads.customerId, customerName: config.ads.customerName || '', loginCustomerId: config.ads.loginCustomerId, conversionAction: config.ads.conversionAction, wonConversionAction: config.ads.wonConversionAction },
       tracking: { snippet: `<script src="${base}/t.js" async></script>`, allowedOrigins: config.allowedOrigins.join(', '), sites },
       fraud: { threshold: config.fraudThreshold, whitelist: [...config.whitelistIps].join(', '), timezones: config.expectedTimezones.join(', '), autoApprove: config.autoApproveScore, blockRanges: config.blockRanges },
       telegram: telegram.status(),
-      offline: { viaScript: settings.get('offlineViaScript') === '1', name: config.offlineConvName },
+      offline: { viaScript: settings.get('offlineViaScript') === '1', name: config.offlineConvName, wonViaScript: settings.get('wonViaScript') === '1', wonName: config.wonConvName },
+      leads: { alerts: config.leadAlerts },
+      monitor: { on: config.monitorOn, urls: config.monitorUrls.join('\n'), targets: monitorTargets(db) },
       myIp: clientIp(req),
     };
     s.checklist = [
@@ -78,6 +81,27 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       v['ads.conversionAction'] = '';
     }
     if ('conversionAction' in body) v['ads.conversionAction'] = str(body.conversionAction, 200);
+    if ('wonConversionAction' in body) v['ads.wonConversionAction'] = str(body.wonConversionAction, 200);
+    if ('wonViaScript' in body) v.wonViaScript = body.wonViaScript ? '1' : '0';
+    if ('wonConvName' in body) {
+      const n = str(body.wonConvName, 100);
+      if (!n) throw new Error('Tên hành động chốt đơn không được trống');
+      if (n === (v.offlineConvName || config.offlineConvName)) throw new Error('Tên hành động chốt đơn phải khác tên hành động chuyển đổi website');
+      v.wonConvName = n;
+    }
+    if ('leadAlerts' in body) {
+      if (!['all', 'good', 'off'].includes(body.leadAlerts)) throw new Error('Lựa chọn báo lead không hợp lệ');
+      v.leadAlerts = body.leadAlerts;
+    }
+    if ('monitorOn' in body) v.monitorOn = body.monitorOn ? '1' : '0';
+    if ('monitorUrls' in body) {
+      const urls = str(body.monitorUrls, 5000).split(/[\s,]+/).filter(Boolean).slice(0, 10).map((u) => {
+        let x; try { x = new URL(/^https?:\/\//.test(u) ? u : `https://${u}`); } catch { throw new Error(`Địa chỉ không hợp lệ: ${u}`); }
+        if (!/^https?:$/.test(x.protocol)) throw new Error(`Địa chỉ không hợp lệ: ${u}`);
+        return x.href;
+      });
+      v.monitorUrls = urls.join(',');
+    }
     if ('allowedOrigins' in body) {
       const origins = str(body.allowedOrigins, 2000).split(/[\s,]+/).filter(Boolean).map((o) => {
         const u = new URL(/^https?:\/\//.test(o) ? o : `https://${o}`);
@@ -149,7 +173,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
 
     // ----- Mọi thứ phía dưới cần đăng nhập -----
     const isApi = p.startsWith('/api/');
-    const adminPaths = ['/', '/dashboard', '/settings', '/oauth/start', '/oauth/callback', '/chart.umd.js'];
+    const adminPaths = ['/', '/dashboard', '/settings', '/leads', '/oauth/start', '/oauth/callback', '/chart.umd.js'];
     if (!isApi && !adminPaths.includes(p)) return false;
     if (!auth.isAuthed(req)) {
       if (isApi) json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' });
@@ -212,8 +236,14 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     }
     if (p === '/api/ads/conversion-action' && req.method === 'POST') {
       try {
-        const rn = await g.createUploadConversionAction();
-        settings.set({ 'ads.conversionAction': rn });
+        const b = await readJson(req);
+        if (b.kind === 'won') {
+          const rn = await g.createUploadConversionAction(config.wonConvName, 'CONVERTED_LEAD');
+          settings.set({ 'ads.wonConversionAction': rn });
+        } else {
+          const rn = await g.createUploadConversionAction();
+          settings.set({ 'ads.conversionAction': rn });
+        }
         json(res, 200, state(req));
       } catch (e) { fail(res, e); }
       return true;

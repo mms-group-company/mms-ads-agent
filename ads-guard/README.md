@@ -74,6 +74,17 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
   (miễn phí, tuyển dụng, là gì…), cụm 2–3 từ lặp lại chưa từng ra đơn → bấm **Phủ định** để thêm vào Google Ads.
 - **Đẩy chuyển đổi về Google Ads không cần token**: bật trong Cài đặt → mục 5 → Cách 1; Google Ads Script tải lên theo GCLID mỗi giờ.
 
+- **Quản lý lead** (`/leads`): form khách gửi trên web (tên, SĐT, email, nội dung) tự thành lead, biết đến từ chiến dịch /
+  **từ khóa** nào (qua GCLID). Sale chuyển trạng thái Mới → Đã liên hệ → Chốt đơn (nhập giá trị) / Không mua / Rác; thêm lead
+  gọi điện/Zalo bằng tay; tải Excel. Báo **lead mới vào Telegram** kèm SĐT, nút "Đã liên hệ" / "Rác".
+- **Gửi đơn chốt kèm doanh thu về Google Ads** (Script v3 hoặc API) → Google tối ưu theo khách mua thật.
+- **Chống lead ảo**: SĐT sai định dạng / dãy số giả, email tạm, tên vô nghĩa, nội dung chứa link, điền form < 2,5 giây,
+  không thao tác, cùng thiết bị gửi liên tục, IP click ảo. Lead ảo và lead trùng SĐT **không** được đẩy về Google Ads.
+  Không lấy mật khẩu, số thẻ, OTP, CCCD; thêm `data-ag-nolead` vào `<form>` để không lấy nội dung form đó.
+- **Giám sát website & tracking** (mục 8): kiểm tra trang đích mỗi 5 phút, báo Telegram khi sập / chậm / hoạt động lại;
+  phát hiện mã theo dõi ngừng gửi dữ liệu, click bị mất GCLID, có khách nhưng 0 chuyển đổi (form hỏng);
+  **đối chiếu chuyển đổi Google Ads ↔ GA4 ↔ website** để phát hiện đếm trùng / đếm thiếu.
+
 Google Ads Script có phiên bản; khi hệ thống báo có bản mới, sao chép mã và dán đè vào tập lệnh trong Google Ads.
 
 ## 4. Cách chấm điểm click ảo

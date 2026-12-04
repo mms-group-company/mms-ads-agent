@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khách hàng tiềm năng</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  a { color: var(--accent); }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input, textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.sm { padding: 3px 8px; font-size: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .kpi .label { color: var(--muted); font-size: 12px; }
+  .kpi .val { font-size: 22px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .who b { font-size: 15px; }
+  .phone { font-weight: 600; font-size: 15px; text-decoration: none; }
+  .msgtxt { max-width: 360px; white-space: pre-wrap; word-break: break-word; margin-top: 4px; }
+  ul.reasons { margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
+  tr.spam td { opacity: .6; }
+  tr.new td:first-child { box-shadow: inset 3px 0 var(--accent); }
+  .empty { color: var(--muted); padding: 16px 0; }
+  .grow { flex: 1 1 200px; }
+  .addform { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 12px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 700px) {
+    thead { display: none; }
+    #leads tr { display: block; border-bottom: 1px solid var(--line); padding: 8px 0; }
+    #leads td { display: block; border: 0; padding: 3px 0; }
+    #leads td[data-l]::before { content: attr(data-l) ': '; color: var(--muted); font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>👥 Khách hàng tiềm năng</h1>
+  <div class="row">
+    <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
+    <a href="/settings" style="text-decoration:none"><button>⚙️ Cài đặt</button></a>
+  </div>
+</header>
+<main>
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="tabs" id="statusTabs">
+        <button data-s="" class="active">Tất cả</button><button data-s="new">Mới</button><button data-s="contacted">Đã liên hệ</button>
+        <button data-s="won">Chốt đơn</button><button data-s="lost">Không mua</button><button data-s="junk">Rác</button>
+      </div>
+      <div class="row">
+        <select id="days"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option><option value="365">1 năm</option></select>
+        <select id="quality"><option value="">Mọi chất lượng</option><option value="valid">Hợp lệ</option><option value="ok">Tốt</option><option value="suspect">Nghi ngờ</option><option value="spam">Rác/ảo</option><option value="dup">Trùng</option></select>
+        <input id="q" class="grow" placeholder="Tìm tên, SĐT, nội dung…">
+        <button id="csv">⬇ Tải Excel</button>
+      </div>
+    </div>
+    <details style="margin-top:12px"><summary>+ Thêm lead thủ công (khách gọi điện, nhắn Zalo…)</summary>
+      <div class="addform">
+        <input id="aName" placeholder="Tên khách">
+        <input id="aPhone" placeholder="Số điện thoại" inputmode="tel">
+        <select id="aSource"><option value="call">Gọi điện</option><option value="zalo">Zalo</option><option value="other">Khác</option></select>
+        <input id="aMsg" placeholder="Nhu cầu / ghi chú">
+        <button class="primary" id="addBtn">Thêm</button>
+      </div>
+    </details>
+    <div class="tbl" style="margin-top:12px"><table>
+      <thead><tr><th>Thời gian</th><th>Khách hàng</th><th>Nguồn</th><th>Chất lượng</th><th>Trạng thái</th><th class="num">Giá trị đơn</th><th>Ghi chú</th></tr></thead>
+      <tbody id="leads"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <h2>Chất lượng lead theo chiến dịch / từ khóa</h2>
+    <p class="muted small" style="margin:-6px 0 10px">Từ khóa nhiều lead nhưng không chốt được đơn, hoặc nhiều lead rác → cân nhắc giảm giá thầu hoặc phủ định.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Chiến dịch</th><th>Từ khóa</th><th class="num">Lead</th><th class="num">Hợp lệ</th><th class="num">Rác/ảo</th><th class="num">Chốt đơn</th><th class="num">Tỷ lệ chốt</th><th class="num">Doanh thu</th></tr></thead>
+      <tbody id="camps"></tbody>
+    </table></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const money = (v) => nf.format(Math.round(v || 0)) + ' ₫';
+const n = (v, d = 0) => (v == null || isNaN(v)) ? '–' : new Intl.NumberFormat('vi-VN', { maximumFractionDigits: d }).format(v);
+const pct = (v) => (v == null || isNaN(v) || !isFinite(v)) ? '–' : (v * 100).toFixed(1) + '%';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dt = (ms) => { if (!ms) return '–'; const d = new Date(ms), p = (x) => String(x).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const STATUS = { new: 'Mới', contacted: 'Đã liên hệ', won: 'Chốt đơn', lost: 'Không mua', junk: 'Rác' };
+const QUAL = { ok: ['Tốt', 'b-green'], suspect: ['Nghi ngờ', 'b-amber'], spam: ['Rác/ảo', 'b-red'], dup: ['Trùng', 'b-muted'] };
+let status = '', data = null;
+
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=/leads'; throw new Error('login'); }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || 'Có lỗi');
+  return j;
+}
+const params = () => new URLSearchParams({ days: $('#days').value, status, quality: $('#quality').value, q: $('#q').value.trim() });
+
+async function load() {
+  data = await api('/api/leads?' + params());
+  render();
+}
+
+function kpi(label, val, sub) { return `<div class="card kpi"><div class="label">${label}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`; }
+
+function render() {
+  const s = data.stats;
+  $('#kpis').innerHTML = [
+    kpi('Tổng lead', n(s.total), `${n(s.valid)} hợp lệ`),
+    kpi('Chưa liên hệ', n(s.fresh), s.fresh ? '<b>Gọi ngay khi khách còn nóng</b>' : 'Đã xử lý hết'),
+    kpi('Rác / ảo', n(s.spam), `${n(s.dup)} trùng SĐT`),
+    kpi('Chốt đơn', n(s.won), `Tỷ lệ chốt ${pct(s.closeRate)}`),
+    kpi('Doanh thu', money(s.revenue), s.roas ? `ROAS quảng cáo ${n(s.roas, 2)}` : ''),
+    kpi('Chi phí / lead QC', s.costPerLead ? money(s.costPerLead) : '–', s.costPerWon ? `${money(s.costPerWon)} / đơn chốt` : ''),
+  ].join('');
+
+  $('#leads').innerHTML = data.items.length ? data.items.map((l) => {
+    const q = QUAL[l.quality] || ['', 'b-muted'];
+    const extra = l.extra ? Object.entries(l.extra).map(([k, v]) => `${esc(k)}: <b>${esc(v)}</b>`).join(' · ') : '';
+    const up = l.status !== 'won' || !l.gclid ? '' : l.won_uploaded === 1 ? '<div><span class="badge b-green small">Đã gửi doanh thu về Ads</span></div>'
+      : l.won_uploaded === -1 ? `<div><span class="badge b-red small" title="${esc(l.won_upload_error)}">Lỗi gửi về Ads</span></div>` : '<div><span class="badge b-muted small">Chờ gửi về Ads</span></div>';
+    return `<tr class="${l.quality === 'spam' || l.status === 'junk' ? 'spam' : ''} ${l.status === 'new' && l.quality !== 'spam' ? 'new' : ''}">
+      <td data-l="Lúc" style="white-space:nowrap">${dt(l.created_at)}<div class="muted small">#${l.id}</div></td>
+      <td class="who">${l.name ? `<b>${esc(l.name)}</b><br>` : ''}${l.phone ? `<a class="phone" href="tel:${esc(l.phone)}">📞 ${esc(l.phone)}</a>` : ''}
+        ${l.phone && /^0[35789]/.test(l.phone) ? ` <a class="small" href="https://zalo.me/${esc(l.phone)}" target="_blank" rel="noopener">Zalo</a>` : ''}
+        ${l.email ? `<div><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></div>` : ''}
+        ${l.message ? `<div class="msgtxt">${esc(l.message)}</div>` : ''}${extra ? `<div class="small muted">${extra}</div>` : ''}</td>
+      <td data-l="Nguồn"><span class="badge ${l.channel === 'Google Ads' ? 'b-blue' : 'b-muted'}">${esc(l.channel)}</span>
+        ${l.campaign ? `<div class="small">${esc(l.campaign)}</div>` : ''}${l.keyword ? `<div class="small muted">🔑 ${esc(l.keyword)}</div>` : ''}
+        ${l.page_url ? `<div class="small muted" title="${esc(l.page_url)}">${esc(l.page_url.replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 40) || '/')}</div>` : ''}</td>
+      <td data-l="Chất lượng"><span class="badge ${q[1]}">${q[0]}</span>${l.quality_reasons.length ? `<ul class="reasons">${l.quality_reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}</td>
+      <td data-l="Trạng thái"><select data-id="${l.id}" data-f="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${v}</option>`).join('')}</select>${up}</td>
+      <td class="num" data-l="Giá trị">${l.status === 'won' ? `${money(l.value)} <button class="sm" data-id="${l.id}" data-f="value">Sửa</button>` : '–'}</td>
+      <td data-l="Ghi chú"><div class="small">${esc(l.note || '')}</div><button class="sm" data-id="${l.id}" data-f="note">${l.note ? 'Sửa' : '+ Ghi chú'}</button></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="7" class="empty">Chưa có lead nào. Lead được tạo tự động khi khách gửi form trên website (có số điện thoại hoặc email).</td></tr>`;
+
+  $('#camps').innerHTML = data.byCampaign.length ? data.byCampaign.map((c) => `<tr>
+    <td>${esc(c.campaign)}</td><td>${esc(c.keyword || '–')}</td><td class="num">${n(c.total)}</td><td class="num">${n(c.valid)}</td>
+    <td class="num">${c.spam ? `<span class="badge ${c.spam / c.total > 0.3 ? 'b-red' : 'b-amber'}">${n(c.spam)}</span>` : '0'}</td>
+    <td class="num">${n(c.won)}</td><td class="num">${pct(c.valid ? c.won / c.valid : null)}</td><td class="num">${money(c.revenue)}</td></tr>`).join('')
+    : '<tr><td colspan="8" class="empty">Chưa có dữ liệu.</td></tr>';
+}
+
+async function save(id, body) {
+  try { await api('/api/leads/' + id, body); toast('Đã lưu'); } catch (e) { toast(e.message); }
+  load();
+}
+function askValue(cur) {
+  const v = prompt('Giá trị đơn hàng (VNĐ) — dùng để gửi doanh thu thật về Google Ads:', cur ? nf.format(cur) : '');
+  return v === null ? null : v;
+}
+
+$('#leads').addEventListener('change', (e) => {
+  const el = e.target.closest('select[data-f=status]'); if (!el) return;
+  const body = { status: el.value };
+  if (el.value === 'won') { const v = askValue(0); if (v === null) { el.value = data.items.find((x) => x.id == el.dataset.id).status; return; } body.value = v; }
+  save(el.dataset.id, body);
+});
+$('#leads').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-f]'); if (!b) return;
+  const l = data.items.find((x) => x.id == b.dataset.id);
+  if (b.dataset.f === 'value') { const v = askValue(l.value); if (v !== null) save(l.id, { value: v }); }
+  if (b.dataset.f === 'note') { const v = prompt('Ghi chú cho lead #' + l.id, l.note || ''); if (v !== null) save(l.id, { note: v }); }
+});
+$('#statusTabs').addEventListener('click', (e) => {
+  if (e.target.dataset.s === undefined) return;
+  status = e.target.dataset.s;
+  document.querySelectorAll('#statusTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === status));
+  load();
+});
+$('#days').onchange = load; $('#quality').onchange = load;
+let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(load, 300); };
+$('#csv').onclick = () => { location.href = '/api/leads.csv?days=' + $('#days').value; };
+$('#addBtn').onclick = async (e) => {
+  e.target.disabled = true;
+  try {
+    await api('/api/leads', { name: $('#aName').value, phone: $('#aPhone').value, source: $('#aSource').value, message: $('#aMsg').value });
+    for (const id of ['#aName', '#aPhone', '#aMsg']) $(id).value = '';
+    toast('Đã thêm lead'); load();
+  } catch (err) { toast(err.message); }
+  finally { e.target.disabled = false; }
+};
+load(); setInterval(() => { if (!document.querySelector('select:focus, input:focus')) load(); }, 60_000);
+</script>
+</body>
+</html>

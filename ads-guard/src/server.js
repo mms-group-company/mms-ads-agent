@@ -15,22 +15,27 @@ import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
 import { makeAdmin } from './admin.js';
 import { makeAdsScript } from './adsScript.js';
+import { makeLeads } from './leads.js';
+import { makeMonitor, healthSummary } from './monitor.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html') };
 
-export function createServer(db = openDb(), { sync = runSync } = {}) {
+export function createServer(db = openDb(), { sync = runSync, monitorFetch } = {}) {
   const settings = makeSettings(db);
   const auth = makeAuth(settings);
   onAdsVersionDetected((v) => settings.set({ 'ads.apiVersion': v }));
   const adsScript = makeAdsScript({ db, settings });
   const actions = makeActions({ db, adsScript });
-  const telegram = makeTelegram({ db, settings, actions });
+  const leads = makeLeads(db);
+  const telegram = makeTelegram({ db, settings, actions, leads });
+  const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
   const collector = makeCollector(db, {
+    leads,
     // IP điểm rất cao được tự duyệt → đẩy ngay nếu đang dùng Google Ads API (Script sẽ tự lấy trong lần chạy tới)
     onFlag: (ip, kind) => { if (kind === 'auto') actions.pushAutoApproved().catch((e) => console.error('[auto]', e.message)); },
   });
@@ -39,6 +44,7 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
   setInterval(() => collector.sweep(), 30_000).unref();
   setInterval(() => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); }, 10 * 60_000).unref();
   telegram.start();
+  if (!monitorFetch) monitor.start();
 
   function clientIp(req) {
     if (config.trustProxy) {
@@ -47,7 +53,7 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
     }
     return normalizeIp(req.socket.remoteAddress);
   }
-  const admin = makeAdmin({ db, settings, auth, runSync: sync, clientIp, adsScript, telegram });
+  const admin = makeAdmin({ db, settings, auth, runSync: sync, clientIp, adsScript, telegram, monitor });
 
   function cors(req, res) {
     const origin = req.headers.origin;
@@ -101,7 +107,30 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
       }
       if (req.method === 'GET' && url.pathname === '/api/summary') {
         const days = Math.min(90, Math.max(1, Number(url.searchParams.get('days')) || 30));
-        return json(res, 200, summary(db, days));
+        return json(res, 200, { ...summary(db, days), leadStats: leads.stats(days), health: healthSummary(db) });
+      }
+      // ----- Khách hàng tiềm năng -----
+      if (req.method === 'GET' && url.pathname === '/leads') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.leads()); }
+      if (req.method === 'GET' && url.pathname === '/api/leads') {
+        const q = url.searchParams;
+        return json(res, 200, leads.list({ days: Math.min(365, Math.max(1, Number(q.get('days')) || 30)), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100) }));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/leads.csv') {
+        res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"` });
+        return res.end(leads.csv(Math.min(365, Number(url.searchParams.get('days')) || 90)));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/leads') {
+        try { const r = leads.addManual(JSON.parse(await readBody(req) || '{}')); return json(res, 200, leads.get(r.id)); }
+        catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      const lm = /^\/api\/leads\/(\d+)$/.exec(url.pathname);
+      if (req.method === 'POST' && lm) {
+        try { return json(res, 200, leads.update(Number(lm[1]), JSON.parse(await readBody(req) || '{}'))); }
+        catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/monitor/check') {
+        await monitor.tick();
+        return json(res, 200, healthSummary(db));
       }
       const m = /^\/api\/flags\/([^/]+)\/(approve|reject|reset)$/.exec(url.pathname);
       if (req.method === 'POST' && m) {

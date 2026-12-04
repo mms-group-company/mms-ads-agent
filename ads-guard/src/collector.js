@@ -70,11 +70,15 @@ export function makeCollector(db, hooks = {}) {
       const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
       const flag = db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed')").get(ip);
       const suspicious = (s.fraud_score >= config.fraudThreshold || flag) ? 1 : 0;
-      db.prepare(`INSERT INTO conversions (session_id, visitor_id, ip, name, value, currency, gclid, utm_source, utm_campaign, page_url, meta, created_at, suspicious)
+      const r = db.prepare(`INSERT INTO conversions (session_id, visitor_id, ip, name, value, currency, gclid, utm_source, utm_campaign, page_url, meta, created_at, suspicious)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         sid, str(ev.vid, 64), ip, str(ev.name, 64) || 'conversion', num(ev.value), str(ev.currency, 3) || 'VND',
         str(ev.gclid, 200), str(utm.utm_source, 100), str(utm.utm_campaign, 200), str(ev.url, 1000),
         ev.meta ? str(JSON.stringify(ev.meta), 1000) : null, now, suspicious);
+      if (hooks.leads) {
+        try { hooks.leads.fromConversion(Number(r.lastInsertRowid), ev, getSession.get(sid), ip, now); }
+        catch (e) { console.error('[lead]', e.message); }
+      }
     }
 
     rescore(sid, now, ev.type === 'end');

@@ -62,6 +62,7 @@
   <div class="row">
     <select id="days"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select>
     <button id="syncBtn">Đồng bộ Google</button>
+    <a href="/leads" style="text-decoration:none"><button>👥 Khách hàng (lead)<span id="freshBadge"></span></button></a>
     <a href="/settings" style="text-decoration:none"><button>⚙️ Cài đặt</button></a>
     <span id="syncInfo" class="muted"></span>
   </div>
@@ -70,6 +71,17 @@
   <section class="card setup" id="setupBanner" hidden></section>
   <section class="kpis" id="kpis"></section>
   <section class="card" id="alertsCard"><h2>Cảnh báo Google Ads</h2><div id="alerts"></div></section>
+
+  <section class="card" id="healthCard">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Sức khỏe website & tracking</h2><button id="checkNow">Kiểm tra ngay</button></div>
+    <div id="healthIssues"></div>
+    <div class="tbl"><table><thead><tr><th>Trang theo dõi</th><th>Trạng thái</th><th class="num">Hoạt động 24h</th><th class="num">Tốc độ TB</th><th>Kiểm tra lúc</th></tr></thead><tbody id="healthSites"></tbody></table></div>
+    <h2 style="margin-top:18px">Đối chiếu chuyển đổi: Google Ads ↔ GA4 ↔ website</h2>
+    <div id="recVerdicts"></div>
+    <details><summary class="muted" style="cursor:pointer">Xem chi tiết từng ngày</summary>
+      <div class="tbl"><table><thead><tr><th>Ngày</th><th class="num">Click Ads</th><th class="num">Click về web</th><th class="num">CĐ Google Ads</th><th class="num">CĐ web từ Ads</th><th class="num">CĐ web (tất cả)</th><th class="num">Sự kiện chính GA4</th><th class="num">Lead hợp lệ</th><th class="num">Lead rác</th></tr></thead><tbody id="recRows"></tbody></table></div>
+    </details>
+  </section>
 
   <section class="grid2">
     <div class="card"><h2>Chi phí & click Google Ads</h2><div class="chart"><canvas id="cAds"></canvas></div></div>
@@ -153,11 +165,16 @@ async function load() {
 function kpi(label, val, sub) { return `<div class="card kpi"><div class="label">${label}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`; }
 
 function render() {
-  const k = data.kpi;
+  const k = data.kpi, L = data.leadStats || {};
+  $('#freshBadge').innerHTML = L.fresh ? ` <span class="badge b-red">${n(L.fresh)}</span>` : '';
+  renderHealth();
   $('#kpis').innerHTML = [
     kpi('Chi phí Ads', money(k.cost), `${n(k.clicks)} click · CPC ${money(k.avgCpc)}`),
     kpi('Chuyển đổi (Ads)', n(k.adsConversions, 1), k.adsConversions ? 'CPA ' + money(k.cost / k.adsConversions) : ''),
     kpi('Chuyển đổi website', n(k.siteConversions), 'đã loại chuyển đổi nghi ảo'),
+    kpi('Lead hợp lệ', n(L.valid), `${n(L.spam)} rác/ảo${L.dup ? ` · ${n(L.dup)} trùng` : ''}${L.fresh ? ` · <b>${n(L.fresh)} chưa liên hệ</b>` : ''}`),
+    kpi('Chi phí / lead QC', L.costPerLead ? money(L.costPerLead) : '–', `${n(L.ads_valid)} lead hợp lệ từ Google Ads`),
+    kpi('Doanh thu chốt', money(L.revenue), `${n(L.won)} đơn${L.roas ? ` · ROAS QC ${n(L.roas, 2)}` : ''}${L.costPerWon ? ` · ${money(L.costPerWon)}/đơn` : ''}`),
     kpi('Click QC nghi ảo', n(k.suspiciousAdSessions), `${pct(k.suspiciousRate)} số click về web`),
     kpi('Ước tính tiền mất', money(k.estWasted), 'click nghi ảo × CPC TB'),
     kpi('IP chờ duyệt', n(k.pendingFlags), `${n(k.blockedIps)} IP đã chặn`),
@@ -191,11 +208,12 @@ function render() {
     <td>${dt(c.created_at)}</td><td>${esc(c.name)}</td><td class="num">${c.value ? money(c.value) : '–'}</td>
     <td>${c.gclid ? '<span class="badge b-green">Google Ads</span>' : esc(c.utm_source || 'Khác')} ${esc(c.utm_campaign || '')}</td>
     <td>${esc(c.ip)}</td>
-    <td>${c.suspicious ? '<span class="badge b-red">Nghi ảo</span>' : c.uploaded_to_ads === 1 ? '<span class="badge b-green">Đã đẩy về Ads</span>' : c.uploaded_to_ads === -1 ? `<span class="badge b-amber" title="${esc(c.upload_error)}">Lỗi đẩy</span>` : '<span class="badge b-muted">Hợp lệ</span>'}</td>
+    <td>${c.suspicious ? '<span class="badge b-red">Nghi ảo</span>' : c.uploaded_to_ads === 1 ? '<span class="badge b-green">Đã đẩy về Ads</span>' : c.uploaded_to_ads === -1 ? `<span class="badge b-amber" title="${esc(c.upload_error)}">Lỗi đẩy</span>` : c.uploaded_to_ads === 2 ? '<span class="badge b-muted" title="Khách gửi lại cùng SĐT — không đếm thêm">Trùng</span>' : '<span class="badge b-muted">Hợp lệ</span>'}</td>
     <td class="muted">${esc((c.page_url || '').replace(/^https?:\/\/[^/]+/, '').slice(0, 60))}</td></tr>`).join('') : `<tr><td colspan="7" class="empty">Chưa có chuyển đổi.</td></tr>`;
 
-  const src = { google_ads: 'Google Ads API', google_ads_script: 'Google Ads Script', ga4: 'GA4', search_console: 'Search Console', offline_conversions: 'Đẩy chuyển đổi về Ads' };
-  const en = { google_ads: data.enabled.ads, google_ads_script: data.enabled.adsScript, ga4: data.enabled.ga4, search_console: data.enabled.gsc, offline_conversions: data.enabled.offlineConversions };
+  const src = { google_ads: 'Google Ads API', google_ads_script: 'Google Ads Script', click_view: 'Từ khóa của từng click (API)', ga4: 'GA4', search_console: 'Search Console', offline_conversions: 'Đẩy chuyển đổi về Ads (API)', won_leads: 'Đẩy đơn chốt về Ads (API)' };
+  const en = { google_ads: data.enabled.ads, google_ads_script: data.enabled.adsScript, click_view: data.enabled.ads, ga4: data.enabled.ga4, search_console: data.enabled.gsc, offline_conversions: data.enabled.offlineConversions, won_leads: data.enabled.wonLeads };
+  for (const k of ['google_ads', 'click_view', 'offline_conversions', 'won_leads']) if (!en[k] && data.enabled.adsScript) delete src[k]; // dùng Script thì ẩn dòng của API
   $('#sync').innerHTML = '<div class="tbl"><table><tbody>' + Object.keys(src).map((s) => {
     const l = data.sync.find((x) => x.source === s);
     const st = !en[s] ? '<span class="badge b-muted">Chưa cấu hình</span>' : !l ? '<span class="badge b-amber">Chưa chạy</span>' : l.ok ? '<span class="badge b-green">OK</span>' : '<span class="badge b-red">Lỗi</span>';
@@ -207,6 +225,23 @@ function render() {
     <td class="num">${n(d.n)}</td><td class="num">${n(d.bad)}</td><td class="num"><span class="badge ${d.bad / d.n > 0.2 ? 'b-red' : d.bad / d.n > 0.1 ? 'b-amber' : 'b-green'}">${pct(d.bad / d.n)}</span></td>
     <td class="num">${n((d.avg_ms || 0) / 1000, 1)} giây</td></tr>`).join('') : `<tr><td colspan="5" class="empty">Chưa có click quảng cáo nào về web.</td></tr>`;
   drawCharts();
+}
+
+function renderHealth() {
+  const h = data.health; if (!h) return;
+  $('#healthIssues').innerHTML = h.issues.map((i) => `<div class="alert ${i.level}">${i.level === 'critical' ? '🔴' : '🟡'} <b>${esc(i.title)}</b>: ${esc(i.msg)}</div>`).join('')
+    || (h.sites.some((x) => !x.up) ? '' : '<div class="badge b-green" style="margin-bottom:8px">🟢 Tracking hoạt động bình thường</div>');
+  $('#healthSites').innerHTML = !h.on ? '<tr><td colspan="5" class="empty">Đã tắt giám sát website (bật lại trong Cài đặt).</td></tr>'
+    : h.sites.length ? h.sites.map((x) => `<tr><td class="wrap">${esc(x.url)}</td>
+      <td>${x.up ? (x.last_ms > 8000 ? '<span class="badge b-amber">Chậm</span>' : '<span class="badge b-green">Hoạt động</span>') : `<span class="badge b-red">Lỗi</span> <span class="muted">${esc(x.last_error || '')} · từ ${dt(x.since)}</span>`}</td>
+      <td class="num">${pct(x.uptime24h)}</td><td class="num">${x.avgMs ? n(x.avgMs / 1000, 1) + ' giây' : '–'}</td><td>${dt(x.last_at)}</td></tr>`).join('')
+    : '<tr><td colspan="5" class="empty">Chưa có trang nào để kiểm tra — hệ thống tự lấy trang đích quảng cáo sau khi có khách truy cập, hoặc thêm trong Cài đặt.</td></tr>';
+  const r = h.reconcile;
+  $('#recVerdicts').innerHTML = r.verdicts.length ? r.verdicts.map((v) => `<div class="alert ${v.level === 'ok' ? '' : 'warning'}" ${v.level === 'ok' ? 'style="background:var(--green-bg);color:var(--green)"' : ''}>${v.level === 'ok' ? '🟢' : '🟡'} ${esc(v.msg)}</div>`).join('')
+    : '<div class="muted" style="margin-bottom:8px">Chưa đủ dữ liệu để đối chiếu (cần ≥ 5 chuyển đổi trong 7 ngày).</div>';
+  $('#recRows').innerHTML = r.rows.map((x) => `<tr><td>${x.date.split('-').reverse().slice(0, 2).join('/')}</td><td class="num">${n(x.ads_clicks)}</td><td class="num">${n(x.ad_sessions)}</td>
+    <td class="num">${n(x.ads_conv, 1)}</td><td class="num">${n(x.site_ads_conv)}</td><td class="num">${n(x.site_conv)}</td><td class="num">${x.ga4_conv == null ? '–' : n(x.ga4_conv)}</td>
+    <td class="num">${n(x.leads)}</td><td class="num">${x.spam_leads ? `<span class="badge b-red">${n(x.spam_leads)}</span>` : '0'}</td></tr>`).join('');
 }
 
 let wasteTab = 'terms';
@@ -292,6 +327,11 @@ $('#flags').addEventListener('click', async (e) => {
   load();
 });
 $('#days').addEventListener('change', load);
+$('#checkNow').addEventListener('click', async (e) => {
+  e.target.disabled = true; e.target.textContent = 'Đang kiểm tra…';
+  try { const r = await fetch('/api/monitor/check', { method: 'POST' }); data.health = await r.json(); renderHealth(); toast('Đã kiểm tra xong'); }
+  finally { e.target.disabled = false; e.target.textContent = 'Kiểm tra ngay'; }
+});
 $('#wasteTabs').addEventListener('click', (e) => { if (e.target.dataset.w) { wasteTab = e.target.dataset.w; renderWaste(); } });
 $('#wasteBody').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-neg]'); if (!b) return;

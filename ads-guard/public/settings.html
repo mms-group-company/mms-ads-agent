@@ -205,7 +205,17 @@
           </ol>
           <label>Tên hành động chuyển đổi trong Google Ads</label>
           <input id="offlineName">
-          <p class="muted">Nếu đã có thẻ chuyển đổi Google Ads cho cùng hành động (form, gọi điện), đặt hành động mới là <b>Phụ (Secondary)</b> để không đếm trùng.</p>
+          <p class="muted">Nếu đã có thẻ chuyển đổi Google Ads cho cùng hành động (form, gọi điện), đặt hành động mới là <b>Phụ (Secondary)</b> để không đếm trùng. Lead rác/ảo và lead trùng SĐT tự động <b>không</b> được đẩy.</p>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;margin:14px 0 0;color:var(--text)"><input type="checkbox" id="wonViaScript" style="width:auto"> <span><b>Gửi đơn chốt kèm doanh thu về Google Ads</b> — khi sale chuyển lead sang <i>Chốt đơn</i> và nhập giá trị, Google sẽ học tìm khách <b>mua thật</b>, không chỉ khách để lại số</span></label>
+        <div id="wonBox" hidden>
+          <ol class="steps" style="margin-top:10px">
+            <li>Tạo thêm 1 hành động chuyển đổi <b>Nhập → Theo dõi lượt chuyển đổi từ lượt nhấp</b> như trên, danh mục <i>Mua hàng</i> (hoặc <i>Khách hàng tiềm năng đã chuyển đổi</i>), mục Giá trị chọn <b>Sử dụng giá trị khác nhau cho mỗi lượt chuyển đổi</b>.</li>
+            <li>Đặt tên <b>đúng y hệt</b> ô dưới đây.</li>
+            <li>Cần script <b>phiên bản 3</b> trở lên (sao chép mã mới nếu đang thấy cảnh báo cập nhật).</li>
+          </ol>
+          <label>Tên hành động chốt đơn trong Google Ads</label>
+          <input id="wonName">
         </div>
         <div class="row"><button class="btn primary" id="saveOffline">Lưu</button></div>
       </div>
@@ -213,7 +223,7 @@
         <p class="muted">Khóa cũ sẽ ngừng hoạt động — phải sao chép mã mới và dán lại vào Google Ads.</p>
         <button class="btn sm" id="rotateKey">Tạo khóa mới</button>
       </details>
-      <p class="muted" style="margin-top:12px">Lưu ý: Cách 1 không đẩy được chuyển đổi website về Google Ads (cần Cách 2). Mã chạy theo tài khoản quảng cáo; có nhiều tài khoản thì dán vào từng tài khoản.</p>
+      <p class="muted" style="margin-top:12px">Mã chạy theo tài khoản quảng cáo; có nhiều tài khoản thì dán vào từng tài khoản.</p>
     </div>
 
     <div id="adsApiPane" hidden>
@@ -235,6 +245,8 @@
           <label>Đẩy chuyển đổi website về Google Ads <span class="muted">(tùy chọn — giúp Google tối ưu theo khách thật)</span></label>
           <div class="row" style="margin-top:0"><select id="convSelect"></select><button class="btn primary" id="saveConv">Lưu</button><button class="btn" id="createConv">+ Tạo tự động</button></div>
           <p class="muted">Hành động tạo tự động để ở chế độ <b>phụ (Secondary)</b> để không đếm trùng với thẻ chuyển đổi đang có. Muốn Google tối ưu theo nó, vào Google Ads → Mục tiêu → Chuyển đổi và đặt thành Primary.</p>
+          <label>Gửi đơn chốt kèm doanh thu về Google Ads <span class="muted">(lead được sale chuyển sang Chốt đơn)</span></label>
+          <div class="row" style="margin-top:0"><select id="wonSelect"></select><button class="btn primary" id="saveWon">Lưu</button><button class="btn" id="createWon">+ Tạo tự động</button></div>
         </div>
       </div>
       <div class="msg" id="adsMsg"></div>
@@ -279,6 +291,15 @@
         <button class="btn" id="tgTest">Gửi tin thử</button>
         <button class="btn sm" id="tgDisconnect">Ngắt kết nối</button>
       </div>
+      <label>Báo lead mới (khách gửi form) cho sale gọi ngay</label>
+      <div class="row" style="margin-top:0">
+        <select id="leadAlerts">
+          <option value="good">Báo lead hợp lệ, bỏ qua lead rác/ảo (khuyến nghị)</option>
+          <option value="all">Báo tất cả lead</option>
+          <option value="off">Không báo lead</option>
+        </select>
+        <button class="btn primary" id="saveLeadAlerts">Lưu</button>
+      </div>
     </div>
     <div id="tgSetup">
       <ol class="steps">
@@ -293,9 +314,22 @@
     <div class="msg" id="tgMsg"></div>
   </section>
 
-  <!-- 8. ACCOUNT -->
+  <!-- 8. MONITOR -->
+  <section class="card" id="sec-monitor">
+    <h2><span class="num">8</span> Giám sát website & tracking</h2>
+    <p class="desc">Cứ 5 phút kiểm tra website một lần. Báo Telegram khi <b>website sập</b>, <b>trang đích chậm</b>, <b>mã theo dõi ngừng gửi dữ liệu</b>, <b>click quảng cáo bị mất GCLID</b> hoặc <b>có khách nhưng 0 chuyển đổi</b> (form hỏng).</p>
+    <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="monitorOn" style="width:auto"> <span>Bật giám sát</span></label>
+    <label>Trang tự động theo dõi <span class="muted">(các trang đích quảng cáo nhiều lượt nhất 7 ngày qua)</span></label>
+    <div id="monTargets" class="muted" style="font-size:13px"></div>
+    <label>Thêm trang cần theo dõi <span class="muted">(mỗi dòng 1 địa chỉ, tối đa 10 — ví dụ trang chủ, trang thanh toán)</span></label>
+    <textarea id="monitorUrls" placeholder="https://www.ten-mien.vn/"></textarea>
+    <div class="row"><button class="btn primary" id="saveMonitor">Lưu</button></div>
+    <div class="msg" id="monMsg"></div>
+  </section>
+
+  <!-- 9. ACCOUNT -->
   <section class="card" id="sec-account">
-    <h2><span class="num">8</span> Tài khoản quản trị</h2>
+    <h2><span class="num">9</span> Tài khoản quản trị</h2>
     <p class="desc">Đổi tên đăng nhập / mật khẩu vào trang này.</p>
     <label>Tên đăng nhập</label><input id="accUser" autocomplete="username">
     <label>Mật khẩu hiện tại</label><input id="accCur" type="password" autocomplete="current-password">
@@ -372,9 +406,16 @@ function render() {
   msg('#scriptStatus', sc.connected ? 'ok' : 'warn', sc.connected
     ? `✓ Đang kết nối: ${sc.account} — lần gửi gần nhất ${new Date(sc.lastAt).toLocaleString('vi-VN', { hour12: false })}${sc.queued ? ` · ${sc.queued} IP đang chờ script chặn` : ''}`
     : (sc.lastAt ? 'Script đã lâu không gửi dữ liệu (quá 3 ngày). Kiểm tra lịch chạy "Hàng giờ" trong Google Ads.' : 'Chưa nhận được dữ liệu từ Google Ads Script. Làm theo 6 bước dưới đây.'));
-  if (sc.outdated) $('#scriptStatus').insertAdjacentHTML('beforeend', `<div class="warn" style="margin-top:8px"><b>Có bản script mới (phiên bản ${sc.latest})</b> với tính năng từ khóa phủ định và đẩy chuyển đổi. Bấm <b>Sao chép mã</b> và dán đè vào tập lệnh Ads Guard trong Google Ads.</div>`);
+  if (sc.outdated) $('#scriptStatus').insertAdjacentHTML('beforeend', `<div class="warn" style="margin-top:8px"><b>Có bản script mới (phiên bản ${sc.latest})</b> với tính năng gửi đơn chốt kèm doanh thu và biết lead đến từ từ khóa nào. Bấm <b>Sao chép mã</b> và dán đè vào tập lệnh Ads Guard trong Google Ads.</div>`);
   $('#offlineViaScript').checked = S.offline.viaScript; $('#offlineBox').hidden = !S.offline.viaScript;
   if (document.activeElement !== $('#offlineName')) $('#offlineName').value = S.offline.name;
+  $('#wonViaScript').checked = S.offline.wonViaScript; $('#wonBox').hidden = !S.offline.wonViaScript;
+  if (document.activeElement !== $('#wonName')) $('#wonName').value = S.offline.wonName;
+  $('#leadAlerts').value = S.leads.alerts;
+  $('#monitorOn').checked = S.monitor.on;
+  if (document.activeElement !== $('#monitorUrls')) $('#monitorUrls').value = S.monitor.urls;
+  const auto = S.monitor.targets.filter((u) => !S.monitor.urls.split('\n').includes(u));
+  $('#monTargets').innerHTML = auto.length ? auto.map((u) => `• ${esc(u)}`).join('<br>') : 'Chưa có — sẽ tự lấy sau khi website có khách truy cập.';
 
   // telegram
   const tg = S.telegram;
@@ -444,7 +485,8 @@ const loaders = {
     try {
       const { items } = await api('/api/discover/conversions');
       $('#convSelect').innerHTML = `<option value="">— Không đẩy chuyển đổi —</option>` + items.map((c) => `<option value="${esc(c.resourceName)}" ${c.resourceName === S.ads.conversionAction ? 'selected' : ''}>${esc(c.name)}${c.primary ? ' (Primary)' : ''}</option>`).join('');
-    } catch (e) { $('#convSelect').innerHTML = '<option value="">Không tải được</option>'; }
+      $('#wonSelect').innerHTML = `<option value="">— Không gửi đơn chốt —</option>` + items.map((c) => `<option value="${esc(c.resourceName)}" ${c.resourceName === S.ads.wonConversionAction ? 'selected' : ''}>${esc(c.name)}${c.primary ? ' (Primary)' : ''}</option>`).join('');
+    } catch (e) { $('#convSelect').innerHTML = $('#wonSelect').innerHTML = '<option value="">Không tải được</option>'; }
   },
 };
 
@@ -501,6 +543,15 @@ $('#createConv').onclick = (e) => busy(e.target, async () => {
   try { S = await api('/api/ads/conversion-action', {}); render(); await loaders.conv(); toast('Đã tạo hành động chuyển đổi "Ads Guard - Chuyển đổi website"'); }
   catch (err) { showErr('#adsMsg', err); }
 });
+$('#saveWon').onclick = (e) => busy(e.target, async () => {
+  const v = $('#wonSelect').value;
+  if (v && v === $('#convSelect').value) return msg('#adsMsg', 'bad', 'Hành động chốt đơn phải khác hành động chuyển đổi website (để không đếm trùng).');
+  S = await api('/api/settings', { wonConversionAction: v }); render(); toast(v ? 'Đã bật gửi đơn chốt' : 'Đã tắt gửi đơn chốt');
+});
+$('#createWon').onclick = (e) => busy(e.target, async () => {
+  try { S = await api('/api/ads/conversion-action', { kind: 'won' }); render(); await loaders.conv(); toast(`Đã tạo hành động "${S.offline.wonName}"`); }
+  catch (err) { showErr('#adsMsg', err); }
+});
 $('#checkScript').onclick = (e) => busy(e.target, async () => {
   S = await api('/api/settings'); render();
   if (!S.adsScript.connected) msg('#scriptStatus', 'bad', 'Chưa nhận được dữ liệu. Kiểm tra: đã bấm Ủy quyền chưa, đã chạy Xem trước chưa; mở mục "Nhật ký" của tập lệnh trong Google Ads để xem lỗi.');
@@ -510,10 +561,20 @@ $('#rotateKey').onclick = (e) => busy(e.target, async () => {
   S = await api('/api/script-key/rotate', {}); render(); toast('Đã tạo khóa mới — hãy sao chép mã và dán lại vào Google Ads');
 });
 $('#offlineViaScript').onchange = () => { $('#offlineBox').hidden = !$('#offlineViaScript').checked; };
+$('#wonViaScript').onchange = () => { $('#wonBox').hidden = !$('#wonViaScript').checked; };
 $('#saveOffline').onclick = (e) => busy(e.target, async () => {
-  try { S = await api('/api/settings', { offlineViaScript: $('#offlineViaScript').checked, offlineConvName: $('#offlineName').value }); render(); toast($('#offlineViaScript').checked ? 'Đã bật đẩy chuyển đổi qua Google Ads Script' : 'Đã tắt đẩy chuyển đổi'); }
-  catch (err) { msg('#scriptStatus', 'bad', err.message); }
+  try {
+    S = await api('/api/settings', { offlineViaScript: $('#offlineViaScript').checked, offlineConvName: $('#offlineName').value, wonViaScript: $('#wonViaScript').checked, wonConvName: $('#wonName').value });
+    render(); toast('Đã lưu');
+    if (S.offline.wonViaScript && S.adsScript.version < 3) msg('#scriptStatus', 'warn', 'Gửi đơn chốt cần script phiên bản 3: bấm Sao chép mã và dán đè vào tập lệnh trong Google Ads.');
+  } catch (err) { msg('#scriptStatus', 'bad', err.message); }
 });
+$('#saveLeadAlerts').onclick = tgDoLater('/api/settings', () => ({ leadAlerts: $('#leadAlerts').value }), '✓ Đã lưu cách báo lead.');
+$('#saveMonitor').onclick = (e) => busy(e.target, async () => {
+  try { S = await api('/api/settings', { monitorOn: $('#monitorOn').checked, monitorUrls: $('#monitorUrls').value }); render(); msg('#monMsg', 'ok', '✓ Đã lưu. Kết quả kiểm tra hiển thị ở mục "Sức khỏe website" trên Dashboard.'); }
+  catch (err) { msg('#monMsg', 'bad', err.message); }
+});
+function tgDoLater(...a) { return (e) => tgDo(...a)(e); }
 const tgDo = (path, body, okMsg) => async (e) => busy(e.target, async () => {
   try { S = await api(path, body ? body() : {}); render(); if (okMsg) msg('#tgMsg', 'ok', okMsg); }
   catch (err) { msg('#tgMsg', 'bad', err.message); }

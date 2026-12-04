@@ -48,6 +48,7 @@ function makeSandbox(mutations) {
           { searchTermView: { searchTerm: 'dịch vụ seo miễn phí' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { id: '5', name: 'SEO' }, metrics: { impressions: '50', clicks: '6', costMicros: '90000000000', conversions: 0 } },
           { searchTermView: { searchTerm: 'dịch vụ seo' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { id: '5', name: 'SEO' }, metrics: { impressions: '400', clicks: '40', costMicros: '300000000000', conversions: 4 } },
         ]);
+        if (q.includes('click_view')) return iter([{ clickView: { gclid: 'GCLID-WON', keywordInfo: { text: 'dịch vụ seo', matchType: 'PHRASE' } }, segments: { date: '2026-12-03' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { name: 'SEO' } }]);
         if (q.includes('metrics.')) return iter(metrics);
         if (q.includes('IP_BLOCK')) return iter([{ campaign: { resourceName: 'customers/1/campaigns/11' }, campaignCriterion: { ipBlock: { ipAddress: '9.9.9.9' } } }]);
         return iter(campaigns);
@@ -71,7 +72,9 @@ test('Google Ads Script: gửi số liệu + chặn IP đã duyệt', async () =
 
   // 1 từ khóa phủ định đã duyệt + bật đẩy chuyển đổi, có 1 chuyển đổi cũ hơn 3 giờ
   db.prepare("INSERT INTO neg_queue (campaign_id, campaign_name, text, match_type, status, created_at) VALUES ('11','Search chính','miễn phí','PHRASE','approved',?)").run(now);
-  await fetch(base + '/api/settings', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ offlineViaScript: true }) });
+  await fetch(base + '/api/settings', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ offlineViaScript: true, wonViaScript: true }) });
+  // 1 lead đã chốt đơn 5 triệu, đến từ quảng cáo
+  db.prepare("INSERT INTO leads (phone, gclid, status, value, won_at, created_at, quality) VALUES ('0912345678','GCLID-WON','won',5000000,?,?,'ok')").run(now - 4 * 3600_000, now - 30 * 3600_000);
   db.prepare("INSERT INTO conversions (session_id, ip, name, value, gclid, created_at, suspicious) VALUES ('s','5.5.5.5','form_submit',0,'GCLID-OK',?,0)").run(now - 4 * 3600_000);
   db.prepare("INSERT INTO conversions (session_id, ip, name, value, gclid, created_at, suspicious) VALUES ('s2','6.6.6.6','form_submit',0,'GCLID-BAD',?,1)").run(now - 4 * 3600_000);
 
@@ -98,7 +101,11 @@ test('Google Ads Script: gửi số liệu + chặn IP đã duyệt', async () =
   assert.equal(db.prepare("SELECT status FROM neg_queue").get().status, 'pushed');
   const up = mutations.find((m) => m.upload).upload;
   assert.equal(up.offline, true);
-  assert.deepEqual(up.rows.map((r) => r['Google Click ID']), ['GCLID-OK'], 'không đẩy chuyển đổi nghi ảo');
+  assert.deepEqual(up.rows.map((r) => r['Google Click ID']), ['GCLID-OK', 'GCLID-WON'], 'không đẩy chuyển đổi nghi ảo');
+  assert.equal(up.rows[1]['Conversion Name'], 'Ads Guard - Chốt đơn');
+  assert.equal(up.rows[1]['Conversion Value'], 5000000);
+  assert.equal(db.prepare("SELECT won_uploaded FROM leads WHERE gclid = 'GCLID-WON'").get().won_uploaded, 1);
+  assert.equal(db.prepare("SELECT keyword FROM gclid_map WHERE gclid = 'GCLID-WON'").get().keyword, 'dịch vụ seo');
   assert.match(up.rows[0]['Conversion Time'], /^\d{8} \d{6} Asia\/Ho_Chi_Minh$/);
   assert.equal(up.rows[0]['Conversion Name'], 'Ads Guard - Chuyển đổi website');
   assert.equal(db.prepare("SELECT uploaded_to_ads FROM conversions WHERE gclid = 'GCLID-OK'").get().uploaded_to_ads, 1);
