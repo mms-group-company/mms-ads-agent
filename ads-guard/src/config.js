@@ -5,6 +5,8 @@ try { process.loadEnvFile(process.env.ENV_FILE || '.env'); } catch { /* không c
 
 const list = (v) => (v || '').split(',').map((s) => s.trim()).filter(Boolean);
 const env = process.env;
+// Phiên bản Google Ads API mặc định; nếu Google ngừng hỗ trợ, hệ thống tự dò bản mới hơn
+export const DEFAULT_ADS_VERSION = 'v26';
 
 export const config = {
   port: Number(env.PORT || 8080),
@@ -28,7 +30,7 @@ export const config = {
     developerToken: env.GOOGLE_ADS_DEVELOPER_TOKEN || '',
     customerId: (env.GOOGLE_ADS_CUSTOMER_ID || '').replace(/-/g, ''),
     loginCustomerId: (env.GOOGLE_ADS_LOGIN_CUSTOMER_ID || '').replace(/-/g, ''),
-    apiVersion: env.GOOGLE_ADS_API_VERSION || 'v22',
+    apiVersion: env.GOOGLE_ADS_API_VERSION || DEFAULT_ADS_VERSION,
     conversionAction: env.GOOGLE_ADS_CONVERSION_ACTION || '',
   },
   ga4PropertyId: env.GA4_PROPERTY_ID || '',
@@ -63,6 +65,7 @@ const SETTERS = {
   'ads.customerName': (v) => { config.ads.customerName = v; },
   'ads.loginCustomerId': (v) => { config.ads.loginCustomerId = String(v).replace(/-/g, ''); },
   'ads.conversionAction': (v) => { config.ads.conversionAction = v; },
+  'ads.apiVersion': (v) => { if (/^v\d+$/.test(v)) config.ads.apiVersion = v; },
   'ga4PropertyId': (v) => { config.ga4PropertyId = String(v).replace(/^properties\//, ''); },
   'ga4PropertyName': (v) => { config.ga4PropertyName = v; },
   'gscSiteUrl': (v) => { config.gscSiteUrl = v; },
@@ -80,6 +83,7 @@ const ENV_DEFAULTS = {
   'ads.developerToken': env.GOOGLE_ADS_DEVELOPER_TOKEN || '', 'ads.customerId': env.GOOGLE_ADS_CUSTOMER_ID || '',
   'ads.customerName': '', 'ads.loginCustomerId': env.GOOGLE_ADS_LOGIN_CUSTOMER_ID || '',
   'ads.conversionAction': env.GOOGLE_ADS_CONVERSION_ACTION || '',
+  'ads.apiVersion': env.GOOGLE_ADS_API_VERSION || DEFAULT_ADS_VERSION,
   'ga4PropertyId': env.GA4_PROPERTY_ID || '', 'ga4PropertyName': '', 'gscSiteUrl': env.GSC_SITE_URL || '',
   'allowedOrigins': env.ALLOWED_ORIGINS || '', 'fraudThreshold': env.FRAUD_THRESHOLD || '60',
   'whitelistIps': env.WHITELIST_IPS || '', 'expectedTimezones': env.EXPECTED_TIMEZONES || 'Asia/Ho_Chi_Minh,Asia/Saigon',

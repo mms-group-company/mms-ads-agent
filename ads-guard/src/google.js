@@ -66,7 +66,7 @@ async function accessToken() {
   return tokenCache.token;
 }
 
-async function gfetch(url, body, extraHeaders = {}, method) {
+async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
   const res = await netFetch(url, {
     method: method || (body === undefined ? 'GET' : 'POST'),
     headers: { authorization: `Bearer ${await accessToken()}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...extraHeaders },
@@ -74,8 +74,50 @@ async function gfetch(url, body, extraHeaders = {}, method) {
   });
   const text = await res.text();
   let j; try { j = JSON.parse(text); } catch { j = text; }
-  if (!res.ok) throw friendly(res.status, j, text, url);
+  if (!res.ok) {
+    // Phiên bản Google Ads API đã bị Google ngừng → tự dò bản mới nhất rồi thử lại 1 lần
+    const m = /^https:\/\/googleads\.googleapis\.com\/(v\d+)\//.exec(url);
+    if (m && !retried && (res.status === 404 || /UNSUPPORTED_VERSION|version.*(deprecated|sunset|no longer)/i.test(text))) {
+      const v = await detectAdsVersion();
+      if (v && v !== m[1]) return gfetch(url.replace(`/${m[1]}/`, `/${v}/`), body, extraHeaders, method, true);
+      if (res.status === 404) throw new GoogleError(`Phiên bản Google Ads API ${m[1]} không còn hoạt động và không dò được bản mới. Báo kỹ thuật cập nhật.`, { code: 'ADS_VERSION', raw: text.slice(0, 300) });
+    }
+    throw friendly(res.status, j, text, url);
+  }
   return j;
+}
+
+// ---------- Tự dò phiên bản Google Ads API ----------
+let versionListener = () => {};
+export function onAdsVersionDetected(fn) { versionListener = fn; }
+let detecting = null;
+export function detectAdsVersion() {
+  if (!detecting) {
+    detecting = (async () => {
+      const cur = Number(config.ads.apiVersion.slice(1)) || 20;
+      const tries = [];
+      for (let n = cur + 12; n >= Math.max(20, cur - 2); n--) tries.push(n);
+      const token = await accessToken();
+      const ok = await Promise.all(tries.map(async (n) => {
+        try {
+          const r = await fetch(`https://googleads.googleapis.com/v${n}/customers:listAccessibleCustomers`, {
+            headers: { authorization: `Bearer ${token}`, 'developer-token': config.ads.developerToken },
+          });
+          return r.status !== 404;
+        } catch { return false; }
+      }));
+      const idx = ok.indexOf(true);
+      if (idx < 0) return null;
+      const v = `v${tries[idx]}`;
+      if (v !== config.ads.apiVersion) {
+        console.log(`[google-ads] Đổi phiên bản API ${config.ads.apiVersion} → ${v}`);
+        config.ads.apiVersion = v;
+        versionListener(v);
+      }
+      return v;
+    })().finally(() => { setTimeout(() => { detecting = null; }, 60_000); });
+  }
+  return detecting;
 }
 
 // ---------------- Google Ads ----------------

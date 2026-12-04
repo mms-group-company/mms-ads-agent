@@ -7,7 +7,7 @@ import { openDb } from './db.js';
 import { makeCollector } from './collector.js';
 import { normalizeIp } from './fraud.js';
 import { summary } from './api.js';
-import { excludeIpInAds } from './google.js';
+import { excludeIpInAds, onAdsVersionDetected } from './google.js';
 import { runSync, startSyncLoop } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
@@ -23,6 +23,7 @@ const pages = { dashboard: () => file('dashboard.html'), settings: () => file('s
 export function createServer(db = openDb(), { sync = runSync } = {}) {
   const settings = makeSettings(db);
   const auth = makeAuth(settings);
+  onAdsVersionDetected((v) => settings.set({ 'ads.apiVersion': v }));
   const collector = makeCollector(db);
   const rate = new Map(); // giới hạn 120 sự kiện/phút/IP để chống spam DB
   setInterval(() => rate.clear(), 60_000).unref();

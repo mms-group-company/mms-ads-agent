@@ -23,6 +23,9 @@ globalThis.fetch = async (url, opts = {}) => {
   if (url.startsWith('https://oauth2.googleapis.com/revoke')) return reply(200, {});
   if (url.includes('analyticsadmin.googleapis.com')) return reply(200, { accountSummaries: [{ displayName: 'MMS', propertySummaries: [{ property: 'properties/123', displayName: 'mmsgroup.vn' }] }] });
   if (url.includes('webmasters/v3/sites')) return reply(200, { siteEntry: [{ siteUrl: 'sc-domain:mmsgroup.vn', permissionLevel: 'siteOwner' }, { siteUrl: 'https://x.vn/', permissionLevel: 'siteUnverifiedUser' }] });
+  // Giả lập: v22 đã bị Google ngừng, chỉ v23–v26 còn chạy
+  const ver = /googleads\.googleapis\.com\/v(\d+)\//.exec(url)?.[1];
+  if (ver && (Number(ver) < 23 || Number(ver) > 26)) return new Response('<html>404 Not Found</html>', { status: 404 });
   if (url.endsWith('customers:listAccessibleCustomers')) return reply(200, { resourceNames: ['customers/1111111111', 'customers/9999999999'] });
   if (url.includes('googleAds:searchStream')) {
     const q = JSON.parse(opts.body).query;
@@ -113,7 +116,9 @@ test('tự dò GA4 và Search Console', async () => {
 test('Google Ads: cần developer token, dò cả tài khoản dưới MCC', async () => {
   assert.equal((await req('/api/discover/ads')).j.code, 'NO_DEV_TOKEN');
   await req('/api/settings', { method: 'POST', body: { developerToken: 'DEVTOKEN-abcd' } });
+  config.ads.apiVersion = 'v22'; // bản đã bị Google ngừng
   const { j } = await req('/api/discover/ads');
+  assert.equal(config.ads.apiVersion, 'v26', 'phải tự chuyển sang bản mới nhất còn chạy');
   assert.deepEqual(j.items.map((a) => [a.id, a.loginCustomerId]), [['2222222222', '9999999999'], ['1111111111', '1111111111']]);
   const bad = await req('/api/settings', { method: 'POST', body: { adsAccount: { id: '12' } } });
   assert.equal(bad.r.status, 400);
