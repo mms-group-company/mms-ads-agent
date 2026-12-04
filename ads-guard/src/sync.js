@@ -48,6 +48,20 @@ export function saveGclidMap(db, rows) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// Tỷ lệ hiển thị chiến dịch Search (0–1) theo ngày
+export function saveImpressionShare(db, rows) {
+  const st = db.prepare('INSERT OR REPLACE INTO ads_is_daily VALUES (?,?,?,?,?,?,?,?)');
+  const f = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  db.exec('BEGIN');
+  try {
+    for (const r of rows) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || !r.campaign_id) continue;
+      st.run(r.date, String(r.campaign_id), Number(r.impressions) || 0, f(r.search_is), f(r.rank_lost), f(r.budget_lost), f(r.top_is), f(r.abs_top_is));
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 const running = new Map(); // mỗi khách hàng (DB) 1 khóa
 // Không chạy chồng 2 lượt đồng bộ cùng lúc
 export function runSync(db) {
@@ -69,6 +83,12 @@ async function doSync(db) {
     const rows = await g.fetchSearchTerms();
     saveSearchTerms(db, rows);
     return `${rows.length} cụm từ tìm kiếm`;
+  });
+
+  await step(db, 'impression_share', enabled.ads, async () => {
+    const rows = await g.fetchImpressionShare(from, to);
+    saveImpressionShare(db, rows);
+    return `${rows.length} dòng tỷ lệ hiển thị`;
   });
 
   await step(db, 'click_view', enabled.ads, async () => {

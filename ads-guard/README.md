@@ -113,6 +113,46 @@ Dành cho trường hợp MMS chạy quảng cáo cho nhiều khách. Mở **�
 
 Cài đặt cũ (1 website) vẫn chạy như trước: website chính chính là "khách hàng" đầu tiên.
 
+## 3d. Tối ưu tự động: quy tắc, đối thủ, trợ lý AI
+
+Mở **🎯 Tối ưu** (`/optimize`) trên dashboard. Trang này cần **Google Ads Script bản 4**: nếu đang dùng bản cũ, vào
+Cài đặt → mục 5, sao chép mã mới và dán đè vào tập lệnh trong Google Ads (mỗi tài khoản / mỗi khách 1 lần).
+
+**Quy tắc tự động** (tab ⚙️). Mỗi quy tắc có 3 chế độ: *Tắt*, *Đề xuất, chờ duyệt* (mặc định) hoặc *Tự động*. Ở chế độ
+Đề xuất, hệ thống gửi Telegram kèm nút **Áp dụng / Bỏ qua**, giống cách chặn IP. Ở chế độ Tự động, hệ thống làm luôn rồi báo lại.
+Hệ thống kiểm tra mỗi 10 phút.
+1. **CPA cao → tạm dừng chiến dịch**. Ngưỡng là CPA tối đa Sếp nhập; để trống thì lấy 2× CPA trung bình của tài khoản.
+   Quy tắc cũng dừng chiến dịch tiêu ≥1,5× ngưỡng mà 0 chuyển đổi. Chiến dịch có lead thật trên web mà Google báo 0
+   (thường do lỗi tracking) thì không bị dừng.
+2. **Tiêu vượt ngân sách ngày → tạm dừng đến hết ngày** (mặc định khi vượt 150%, có thể đặt trần chi cho cả tài khoản).
+   Chiến dịch **tự bật lại lúc 0h05 hôm sau**.
+3. **Khung giờ / thiết bị nhiều click ảo → giảm giá thầu** (mặc định giảm 30% khi tỷ lệ click ảo ≥40%, tối thiểu 20 click
+   trong 14 ngày). Chiến dịch dùng giá thầu tự động (Tối đa hóa chuyển đổi, CPA/ROAS mục tiêu) sẽ bị Google bỏ qua
+   điều chỉnh này. Chiến dịch đã có lịch quảng cáo riêng cũng được bỏ qua.
+
+Có Google Ads API thì hành động chạy ngay. Nếu chỉ có Script, hành động chạy ở lần Script chạy tiếp theo (tối đa ~1 giờ).
+
+**Đối thủ** (tab 🥊). Google không cho lấy dữ liệu *Thông tin chi tiết về phiên đấu giá* tự động, nên **mỗi tháng Sếp tải
+file lên 1 lần**: Google Ads → Chiến dịch → Thông tin chi tiết và báo cáo → Thông tin chi tiết về phiên đấu giá → chọn
+"Tháng trước" → Tải xuống → .csv → tải lên tab Đối thủ. Hệ thống đọc được file tiếng Việt/Anh, gồm cả file chia theo tuần.
+Khi tải lên, hệ thống so với kỳ trước và báo Telegram trong các trường hợp sau:
+- có **đối thủ mới** (tỷ lệ hiển thị ≥10%);
+- đối thủ **tăng ≥10 điểm**;
+- đối thủ đứng trên Sếp ≥50% số lần cùng hiển thị;
+- tỷ lệ hiển thị của Sếp giảm.
+
+Ngày mùng 2 hằng tháng, hệ thống nhắc tải file lên. Ngoài ra, **mức cạnh tranh** (tỷ lệ hiển thị, mất do xếp hạng, mất do ngân sách)
+được lấy tự động qua Script/API mỗi ngày. Sáng thứ Hai hệ thống báo khi mất hiển thị do xếp hạng tăng mạnh (dấu hiệu đối thủ trả giá cao hơn).
+
+**Trợ lý AI** (tab 🤖). Mỗi sáng thứ Hai (9h), Claude đọc số liệu cả tuần và gửi Telegram **3–5 việc nên làm cụ thể**
+(lý do, cách làm, kết quả kỳ vọng). Số liệu gồm chi phí, CPA, từ khóa, lead, click ảo, đối thủ và đề xuất quy tắc.
+- Cần **API key của Anthropic**. Vào console.anthropic.com → API Keys → Create Key, nạp tiền ở mục Billing (tối thiểu 5 USD),
+  rồi dán key vào ô trong tab Trợ lý AI. **Không dán key vào chat hay gửi cho người khác.** Có thể đặt bằng biến `ANTHROPIC_API_KEY`
+  trên Railway. Một key dùng chung cho mọi khách hàng.
+- Chi phí khoảng **2.000–8.000 ₫ mỗi lần**, tức 10.000–30.000 ₫/tháng mỗi khách. Chi phí thực tế hiển thị trong tab.
+- Bảo mật: AI chỉ nhận số liệu quảng cáo tổng hợp, **không** nhận tên, SĐT, email, nội dung form hay IP của khách.
+- Bấm **Phân tích ngay** để chạy thử bất kỳ lúc nào. Bỏ chọn "Gửi phân tích mỗi sáng thứ Hai" để tắt.
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),
@@ -174,4 +214,11 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET/POST | `/api/clients`, `/api/clients/:id` | Danh sách / thêm / sửa khách hàng (cần đăng nhập) |
 | POST | `/api/clients/:id/send-report` | Gửi báo cáo ngay (`{"period":"week"\|"month"}`) |
 | GET | `/r/:token?p=week\|month\|last7\|last30` | Trang báo cáo cho khách (công khai theo link bí mật) |
+| GET | `/api/rules` | Đề xuất chờ duyệt, lịch sử, cài đặt quy tắc |
+| POST | `/api/rules/config` \| `/api/rules/check` | Lưu cài đặt quy tắc / kiểm tra ngay |
+| POST | `/api/rules/:id/approve` \| `reject` | Áp dụng / bỏ qua đề xuất |
+| GET | `/api/ads-script/actions?key=` · POST `/api/ads-script/action-result` | Script v4 lấy hành động đã duyệt & báo kết quả |
+| GET | `/api/competitors?scope=` | Phân tích đối thủ + mức cạnh tranh |
+| POST | `/api/competitors/upload` \| `delete` | Tải file phiên đấu giá (`{file: base64, from?, to?}`) / xóa 1 kỳ |
+| GET | `/api/ai` · POST `/api/ai/settings` \| `/api/ai/run` | Trạng thái / lưu key & bật tắt / phân tích ngay |
 | * | `/c/<mã-khách>/...` | Mọi đường dẫn ở trên, cho từng khách (`/c/<mã>/t.js`, `/c/<mã>/collect`, `/c/<mã>/api/...`) |

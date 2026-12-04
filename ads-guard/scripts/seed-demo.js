@@ -3,6 +3,7 @@ import { openDb } from '../src/db.js';
 import { makeCollector } from '../src/collector.js';
 import { makeLeads } from '../src/leads.js';
 import { config } from '../src/config.js';
+import { AI_MODEL } from '../src/ai.js';
 
 if (!process.argv.includes('--yes') && !config.dbPath.includes('demo')) {
   console.error('Để an toàn, chỉ seed vào DB có tên chứa "demo": DB_PATH=./data/demo.db npm run seed-demo');
@@ -93,4 +94,25 @@ db.prepare(`INSERT OR REPLACE INTO monitor_state VALUES ('https://example.vn/dic
 for (let i = 0; i < 288; i++) db.prepare('INSERT INTO monitor_checks VALUES (?,?,?,?,?,?)').run('https://example.vn/dich-vu', now - i * 300_000, i === 40 ? 0 : 1, 200, 900 + Math.floor(r() * 800), null);
 db.prepare("UPDATE ip_flags SET status='pushed', push_result='Đã chặn 27.72.104.33 trên 2 campaign', decided_at=? WHERE ip='27.72.104.33'").run(now);
 db.prepare("INSERT INTO sync_log (source, ok, message, at) VALUES ('google_ads',1,'90 dòng campaign/ngày (DEMO)',?),('ga4',1,'150 dòng (DEMO)',?),('search_console',1,'30 ngày, 8 từ khóa (DEMO)',?)").run(now, now, now);
+// Trang Tối ưu: tỷ lệ hiển thị, đề xuất quy tắc, phiên đấu giá, 1 báo cáo AI mẫu
+for (let d = 14; d >= 1; d--) for (const [id] of camps) {
+  const late = d <= 7 && id === '111';
+  db.prepare('INSERT OR REPLACE INTO ads_is_daily VALUES (?,?,?,?,?,?,?,?)').run(ymd(now - d * 86400_000), id, 3000, late ? 0.38 : 0.55, late ? 0.42 : 0.25, 0.2, 0.6, 0.25);
+}
+const ra = db.prepare('INSERT OR IGNORE INTO rule_actions (rule, kind, campaign_id, campaign_name, params, reason, dedupe, status, auto, notified, created_at, decided_at, done_at, result) VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,?)');
+ra.run('cpa', 'pause', '333', 'PMax - Toàn bộ', '{}', 'CPA 7 ngày 480.000 ₫ > ngưỡng 300.000 ₫ (tiêu 4,2 triệu, 9 chuyển đổi)', 'demo-cpa', 'pending', 0, now - 3600_000, null, null, null);
+ra.run('fraud', 'schedule_bid', '', 'Tất cả chiến dịch Search', JSON.stringify({ ranges: [[1, 5]], modifier: 0.7 }), '1h–5h: 46% click nghi ảo (38/83 click, 14 ngày)', 'demo-sched', 'pending', 0, now - 7200_000, null, null, null);
+ra.run('overspend', 'pause', '111', 'Search - Dịch vụ chính', '{}', 'Tiêu 1,45 triệu = 161% ngân sách ngày', 'demo-over', 'done', 1, now - 2 * 86400_000, now - 2 * 86400_000, now - 2 * 86400_000, 'Đã tạm dừng chiến dịch (Google Ads Script)');
+ra.run('resume', 'enable', '111', 'Search - Dịch vụ chính', '{}', 'Bật lại sau khi tạm dừng vì vượt ngân sách', 'demo-resume', 'done', 1, now - 86400_000, now - 86400_000, now - 86400_000, 'Đã bật lại chiến dịch (Google Ads Script)');
+const ai = db.prepare('INSERT INTO auction_insights VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+for (const [ps, pe, rows] of [[ymd(now - 61 * 86400_000), ymd(now - 31 * 86400_000), [['__me__', 0.52], ['seoviet.vn', 0.41, 0.55, 0.38], ['agency-x.com', 0.22, 0.3, 0.45]]],
+  [ymd(now - 30 * 86400_000), ymd(now - 86400_000), [['__me__', 0.41], ['seoviet.vn', 0.53, 0.68, 0.57], ['agency-x.com', 0.2, 0.28, 0.4], ['quangcao247.vn', 0.18, 0.24, 0.33]]]])
+  for (const [dom, is, ov = null, pa = null] of rows) ai.run(ps, pe, '', dom, is, ov, pa, 0.7 + r() * 0.2, 0.2 + r() * 0.2, dom === '__me__' ? null : 0.3 + r() * 0.2, now);
+db.prepare('INSERT INTO ai_reports (created_at, period, trigger, headline, summary, actions, watch, model, input_tokens, output_tokens, error) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(now - 3600_000, `${ymd(now - 7 * 86400_000)}|${ymd(now - 86400_000)}`, 'weekly',
+  'Đối thủ seoviet.vn đang lấn át, PMax đốt tiền', 'Tuần qua chi 13,8 triệu, 41 lead hợp lệ (CPL 336.000 ₫). Tỷ lệ hiển thị Search - Dịch vụ chính giảm từ 55% xuống 38% vì mất do xếp hạng.',
+  JSON.stringify([
+    { priority: 'cao', title: 'Duyệt đề xuất tạm dừng PMax - Toàn bộ', why: 'CPA 480.000 ₫, gấp 1,6 lần ngưỡng', how: 'Vào Tối ưu → Quy tắc tự động → Áp dụng', campaign: 'PMax - Toàn bộ', impact: 'Tiết kiệm ~4 triệu/tuần' },
+    { priority: 'cao', title: 'Tăng giá thầu từ khóa "dịch vụ seo" 15%', why: 'Mất 42% hiển thị do xếp hạng; seoviet.vn đứng trên 57% lượt', how: 'Google Ads → Từ khóa → sửa CPC tối đa', campaign: 'Search - Dịch vụ chính', impact: '+5–8 lead/tuần' },
+    { priority: 'trung bình', title: 'Gọi lại 6 lead chưa liên hệ', why: 'Lead để quá 24h tỷ lệ chốt giảm mạnh', how: 'Mở trang Lead, lọc "Mới"', campaign: '', impact: '1–2 đơn' }]),
+  JSON.stringify(['CPC Search - Dịch vụ chính', 'Tỷ lệ click ảo khung 1h–5h']), AI_MODEL, 14200, 2900, null);
 console.log('Đã tạo dữ liệu demo:', db.prepare('SELECT COUNT(*) n FROM sessions').get().n, 'sessions,', db.prepare('SELECT COUNT(*) n FROM ip_flags').get().n, 'IP bị đánh dấu');

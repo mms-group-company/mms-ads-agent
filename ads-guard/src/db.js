@@ -119,6 +119,34 @@ export function openDb(file = config.dbPath) {
       url TEXT PRIMARY KEY, up INTEGER DEFAULT 1, fails INTEGER DEFAULT 0, slow INTEGER DEFAULT 0,
       since INTEGER, last_at INTEGER, last_status INTEGER, last_ms INTEGER, last_error TEXT
     );
+    -- Tỷ lệ hiển thị (chiến dịch Search) theo ngày: mức cạnh tranh
+    CREATE TABLE IF NOT EXISTS ads_is_daily (
+      date TEXT, campaign_id TEXT, impressions INTEGER, search_is REAL, rank_lost REAL, budget_lost REAL, top_is REAL, abs_top_is REAL,
+      PRIMARY KEY (date, campaign_id)
+    );
+    -- Quy tắc tự động: đề xuất / đã làm trên Google Ads
+    CREATE TABLE IF NOT EXISTS rule_actions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      rule TEXT, kind TEXT,              -- kind: pause | enable | device_bid | schedule_bid
+      campaign_id TEXT, campaign_name TEXT, params TEXT DEFAULT '{}', reason TEXT, dedupe TEXT UNIQUE,
+      status TEXT DEFAULT 'pending',     -- pending | approved | done | failed | rejected | expired
+      auto INTEGER DEFAULT 0, notified INTEGER DEFAULT 0,
+      created_at INTEGER, decided_at INTEGER, done_at INTEGER, result TEXT,
+      resume_at INTEGER                  -- tạm dừng đến hết ngày: lúc tự bật lại
+    );
+    -- Thông tin phiên đấu giá (đối thủ) tải lên từ Google Ads
+    CREATE TABLE IF NOT EXISTS auction_insights (
+      period_start TEXT, period_end TEXT, scope TEXT DEFAULT '', domain TEXT,
+      impression_share REAL, overlap_rate REAL, position_above REAL, top_of_page REAL, abs_top REAL, outranking REAL,
+      uploaded_at INTEGER,
+      PRIMARY KEY (period_start, period_end, scope, domain)
+    );
+    -- Phân tích hằng tuần của trợ lý AI
+    CREATE TABLE IF NOT EXISTS ai_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER, period TEXT, trigger TEXT,
+      headline TEXT, summary TEXT, actions TEXT DEFAULT '[]', watch TEXT DEFAULT '[]',
+      model TEXT, input_tokens INTEGER, output_tokens INTEGER, error TEXT
+    );
     -- Chống gửi trùng cảnh báo Telegram
     CREATE TABLE IF NOT EXISTS alerts_sent (key TEXT PRIMARY KEY, at INTEGER);
     -- Cài đặt nhập từ trang quản trị

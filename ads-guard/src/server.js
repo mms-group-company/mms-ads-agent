@@ -21,13 +21,13 @@ const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html') };
 
-export function createServer(db = openDb(), { sync = runSync, monitorFetch, autoSync = false, background = true } = {}) {
+export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
   const auth = makeAuth(rootSettings);
   onAdsVersionDetected((v) => rootSettings.set({ 'ads.apiVersion': v }));
-  const opts = { monitorFetch: monitorFetch || null, background: background && !monitorFetch };
+  const opts = { monitorFetch: monitorFetch || null, aiFetch: aiFetch || null, background: background && !monitorFetch };
   const root = makeWorkspace({ id: 0, slug: '', db, settings: rootSettings, ...opts });
   const clients = makeClients({ rootDb: db, rootDbPath: db.path || ':memory:', root, rootSettings, ...opts, onCreate: (ws) => { if (autoSync) ws.startSync(); } });
   if (autoSync) root.startSync();
@@ -112,7 +112,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, auto
   }), { clients, root, agency });
 
   async function handleWs(ws, req, res, url) {
-    const { collector, adsScript, telegram, actions, leads, monitor } = ws;
+    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai } = ws;
     const db = ws.db, admin = adminOf(ws), pages = wsPages(ws);
     {
       // ----- Công khai: script + thu sự kiện -----
@@ -163,6 +163,59 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, auto
       if (req.method === 'POST' && lm) {
         try { return json(res, 200, leads.update(Number(lm[1]), JSON.parse(await readBody(req) || '{}'))); }
         catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      // ----- Tối ưu: quy tắc tự động, đối thủ, trợ lý AI -----
+      if (req.method === 'GET' && url.pathname === '/optimize') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.optimize()); }
+      if (req.method === 'GET' && url.pathname === '/api/rules') return json(res, 200, rules.list());
+      if (req.method === 'POST' && url.pathname === '/api/rules/config') {
+        try { rules.saveConfig(JSON.parse(await readBody(req) || '{}')); } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 200, rules.list());
+      }
+      if (req.method === 'POST' && url.pathname === '/api/rules/check') {
+        const ids = await rules.tick();
+        return json(res, 200, { ...rules.list(), created: ids.length });
+      }
+      const rm = /^\/api\/rules\/(\d+)\/(approve|reject)$/.exec(url.pathname);
+      if (req.method === 'POST' && rm) {
+        const r = await rules.decide(Number(rm[1]), rm[2]);
+        return json(res, r.status ? 200 : 404, { ...r, state: rules.list() });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/competitors') {
+        return json(res, 200, competitors.analysis(url.searchParams.has('scope') ? url.searchParams.get('scope') : null));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/competitors/upload') {
+        try {
+          const b = JSON.parse(await readBody(req, 8_000_000) || '{}');
+          const buf = Buffer.from(String(b.file || ''), 'base64');
+          if (!buf.length) throw new Error('Chưa chọn file');
+          const r = competitors.importCsv(buf, { from: b.from || '', to: b.to || '' });
+          competitors.notifyImport(r.alerts).catch(() => {});
+          return json(res, 200, { ...r, analysis: competitors.analysis(null) });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/competitors/delete') {
+        const b = JSON.parse(await readBody(req) || '{}');
+        competitors.remove(String(b.period_start || ''), String(b.period_end || ''), String(b.scope || ''));
+        return json(res, 200, competitors.analysis(null));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/ai') return json(res, 200, ai.status());
+      if (req.method === 'POST' && url.pathname === '/api/ai/settings') {
+        const b = JSON.parse(await readBody(req) || '{}');
+        const v = {};
+        if ('apiKey' in b) {
+          const k = String(b.apiKey || '').trim();
+          if (k && !/^sk-ant-[\w-]{20,}$/.test(k)) return json(res, 400, { error: 'API key không đúng dạng (bắt đầu bằng sk-ant-…)' });
+          v['ai.apiKey'] = k;
+        }
+        if ('weekly' in b) v.aiWeekly = b.weekly ? '1' : '0';
+        ws.settings.set(v);
+        return json(res, 200, ai.status());
+      }
+      if (req.method === 'POST' && url.pathname === '/api/ai/run') {
+        const b = JSON.parse(await readBody(req) || '{}');
+        const r = await ai.run({ trigger: 'manual' });
+        if (b.telegram && !r.error && telegram.enabled()) await telegram.send(ai.telegramText(r)).catch(() => {});
+        return json(res, r.error ? 400 : 200, { report: r, error: r.error || null, status: ai.status() });
       }
       if (req.method === 'POST' && url.pathname === '/api/monitor/check') {
         await monitor.tick();

@@ -2,13 +2,14 @@
 // Script mỗi giờ: gửi số liệu chiến dịch về đây + lấy danh sách IP đã duyệt để tự chặn.
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { saveSearchTerms, saveGclidMap } from './sync.js';
+import { saveSearchTerms, saveGclidMap, saveImpressionShare } from './sync.js';
 
-export const SCRIPT_VERSION = 3;
+export const SCRIPT_VERSION = 4;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
 export function makeAdsScript({ db, settings }) {
+  let rules = null; // gắn sau (quy tắc tự động cần trạng thái script)
   function key() {
     let k = settings.get('_scriptKey');
     if (!k) { k = crypto.randomBytes(24).toString('base64url'); settings.set({ _scriptKey: k }); }
@@ -61,6 +62,7 @@ export function makeAdsScript({ db, settings }) {
       } catch (e) { db.exec('ROLLBACK'); throw e; }
       if (Array.isArray(b.terms)) saveSearchTerms(db, b.terms.slice(0, 50000));
       if (Array.isArray(b.clicks)) saveGclidMap(db, b.clicks.slice(0, 50000));
+      if (Array.isArray(b.is_rows)) saveImpressionShare(db, b.is_rows.slice(0, 50000));
       settings.set({ _scriptVersion: String(Number(b.version) || 1), _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
       db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
       json(res, 200, { ok: true, received: rows.length }); return true;
@@ -115,6 +117,17 @@ export function makeAdsScript({ db, settings }) {
       }
       json(res, 200, { ok: true }); return true;
     }
+    // Quy tắc tự động đã duyệt: tạm dừng / bật chiến dịch, giảm giá thầu theo thiết bị / khung giờ
+    if (url.pathname === '/api/ads-script/actions' && req.method === 'GET') {
+      json(res, 200, { items: rules ? rules.scriptQueue() : [] }); return true;
+    }
+    if (url.pathname === '/api/ads-script/action-result' && req.method === 'POST') {
+      for (const r of Array.isArray(b.results) ? b.results.slice(0, 200) : []) {
+        const row = db.prepare("SELECT status FROM rule_actions WHERE id = ?").get(Number(r.id));
+        if (row?.status === 'approved') rules?.markResult(Number(r.id), !!r.ok, String(r.message || '').slice(0, 500));
+      }
+      json(res, 200, { ok: true }); return true;
+    }
     json(res, 404, { error: 'not found' }); return true;
   }
 
@@ -122,7 +135,7 @@ export function makeAdsScript({ db, settings }) {
     return SCRIPT.replace('__SERVER__', baseUrl).replace('__KEY__', key());
   }
 
-  return { handle, status, code, rotateKey };
+  return { handle, status, code, rotateKey, setRules: (r) => { rules = r; } };
 }
 
 // ===== Mã dán vào Google Ads → Công cụ → Hành động hàng loạt → Tập lệnh =====
@@ -134,6 +147,8 @@ const SCRIPT = `/**
  * - Thêm từ khóa phủ định đã được duyệt
  * - Tải chuyển đổi website và đơn chốt kèm doanh thu (theo GCLID) về Google Ads nếu đã bật trong Ads Guard
  * - Gửi GCLID → chiến dịch / từ khóa để biết lead đến từ từ khóa nào
+ * - Gửi tỷ lệ hiển thị (mức cạnh tranh) của chiến dịch Search
+ * - Thực hiện quy tắc tự động đã duyệt: tạm dừng / bật chiến dịch, giảm giá thầu theo thiết bị / khung giờ
  * KHÔNG chia sẻ đoạn mã này: nó chứa khóa riêng của hệ thống.
  */
 var SERVER = '__SERVER__';
@@ -142,7 +157,7 @@ var VERSION = ${SCRIPT_VERSION};
 var IP_CAMPAIGN_TYPES = ['SEARCH', 'DISPLAY', 'VIDEO']; // Google chỉ cho chặn IP ở các loại này
 
 function main() {
-  var steps = [sendReport, blockApprovedIps, addNegatives, uploadConversions];
+  var steps = [sendReport, blockApprovedIps, addNegatives, uploadConversions, runRuleActions];
   for (var i = 0; i < steps.length; i++) {
     try { steps[i](); } catch (e) { Logger.log('LỖI ở bước ' + steps[i].name + ': ' + e); }
   }
@@ -209,7 +224,20 @@ function sendReport() {
       }
     }
   } catch (e) { Logger.log('Không lấy được click_view: ' + e); }
-  var out = call('/api/ads-script/report', 'post', { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms: terms, clicks: clicks });
+  var isRows = [];
+  try {
+    var is = AdsApp.search(
+      "SELECT segments.date, campaign.id, metrics.impressions, metrics.search_impression_share, metrics.search_rank_lost_impression_share, " +
+      "metrics.search_budget_lost_impression_share, metrics.search_top_impression_share, metrics.search_absolute_top_impression_share " +
+      "FROM campaign WHERE segments.date BETWEEN '" + from + "' AND '" + to + "' AND campaign.advertising_channel_type = 'SEARCH' AND metrics.impressions > 0");
+    while (is.hasNext()) {
+      var x = is.next(), m = x.metrics;
+      isRows.push({ date: x.segments.date, campaign_id: x.campaign.id, impressions: Number(m.impressions || 0),
+        search_is: m.searchImpressionShare, rank_lost: m.searchRankLostImpressionShare, budget_lost: m.searchBudgetLostImpressionShare,
+        top_is: m.searchTopImpressionShare, abs_top_is: m.searchAbsoluteTopImpressionShare });
+    }
+  } catch (e) { Logger.log('Không lấy được tỷ lệ hiển thị: ' + e); }
+  var out = call('/api/ads-script/report', 'post', { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms: terms, clicks: clicks, is_rows: isRows });
   Logger.log('Đã gửi ' + out.received + ' dòng số liệu, ' + terms.length + ' cụm từ tìm kiếm, ' + clicks.length + ' click về Ads Guard');
 }
 
@@ -262,6 +290,73 @@ function addNegatives() {
   }
   call('/api/ads-script/negative-result', 'post', { results: results });
   Logger.log('Đã thêm ' + results.length + ' từ khóa phủ định');
+}
+
+var DAY_NAMES = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+
+function findCampaign(id) {
+  var sels = [AdsApp.campaigns(), AdsApp.shoppingCampaigns(), AdsApp.performanceMaxCampaigns()];
+  if (AdsApp.videoCampaigns) sels.push(AdsApp.videoCampaigns());
+  for (var i = 0; i < sels.length; i++) {
+    var it = sels[i].withIds([Number(id)]).get();
+    if (it.hasNext()) return it.next();
+  }
+  return null;
+}
+
+function runRuleActions() {
+  var items = call('/api/ads-script/actions', 'get').items;
+  if (!items.length) return;
+  var results = [];
+  for (var i = 0; i < items.length; i++) {
+    var a = items[i];
+    try { results.push({ id: a.id, ok: true, message: doRuleAction(a) }); }
+    catch (e) { results.push({ id: a.id, ok: false, message: String(e.message || e) }); }
+  }
+  call('/api/ads-script/action-result', 'post', { results: results });
+  Logger.log('Đã thực hiện ' + results.length + ' quy tắc tự động');
+}
+
+function doRuleAction(a) {
+  var p = a.params || {};
+  if (a.kind === 'pause' || a.kind === 'enable') {
+    var c = findCampaign(a.campaign_id);
+    if (!c) throw new Error('Không tìm thấy chiến dịch ' + a.campaign_id);
+    if (a.kind === 'pause') c.pause(); else c.enable();
+    return (a.kind === 'pause' ? 'Đã tạm dừng' : 'Đã bật lại') + ' chiến dịch "' + c.getName() + '" (Google Ads Script)';
+  }
+  var it, done = 0, skipped = [];
+  if (a.kind === 'device_bid') {
+    it = AdsApp.campaigns().withCondition('campaign.status = ENABLED').get();
+    while (it.hasNext()) {
+      var cp = it.next(), pl = cp.targeting().platforms();
+      var t = p.device === 'MOBILE' ? pl.mobile() : p.device === 'TABLET' ? pl.tablet() : pl.desktop();
+      var ti = t.get();
+      if (ti.hasNext()) { ti.next().setBidModifier(p.modifier); done++; }
+    }
+    if (!done) throw new Error('Không có chiến dịch Search/Display đang chạy');
+    return 'Đã đặt giá thầu ' + p.device + ' ' + Math.round((p.modifier - 1) * 100) + '% trên ' + done + ' chiến dịch (Google Ads Script)';
+  }
+  if (a.kind === 'schedule_bid') {
+    var segs = [], h = 0, ranges = p.ranges.slice().sort(function (x, y) { return x[0] - y[0]; });
+    for (var r = 0; r < ranges.length; r++) {
+      if (ranges[r][0] > h) segs.push([h, ranges[r][0], 1]);
+      segs.push([ranges[r][0], ranges[r][1], p.modifier]); h = ranges[r][1];
+    }
+    if (h < 24) segs.push([h, 24, 1]);
+    it = AdsApp.campaigns().withCondition('campaign.status = ENABLED').withCondition('campaign.advertising_channel_type = SEARCH').get();
+    while (it.hasNext()) {
+      var sc = it.next();
+      if (sc.targeting().adSchedules().get().totalNumEntities() > 0) { skipped.push(sc.getName()); continue; }
+      for (var d = 0; d < DAY_NAMES.length; d++) for (var s = 0; s < segs.length; s++) {
+        sc.addAdSchedule({ dayOfWeek: DAY_NAMES[d], startHour: segs[s][0], startMinute: 0, endHour: segs[s][1], endMinute: 0, bidModifier: segs[s][2] });
+      }
+      done++;
+    }
+    if (!done) throw new Error('Không có chiến dịch Search nào đặt được lịch' + (skipped.length ? ' (đã có lịch quảng cáo riêng: ' + skipped.join(', ') + ')' : ''));
+    return 'Đã đặt lịch giảm giá thầu trên ' + done + ' chiến dịch (Google Ads Script)' + (skipped.length ? '; bỏ qua vì đã có lịch riêng: ' + skipped.join(', ') : '');
+  }
+  throw new Error('Không rõ hành động ' + a.kind);
 }
 
 function uploadConversions() {

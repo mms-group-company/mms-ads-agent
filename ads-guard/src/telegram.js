@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { anomalies } from './api.js';
 import { wastedTerms } from './terms.js';
 import { STATUSES, QUALITY, channelOf } from './leads.js';
+import { KIND_LABEL } from './rules.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const money = (v) => `${Math.round(v || 0).toLocaleString('vi-VN')} ₫`;
@@ -13,6 +14,7 @@ const vnHour = (ms = Date.now()) => new Date(ms + 7 * 3600_000).getUTCHours();
 // tag: tiền tố nút bấm để biết thuộc khách hàng nào ("12~"); prefix: đường dẫn dashboard của khách ("/c/ten-khach")
 export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = '', label = '' }) {
   const enabled = () => !!(config.telegram.botToken && config.telegram.chatId);
+  let rules = null; // quy tắc tự động (gắn sau)
 
   async function call(method, body, token = config.telegram.botToken) {
     let res;
@@ -111,6 +113,15 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       }).catch(() => {});
       return ok();
     }
+    if (act === 'ra' && rules) {
+      const r = await rules.decide(Number(ip), arg === 'ap' ? 'approve' : 'reject');
+      await call('answerCallbackQuery', { callback_query_id: q.id, text: r.message.slice(0, 190) }).catch(() => {});
+      await call('editMessageText', {
+        chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
+        text: `${q.message.text ? esc(q.message.text) : ''}\n\n${r.ok ? (arg === 'ap' ? '✅' : '➖') : '⚠️'} <b>${esc(r.message)}</b>${who ? ` — ${esc(who)}` : ''}`,
+      }).catch(() => {});
+      return ok();
+    }
     const map = { ap: 'approve', rj: 'reject' };
     if (map[act] && ip) {
       const r = await actions.decideFlag(ip, map[act]);
@@ -134,6 +145,22 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       const markup = f.status === 'pending' ? { reply_markup: { inline_keyboard: [[{ text: '✅ Chặn trên Google Ads', callback_data: `${tag}ap|${f.ip}` }, { text: '❌ Bỏ qua', callback_data: `${tag}rj|${f.ip}` }]] } } : {};
       await send(text, markup);
       db.prepare('UPDATE ip_flags SET notified = 1 WHERE ip = ?').run(f.ip);
+    }
+  }
+
+  // ---- Quy tắc tự động: đề xuất mới (có nút duyệt) và việc đã tự làm ----
+  async function flushRules() {
+    const rows = db.prepare("SELECT * FROM rule_actions WHERE notified = 0 ORDER BY id LIMIT 10").all();
+    for (const a of rows) {
+      db.prepare('UPDATE rule_actions SET notified = 1 WHERE id = ?').run(a.id);
+      if (a.status === 'pending') {
+        const text = `🎯 <b>Đề xuất: ${esc(KIND_LABEL[a.kind] || a.kind)}</b>\n${esc(a.campaign_name)}\n${esc(a.reason)}${dashUrl() ? `\n\n<a href="${esc(dashUrl())}/optimize">Xem tất cả đề xuất</a>` : ''}`;
+        const markup = settings.get('_tgWebhook') ? { reply_markup: { inline_keyboard: [[
+          { text: '✅ Áp dụng', callback_data: `${tag}ra|${a.id}|ap` }, { text: '❌ Bỏ qua', callback_data: `${tag}ra|${a.id}|rj` }]] } } : {};
+        await send(text, markup);
+      } else if (a.auto) {
+        await send(`🤖 <b>Tự động: ${esc(KIND_LABEL[a.kind] || a.kind)}</b>\n${esc(a.campaign_name)}\n${esc(a.reason)}`);
+      }
     }
   }
 
@@ -229,7 +256,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
 
   async function tick() {
     if (!enabled()) return;
-    try { await flushLeads(); await flushFlags(); await flushAnomalies(); await maybeDaily(); }
+    try { await flushLeads(); await flushFlags(); await flushRules(); await flushAnomalies(); await maybeDaily(); }
     catch (e) { console.error('[telegram]', e.message); }
   }
 
@@ -238,8 +265,10 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     // Lúc mới bật Telegram: không gửi dồn các IP cũ
     db.prepare('UPDATE ip_flags SET notified = 1 WHERE notified = 0 AND last_seen < ?').run(Date.now() - 86400_000);
     db.prepare('UPDATE leads SET notified = 1 WHERE notified = 0 AND created_at < ?').run(Date.now() - 6 * 3600_000);
+    db.prepare('UPDATE rule_actions SET notified = 1 WHERE notified = 0 AND created_at < ?').run(Date.now() - 86400_000);
     return [h];
   }
 
-  return { enabled, status, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, dailyText, tick, start, flushFlags, flushLeads };
+  return { enabled, status, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, dailyText, tick, start, flushFlags, flushLeads, flushRules,
+    dashUrl, setRules: (r) => { rules = r; } };
 }

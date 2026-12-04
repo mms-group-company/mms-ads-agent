@@ -388,3 +388,81 @@ export async function addCampaignNegatives(items) {
   }
   return items.map((_, i) => ({ ok: !failed.has(i), message: failed.get(i) || 'Đã thêm phủ định (Google Ads API)' }));
 }
+
+// ================= Mức cạnh tranh & quy tắc tự động =================
+// Tỷ lệ hiển thị chiến dịch Search theo ngày (đối thủ cạnh tranh mạnh → mất hiển thị do xếp hạng tăng)
+export async function fetchImpressionShare(from, to) {
+  const rows = await adsQuery(`
+    SELECT segments.date, campaign.id, metrics.impressions, metrics.search_impression_share,
+           metrics.search_rank_lost_impression_share, metrics.search_budget_lost_impression_share,
+           metrics.search_top_impression_share, metrics.search_absolute_top_impression_share
+    FROM campaign
+    WHERE segments.date BETWEEN '${from}' AND '${to}' AND campaign.advertising_channel_type = 'SEARCH' AND metrics.impressions > 0`);
+  return rows.map((r) => ({
+    date: r.segments.date, campaign_id: String(r.campaign.id), impressions: Number(r.metrics.impressions || 0),
+    search_is: r.metrics.searchImpressionShare ?? null, rank_lost: r.metrics.searchRankLostImpressionShare ?? null,
+    budget_lost: r.metrics.searchBudgetLostImpressionShare ?? null, top_is: r.metrics.searchTopImpressionShare ?? null,
+    abs_top_is: r.metrics.searchAbsoluteTopImpressionShare ?? null,
+  }));
+}
+
+export async function setCampaignStatus(campaignId, status) {
+  await gfetch(`${adsBase()}/campaigns:mutate`, {
+    operations: [{ update: { resourceName: `customers/${config.ads.customerId}/campaigns/${campaignId}`, status }, updateMask: 'status' }],
+  }, adsHeaders());
+  return { ok: true, message: status === 'PAUSED' ? 'Đã tạm dừng chiến dịch (Google Ads API)' : 'Đã bật lại chiến dịch (Google Ads API)' };
+}
+
+const DEVICE_IDS = { DESKTOP: 30000, MOBILE: 30001, TABLET: 30002 };
+const BID_TYPES = ['SEARCH', 'DISPLAY'];
+
+// Điều chỉnh giá thầu theo thiết bị trên mọi chiến dịch Search/Display đang chạy
+export async function setDeviceBidModifier(device, modifier) {
+  const camps = (await adsQuery("SELECT campaign.id, campaign.name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'"))
+    .filter((c) => BID_TYPES.includes(c.campaign.advertisingChannelType));
+  if (!camps.length) return { ok: false, message: 'Không có chiến dịch Search/Display đang chạy' };
+  const existing = new Set((await adsQuery(`SELECT campaign.id, campaign_criterion.criterion_id FROM campaign_criterion
+    WHERE campaign_criterion.type = 'DEVICE' AND campaign_criterion.device.type = '${device}'`)).map((r) => String(r.campaign.id)));
+  const ops = camps.map((c) => {
+    const id = String(c.campaign.id);
+    const resourceName = `customers/${config.ads.customerId}/campaignCriteria/${id}~${DEVICE_IDS[device]}`;
+    return existing.has(id)
+      ? { update: { resourceName, bidModifier: modifier }, updateMask: 'bid_modifier' }
+      : { create: { campaign: `customers/${config.ads.customerId}/campaigns/${id}`, device: { type: device }, bidModifier: modifier } };
+  });
+  await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: ops }, adsHeaders());
+  return { ok: true, message: `Đã đặt giá thầu ${device} ${Math.round((modifier - 1) * 100)}% trên ${ops.length} chiến dịch (Google Ads API)` };
+}
+
+const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+// Chia 24 giờ thành các đoạn: đoạn có click ảo cao → giảm giá thầu, còn lại giữ nguyên (lịch phải phủ đủ 24 giờ,
+// nếu không quảng cáo sẽ ngừng chạy ở giờ không có lịch)
+export function scheduleSegments(ranges, modifier) {
+  const segs = []; let h = 0;
+  for (const [s, e] of [...ranges].sort((a, b) => a[0] - b[0])) {
+    if (s > h) segs.push({ start: h, end: s, mod: null });
+    segs.push({ start: s, end: e, mod: modifier }); h = e;
+  }
+  if (h < 24) segs.push({ start: h, end: 24, mod: null });
+  return segs;
+}
+
+export async function setAdScheduleBids(ranges, modifier) {
+  const camps = (await adsQuery("SELECT campaign.id, campaign.name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'"))
+    .filter((c) => c.campaign.advertisingChannelType === 'SEARCH');
+  if (!camps.length) return { ok: false, message: 'Không có chiến dịch Search đang chạy' };
+  const withSchedule = new Set((await adsQuery("SELECT campaign.id FROM campaign_criterion WHERE campaign_criterion.type = 'AD_SCHEDULE'")).map((r) => String(r.campaign.id)));
+  const segs = scheduleSegments(ranges, modifier);
+  const ops = [], skipped = [];
+  for (const c of camps) {
+    const id = String(c.campaign.id);
+    if (withSchedule.has(id)) { skipped.push(c.campaign.name); continue; }
+    for (const d of DAYS) for (const sg of segs) {
+      ops.push({ create: { campaign: `customers/${config.ads.customerId}/campaigns/${id}`,
+        adSchedule: { dayOfWeek: d, startHour: sg.start, startMinute: 'ZERO', endHour: sg.end, endMinute: 'ZERO' }, ...(sg.mod ? { bidModifier: sg.mod } : {}) } });
+    }
+  }
+  if (ops.length) await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: ops }, adsHeaders());
+  const done = camps.length - skipped.length;
+  return { ok: done > 0, message: `Đã đặt lịch giảm giá thầu trên ${done} chiến dịch (Google Ads API)` + (skipped.length ? `; bỏ qua vì đã có lịch quảng cáo riêng: ${skipped.join(', ')}` : '') };
+}

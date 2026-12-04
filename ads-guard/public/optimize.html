@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tối ưu tự động</title>
+<script src="/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎯 Tối ưu tự động</h1>
+  <div class="row">
+    <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
+    <a href="/settings" style="text-decoration:none"><button>⚙️ Cài đặt</button></a>
+  </div>
+</header>
+<main>
+  <div class="tabs" id="tabs">
+    <button data-t="quy-tac" class="active">⚙️ Quy tắc tự động <span id="pendBadge"></span></button>
+    <button data-t="doi-thu">🥊 Đối thủ</button>
+    <button data-t="ai">🤖 Trợ lý AI</button>
+  </div>
+
+  <!-- ===== Quy tắc tự động ===== -->
+  <section id="tab-quy-tac" class="tab">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Đề xuất chờ duyệt</h2><button id="checkNow">Kiểm tra ngay</button></div>
+      <p class="muted small" id="execNote" style="margin:6px 0 10px"></p>
+      <div id="pending"></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Cài đặt quy tắc</h2>
+      <p class="muted small" style="margin-top:-4px">Hệ thống kiểm tra mỗi 10 phút. <b>Đề xuất</b>: gửi Telegram kèm nút Áp dụng / Bỏ qua. <b>Tự động</b>: làm luôn rồi báo Telegram.</p>
+      <div class="rules">
+        <div class="rule">
+          <div class="head"><h3>1. CPA cao → tạm dừng chiến dịch</h3><select data-r="cpa.mode"></select></div>
+          <label>Xét trong <input type="number" data-r="cpa.days" min="3" max="30"> ngày gần nhất</label>
+          <label>CPA tối đa <input class="money" type="text" inputmode="numeric" data-r="cpa.maxCpa" placeholder="Tự tính"> ₫</label>
+          <label>Nếu để trống: <input type="number" step="0.1" data-r="cpa.factor" min="1.2" max="10" style="width:80px">× CPA trung bình tài khoản</label>
+          <p class="muted small" style="margin:6px 0 0">Đề xuất dừng khi CPA vượt ngưỡng, hoặc tiêu ≥ 1,5× ngưỡng mà 0 chuyển đổi. Không dừng chiến dịch có lead thật trên web mà Google Ads báo 0 (thường do lỗi tracking).</p>
+        </div>
+        <div class="rule">
+          <div class="head"><h3>2. Tiêu vượt ngân sách ngày → tạm dừng đến hết ngày</h3><select data-r="overspend.mode"></select></div>
+          <label>Khi chi phí hôm nay vượt <input type="number" data-r="overspend.pct" min="105" max="300"> % ngân sách ngày</label>
+          <label>Trần chi tiêu cả tài khoản/ngày <input class="money" type="text" inputmode="numeric" data-r="overspend.accountCap" placeholder="Không giới hạn"> ₫</label>
+          <p class="muted small" style="margin:6px 0 0">Chiến dịch bị dừng sẽ <b>tự bật lại lúc 0h05 sáng hôm sau</b>. Số liệu chi phí cập nhật mỗi giờ nên có thể trễ tối đa ~1 giờ.</p>
+        </div>
+        <div class="rule">
+          <div class="head"><h3>3. Khung giờ / thiết bị nhiều click ảo → giảm giá thầu</h3><select data-r="fraud.mode"></select></div>
+          <label>Tỷ lệ click ảo ≥ <input type="number" data-r="fraud.rate" min="15" max="90"> %</label>
+          <label>tối thiểu <input type="number" data-r="fraud.minClicks" min="5" max="1000"> click</label>
+          <label>trong <input type="number" data-r="fraud.days" min="7" max="60"> ngày</label>
+          <label>Giảm giá thầu <input type="number" data-r="fraud.cut" min="10" max="90"> %</label>
+          <p class="muted small" style="margin:6px 0 0" id="fraudNow"></p>
+          <p class="note warn small" style="margin:8px 0 0">Lưu ý: chiến dịch dùng giá thầu tự động (Tối đa hóa chuyển đổi, CPA/ROAS mục tiêu) thì Google <b>bỏ qua</b> điều chỉnh giá thầu theo giờ/thiết bị (chỉ áp dụng mức −100%). Chiến dịch đã có lịch quảng cáo riêng sẽ được bỏ qua để không làm hỏng lịch của Sếp.</p>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="saveRules">Lưu cài đặt</button></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Lịch sử</h2>
+      <div class="tbl"><table><thead><tr><th>Thời gian</th><th>Hành động</th><th>Chiến dịch</th><th>Trạng thái</th><th>Kết quả</th></tr></thead><tbody id="history"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- ===== Đối thủ ===== -->
+  <section id="tab-doi-thu" class="tab" hidden>
+    <div id="compAlerts"></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div><h2 style="margin:0">Đối thủ cùng đấu giá <span class="muted small" id="compPeriod"></span></h2></div>
+        <select id="scopeSel" hidden></select>
+      </div>
+      <div class="tbl" style="margin-top:8px"><table><thead><tr><th>Tên miền</th><th class="num">Tỷ lệ hiển thị</th><th class="num">So với kỳ trước</th><th class="num">Trùng với Sếp</th><th class="num">Hiển thị trên Sếp</th><th class="num">Ở đầu trang</th><th class="num">Sếp xếp trên họ</th></tr></thead><tbody id="compRows"></tbody></table></div>
+      <p class="muted small">"Trùng với Sếp": % số lần quảng cáo của Sếp hiển thị mà họ cũng hiển thị. "Hiển thị trên Sếp": khi cùng hiển thị, % số lần họ đứng trên.</p>
+    </div>
+    <div class="card" style="margin-top:16px" id="trendCard" hidden><h2>Tỷ lệ hiển thị theo kỳ</h2><div class="chart"><canvas id="cTrend"></canvas></div></div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Tải báo cáo phiên đấu giá lên</h2>
+      <p class="muted small" style="margin-top:-4px">Google chưa cho phép lấy dữ liệu đối thủ tự động, nên Sếp tải file từ Google Ads (mất khoảng 1 phút, mỗi tháng 1 lần là đủ):</p>
+      <ol class="steps small">
+        <li>Mở Google Ads → <b>Chiến dịch</b> → <b>Thông tin chi tiết và báo cáo</b> → <b>Thông tin chi tiết về phiên đấu giá</b>.</li>
+        <li>Chọn khoảng thời gian (ví dụ <b>Tháng trước</b>). Muốn xem xu hướng: bấm <b>Phân đoạn → Thời gian → Tuần</b>.</li>
+        <li>Bấm biểu tượng <b>Tải xuống</b> → chọn <b>.csv</b> → tải file đó lên đây.</li>
+      </ol>
+      <div class="row" style="margin-top:8px">
+        <input type="file" id="aiFile" accept=".csv,.tsv,text/csv">
+        <label class="small muted">Từ <input type="date" id="aiFrom"></label>
+        <label class="small muted">đến <input type="date" id="aiTo"></label>
+        <button class="primary" id="upload">Tải lên</button>
+      </div>
+      <p class="muted small" style="margin:6px 0 0">Ngày bắt đầu/kết thúc: hệ thống tự đọc trong file, chỉ cần nhập nếu báo lỗi.</p>
+      <details style="margin-top:10px"><summary class="small">Các kỳ đã tải lên</summary><div id="periods" class="small" style="margin-top:6px"></div></details>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Mức cạnh tranh của Sếp (tự động, 7 ngày so với 7 ngày trước)</h2>
+      <div class="tbl"><table><thead><tr><th>Chiến dịch Search</th><th class="num">Tỷ lệ hiển thị</th><th class="num">Mất do xếp hạng</th><th class="num">Mất do ngân sách</th><th class="num">CPC</th><th>Tín hiệu</th></tr></thead><tbody id="pressure"></tbody></table></div>
+      <p class="muted small">"Mất do xếp hạng" tăng = đối thủ trả giá cao hơn hoặc quảng cáo tốt hơn. Số liệu lấy tự động qua Google Ads Script (bản 4) hoặc Google Ads API.</p>
+    </div>
+  </section>
+
+  <!-- ===== Trợ lý AI ===== -->
+  <section id="tab-ai" class="tab" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Trợ lý AI phân tích hằng tuần</h2><span id="aiState"></span></div>
+      <p class="muted small" style="margin:6px 0 10px">Mỗi <b>sáng thứ Hai (9h)</b>, AI đọc số liệu cả tuần (chi phí, CPA, từ khóa, lead, click ảo, đối thủ) và gửi Telegram <b>3–5 việc nên làm cụ thể</b>.</p>
+      <div id="aiSetup">
+        <ol class="steps small">
+          <li>Vào <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API Keys</a>, đăng nhập/đăng ký, bấm <b>Create Key</b>.</li>
+          <li>Vào <b>Billing</b> nạp tiền (tối thiểu 5 USD — dùng được nhiều tháng).</li>
+          <li>Dán key vào ô dưới (key chỉ lưu trên hệ thống, không hiển thị lại).</li>
+        </ol>
+        <div class="row"><input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off" style="flex:1 1 260px"><button class="primary" id="aiSaveKey">Lưu key</button></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="row" style="gap:6px"><input type="checkbox" id="aiWeekly"> Gửi phân tích mỗi sáng thứ Hai</label>
+        <span class="muted small" id="aiKeyInfo"></span>
+      </div>
+      <p class="note small" style="margin:10px 0 0">Chi phí ước tính <b>~2.000–8.000 ₫ mỗi lần phân tích</b> (Claude), tức khoảng 10.000–30.000 ₫/tháng cho mỗi khách hàng. <span id="aiMonth"></span><br>
+        Bảo mật: chỉ gửi số liệu quảng cáo tổng hợp (chiến dịch, từ khóa, chi phí). <b>Không</b> gửi tên, số điện thoại, email, nội dung form hay IP của khách.</p>
+      <div class="row" style="margin-top:12px"><button class="primary" id="aiRun">Phân tích ngay</button><label class="row small" style="gap:6px"><input type="checkbox" id="aiTg" checked> Gửi kết quả vào Telegram</label><span class="muted small" id="aiRunInfo"></span></div>
+    </div>
+    <div class="card" style="margin-top:16px" id="aiLatest" hidden></div>
+    <div class="card" style="margin-top:16px" id="aiHistoryCard" hidden><h2>Các lần trước</h2><div id="aiHistory"></div></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const money = (v) => nf.format(Math.round(v || 0)) + ' ₫';
+const pct = (x) => (x === null || x === undefined ? '–' : Math.round(x * 100) + '%');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/optimize'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || j.message || 'Lỗi ' + r.status);
+  return j;
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
+
+// ---------- Tabs ----------
+function showTab(t) {
+  if (!document.getElementById('tab-' + t)) t = 'quy-tac';
+  document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+  if (t === 'doi-thu' && !loaded.comp) loadComp();
+  if (t === 'ai' && !loaded.ai) loadAi();
+}
+const loaded = {};
+$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
+
+// ---------- Quy tắc ----------
+const KIND = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Giảm giá thầu theo khung giờ' };
+const ST = { pending: ['Chờ duyệt', 'b-amber'], approved: ['Đã duyệt, chờ thực hiện', 'b-blue'], done: ['Đã làm', 'b-green'], failed: ['Lỗi', 'b-red'], rejected: ['Bỏ qua', 'b-muted'], expired: ['Hết hạn', 'b-muted'] };
+const badge = (s) => `<span class="badge ${ST[s]?.[1] || 'b-muted'}">${ST[s]?.[0] || s}</span>`;
+const moneyIn = (v) => (v ? nf.format(v) : '');
+const parseMoney = (s) => Number(String(s).replace(/\D/g, '')) || 0;
+
+function renderRules(d) {
+  loaded.rules = true;
+  $('#execNote').textContent = d.viaApi ? 'Đang dùng Google Ads API: duyệt xong là áp dụng ngay.' : d.note;
+  const pend = d.pending;
+  $('#pendBadge').innerHTML = pend.filter((a) => a.status === 'pending').length ? `<span class="badge b-red">${pend.filter((a) => a.status === 'pending').length}</span>` : '';
+  $('#pending').innerHTML = pend.length ? pend.map((a) => `<div class="prop">
+      <div class="row" style="justify-content:space-between"><b>${esc(KIND[a.kind] || a.kind)}${a.auto ? ' · 🤖 tự động' : ''}</b>${badge(a.status)}</div>
+      <div><b>${esc(a.campaign_name)}</b></div>
+      <div class="muted">${esc(a.reason)}</div>
+      <div class="row small muted">${when(a.created_at)}${a.status === 'pending' ? `<span style="flex:1"></span><button class="ok sm" data-a="approve" data-id="${a.id}">✅ Áp dụng</button><button class="sm" data-a="reject" data-id="${a.id}">Bỏ qua</button>` : ''}</div>
+    </div>`).join('') : '<div class="empty">Không có đề xuất nào. Hệ thống sẽ báo Telegram khi có việc cần Sếp duyệt.</div>';
+  $('#history').innerHTML = d.history.length ? d.history.map((a) => `<tr><td class="small">${when(a.done_at || a.decided_at || a.created_at)}</td><td>${esc(KIND[a.kind] || a.kind)}${a.auto ? ' 🤖' : ''}</td>
+      <td>${esc(a.campaign_name)}<div class="muted small">${esc(a.reason)}</div></td><td>${badge(a.status)}</td><td class="small">${esc(a.result || '')}</td></tr>`).join('')
+    : '<tr><td colspan="5" class="empty">Chưa có</td></tr>';
+  for (const sel of document.querySelectorAll('select[data-r]')) {
+    if (!sel.options.length) sel.innerHTML = Object.entries(d.modes).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  }
+  for (const el of document.querySelectorAll('[data-r]')) {
+    const [r, k] = el.dataset.r.split('.'); const v = d.config[r][k];
+    el.value = el.classList.contains('money') ? moneyIn(v) : v;
+  }
+  const f = d.fraud;
+  $('#fraudNow').textContent = f.n ? `Hiện tại: ${nf.format(f.bad)}/${nf.format(f.n)} click quảng cáo nghi ảo (${pct(f.rate)}) trong ${d.config.fraud.days} ngày.` : 'Chưa có dữ liệu click quảng cáo trên web.';
+}
+async function loadRules() { renderRules(await api('/api/rules')); }
+$('#pending').onclick = (e) => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  busy(b, async () => { const r = await api(`/api/rules/${b.dataset.id}/${b.dataset.a}`, {}); toast(r.message); renderRules(r.state); });
+};
+$('#checkNow').onclick = (e) => busy(e.target, async () => { const r = await api('/api/rules/check', {}); renderRules(r); toast(r.created ? `Có ${r.created} đề xuất mới` : 'Đã kiểm tra — không có đề xuất mới'); });
+$('#saveRules').onclick = (e) => busy(e.target, async () => {
+  const body = {};
+  for (const el of document.querySelectorAll('[data-r]')) {
+    const [r, k] = el.dataset.r.split('.'); body[r] ??= {};
+    body[r][k] = el.tagName === 'SELECT' ? el.value : el.classList.contains('money') ? parseMoney(el.value) : Number(el.value);
+  }
+  renderRules(await api('/api/rules/config', body)); toast('Đã lưu cài đặt quy tắc');
+});
+document.addEventListener('input', (e) => { if (e.target.classList?.contains('money')) { const n = parseMoney(e.target.value); e.target.value = n ? nf.format(n) : ''; } });
+
+// ---------- Đối thủ ----------
+let trendChart;
+function renderComp(d) {
+  loaded.comp = true;
+  const sel = $('#scopeSel');
+  sel.hidden = d.scopes.length < 2;
+  sel.innerHTML = d.scopes.map((s) => `<option value="${esc(s)}" ${s === d.scope ? 'selected' : ''}>${esc(s || 'Cả tài khoản')}</option>`).join('');
+  $('#compAlerts').innerHTML = d.alerts.map((a) => `<div class="alert ${a.level}">${a.level === 'critical' ? '🔴' : '🟡'} ${esc(a.msg)}</div>`).join('');
+  const fmtD = (s) => s.split('-').reverse().join('/');
+  $('#compPeriod').textContent = d.latest ? `· ${fmtD(d.latest.period_start)} – ${fmtD(d.latest.period_end)}${d.prev ? ` (so với ${fmtD(d.prev.period_start)} – ${fmtD(d.prev.period_end)})` : ''}` : '';
+  // Đối thủ tăng = xấu (đỏ); Sếp tăng = tốt (xanh)
+  const delta = (x, upGood) => x === null ? '<span class="muted">–</span>' : `<span style="color:var(--${Math.abs(x) < 0.005 ? 'muted' : (x > 0) === upGood ? 'green' : 'red'})">${x > 0 ? '+' : ''}${Math.round(x * 100)} điểm</span>`;
+  $('#compRows').innerHTML = d.competitors.length ? d.competitors.map((c) => {
+    const me = c.domain === '__me__';
+    return `<tr${me ? ' style="background:var(--blue-bg)"' : ''}><td><b>${me ? 'Sếp' : esc(c.domain)}</b> ${c.isNew ? '<span class="badge b-red">mới</span>' : ''}</td>
+      <td class="num"><b>${pct(c.impression_share)}</b></td><td class="num">${delta(c.delta, me)}</td>
+      <td class="num">${me ? '' : pct(c.overlap_rate)}</td><td class="num">${me ? '' : pct(c.position_above)}</td><td class="num">${pct(c.top_of_page)}</td><td class="num">${me ? '' : pct(c.outranking)}</td></tr>`;
+  }).join('') : '<tr><td colspan="7" class="empty">Chưa có dữ liệu — tải báo cáo phiên đấu giá lên ở bên dưới.</td></tr>';
+  // Xu hướng
+  $('#trendCard').hidden = d.trend.length < 2;
+  if (d.trend.length >= 2 && window.Chart) {
+    const colors = ['#2f6fdf', '#d93a3a', '#c98a00', '#12a38a', '#8a4fd8', '#e06c9f', '#5f6b7a'];
+    trendChart?.destroy();
+    trendChart = new Chart($('#cTrend'), { type: 'line', data: { labels: d.trend.map((t) => t.label),
+      datasets: d.domains.map((dom, i) => ({ label: dom === '__me__' ? 'Sếp' : dom, data: d.trend.map((t) => t.values[dom] === null ? null : Math.round(t.values[dom] * 100)),
+        borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], borderWidth: dom === '__me__' ? 3 : 2, spanGaps: true, tension: .25 })) },
+      options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { callback: (v) => v + '%' } } }, plugins: { legend: { position: 'bottom' } } } });
+  }
+  $('#periods').innerHTML = d.periods.length ? [...d.periods].reverse().map((p) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0">
+      <span>${fmtD(p.period_start)} – ${fmtD(p.period_end)} <span class="muted">· tải lên ${when(p.at)}</span></span>
+      <button class="sm" data-del="${esc(p.period_start)}|${esc(p.period_end)}">Xóa</button></div>`).join('') : '<span class="muted">Chưa có</span>';
+  const sig = (p) => p.signals.length ? p.signals.map((s) => `<div class="small" style="color:var(--amber)">⚠️ ${esc(s)}</div>`).join('') : '<span class="muted small">Bình thường</span>';
+  const chg = (a, b) => (a === null || b === null || b === undefined) ? '' : `<div class="muted small">tuần trước ${pct(b)}</div>`;
+  $('#pressure').innerHTML = d.pressure.length ? d.pressure.map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${pct(p.is)}${chg(p.is, p.prevIs)}</td><td class="num">${pct(p.rank)}${chg(p.rank, p.prevRank)}</td>
+      <td class="num">${pct(p.budget)}</td><td class="num">${p.cpc ? money(p.cpc) : '–'}${p.cpcOld ? `<div class="muted small">tuần trước ${money(p.cpcOld)}</div>` : ''}</td><td>${sig(p)}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="empty">Chưa có số liệu. Cần chiến dịch Search và Google Ads Script bản 4 (hoặc Google Ads API).</td></tr>';
+}
+async function loadComp(scope) { renderComp(await api('/api/competitors' + (scope !== undefined ? '?scope=' + encodeURIComponent(scope) : ''))); }
+$('#scopeSel').onchange = (e) => loadComp(e.target.value);
+$('#periods').onclick = (e) => {
+  const b = e.target.closest('button[data-del]'); if (!b || !confirm('Xóa dữ liệu kỳ này?')) return;
+  const [s, en] = b.dataset.del.split('|');
+  busy(b, async () => renderComp(await api('/api/competitors/delete', { period_start: s, period_end: en, scope: $('#scopeSel').value || '' })));
+};
+$('#upload').onclick = (e) => busy(e.target, async () => {
+  const f = $('#aiFile').files[0];
+  if (!f) throw new Error('Chọn file CSV tải từ Google Ads');
+  if (f.size > 5_000_000) throw new Error('File quá lớn (tối đa 5 MB)');
+  const buf = new Uint8Array(await f.arrayBuffer());
+  let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  const r = await api('/api/competitors/upload', { file: btoa(bin), from: $('#aiFrom').value, to: $('#aiTo').value });
+  renderComp(r.analysis); $('#aiFile').value = '';
+  toast(`Đã nhập ${r.rows} dòng${r.alerts.length ? ` — ${r.alerts.length} cảnh báo` : ''}`);
+});
+
+// ---------- Trợ lý AI ----------
+const PRI = { cao: ['Ưu tiên cao', 'b-red'], 'trung bình': ['Trung bình', 'b-amber'], thấp: ['Thấp', 'b-green'] };
+const fmtPeriod = (p) => String(p).split('|').map((d) => d.split('-').reverse().slice(0, 2).join('/')).join(' – ');
+function reportHtml(r, full = true) {
+  if (r.error) return `<div class="alert critical">⚠️ ${esc(r.error)}</div><div class="muted small">${when(r.created_at)}</div>`;
+  return `<div class="row" style="justify-content:space-between"><span class="muted small">Tuần ${fmtPeriod(r.period)} · ${when(r.created_at)} · ${r.trigger === 'weekly' ? 'tự động' : 'bấm tay'}</span>
+      <span class="muted small">~${nf.format(Math.round(r.costUsd * 26000))} ₫</span></div>
+    <div class="headline">${esc(r.headline)}</div><p style="margin:0 0 6px">${esc(r.summary)}</p>
+    ${full ? r.actions.map((a, i) => `<div class="act ${esc(a.priority)}"><div class="row"><b>${i + 1}. ${esc(a.title)}</b><span class="badge ${PRI[a.priority]?.[1] || 'b-muted'}">${PRI[a.priority]?.[0] || esc(a.priority)}</span>${a.campaign ? `<span class="muted small">${esc(a.campaign)}</span>` : ''}</div>
+      <p><span class="muted">Vì sao:</span> ${esc(a.why)}</p><p><span class="muted">Làm gì:</span> ${esc(a.how)}</p>${a.impact ? `<p><span class="muted">Kỳ vọng:</span> ${esc(a.impact)}</p>` : ''}</div>`).join('')
+      + (r.watch.length ? `<div style="margin-top:8px"><b>👀 Theo dõi thêm</b><ul style="margin:4px 0">${r.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '') : ''}`;
+}
+function renderAi(s) {
+  loaded.ai = true;
+  $('#aiState').innerHTML = s.configured ? '<span class="badge b-green">Đã kết nối</span>' : '<span class="badge b-amber">Chưa có API key</span>';
+  $('#aiKeyInfo').textContent = s.configured ? `Key: ${s.keyMasked} (dùng chung cho mọi khách hàng)` : '';
+  $('#aiKey').placeholder = s.configured ? 'Dán key mới để thay — để trống rồi Lưu để xóa key' : 'sk-ant-…';
+  $('#aiWeekly').checked = s.weekly;
+  $('#aiMonth').textContent = s.month.runs ? `30 ngày qua: ${s.month.runs} lần, ~${nf.format(Math.round(s.month.costUsd * 26000))} ₫.` : '';
+  $('#aiRun').disabled = !s.configured;
+  const [latest, ...rest] = s.reports;
+  $('#aiLatest').hidden = !latest;
+  if (latest) $('#aiLatest').innerHTML = `<h2>Phân tích mới nhất</h2>${reportHtml(latest)}`;
+  $('#aiHistoryCard').hidden = !rest.length;
+  $('#aiHistory').innerHTML = rest.map((r) => `<details style="border-top:1px solid var(--line);padding:8px 0"><summary>${r.error ? '⚠️ Lỗi' : esc(r.headline)} <span class="muted small">· ${when(r.created_at)}</span></summary>${reportHtml(r)}</details>`).join('');
+}
+async function loadAi() { renderAi(await api('/api/ai')); }
+$('#aiSaveKey').onclick = (e) => busy(e.target, async () => { renderAi(await api('/api/ai/settings', { apiKey: $('#aiKey').value })); $('#aiKey').value = ''; toast('Đã lưu'); });
+$('#aiWeekly').onchange = (e) => api('/api/ai/settings', { weekly: e.target.checked }).then(renderAi).then(() => toast(e.target.checked ? 'Đã bật gửi hằng tuần' : 'Đã tắt gửi hằng tuần')).catch((x) => toast(x.message));
+$('#aiRun').onclick = (e) => busy(e.target, async () => {
+  $('#aiRunInfo').textContent = 'AI đang phân tích, thường mất 1–3 phút…';
+  try {
+    const r = await fetch('/api/ai/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ telegram: $('#aiTg').checked }) }).then((x) => x.json());
+    if (r.status) renderAi(r.status);
+    toast(r.error ? r.error : 'Xong — xem kết quả bên dưới');
+  } finally { $('#aiRunInfo').textContent = ''; }
+});
+
+showTab(location.hash.slice(1) || 'quy-tac');
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'quy-tac'));
+loadRules().catch((e) => toast(e.message));
+</script>
+</body>
+</html>
