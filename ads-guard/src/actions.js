@@ -1,0 +1,68 @@
+// Hành động dùng chung cho web, Telegram và tự động: duyệt/bỏ qua IP, đẩy phủ định.
+import { enabled } from './config.js';
+import { excludeIpInAds, addCampaignNegatives } from './google.js';
+import { queueNegatives } from './terms.js';
+
+export function makeActions({ db, adsScript }) {
+  const getFlag = (ip) => db.prepare('SELECT * FROM ip_flags WHERE ip = ?').get(ip);
+  const setFlag = (ip, status, note) => db.prepare('UPDATE ip_flags SET status=?, decided_at=?, push_result=? WHERE ip=?').run(status, Date.now(), note, ip);
+
+  async function pushIp(ip) {
+    if (!enabled.ads) {
+      const viaScript = adsScript.status().connected;
+      const note = viaScript ? 'Đang chờ Google Ads Script chặn (tối đa 1 giờ)' : 'Chưa kết nối Google Ads — vào Cài đặt để kết nối, hoặc thêm IP thủ công';
+      setFlag(ip, 'approved', note);
+      return { ok: true, status: 'approved', message: viaScript ? `Đã duyệt. Google Ads Script sẽ chặn ${ip} trong lần chạy tới (tối đa 1 giờ).` : `Đã duyệt. ${note}.` };
+    }
+    try {
+      const r = await excludeIpInAds(ip);
+      setFlag(ip, r.ok ? 'pushed' : 'push_failed', r.message);
+      return { ok: r.ok, status: r.ok ? 'pushed' : 'push_failed', message: r.message };
+    } catch (e) {
+      setFlag(ip, 'push_failed', e.message);
+      return { ok: false, status: 'push_failed', message: e.message };
+    }
+  }
+
+  // action: approve | reject | reset
+  async function decideFlag(ip, action) {
+    const f = getFlag(ip);
+    if (!f) return { ok: false, status: null, message: 'Không tìm thấy IP' };
+    if (action === 'reject' || action === 'reset') {
+      const st = action === 'reject' ? 'rejected' : 'pending';
+      db.prepare('UPDATE ip_flags SET status = ?, decided_at = ? WHERE ip = ?').run(st, Date.now(), ip);
+      return { ok: true, status: st, message: action === 'reject' ? `Đã bỏ qua ${ip}` : `Đưa ${ip} về chờ duyệt` };
+    }
+    if (f.status === 'pushed') return { ok: true, status: 'pushed', message: `${ip} đã được chặn trước đó` };
+    return pushIp(ip);
+  }
+
+  // Đẩy các IP được hệ thống tự duyệt (khi đang dùng Google Ads API)
+  async function pushAutoApproved() {
+    if (!enabled.ads) return;
+    const rows = db.prepare("SELECT ip FROM ip_flags WHERE status = 'approved' AND auto = 1").all();
+    for (const r of rows) await pushIp(r.ip);
+  }
+
+  async function addNegatives(items) {
+    const n = queueNegatives(db, items);
+    if (enabled.ads) await pushNegatives();
+    const pending = db.prepare("SELECT COUNT(*) n FROM neg_queue WHERE status = 'approved'").get().n;
+    return { added: n, message: enabled.ads ? `Đã thêm ${n} từ khóa phủ định vào Google Ads` : adsScript.status().connected ? `Đã duyệt ${n} từ. Google Ads Script sẽ thêm trong lần chạy tới (tối đa 1 giờ).` : `Đã duyệt ${n} từ (${pending} chờ). Chưa kết nối Google Ads để tự thêm.` };
+  }
+
+  async function pushNegatives() {
+    if (!enabled.ads) return;
+    const rows = db.prepare("SELECT * FROM neg_queue WHERE status = 'approved' LIMIT 200").all();
+    if (!rows.length) return;
+    const up = db.prepare('UPDATE neg_queue SET status = ?, result = ?, done_at = ? WHERE id = ?');
+    try {
+      const res = await addCampaignNegatives(rows);
+      rows.forEach((r, i) => up.run(res[i].ok ? 'pushed' : 'push_failed', res[i].message, Date.now(), r.id));
+    } catch (e) {
+      rows.forEach((r) => up.run('push_failed', e.message, Date.now(), r.id));
+    }
+  }
+
+  return { decideFlag, pushAutoApproved, addNegatives, pushNegatives };
+}

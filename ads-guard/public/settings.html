@@ -195,6 +195,20 @@
         <li>Bấm <b>Lưu</b>, ở mục <b>Tần suất</b> chọn <b>Hàng giờ</b>. Xong — từ giờ mỗi giờ số liệu tự cập nhật và IP Sếp duyệt sẽ tự bị chặn.</li>
       </ol>
       <div class="row"><button class="btn" id="checkScript">Kiểm tra kết nối</button></div>
+      <div class="info" style="margin-top:16px">
+        <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="offlineViaScript" style="width:auto"> <span><b>Đẩy chuyển đổi website về Google Ads</b> (form, gọi điện, Zalo… của khách đến từ quảng cáo)</span></label>
+        <div id="offlineBox" hidden>
+          <ol class="steps" style="margin-top:10px">
+            <li>Trong Google Ads: <b>Mục tiêu → Chuyển đổi → Tóm tắt → + Hành động chuyển đổi mới → Nhập → CRM, tệp hoặc nguồn dữ liệu khác → Theo dõi lượt chuyển đổi từ lượt nhấp</b>.</li>
+            <li>Đặt tên <b>đúng y hệt</b> ô dưới đây (có thể sửa tên ở đây cho khớp), danh mục <i>Gửi biểu mẫu khách hàng tiềm năng</i>, bấm <b>Tạo và tiếp tục</b> — bỏ qua bước tải tệp.</li>
+            <li>Script sẽ tự tải chuyển đổi mỗi giờ (chờ 3 giờ sau khi khách chuyển đổi). Kết quả xem ở <b>Chuyển đổi → Tải lên</b>.</li>
+          </ol>
+          <label>Tên hành động chuyển đổi trong Google Ads</label>
+          <input id="offlineName">
+          <p class="muted">Nếu đã có thẻ chuyển đổi Google Ads cho cùng hành động (form, gọi điện), đặt hành động mới là <b>Phụ (Secondary)</b> để không đếm trùng.</p>
+        </div>
+        <div class="row"><button class="btn primary" id="saveOffline">Lưu</button></div>
+      </div>
       <details><summary>Lộ mã? Tạo khóa mới</summary>
         <p class="muted">Khóa cũ sẽ ngừng hoạt động — phải sao chép mã mới và dán lại vào Google Ads.</p>
         <button class="btn sm" id="rotateKey">Tạo khóa mới</button>
@@ -233,6 +247,14 @@
     <p class="desc">IP có điểm từ ngưỡng trở lên sẽ vào danh sách <b>Chờ duyệt</b> trên dashboard. Sếp bấm duyệt thì IP mới bị chặn trên Google Ads.</p>
     <label>Ngưỡng nghi ngờ: <b id="thrVal"></b> điểm <span class="muted">(thấp = bắt nhiều hơn nhưng dễ nhầm; khuyến nghị 60)</span></label>
     <input type="range" id="thr" min="40" max="90" step="5">
+    <label>Tự động chặn khi điểm từ <span class="muted">(không cần Sếp duyệt — chỉ dành cho ca chắc chắn)</span></label>
+    <select id="autoApprove">
+      <option value="0">Tắt — luôn chờ Sếp duyệt</option>
+      <option value="100">100 điểm (rất chắc chắn)</option>
+      <option value="90">90 điểm (khuyến nghị nếu muốn tự động)</option>
+      <option value="80">80 điểm</option>
+    </select>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:14px;color:var(--text)"><input type="checkbox" id="blockRanges" style="width:auto"> <span>Đề xuất chặn <b>cả dải IP</b> (/24) khi có từ 3 IP nghi ảo cùng dải — chặn đối thủ dùng 4G đổi IP liên tục</span></label>
     <label>IP không bao giờ chặn (văn phòng, nhân viên)</label>
     <textarea id="whitelist" placeholder="Mỗi IP cách nhau dấu phẩy"></textarea>
     <div class="row"><button class="btn sm" id="addMyIp"></button></div>
@@ -244,9 +266,36 @@
     <div class="msg" id="fMsg"></div>
   </section>
 
-  <!-- 7. ACCOUNT -->
+  <!-- 7. TELEGRAM -->
+  <section class="card" id="sec-telegram">
+    <h2><span class="num" id="tgNum">7</span> Cảnh báo qua Telegram</h2>
+    <p class="desc">Nhận báo cáo mỗi sáng và cảnh báo ngay khi có IP click ảo — bấm nút <b>Chặn</b> ngay trong Telegram.</p>
+    <div id="tgConnected" hidden>
+      <div class="ok">✓ Đang gửi vào <b id="tgChat"></b> qua bot <b id="tgBot"></b><span id="tgButtons"></span></div>
+      <label>Gửi báo cáo hằng ngày lúc</label>
+      <div class="row" style="margin-top:0">
+        <select id="tgHour"></select>
+        <button class="btn primary" id="saveTgHour">Lưu</button>
+        <button class="btn" id="tgTest">Gửi tin thử</button>
+        <button class="btn sm" id="tgDisconnect">Ngắt kết nối</button>
+      </div>
+    </div>
+    <div id="tgSetup">
+      <ol class="steps">
+        <li>Mở Telegram, tìm <a href="https://t.me/BotFather" target="_blank" rel="noopener"><b>@BotFather</b></a> → gửi <code>/newbot</code> → đặt tên (ví dụ <i>MMS Ads Guard</i>) và username kết thúc bằng <code>bot</code> → BotFather gửi lại 1 <b>token</b>.
+          <div class="row"><input id="tgToken" type="password" placeholder="Dán token, dạng 123456789:AAE…" autocomplete="off"><button class="btn primary" id="saveTgToken">Lưu token</button></div>
+        </li>
+        <li id="tgStep2">Mở bot <a id="tgBotLink" target="_blank" rel="noopener"></a> và bấm <b>Start</b>. Muốn cả nhóm cùng nhận: thêm bot vào nhóm Telegram rồi gửi 1 tin bất kỳ trong nhóm.
+          <div class="row"><button class="btn primary" id="tgDetect">Lấy Chat tự động</button></div>
+        </li>
+      </ol>
+    </div>
+    <div class="msg" id="tgMsg"></div>
+  </section>
+
+  <!-- 8. ACCOUNT -->
   <section class="card" id="sec-account">
-    <h2><span class="num">7</span> Tài khoản quản trị</h2>
+    <h2><span class="num">8</span> Tài khoản quản trị</h2>
     <p class="desc">Đổi tên đăng nhập / mật khẩu vào trang này.</p>
     <label>Tên đăng nhập</label><input id="accUser" autocomplete="username">
     <label>Mật khẩu hiện tại</label><input id="accCur" type="password" autocomplete="current-password">
@@ -323,12 +372,30 @@ function render() {
   msg('#scriptStatus', sc.connected ? 'ok' : 'warn', sc.connected
     ? `✓ Đang kết nối: ${sc.account} — lần gửi gần nhất ${new Date(sc.lastAt).toLocaleString('vi-VN', { hour12: false })}${sc.queued ? ` · ${sc.queued} IP đang chờ script chặn` : ''}`
     : (sc.lastAt ? 'Script đã lâu không gửi dữ liệu (quá 3 ngày). Kiểm tra lịch chạy "Hàng giờ" trong Google Ads.' : 'Chưa nhận được dữ liệu từ Google Ads Script. Làm theo 6 bước dưới đây.'));
+  if (sc.outdated) $('#scriptStatus').insertAdjacentHTML('beforeend', `<div class="warn" style="margin-top:8px"><b>Có bản script mới (phiên bản ${sc.latest})</b> với tính năng từ khóa phủ định và đẩy chuyển đổi. Bấm <b>Sao chép mã</b> và dán đè vào tập lệnh Ads Guard trong Google Ads.</div>`);
+  $('#offlineViaScript').checked = S.offline.viaScript; $('#offlineBox').hidden = !S.offline.viaScript;
+  if (document.activeElement !== $('#offlineName')) $('#offlineName').value = S.offline.name;
+
+  // telegram
+  const tg = S.telegram;
+  $('#tgConnected').hidden = !tg.enabled; $('#tgSetup').hidden = tg.enabled;
+  $('#tgNum').classList.toggle('done', tg.enabled); $('#tgNum').textContent = tg.enabled ? '✓' : '7';
+  $('#tgChat').textContent = tg.chatTitle || tg.chatId; $('#tgBot').textContent = '@' + tg.botUsername;
+  $('#tgButtons').textContent = tg.buttons ? '' : ' (nút Chặn trong Telegram cần địa chỉ https)';
+  $('#tgStep2').style.opacity = tg.hasToken ? 1 : .45;
+  $('#tgBotLink').textContent = tg.botUsername ? '@' + tg.botUsername : '(lưu token trước)';
+  if (tg.botUsername) $('#tgBotLink').href = 'https://t.me/' + tg.botUsername;
+  $('#tgHour').innerHTML = '<option value="-1">Không gửi báo cáo</option>' + Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === tg.dailyHour ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+  if (tg.dailyHour === -1) $('#tgHour').value = '-1';
+
   if (!adsTab) setAdsTab(S.ads.hasDevToken && S.ads.customerId && !sc.connected ? 'api' : 'script');
 
   // fraud
   $('#thr').value = S.fraud.threshold; $('#thrVal').textContent = S.fraud.threshold;
   if (document.activeElement !== $('#whitelist')) $('#whitelist').value = S.fraud.whitelist;
   $('#tz').value = S.fraud.timezones;
+  $('#autoApprove').value = String(S.fraud.autoApprove || 0);
+  $('#blockRanges').checked = S.fraud.blockRanges;
   $('#addMyIp').textContent = `+ Thêm IP hiện tại của tôi (${S.myIp})`;
   $('#accUser').value = S.account.user;
 }
@@ -442,10 +509,24 @@ $('#rotateKey').onclick = (e) => busy(e.target, async () => {
   if (!confirm('Tạo khóa mới? Mã đang dán trong Google Ads sẽ ngừng hoạt động cho đến khi Sếp dán mã mới.')) return;
   S = await api('/api/script-key/rotate', {}); render(); toast('Đã tạo khóa mới — hãy sao chép mã và dán lại vào Google Ads');
 });
+$('#offlineViaScript').onchange = () => { $('#offlineBox').hidden = !$('#offlineViaScript').checked; };
+$('#saveOffline').onclick = (e) => busy(e.target, async () => {
+  try { S = await api('/api/settings', { offlineViaScript: $('#offlineViaScript').checked, offlineConvName: $('#offlineName').value }); render(); toast($('#offlineViaScript').checked ? 'Đã bật đẩy chuyển đổi qua Google Ads Script' : 'Đã tắt đẩy chuyển đổi'); }
+  catch (err) { msg('#scriptStatus', 'bad', err.message); }
+});
+const tgDo = (path, body, okMsg) => async (e) => busy(e.target, async () => {
+  try { S = await api(path, body ? body() : {}); render(); if (okMsg) msg('#tgMsg', 'ok', okMsg); }
+  catch (err) { msg('#tgMsg', 'bad', err.message); }
+});
+$('#saveTgToken').onclick = tgDo('/api/telegram/token', () => ({ token: $('#tgToken').value }), 'Đã lưu token. Làm tiếp bước 2.');
+$('#tgDetect').onclick = tgDo('/api/telegram/detect', null, '✓ Đã kết nối — kiểm tra Telegram, sẽ có tin nhắn xác nhận.');
+$('#tgTest').onclick = tgDo('/api/telegram/test', null, '✓ Đã gửi tin thử.');
+$('#saveTgHour').onclick = tgDo('/api/settings', () => ({ telegramHour: Number($('#tgHour').value) }), '✓ Đã lưu giờ gửi báo cáo.');
+$('#tgDisconnect').onclick = async (e) => { if (confirm('Ngắt kết nối Telegram?')) await tgDo('/api/telegram/disconnect', null, 'Đã ngắt kết nối.')(e); };
 $('#thr').oninput = () => { $('#thrVal').textContent = $('#thr').value; };
 $('#addMyIp').onclick = () => { const w = $('#whitelist'); const list = w.value.split(/[\s,]+/).filter(Boolean); if (!list.includes(S.myIp)) list.push(S.myIp); w.value = list.join(', '); };
 $('#saveFraud').onclick = (e) => busy(e.target, async () => {
-  try { S = await api('/api/settings', { fraudThreshold: $('#thr').value, whitelistIps: $('#whitelist').value, timezones: $('#tz').value }); render(); msg('#fMsg', 'ok', '✓ Đã lưu'); }
+  try { S = await api('/api/settings', { fraudThreshold: $('#thr').value, whitelistIps: $('#whitelist').value, timezones: $('#tz').value, autoApprove: Number($('#autoApprove').value), blockRanges: $('#blockRanges').checked }); render(); msg('#fMsg', 'ok', '✓ Đã lưu'); }
   catch (err) { msg('#fMsg', 'bad', err.message); }
 });
 $('#saveAcc').onclick = (e) => busy(e.target, async () => {

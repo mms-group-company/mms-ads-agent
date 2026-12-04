@@ -17,6 +17,22 @@ async function step(db, source, isOn, fn) {
   try { log(db, source, true, await fn()); } catch (e) { log(db, source, false, e.message); }
 }
 
+// Ghi đè bảng cụm từ tìm kiếm (dữ liệu tổng 30 ngày)
+export function saveSearchTerms(db, rows) {
+  const st = db.prepare(`INSERT OR REPLACE INTO search_terms VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  const now = Date.now();
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM search_terms');
+    for (const r of rows) {
+      if (!r.term || !r.campaign_id) continue;
+      st.run(String(r.term).slice(0, 300), String(r.campaign_id), String(r.campaign_name || '').slice(0, 300), String(r.ad_group_id || ''),
+        String(r.ad_group_name || '').slice(0, 300), Number(r.impressions) || 0, Number(r.clicks) || 0, Number(r.cost) || 0, Number(r.conversions) || 0, now);
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 let running = null;
 // Không chạy chồng 2 lượt đồng bộ cùng lúc
 export function runSync(db) {
@@ -32,6 +48,12 @@ async function doSync(db) {
     const st = db.prepare(`INSERT OR REPLACE INTO ads_daily VALUES (:date,:campaign_id,:campaign_name,:channel,:status,:impressions,:clicks,:cost,:conversions,:conv_value,:invalid_clicks,:budget)`);
     for (const r of rows) st.run(r);
     return `${rows.length} dòng campaign/ngày`;
+  });
+
+  await step(db, 'search_terms', enabled.ads, async () => {
+    const rows = await g.fetchSearchTerms();
+    saveSearchTerms(db, rows);
+    return `${rows.length} cụm từ tìm kiếm`;
   });
 
   await step(db, 'ga4', enabled.ga4, async () => {

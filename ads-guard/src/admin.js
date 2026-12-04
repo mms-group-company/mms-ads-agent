@@ -7,7 +7,7 @@ import { parseCookies, publicBaseUrl, isHttps } from './auth.js';
 const mask = (s) => (s ? `••••${String(s).slice(-4)}` : '');
 const ipRe = /^[0-9a-fA-F:.]+$/;
 
-export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript }) {
+export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, telegram }) {
   const redirectUri = (req) => `${publicBaseUrl(req)}/oauth/callback`;
   const syncSoon = () => { if (enabled.oauth) runSync(db).catch(() => {}); };
 
@@ -25,6 +25,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript }) 
 
   function state(req) {
     const base = publicBaseUrl(req);
+    if (settings.get('_publicUrl') !== base) settings.set({ _publicUrl: base }); // dùng cho link trong Telegram
     const sites = trackingStatus();
     const s = {
       baseUrl: base,
@@ -36,7 +37,9 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript }) 
       adsScript: { ...adsScript.status(), code: adsScript.code(base) },
       ads: { hasDevToken: !!config.ads.developerToken, devTokenMasked: mask(config.ads.developerToken), customerId: config.ads.customerId, customerName: config.ads.customerName || '', loginCustomerId: config.ads.loginCustomerId, conversionAction: config.ads.conversionAction },
       tracking: { snippet: `<script src="${base}/t.js" async></script>`, allowedOrigins: config.allowedOrigins.join(', '), sites },
-      fraud: { threshold: config.fraudThreshold, whitelist: [...config.whitelistIps].join(', '), timezones: config.expectedTimezones.join(', ') },
+      fraud: { threshold: config.fraudThreshold, whitelist: [...config.whitelistIps].join(', '), timezones: config.expectedTimezones.join(', '), autoApprove: config.autoApproveScore, blockRanges: config.blockRanges },
+      telegram: telegram.status(),
+      offline: { viaScript: settings.get('offlineViaScript') === '1', name: config.offlineConvName },
       myIp: clientIp(req),
     };
     s.checklist = [
@@ -95,6 +98,24 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript }) 
       const bad = ips.find((ip) => !ipRe.test(ip));
       if (bad) throw new Error(`IP không hợp lệ: ${bad}`);
       v.whitelistIps = ips.join(',');
+    }
+    if ('autoApprove' in body) {
+      const a = Number(body.autoApprove);
+      if (!(a === 0 || (a >= 70 && a <= 100))) throw new Error('Mức tự chặn phải là Tắt hoặc từ 70 đến 100');
+      if (a && a < config.fraudThreshold) throw new Error('Mức tự chặn phải cao hơn ngưỡng nghi ngờ');
+      v.autoApproveScore = String(a);
+    }
+    if ('blockRanges' in body) v.blockRanges = body.blockRanges ? '1' : '0';
+    if ('telegramHour' in body) {
+      const h = Number(body.telegramHour);
+      if (!(Number.isInteger(h) && h >= -1 && h <= 23)) throw new Error('Giờ gửi báo cáo không hợp lệ');
+      v['telegram.dailyHour'] = String(h);
+    }
+    if ('offlineViaScript' in body) v.offlineViaScript = body.offlineViaScript ? '1' : '0';
+    if ('offlineConvName' in body) {
+      const n = str(body.offlineConvName, 100);
+      if (!n) throw new Error('Tên hành động chuyển đổi không được trống');
+      v.offlineConvName = n;
     }
     if ('timezones' in body) v.expectedTimezones = str(body.timezones, 500).split(/[\s,]+/).filter(Boolean).join(',');
     settings.set(v);
@@ -195,6 +216,26 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript }) 
         settings.set({ 'ads.conversionAction': rn });
         json(res, 200, state(req));
       } catch (e) { fail(res, e); }
+      return true;
+    }
+    // ----- Telegram -----
+    if (p.startsWith('/api/telegram/') && req.method === 'POST') {
+      const b = await readJson(req);
+      try {
+        if (p === '/api/telegram/token') {
+          const t = String(b.token || '').trim();
+          if (!/^\d+:[\w-]{30,}$/.test(t)) throw new Error('Token không đúng dạng. Token từ @BotFather có dạng 123456789:ABC…');
+          await telegram.connectBot(t);
+        } else if (p === '/api/telegram/detect') {
+          await telegram.detectChat();
+          await telegram.send('✅ Ads Guard đã kết nối Telegram. Từ giờ cảnh báo click ảo và báo cáo hằng ngày sẽ gửi vào đây.');
+        } else if (p === '/api/telegram/test') {
+          await telegram.send('🧪 <b>Tin thử</b> — dưới đây là mẫu báo cáo hằng ngày:\n\n' + telegram.dailyText());
+        } else if (p === '/api/telegram/disconnect') {
+          settings.set({ 'telegram.botToken': '', 'telegram.chatId': '', _tgChatTitle: '', _tgBotUsername: '', _tgWebhook: '' });
+        } else { json(res, 404, {}); return true; }
+        json(res, 200, state(req));
+      } catch (e) { json(res, 400, { error: e.message }); }
       return true;
     }
     if (p === '/api/script-key/rotate' && req.method === 'POST') { adsScript.rotateKey(); json(res, 200, state(req)); return true; }

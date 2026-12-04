@@ -1,17 +1,19 @@
 // Nhận sự kiện từ t.js, cập nhật session, chấm điểm click ảo.
 import { config } from './config.js';
-import { scoreSession, evaluateIp, upsertIpFlag } from './fraud.js';
+import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, deviceOf } from './fraud.js';
 
 const str = (v, n = 500) => (v == null ? null : String(v).slice(0, n));
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e12) : 0; };
 
-export function makeCollector(db) {
+// hooks.onFlag(ip, kind) — gọi khi có IP/dải mới cần duyệt ('new') hoặc được tự duyệt ('auto')
+export function makeCollector(db, hooks = {}) {
+  const onFlag = hooks.onFlag || (() => {});
   const getSession = db.prepare('SELECT * FROM sessions WHERE id = ?');
   const insertSession = db.prepare(`INSERT INTO sessions
     (id, visitor_id, ip, user_agent, fingerprint, gclid, gbraid, wbraid, utm_source, utm_medium, utm_campaign, utm_term,
-     landing_url, referrer, timezone, language, screen, webdriver, started_at, last_seen_at, pageviews)
+     landing_url, referrer, timezone, language, screen, webdriver, device, started_at, last_seen_at, pageviews)
     VALUES (:id,:visitor_id,:ip,:user_agent,:fingerprint,:gclid,:gbraid,:wbraid,:utm_source,:utm_medium,:utm_campaign,:utm_term,
-     :landing_url,:referrer,:timezone,:language,:screen,:webdriver,:now,:now,1)`);
+     :landing_url,:referrer,:timezone,:language,:screen,:webdriver,:device,:now,:now,1)`);
   const upsertPage = db.prepare(`INSERT INTO pages VALUES (:sid,:pid,:url,:duration_ms,:mouse_moves,:key_presses,:clicks,:touches,:max_scroll)
     ON CONFLICT(sid,pid) DO UPDATE SET duration_ms=MAX(duration_ms,excluded.duration_ms), mouse_moves=MAX(mouse_moves,excluded.mouse_moves),
       key_presses=MAX(key_presses,excluded.key_presses), clicks=MAX(clicks,excluded.clicks),
@@ -33,7 +35,10 @@ export function makeCollector(db) {
     if (!s) return;
     const { score, reasons } = scoreSession(s, now);
     setScore.run(score, JSON.stringify(reasons), finalize ? 1 : s.finalized, sid);
-    if (s.gclid || s.gbraid || s.wbraid) upsertIpFlag(db, evaluateIp(db, s.ip, now));
+    if (s.gclid || s.gbraid || s.wbraid) {
+      const r = upsertIpFlag(db, evaluateIp(db, s.ip, now));
+      if (r === 'new' || r === 'auto') onFlag(s.ip, r);
+    }
   }
 
   function handle(ev, { ip, userAgent }, now = Date.now()) {
@@ -48,7 +53,7 @@ export function makeCollector(db) {
         gclid: str(ev.type === 'conv' ? null : ev.gclid, 200), gbraid: str(ev.gbraid, 200), wbraid: str(ev.wbraid, 200),
         utm_source: str(utm.utm_source, 100), utm_medium: str(utm.utm_medium, 100), utm_campaign: str(utm.utm_campaign, 200), utm_term: str(utm.utm_term, 200),
         landing_url: str(ev.url, 1000), referrer: str(ev.referrer, 1000), timezone: str(ev.timezone, 64), language: str(ev.language, 32),
-        screen: str(ev.screen, 20), webdriver: ev.webdriver ? 1 : 0, now,
+        screen: str(ev.screen, 20), webdriver: ev.webdriver ? 1 : 0, device: deviceOf(userAgent || ''), now,
       });
       s = getSession.get(sid);
     }
@@ -76,11 +81,16 @@ export function makeCollector(db) {
     return { ok: true };
   }
 
+  let lastRangeCheck = 0;
   // Quét định kỳ: session quảng cáo đã im lặng > 60s thì chấm điểm lần cuối (bắt các ca thoát ngay)
   function sweep(now = Date.now()) {
     const rows = db.prepare(`SELECT id FROM sessions WHERE finalized = 0 AND last_seen_at < ? AND last_seen_at > ?`)
       .all(now - 60_000, now - 2 * 86400_000);
     for (const r of rows) rescore(r.id, now, true);
+    if (now - lastRangeCheck > 5 * 60_000) {
+      lastRangeCheck = now;
+      for (const range of evaluateRanges(db, now)) onFlag(range, 'new');
+    }
     return rows.length;
   }
 

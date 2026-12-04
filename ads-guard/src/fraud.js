@@ -123,6 +123,14 @@ export function evaluateIp(db, ip, now = Date.now()) {
     if (n >= 3) { add(30, `Cùng một thiết bị click quảng cáo từ ${n} IP khác nhau (đổi IP)`); break; }
   }
 
+  // Thiết bị đã từng bị chặn quay lại bằng IP mới
+  if (fps.length) {
+    const ph = fps.map(() => '?').join(',');
+    const bad = db.prepare(`SELECT COUNT(*) n FROM sessions s JOIN ip_flags f ON f.ip = s.ip
+      WHERE s.fingerprint IN (${ph}) AND s.ip != ? AND f.status IN ('approved','pushed') AND s.started_at >= ?`).get(...fps, ip, now - 30 * DAY).n;
+    if (bad > 0) add(40, 'Thiết bị từng bị chặn quay lại bằng IP mới');
+  }
+
   // Click nhiều nhưng không tương tác
   const avgDur = adRows.reduce((a, r) => a + (r.duration_ms || 0), 0) / adRows.length;
   if (adRows.length >= 2 && avgDur < 5000) add(15, `Thời gian ở lại trung bình chỉ ${(avgDur / 1000).toFixed(1)} giây`);
@@ -143,6 +151,7 @@ export function evaluateIp(db, ip, now = Date.now()) {
 }
 
 // Ghi/ cập nhật đề xuất chặn nếu vượt ngưỡng. Không đụng vào IP Sếp đã quyết định.
+// Trả về: 'new' (mới chờ duyệt), 'auto' (mới & tự duyệt vì điểm rất cao), 'updated', hoặc false.
 export function upsertIpFlag(db, ev) {
   if (!ev || ev.score < config.fraudThreshold) return false;
   const existing = db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(ev.ip);
@@ -151,10 +160,63 @@ export function upsertIpFlag(db, ev) {
       .run(ev.score, JSON.stringify(ev.reasons), ev.adClicks, ev.sessions, ev.lastSeen, ev.ip);
     return false;
   }
-  db.prepare(`INSERT INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status)
-              VALUES (?,?,?,?,?,?,?, 'pending')
+  const auto = config.autoApproveScore > 0 && ev.score >= config.autoApproveScore;
+  db.prepare(`INSERT INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status, auto, decided_at, kind)
+              VALUES (?,?,?,?,?,?,?,?,?,?,'ip')
               ON CONFLICT(ip) DO UPDATE SET score=excluded.score, reasons=excluded.reasons,
-                ad_clicks=excluded.ad_clicks, sessions=excluded.sessions, last_seen=excluded.last_seen`)
-    .run(ev.ip, ev.score, JSON.stringify(ev.reasons), ev.adClicks, ev.sessions, ev.firstSeen, ev.lastSeen);
-  return true;
+                ad_clicks=excluded.ad_clicks, sessions=excluded.sessions, last_seen=excluded.last_seen,
+                status=excluded.status, auto=excluded.auto, decided_at=excluded.decided_at`)
+    .run(ev.ip, ev.score, JSON.stringify(ev.reasons), ev.adClicks, ev.sessions, ev.firstSeen, ev.lastSeen,
+      auto ? 'approved' : 'pending', auto ? 1 : 0, auto ? Date.now() : null);
+  if (auto) return 'auto';
+  return existing ? 'updated' : 'new';
+}
+
+// ---------- Gom IP cùng dải (4G/nhà mạng xoay IP trong cùng dải) ----------
+// IPv4 → /24, IPv6 → /64. Đề xuất chặn cả dải khi >= 3 IP nghi ảo cùng dải trong 7 ngày
+// và dải đó không có chuyển đổi hợp lệ, không chứa IP trong danh sách không chặn.
+export function rangeOf(ip) {
+  const a = ipToBig(ip);
+  if (!a) return null;
+  if (a.v === 4) return ip.split('.').slice(0, 3).join('.') + '.0/24';
+  const n = (a.n >> 64n) << 64n;
+  const parts = []; for (let i = 7; i >= 0; i--) parts.push(((n >> BigInt(i * 16)) & 0xffffn).toString(16));
+  return parts.slice(0, 4).join(':') + '::/64';
+}
+
+export function evaluateRanges(db, now = Date.now()) {
+  if (!config.blockRanges) return [];
+  const flagged = db.prepare(`SELECT ip, score, ad_clicks, first_seen, last_seen FROM ip_flags
+    WHERE kind = 'ip' AND status != 'rejected' AND last_seen >= ?`).all(now - 7 * DAY);
+  const groups = new Map();
+  for (const f of flagged) {
+    const r = rangeOf(f.ip); if (!r) continue;
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(f);
+  }
+  const created = [];
+  for (const [range, list] of groups) {
+    if (list.length < 3) continue;
+    const inRange = makeCidrMatcher([range]);
+    if ([...config.whitelistIps].some((w) => inRange(w))) continue;
+    const convIps = db.prepare('SELECT DISTINCT ip FROM conversions WHERE suspicious = 0 AND created_at >= ?').all(now - 7 * DAY).map((r) => r.ip);
+    if (convIps.some((ip) => inRange(ip))) continue; // có khách thật trong dải → không chặn cả dải
+    const existing = db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(range);
+    if (existing && existing.status !== 'pending') continue;
+    const reasons = [`${list.length} IP nghi click ảo cùng dải ${range} trong 7 ngày (nhà mạng/4G xoay IP)`, ...list.slice(0, 8).map((f) => `• ${f.ip} (${f.score} điểm, ${f.ad_clicks} click)`)];
+    db.prepare(`INSERT INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status, kind)
+                VALUES (?,?,?,?,?,?,?, 'pending', 'range')
+                ON CONFLICT(ip) DO UPDATE SET score=excluded.score, reasons=excluded.reasons, ad_clicks=excluded.ad_clicks,
+                  sessions=excluded.sessions, last_seen=excluded.last_seen`)
+      .run(range, Math.max(...list.map((f) => f.score)), JSON.stringify(reasons), list.reduce((a, f) => a + (f.ad_clicks || 0), 0),
+        list.length, Math.min(...list.map((f) => f.first_seen)), Math.max(...list.map((f) => f.last_seen)));
+    if (!existing) created.push(range);
+  }
+  return created;
+}
+
+export function deviceOf(ua = '') {
+  if (/iPad|Tablet|PlayBook|Silk|(Android(?!.*Mobile))/i.test(ua)) return 'tablet';
+  if (/Mobi|iPhone|iPod|Android|Windows Phone/i.test(ua)) return 'mobile';
+  return 'desktop';
 }

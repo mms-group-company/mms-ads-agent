@@ -17,6 +17,9 @@ export const config = {
   allowedOrigins: list(env.ALLOWED_ORIGINS),
 
   fraudThreshold: Number(env.FRAUD_THRESHOLD || 60),
+  autoApproveScore: 0, blockRanges: true,
+  telegram: { botToken: '', chatId: '', dailyHour: 8 },
+  offlineConvName: 'Ads Guard - Chuyển đổi website',
   expectedTimezones: list(env.EXPECTED_TIMEZONES || 'Asia/Ho_Chi_Minh,Asia/Saigon'),
   datacenterCidrFile: env.DATACENTER_CIDR_FILE || '',
   whitelistIps: new Set(list(env.WHITELIST_IPS)),
@@ -71,6 +74,12 @@ const SETTERS = {
   'gscSiteUrl': (v) => { config.gscSiteUrl = v; },
   'allowedOrigins': (v) => { config.allowedOrigins = list(v); },
   'fraudThreshold': (v) => { config.fraudThreshold = Number(v) || 60; },
+  'autoApproveScore': (v) => { config.autoApproveScore = Number(v) || 0; },
+  'blockRanges': (v) => { config.blockRanges = v !== '0' && v !== 'false'; },
+  'telegram.botToken': (v) => { config.telegram.botToken = v; },
+  'telegram.chatId': (v) => { config.telegram.chatId = String(v); },
+  'telegram.dailyHour': (v) => { config.telegram.dailyHour = Number.isFinite(Number(v)) && v !== '' ? Number(v) : 8; },
+  'offlineConvName': (v) => { config.offlineConvName = v; },
   'whitelistIps': (v) => { config.whitelistIps = new Set(list(v)); },
   'expectedTimezones': (v) => { config.expectedTimezones = list(v); },
 };
@@ -86,6 +95,9 @@ const ENV_DEFAULTS = {
   'ads.apiVersion': env.GOOGLE_ADS_API_VERSION || DEFAULT_ADS_VERSION,
   'ga4PropertyId': env.GA4_PROPERTY_ID || '', 'ga4PropertyName': '', 'gscSiteUrl': env.GSC_SITE_URL || '',
   'allowedOrigins': env.ALLOWED_ORIGINS || '', 'fraudThreshold': env.FRAUD_THRESHOLD || '60',
+  'autoApproveScore': env.AUTO_APPROVE_SCORE || '0', 'blockRanges': '1',
+  'telegram.botToken': env.TELEGRAM_BOT_TOKEN || '', 'telegram.chatId': env.TELEGRAM_CHAT_ID || '', 'telegram.dailyHour': '8',
+  'offlineConvName': 'Ads Guard - Chuyển đổi website',
   'whitelistIps': env.WHITELIST_IPS || '', 'expectedTimezones': env.EXPECTED_TIMEZONES || 'Asia/Ho_Chi_Minh,Asia/Saigon',
 };
 

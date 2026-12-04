@@ -32,6 +32,13 @@ for (let d = 30; d >= 1; d--) {
 const qs = ['dịch vụ seo', 'thiết kế website', 'quảng cáo google', 'chạy quảng cáo google ads', 'công ty marketing', 'bảng giá quảng cáo google', 'seo tổng thể', 'thiết kế web giá rẻ'];
 qs.forEach((q, i) => { const im = Math.round(5000 / (i + 1)); db.prepare('INSERT OR REPLACE INTO gsc_queries VALUES (?,?,?,?,?,?)').run(q, Math.round(im * (0.08 - i * 0.006)), im, 0.08 - i * 0.006, 3 + i * 1.7, now); });
 
+// Cụm từ tìm kiếm mẫu
+const terms = [['dịch vụ seo', 220, 1450000, 18], ['dịch vụ seo tổng thể', 90, 640000, 7], ['công ty seo uy tín', 60, 420000, 5],
+  ['seo website giá rẻ', 48, 380000, 0], ['học seo miễn phí', 12, 70000, 0], ['tuyển dụng nhân viên seo', 15, 95000, 0],
+  ['khóa học seo online', 22, 150000, 0], ['khóa học seo cơ bản', 18, 130000, 0], ['khóa học seo cho người mới', 14, 98000, 0],
+  ['seo là gì', 30, 160000, 0], ['dịch vụ seo hà nội', 70, 500000, 6]];
+for (const [t, c, cost, conv] of terms) db.prepare('INSERT OR REPLACE INTO search_terms VALUES (?,?,?,?,?,?,?,?,?,?)').run(t, '111', 'Search - Dịch vụ chính', '1', 'SEO', c * 12, c, cost * 10, conv, now);
+
 const UA_M = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
 const UA_D = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
 let k = 0;

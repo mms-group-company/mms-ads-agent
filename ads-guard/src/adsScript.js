@@ -1,6 +1,10 @@
 // Kết nối Google Ads KHÔNG cần developer token: dùng Google Ads Script chạy trong tài khoản quảng cáo.
 // Script mỗi giờ: gửi số liệu chiến dịch về đây + lấy danh sách IP đã duyệt để tự chặn.
 import crypto from 'node:crypto';
+import { config } from './config.js';
+import { saveSearchTerms } from './sync.js';
+
+export const SCRIPT_VERSION = 2;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -19,6 +23,9 @@ export function makeAdsScript({ db, settings }) {
       lastAt: last || null,
       account: settings.get('_scriptAccount') || '',
       queued: db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'approved'").get().n,
+      version: Number(settings.get('_scriptVersion') || 1),
+      latest: SCRIPT_VERSION,
+      outdated: !!last && Number(settings.get('_scriptVersion') || 1) < SCRIPT_VERSION,
     };
   }
 
@@ -52,8 +59,9 @@ export function makeAdsScript({ db, settings }) {
         }
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
-      settings.set({ _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
-      db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng campaign/ngày`, Date.now());
+      if (Array.isArray(b.terms)) saveSearchTerms(db, b.terms.slice(0, 50000));
+      settings.set({ _scriptVersion: String(Number(b.version) || 1), _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
+      db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
       json(res, 200, { ok: true, received: rows.length }); return true;
     }
     if (url.pathname === '/api/ads-script/ips' && req.method === 'GET') {
@@ -65,6 +73,29 @@ export function makeAdsScript({ db, settings }) {
       for (const r of Array.isArray(b.results) ? b.results : []) {
         up.run(r.ok ? 'pushed' : 'push_failed', String(r.message || '').slice(0, 500), Date.now(), String(r.ip));
       }
+      json(res, 200, { ok: true }); return true;
+    }
+    if (url.pathname === '/api/ads-script/negatives' && req.method === 'GET') {
+      json(res, 200, { items: db.prepare("SELECT id, campaign_id, text, match_type FROM neg_queue WHERE status = 'approved' LIMIT 200").all() }); return true;
+    }
+    if (url.pathname === '/api/ads-script/negative-result' && req.method === 'POST') {
+      const up = db.prepare("UPDATE neg_queue SET status = ?, result = ?, done_at = ? WHERE id = ? AND status = 'approved'");
+      for (const r of Array.isArray(b.results) ? b.results : []) up.run(r.ok ? 'pushed' : 'push_failed', String(r.message || '').slice(0, 500), Date.now(), Number(r.id));
+      json(res, 200, { ok: true }); return true;
+    }
+    // Chuyển đổi website có GCLID, chờ ≥ 3 giờ để Google kịp ghi nhận lượt click
+    if (url.pathname === '/api/ads-script/conversions' && req.method === 'GET') {
+      if (settings.get('offlineViaScript') !== '1') { json(res, 200, { enabled: false, items: [] }); return true; }
+      const rows = db.prepare(`SELECT id, gclid, value, currency, created_at FROM conversions
+        WHERE gclid IS NOT NULL AND gclid != '' AND suspicious = 0 AND uploaded_to_ads = 0 AND created_at < ? AND created_at > ? ORDER BY created_at LIMIT 2000`)
+        .all(Date.now() - 3 * 3600_000, Date.now() - 85 * 86400_000);
+      const fmt = (ms) => new Date(ms + 7 * 3600_000).toISOString().replace(/[-:]/g, '').replace('T', ' ').slice(0, 15); // yyyyMMdd HHmmss (giờ VN)
+      json(res, 200, { enabled: true, name: config.offlineConvName, items: rows.map((r) => ({ id: r.id, gclid: r.gclid, time: `${fmt(r.created_at)} Asia/Ho_Chi_Minh`, value: r.value || 0, currency: r.currency || 'VND' })) });
+      return true;
+    }
+    if (url.pathname === '/api/ads-script/conversion-result' && req.method === 'POST') {
+      const up = db.prepare('UPDATE conversions SET uploaded_to_ads = ?, upload_error = ? WHERE id = ?');
+      for (const id of Array.isArray(b.ids) ? b.ids.slice(0, 5000) : []) up.run(b.ok ? 1 : -1, b.ok ? null : String(b.message || '').slice(0, 300), Number(id));
       json(res, 200, { ok: true }); return true;
     }
     json(res, 404, { error: 'not found' }); return true;
@@ -79,19 +110,24 @@ export function makeAdsScript({ db, settings }) {
 
 // ===== Mã dán vào Google Ads → Công cụ → Hành động hàng loạt → Tập lệnh =====
 const SCRIPT = `/**
- * Ads Guard — kết nối Google Ads (không cần developer token)
+ * Ads Guard — kết nối Google Ads (không cần developer token)   Phiên bản ${SCRIPT_VERSION}
  * Lịch chạy khuyến nghị: Hàng giờ.
- * - Gửi số liệu 30 ngày của các chiến dịch về Ads Guard
- * - Chặn (loại trừ) các IP click ảo đã được duyệt trên Ads Guard
+ * - Gửi số liệu 30 ngày của các chiến dịch + cụm từ tìm kiếm về Ads Guard
+ * - Chặn (loại trừ) các IP / dải IP click ảo đã được duyệt
+ * - Thêm từ khóa phủ định đã được duyệt
+ * - Tải chuyển đổi website (theo GCLID) về Google Ads nếu đã bật trong Ads Guard
  * KHÔNG chia sẻ đoạn mã này: nó chứa khóa riêng của hệ thống.
  */
 var SERVER = '__SERVER__';
 var KEY = '__KEY__';
+var VERSION = ${SCRIPT_VERSION};
 var IP_CAMPAIGN_TYPES = ['SEARCH', 'DISPLAY', 'VIDEO']; // Google chỉ cho chặn IP ở các loại này
 
 function main() {
-  sendReport();
-  blockApprovedIps();
+  var steps = [sendReport, blockApprovedIps, addNegatives, uploadConversions];
+  for (var i = 0; i < steps.length; i++) {
+    try { steps[i](); } catch (e) { Logger.log('LỖI ở bước ' + steps[i].name + ': ' + e); }
+  }
 }
 
 function call(path, method, body) {
@@ -102,6 +138,8 @@ function call(path, method, body) {
   if (res.getResponseCode() >= 300) throw new Error('Ads Guard trả lỗi ' + res.getResponseCode() + ': ' + res.getContentText());
   return JSON.parse(res.getContentText());
 }
+
+function customerId() { return AdsApp.currentAccount().getCustomerId().replace(/-/g, ''); }
 
 function sendReport() {
   var acc = AdsApp.currentAccount();
@@ -125,8 +163,22 @@ function sendReport() {
       conv_value: Number(r.metrics.conversionsValue || 0), invalid_clicks: Number(r.metrics.invalidClicks || 0)
     });
   }
-  var out = call('/api/ads-script/report', 'post', { account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows });
-  Logger.log('Đã gửi ' + out.received + ' dòng số liệu về Ads Guard');
+  var terms = [];
+  var st = AdsApp.search(
+    "SELECT search_term_view.search_term, campaign.id, campaign.name, ad_group.id, ad_group.name, " +
+    "metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions " +
+    "FROM search_term_view WHERE segments.date DURING LAST_30_DAYS AND metrics.clicks > 0");
+  while (st.hasNext() && terms.length < 20000) {
+    var t = st.next();
+    terms.push({
+      term: t.searchTermView.searchTerm, campaign_id: t.campaign.id, campaign_name: t.campaign.name,
+      ad_group_id: t.adGroup.id, ad_group_name: t.adGroup.name,
+      impressions: Number(t.metrics.impressions || 0), clicks: Number(t.metrics.clicks || 0),
+      cost: Number(t.metrics.costMicros || 0) / 1e6, conversions: Number(t.metrics.conversions || 0)
+    });
+  }
+  var out = call('/api/ads-script/report', 'post', { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms: terms });
+  Logger.log('Đã gửi ' + out.received + ' dòng số liệu, ' + terms.length + ' cụm từ tìm kiếm về Ads Guard');
 }
 
 function blockApprovedIps() {
@@ -163,5 +215,43 @@ function blockApprovedIps() {
   }
   call('/api/ads-script/ip-result', 'post', { results: results });
   Logger.log('Đã xử lý ' + results.length + ' IP');
+}
+
+function addNegatives() {
+  var items = call('/api/ads-script/negatives', 'get').items;
+  if (!items.length) return;
+  var cid = customerId(), results = [];
+  for (var i = 0; i < items.length; i++) {
+    var n = items[i];
+    var m = AdsApp.mutate({ campaignCriterionOperation: { create: {
+      campaign: 'customers/' + cid + '/campaigns/' + n.campaign_id, negative: true,
+      keyword: { text: n.text, matchType: n.match_type } } } });
+    results.push({ id: n.id, ok: m.isSuccessful(), message: m.isSuccessful() ? 'Đã thêm phủ định (Google Ads Script)' : m.getErrorMessages().join('; ') });
+  }
+  call('/api/ads-script/negative-result', 'post', { results: results });
+  Logger.log('Đã thêm ' + results.length + ' từ khóa phủ định');
+}
+
+function uploadConversions() {
+  var data = call('/api/ads-script/conversions', 'get');
+  if (!data.enabled || !data.items.length) return;
+  var ids = [];
+  try {
+    var upload = AdsApp.bulkUploads().newCsvUpload(
+      ['Google Click ID', 'Conversion Name', 'Conversion Time', 'Conversion Value', 'Conversion Currency'], { moneyInMicros: false });
+    upload.forOfflineConversions();
+    for (var i = 0; i < data.items.length; i++) {
+      var c = data.items[i];
+      upload.append({ 'Google Click ID': c.gclid, 'Conversion Name': data.name, 'Conversion Time': c.time,
+        'Conversion Value': c.value, 'Conversion Currency': c.currency });
+      ids.push(c.id);
+    }
+    upload.apply();
+    call('/api/ads-script/conversion-result', 'post', { ok: true, ids: ids });
+    Logger.log('Đã tải ' + ids.length + ' chuyển đổi lên Google Ads (xem kết quả ở Mục tiêu → Chuyển đổi → Tải lên)');
+  } catch (e) {
+    call('/api/ads-script/conversion-result', 'post', { ok: false, ids: ids, message: String(e) });
+    throw e;
+  }
 }
 `;

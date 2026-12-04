@@ -76,6 +76,14 @@
     <div class="card"><h2>Click quảng cáo về web: thật vs nghi ảo</h2><div class="chart"><canvas id="cFraud"></canvas></div></div>
   </section>
 
+  <section class="grid2">
+    <div class="card"><h2>Click quảng cáo theo khung giờ</h2><div class="chart"><canvas id="cHour"></canvas></div></div>
+    <div class="card"><h2>Click quảng cáo theo thiết bị</h2>
+      <div class="tbl"><table><thead><tr><th>Thiết bị</th><th class="num">Click QC</th><th class="num">Nghi ảo</th><th class="num">Tỷ lệ ảo</th><th class="num">Ở lại TB</th></tr></thead><tbody id="devices"></tbody></table></div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Thiết bị/khung giờ có tỷ lệ ảo cao bất thường: cân nhắc giảm giá thầu hoặc tắt quảng cáo theo lịch.</p>
+    </div>
+  </section>
+
   <section class="card">
     <h2>IP nghi click ảo <span class="muted" id="thr"></span></h2>
     <div class="tabs" id="flagTabs">
@@ -88,6 +96,14 @@
   <section class="card">
     <h2>Chiến dịch</h2>
     <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Loại</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CTR</th><th class="num">CPC</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th><th class="num">Click không hợp lệ</th></tr></thead><tbody id="camps"></tbody></table></div>
+  </section>
+
+  <section class="card" id="wasteCard">
+    <h2>Từ khóa lãng phí tiền <span class="muted" id="wasteSum"></span></h2>
+    <div class="tabs" id="wasteTabs">
+      <button data-w="terms" class="active">Cụm từ khách gõ</button><button data-w="ngrams">Từ lặp lại nhiều lần</button><button data-w="queue">Đã phủ định</button>
+    </div>
+    <div class="tbl" id="wasteBody"></div>
   </section>
 
   <section class="grid2">
@@ -186,14 +202,46 @@ function render() {
     return `<tr><td>${src[s]}</td><td>${st}</td><td>${l ? dt(l.at) : ''}</td><td class="wrap muted">${esc(l?.message || '')}</td></tr>`;
   }).join('') + '</tbody></table></div>';
 
+  renderWaste();
+  $('#devices').innerHTML = data.byDevice.length ? data.byDevice.map((d) => `<tr><td>${esc({ mobile: '📱 Điện thoại', desktop: '💻 Máy tính', tablet: '📟 Máy tính bảng' }[d.device] || d.device)}</td>
+    <td class="num">${n(d.n)}</td><td class="num">${n(d.bad)}</td><td class="num"><span class="badge ${d.bad / d.n > 0.2 ? 'b-red' : d.bad / d.n > 0.1 ? 'b-amber' : 'b-green'}">${pct(d.bad / d.n)}</span></td>
+    <td class="num">${n((d.avg_ms || 0) / 1000, 1)} giây</td></tr>`).join('') : `<tr><td colspan="5" class="empty">Chưa có click quảng cáo nào về web.</td></tr>`;
   drawCharts();
+}
+
+let wasteTab = 'terms';
+function renderWaste() {
+  const w = data.wasted;
+  document.querySelectorAll('#wasteTabs button').forEach((b) => b.classList.toggle('active', b.dataset.w === wasteTab));
+  $('#wasteSum').textContent = w.terms.length ? `— ${money(w.totalWasted)} trong 30 ngày${w.cpa ? ` · CPA TB ${money(w.cpa)}` : ''}` : '';
+  const body = $('#wasteBody');
+  if (!w.updatedAt && wasteTab !== 'queue') { body.innerHTML = '<div class="empty">Chưa có dữ liệu cụm từ tìm kiếm. Kết nối Google Ads (API hoặc Script bản mới) để phân tích.</div>'; return; }
+  const btn = (items, label) => `<button class="ok" data-neg='${esc(JSON.stringify(items))}'>${label}</button>`;
+  if (wasteTab === 'terms') {
+    body.innerHTML = w.terms.length ? `<table><thead><tr><th>Cụm từ khách gõ</th><th>Chiến dịch</th><th class="num">Click</th><th class="num">Chi phí</th><th>Lý do</th><th></th></tr></thead><tbody>${w.terms.map((t) => `<tr>
+      <td><b>${esc(t.term)}</b></td><td>${esc(t.campaign_name)}</td><td class="num">${n(t.clicks)}</td><td class="num">${money(t.cost)}</td><td class="wrap muted">${esc(t.reason)}</td>
+      <td>${btn([{ campaign_id: t.campaign_id, campaign_name: t.campaign_name, text: t.term, match_type: 'EXACT' }], 'Phủ định')}</td></tr>`).join('')}</tbody></table>`
+      : '<div class="empty">🟢 Không có cụm từ nào lãng phí đáng kể.</div>';
+  } else if (wasteTab === 'ngrams') {
+    body.innerHTML = w.ngrams.length ? `<p class="muted" style="font-size:13px;margin:0 0 8px">Các từ này xuất hiện trong nhiều cụm tìm kiếm nhưng <b>chưa từng</b> ra chuyển đổi. Phủ định dạng <i>cụm từ</i> sẽ chặn mọi tìm kiếm chứa từ đó.</p>
+      <table><thead><tr><th>Từ / cụm từ</th><th class="num">Số cụm tìm kiếm</th><th class="num">Click</th><th class="num">Chi phí</th><th>Chiến dịch</th><th></th></tr></thead><tbody>${w.ngrams.map((g) => `<tr>
+      <td><b>${esc(g.text)}</b></td><td class="num">${n(g.terms)}</td><td class="num">${n(g.clicks)}</td><td class="num">${money(g.cost)}</td><td class="wrap muted">${g.campaigns.map((c) => esc(c.name)).join(', ')}</td>
+      <td>${btn(g.campaigns.map((c) => ({ campaign_id: c.id, campaign_name: c.name, text: g.text, match_type: 'PHRASE' })), 'Phủ định cụm từ')}</td></tr>`).join('')}</tbody></table>`
+      : '<div class="empty">Chưa phát hiện từ nào lặp lại đáng ngờ.</div>';
+  } else {
+    const st = { approved: '<span class="badge b-amber">Chờ đẩy</span>', pushed: '<span class="badge b-green">Đã thêm</span>', push_failed: '<span class="badge b-red">Lỗi</span>' };
+    body.innerHTML = w.queue.length ? `<table><thead><tr><th>Từ khóa phủ định</th><th>Kiểu</th><th>Chiến dịch</th><th>Trạng thái</th><th>Thời gian</th></tr></thead><tbody>${w.queue.map((q) => `<tr>
+      <td><b>${esc(q.match_type === 'EXACT' ? `[${q.text}]` : `"${q.text}"`)}</b></td><td>${q.match_type === 'EXACT' ? 'Chính xác' : 'Cụm từ'}</td><td>${esc(q.campaign_name)}</td>
+      <td>${st[q.status] || esc(q.status)}${q.result && q.status === 'push_failed' ? `<div class="muted" style="font-size:12px">${esc(q.result)}</div>` : ''}</td><td>${dt(q.created_at)}</td></tr>`).join('')}</tbody></table>`
+      : '<div class="empty">Chưa thêm từ khóa phủ định nào.</div>';
+  }
 }
 
 function renderFlags() {
   document.querySelectorAll('#flagTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === flagStatus));
   const rows = data.flags.filter((f) => f.status === flagStatus);
   $('#flags').innerHTML = rows.length ? rows.map((f) => `<tr>
-    <td><b>${esc(f.ip)}</b></td>
+    <td><b>${esc(f.ip)}</b>${f.kind === 'range' ? ' <span class="badge b-amber">Cả dải IP</span>' : ''}${f.auto ? ' <span class="badge b-muted">Tự duyệt</span>' : ''}</td>
     <td class="num"><span class="badge ${f.score >= 80 ? 'b-red' : 'b-amber'} score">${f.score}</span></td>
     <td class="num">${n(f.ad_clicks)}</td>
     <td class="wrap"><ul class="reasons">${f.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${f.push_result ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(f.push_result)}</div>` : ''}</td>
@@ -223,6 +271,11 @@ function drawCharts() {
     { label: 'Click QC nghi ảo', data: data.siteDaily.map((r) => r.suspicious_ad_sessions), backgroundColor: css('--red'), stack: 's', borderRadius: 3 },
   ] }, options: { ...opts(false), scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } } });
 
+  mk('#cHour', { type: 'bar', data: { labels: data.byHour.map((r) => r.h + 'h'), datasets: [
+    { label: 'Hợp lệ', data: data.byHour.map((r) => r.n - r.bad), backgroundColor: css('--accent2'), stack: 's', borderRadius: 3 },
+    { label: 'Nghi ảo', data: data.byHour.map((r) => r.bad), backgroundColor: css('--red'), stack: 's', borderRadius: 3 },
+  ] }, options: { ...opts(false), scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } } });
+
   mk('#cGsc', { type: 'line', data: { labels: lab(data.gscDaily), datasets: [
     { label: 'Click', data: data.gscDaily.map((r) => r.clicks), borderColor: css('--accent'), backgroundColor: css('--accent'), pointRadius: 0, tension: .3, yAxisID: 'y' },
     { label: 'Hiển thị', data: data.gscDaily.map((r) => r.impressions), borderColor: css('--amber'), backgroundColor: css('--amber'), pointRadius: 0, tension: .3, yAxisID: 'y1' },
@@ -239,6 +292,15 @@ $('#flags').addEventListener('click', async (e) => {
   load();
 });
 $('#days').addEventListener('change', load);
+$('#wasteTabs').addEventListener('click', (e) => { if (e.target.dataset.w) { wasteTab = e.target.dataset.w; renderWaste(); } });
+$('#wasteBody').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-neg]'); if (!b) return;
+  const items = JSON.parse(b.dataset.neg);
+  if (!confirm(`Thêm phủ định "${items[0].text}" vào ${items.length} chiến dịch?`)) return;
+  b.disabled = true;
+  const r = await fetch('/api/negatives', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
+  const j = await r.json(); toast(j.message || 'Đã cập nhật'); load();
+});
 $('#syncBtn').addEventListener('click', async () => {
   $('#syncBtn').disabled = true; $('#syncInfo').textContent = 'Đang đồng bộ…';
   const r = await fetch('/api/sync', { method: 'POST' }); const j = await r.json();

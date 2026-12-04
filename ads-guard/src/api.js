@@ -1,5 +1,6 @@
 // Truy vấn tổng hợp cho dashboard.
 import { config, enabled } from './config.js';
+import { wastedTerms } from './terms.js';
 
 const VN = "'+7 hours'";
 const dayExpr = (col) => `date(${col}/1000, 'unixepoch', ${VN})`;
@@ -50,6 +51,16 @@ export function summary(db, days = 30) {
   const suspiciousAd = totals(siteDaily, 'suspicious_ad_sessions');
   const trackedAd = totals(siteDaily, 'ad_sessions');
 
+  // Click quảng cáo theo giờ trong ngày & theo thiết bị (hợp lệ vs nghi ảo)
+  const badExpr = `(s.fraud_score >= ${Number(config.fraudThreshold)} OR f.ip IS NOT NULL)`;
+  const adWhere = `s.started_at >= ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`;
+  const join = `FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'`;
+  const byHourRows = db.prepare(`SELECT CAST(strftime('%H', s.started_at/1000, 'unixepoch', '+7 hours') AS INTEGER) h, COUNT(*) n,
+      SUM(CASE WHEN ${badExpr} THEN 1 ELSE 0 END) bad ${join} WHERE ${adWhere} GROUP BY h`).all(since);
+  const byHour = Array.from({ length: 24 }, (_, h) => { const r = byHourRows.find((x) => x.h === h); return { h, n: r?.n || 0, bad: r?.bad || 0 }; });
+  const byDevice = db.prepare(`SELECT COALESCE(s.device, 'không rõ') device, COUNT(*) n, SUM(CASE WHEN ${badExpr} THEN 1 ELSE 0 END) bad,
+      AVG(s.duration_ms) avg_ms ${join} WHERE ${adWhere} GROUP BY 1 ORDER BY n DESC`).all(since);
+
   const sync = db.prepare(`SELECT source, ok, message, MAX(at) at FROM sync_log GROUP BY source`).all();
 
   return {
@@ -69,6 +80,7 @@ export function summary(db, days = 30) {
       gscClicks: totals(gscDaily, 'clicks'), gscImpressions: totals(gscDaily, 'impressions'),
       ga4Sessions: totals(ga4Channels, 'sessions'),
     },
+    byHour, byDevice, wasted: wastedTerms(db),
     adsDaily, campaigns, alerts: anomalies(db), ga4Channels, ga4Daily, gscDaily, gscQueries,
     siteDaily, convByName, convDaily, recentConversions, flags, sync,
   };

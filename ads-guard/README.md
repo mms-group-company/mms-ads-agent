@@ -62,6 +62,20 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
   Script gửi số liệu chiến dịch về dashboard và tự chặn các IP đã duyệt. (Không đẩy được chuyển đổi offline — cần API.)
 - Chạy sau proxy (Railway, Nginx…) cần `TRUST_PROXY=true` để Redirect URI là `https://`. Có thể ép bằng biến `PUBLIC_URL`.
 
+## 3b. Tính năng nâng cao
+
+- **Telegram** (Cài đặt → mục 7): báo cáo mỗi sáng (chi phí, CPA, chuyển đổi, click ảo, từ khóa lãng phí, cảnh báo),
+  cảnh báo ngay khi có IP/dải IP nghi ảo hoặc chiến dịch bất thường, **bấm nút Chặn ngay trong Telegram**.
+- **Chặn cả dải IP /24** khi ≥3 IP nghi ảo cùng dải trong 7 ngày (đối thủ dùng 4G xoay IP); không đề xuất nếu dải có khách chuyển đổi thật hoặc chứa IP văn phòng.
+- **Nhận diện thiết bị quay lại**: thiết bị (dấu vân tay) từng bị chặn mà click lại bằng IP mới → +40 điểm.
+- **Tự động chặn** khi điểm ≥ 80/90/100 (mặc định tắt).
+- **Biểu đồ click ảo theo khung giờ và thiết bị** trên dashboard.
+- **Từ khóa lãng phí**: phân tích cụm từ khách gõ 30 ngày — cụm từ tốn ≥1,5×CPA không ra chuyển đổi, cụm chứa từ "rác"
+  (miễn phí, tuyển dụng, là gì…), cụm 2–3 từ lặp lại chưa từng ra đơn → bấm **Phủ định** để thêm vào Google Ads.
+- **Đẩy chuyển đổi về Google Ads không cần token**: bật trong Cài đặt → mục 5 → Cách 1; Google Ads Script tải lên theo GCLID mỗi giờ.
+
+Google Ads Script có phiên bản; khi hệ thống báo có bản mới, sao chép mã và dán đè vào tập lệnh trong Google Ads.
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),

@@ -7,7 +7,9 @@ import { openDb } from './db.js';
 import { makeCollector } from './collector.js';
 import { normalizeIp } from './fraud.js';
 import { summary } from './api.js';
-import { excludeIpInAds, onAdsVersionDetected } from './google.js';
+import { onAdsVersionDetected } from './google.js';
+import { makeActions } from './actions.js';
+import { makeTelegram } from './telegram.js';
 import { runSync, startSyncLoop } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
@@ -25,10 +27,18 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
   const settings = makeSettings(db);
   const auth = makeAuth(settings);
   onAdsVersionDetected((v) => settings.set({ 'ads.apiVersion': v }));
-  const collector = makeCollector(db);
+  const adsScript = makeAdsScript({ db, settings });
+  const actions = makeActions({ db, adsScript });
+  const telegram = makeTelegram({ db, settings, actions });
+  const collector = makeCollector(db, {
+    // IP điểm rất cao được tự duyệt → đẩy ngay nếu đang dùng Google Ads API (Script sẽ tự lấy trong lần chạy tới)
+    onFlag: (ip, kind) => { if (kind === 'auto') actions.pushAutoApproved().catch((e) => console.error('[auto]', e.message)); },
+  });
   const rate = new Map(); // giới hạn 120 sự kiện/phút/IP để chống spam DB
   setInterval(() => rate.clear(), 60_000).unref();
   setInterval(() => collector.sweep(), 30_000).unref();
+  setInterval(() => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); }, 10 * 60_000).unref();
+  telegram.start();
 
   function clientIp(req) {
     if (config.trustProxy) {
@@ -37,8 +47,7 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
     }
     return normalizeIp(req.socket.remoteAddress);
   }
-  const adsScript = makeAdsScript({ db, settings });
-  const admin = makeAdmin({ db, settings, auth, runSync: sync, clientIp, adsScript });
+  const admin = makeAdmin({ db, settings, auth, runSync: sync, clientIp, adsScript, telegram });
 
   function cors(req, res) {
     const origin = req.headers.origin;
@@ -79,6 +88,7 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
 
       // ----- Google Ads Script gửi số liệu / lấy IP cần chặn (xác thực bằng khóa riêng) -----
       if (await adsScript.handle(req, res, url)) return;
+      if (url.pathname === '/tg/webhook' && req.method === 'POST') return telegram.handleWebhook(req, res);
 
       // ----- Đăng nhập, cài đặt, kết nối Google (tự kiểm tra quyền bên trong) -----
       if (await admin(req, res, url, pages)) return;
@@ -95,27 +105,13 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
       }
       const m = /^\/api\/flags\/([^/]+)\/(approve|reject|reset)$/.exec(url.pathname);
       if (req.method === 'POST' && m) {
-        const ip = normalizeIp(decodeURIComponent(m[1]));
-        const f = db.prepare('SELECT * FROM ip_flags WHERE ip = ?').get(ip);
-        if (!f) return json(res, 404, { error: 'Không tìm thấy IP' });
-        if (m[2] === 'reject' || m[2] === 'reset') {
-          db.prepare('UPDATE ip_flags SET status = ?, decided_at = ? WHERE ip = ?').run(m[2] === 'reject' ? 'rejected' : 'pending', Date.now(), ip);
-          return json(res, 200, { ok: true, status: m[2] === 'reject' ? 'rejected' : 'pending' });
-        }
-        if (!enabled.ads) {
-          const viaScript = adsScript.status().connected;
-          const note = viaScript ? 'Đang chờ Google Ads Script chặn (tối đa 1 giờ)' : 'Chưa kết nối Google Ads — vào Cài đặt để kết nối, hoặc thêm IP thủ công';
-          db.prepare("UPDATE ip_flags SET status='approved', decided_at=?, push_result=? WHERE ip=?").run(Date.now(), note, ip);
-          return json(res, 200, { ok: true, status: 'approved', message: viaScript ? 'Đã duyệt. Google Ads Script sẽ chặn IP này trong lần chạy tới (tối đa 1 giờ).' : 'Đã duyệt. ' + note + '.' });
-        }
-        try {
-          const r = await excludeIpInAds(ip);
-          db.prepare('UPDATE ip_flags SET status=?, decided_at=?, push_result=? WHERE ip=?').run(r.ok ? 'pushed' : 'push_failed', Date.now(), r.message, ip);
-          return json(res, 200, { ok: r.ok, status: r.ok ? 'pushed' : 'push_failed', message: r.message });
-        } catch (e) {
-          db.prepare("UPDATE ip_flags SET status='push_failed', decided_at=?, push_result=? WHERE ip=?").run(Date.now(), e.message, ip);
-          return json(res, 502, { ok: false, status: 'push_failed', message: e.message });
-        }
+        const r = await actions.decideFlag(normalizeIp(decodeURIComponent(m[1])), m[2]);
+        return json(res, r.status ? 200 : 404, r);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/negatives') {
+        const b = JSON.parse(await readBody(req, 200_000) || '{}');
+        if (!Array.isArray(b.items) || !b.items.length) return json(res, 400, { message: 'Không có từ nào' });
+        return json(res, 200, await actions.addNegatives(b.items.slice(0, 200)));
       }
       if (req.method === 'POST' && url.pathname === '/api/sync') {
         if (!enabled.oauth) return json(res, 400, { message: 'Chưa đăng nhập Google — vào Cài đặt để kết nối' });

@@ -348,3 +348,35 @@ export async function createUploadConversionAction(name = 'Ads Guard - Chuyển 
   }, adsHeaders());
   return j.results?.[0]?.resourceName;
 }
+
+// ================= Cụm từ tìm kiếm & từ khóa phủ định =================
+export async function fetchSearchTerms() {
+  const rows = await adsQuery(`
+    SELECT search_term_view.search_term, campaign.id, campaign.name, ad_group.id, ad_group.name,
+           metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
+    FROM search_term_view
+    WHERE segments.date DURING LAST_30_DAYS AND metrics.clicks > 0`);
+  return rows.map((r) => ({
+    term: r.searchTermView.searchTerm, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
+    ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name,
+    impressions: Number(r.metrics.impressions || 0), clicks: Number(r.metrics.clicks || 0),
+    cost: Number(r.metrics.costMicros || 0) / 1e6, conversions: Number(r.metrics.conversions || 0),
+  }));
+}
+
+// items: [{ campaign_id, text, match_type: 'EXACT'|'PHRASE'|'BROAD' }]
+export async function addCampaignNegatives(items) {
+  const ops = items.map((n) => ({ create: {
+    campaign: `customers/${config.ads.customerId}/campaigns/${n.campaign_id}`,
+    negative: true, keyword: { text: n.text, matchType: n.match_type },
+  } }));
+  const j = await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: ops, partialFailure: true }, adsHeaders());
+  const failed = new Map();
+  for (const d of j.partialFailureError?.details || []) {
+    for (const e of d.errors || []) {
+      const idx = e.location?.fieldPathElements?.find((f) => f.fieldName === 'operations')?.index;
+      if (idx !== undefined) failed.set(idx, e.message);
+    }
+  }
+  return items.map((_, i) => ({ ok: !failed.has(i), message: failed.get(i) || 'Đã thêm phủ định (Google Ads API)' }));
+}
