@@ -7,7 +7,7 @@ import { parseCookies, publicBaseUrl, isHttps } from './auth.js';
 const mask = (s) => (s ? `••••${String(s).slice(-4)}` : '');
 const ipRe = /^[0-9a-fA-F:.]+$/;
 
-export function makeAdmin({ db, settings, auth, runSync, clientIp }) {
+export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript }) {
   const redirectUri = (req) => `${publicBaseUrl(req)}/oauth/callback`;
   const syncSoon = () => { if (enabled.oauth) runSync(db).catch(() => {}); };
 
@@ -33,6 +33,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp }) {
       google: { clientId: config.google.clientId, hasSecret: !!config.google.clientSecret, secretMasked: mask(config.google.clientSecret), connected: !!config.google.refreshToken, email: config.google.email || '' },
       ga4: { id: config.ga4PropertyId, name: config.ga4PropertyName || '' },
       gsc: { url: config.gscSiteUrl },
+      adsScript: { ...adsScript.status(), code: adsScript.code(base) },
       ads: { hasDevToken: !!config.ads.developerToken, devTokenMasked: mask(config.ads.developerToken), customerId: config.ads.customerId, customerName: config.ads.customerName || '', loginCustomerId: config.ads.loginCustomerId, conversionAction: config.ads.conversionAction },
       tracking: { snippet: `<script src="${base}/t.js" async></script>`, allowedOrigins: config.allowedOrigins.join(', '), sites },
       fraud: { threshold: config.fraudThreshold, whitelist: [...config.whitelistIps].join(', '), timezones: config.expectedTimezones.join(', ') },
@@ -43,7 +44,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp }) {
       { key: 'tracking', label: 'Gắn mã theo dõi lên website', done: sites.length > 0 },
       { key: 'ga4', label: 'Chọn Google Analytics 4', done: !!s.ga4.id },
       { key: 'gsc', label: 'Chọn Search Console', done: !!s.gsc.url },
-      { key: 'ads', label: 'Chọn tài khoản Google Ads', done: !!(s.ads.hasDevToken && s.ads.customerId) },
+      { key: 'ads', label: 'Kết nối Google Ads', done: !!(s.ads.hasDevToken && s.ads.customerId) || s.adsScript.connected },
     ];
     return s;
   }
@@ -196,6 +197,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp }) {
       } catch (e) { fail(res, e); }
       return true;
     }
+    if (p === '/api/script-key/rotate' && req.method === 'POST') { adsScript.rotateKey(); json(res, 200, state(req)); return true; }
     if (p === '/api/settings/saved' && req.method === 'POST') { syncSoon(); json(res, 200, { ok: true }); return true; }
     return false;
   };

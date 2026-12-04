@@ -57,6 +57,8 @@
   details summary { cursor: pointer; color: var(--muted); font-size: 14px; margin-top: 12px; }
   input[type=range] { padding: 0; }
   .muted { color: var(--muted); font-size: 13px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+  .tabs .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   [hidden] { display: none !important; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
 </style>
@@ -174,28 +176,55 @@
   <!-- 5. ADS -->
   <section class="card" id="sec-ads">
     <h2><span class="num" data-step="ads">5</span> Google Ads</h2>
-    <p class="desc">Google bắt buộc có <b>Developer token</b> (lấy 1 lần trong tài khoản quản lý MCC). Có token rồi, hệ thống tự liệt kê tài khoản quảng cáo để Sếp chọn.</p>
-    <div class="needs-google">
-      <label>Developer token <span id="devTokenState" class="muted"></span></label>
-      <div class="row" style="margin-top:0"><input id="devToken" type="password" placeholder="Dán developer token" autocomplete="off"><button class="btn primary" id="saveDevToken">Lưu</button></div>
-      <details><summary>Lấy Developer token ở đâu?</summary>
-        <ol class="steps" style="margin-top:8px">
-          <li>Chưa có tài khoản MCC? Tạo miễn phí tại <a href="https://ads.google.com/home/tools/manager-accounts/" target="_blank" rel="noopener">đây</a> rồi liên kết tài khoản quảng cáo vào.</li>
-          <li>Trong MCC mở <a href="https://ads.google.com/aw/apicenter" target="_blank" rel="noopener">Trung tâm API</a>, điền form → nhận token.</li>
-          <li>Bấm <b>Apply for Basic Access</b> (mô tả: "Công cụ nội bộ theo dõi hiệu suất và loại trừ IP click ảo cho tài khoản công ty"). Google duyệt vài ngày; trong lúc chờ các phần khác vẫn chạy.</li>
-        </ol>
-      </details>
-      <div id="adsAccountBox" hidden>
-        <label>Tài khoản quảng cáo</label>
-        <div class="row" style="margin-top:0"><select id="adsSelect"><option>Đang tải…</option></select><button class="btn primary" id="saveAds">Lưu</button><button class="btn sm" data-reload="ads">↻</button></div>
-      </div>
-      <div id="convBox" hidden>
-        <label>Đẩy chuyển đổi website về Google Ads <span class="muted">(tùy chọn — giúp Google tối ưu theo khách thật)</span></label>
-        <div class="row" style="margin-top:0"><select id="convSelect"></select><button class="btn primary" id="saveConv">Lưu</button><button class="btn" id="createConv">+ Tạo tự động</button></div>
-        <p class="muted">Hành động tạo tự động để ở chế độ <b>phụ (Secondary)</b> để không đếm trùng với thẻ chuyển đổi đang có. Muốn Google tối ưu theo nó, vào Google Ads → Mục tiêu → Chuyển đổi và đặt thành Primary.</p>
-      </div>
+    <p class="desc">Chọn <b>1 trong 2 cách</b>. Chưa có developer token thì dùng <b>Cách 1</b>.</p>
+    <div class="tabs">
+      <button class="btn sm" data-adstab="script">Cách 1: Google Ads Script (không cần token)</button>
+      <button class="btn sm" data-adstab="api">Cách 2: Google Ads API (cần developer token)</button>
     </div>
-    <div class="msg" id="adsMsg"></div>
+
+    <div id="adsScriptPane">
+      <div class="msg" id="scriptStatus"></div>
+      <ol class="steps" style="margin-top:14px">
+        <li>Bấm <button class="btn sm primary" data-copy="#scriptCode">Sao chép mã</button> <span class="muted">(mã chứa khóa riêng của Sếp — không chia sẻ)</span>
+          <details><summary>Xem mã</summary><pre class="code" id="scriptCode" style="max-height:240px;overflow:auto;white-space:pre;padding:10px"></pre></details>
+        </li>
+        <li>Mở <a href="https://ads.google.com/aw/bulk/scripts" target="_blank" rel="noopener"><b>Google Ads → Công cụ → Hành động hàng loạt → Tập lệnh</b></a> (đúng tài khoản quảng cáo đang chạy) → bấm nút <b>+</b> → <b>Tập lệnh mới</b>.</li>
+        <li>Đặt tên <b>Ads Guard</b>, <b>xóa hết</b> nội dung mẫu, <b>dán</b> mã vừa sao chép.</li>
+        <li>Bấm <b>Ủy quyền</b> (Authorize) → chọn email → <b>Cho phép</b>.</li>
+        <li>Bấm <b>Xem trước</b> (Preview), chờ chạy xong, rồi bấm <b>Kiểm tra kết nối</b> bên dưới.</li>
+        <li>Bấm <b>Lưu</b>, ở mục <b>Tần suất</b> chọn <b>Hàng giờ</b>. Xong — từ giờ mỗi giờ số liệu tự cập nhật và IP Sếp duyệt sẽ tự bị chặn.</li>
+      </ol>
+      <div class="row"><button class="btn" id="checkScript">Kiểm tra kết nối</button></div>
+      <details><summary>Lộ mã? Tạo khóa mới</summary>
+        <p class="muted">Khóa cũ sẽ ngừng hoạt động — phải sao chép mã mới và dán lại vào Google Ads.</p>
+        <button class="btn sm" id="rotateKey">Tạo khóa mới</button>
+      </details>
+      <p class="muted" style="margin-top:12px">Lưu ý: Cách 1 không đẩy được chuyển đổi website về Google Ads (cần Cách 2). Mã chạy theo tài khoản quảng cáo; có nhiều tài khoản thì dán vào từng tài khoản.</p>
+    </div>
+
+    <div id="adsApiPane" hidden>
+      <div class="needs-google">
+        <label>Developer token <span id="devTokenState" class="muted"></span></label>
+        <div class="row" style="margin-top:0"><input id="devToken" type="password" placeholder="Dán developer token" autocomplete="off"><button class="btn primary" id="saveDevToken">Lưu</button></div>
+        <details><summary>Lấy Developer token ở đâu?</summary>
+          <ol class="steps" style="margin-top:8px">
+            <li>Chưa có tài khoản MCC? Tạo miễn phí tại <a href="https://ads.google.com/home/tools/manager-accounts/" target="_blank" rel="noopener">đây</a> rồi liên kết tài khoản quảng cáo vào.</li>
+            <li>Trong MCC mở <a href="https://ads.google.com/aw/apicenter" target="_blank" rel="noopener">Trung tâm API</a>, điền form → nhận token.</li>
+            <li>Bấm <b>Apply for Basic Access</b> (mô tả: "Công cụ nội bộ theo dõi hiệu suất và loại trừ IP click ảo cho tài khoản công ty"). Google duyệt vài ngày; trong lúc chờ dùng Cách 1.</li>
+          </ol>
+        </details>
+        <div id="adsAccountBox" hidden>
+          <label>Tài khoản quảng cáo</label>
+          <div class="row" style="margin-top:0"><select id="adsSelect"><option>Đang tải…</option></select><button class="btn primary" id="saveAds">Lưu</button><button class="btn sm" data-reload="ads">↻</button></div>
+        </div>
+        <div id="convBox" hidden>
+          <label>Đẩy chuyển đổi website về Google Ads <span class="muted">(tùy chọn — giúp Google tối ưu theo khách thật)</span></label>
+          <div class="row" style="margin-top:0"><select id="convSelect"></select><button class="btn primary" id="saveConv">Lưu</button><button class="btn" id="createConv">+ Tạo tự động</button></div>
+          <p class="muted">Hành động tạo tự động để ở chế độ <b>phụ (Secondary)</b> để không đếm trùng với thẻ chuyển đổi đang có. Muốn Google tối ưu theo nó, vào Google Ads → Mục tiêu → Chuyển đổi và đặt thành Primary.</p>
+        </div>
+      </div>
+      <div class="msg" id="adsMsg"></div>
+    </div>
   </section>
 
   <!-- 6. FRAUD -->
@@ -230,7 +259,12 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let S = null;
+let S = null, adsTab = null;
+function setAdsTab(t) {
+  adsTab = t;
+  document.querySelectorAll('[data-adstab]').forEach((b) => b.classList.toggle('active', b.dataset.adstab === t));
+  $('#adsScriptPane').hidden = t !== 'script'; $('#adsApiPane').hidden = t !== 'api';
+}
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
 function msg(el, kind, text, fixUrl, fixLabel) {
@@ -282,6 +316,14 @@ function render() {
   $('#devTokenState').textContent = S.ads.hasDevToken ? `(đã lưu ${S.ads.devTokenMasked})` : '';
   $('#adsAccountBox').hidden = !S.ads.hasDevToken;
   $('#convBox').hidden = !(S.ads.hasDevToken && S.ads.customerId);
+
+  // ads script
+  const sc = S.adsScript;
+  $('#scriptCode').textContent = sc.code;
+  msg('#scriptStatus', sc.connected ? 'ok' : 'warn', sc.connected
+    ? `✓ Đang kết nối: ${sc.account} — lần gửi gần nhất ${new Date(sc.lastAt).toLocaleString('vi-VN', { hour12: false })}${sc.queued ? ` · ${sc.queued} IP đang chờ script chặn` : ''}`
+    : (sc.lastAt ? 'Script đã lâu không gửi dữ liệu (quá 3 ngày). Kiểm tra lịch chạy "Hàng giờ" trong Google Ads.' : 'Chưa nhận được dữ liệu từ Google Ads Script. Làm theo 6 bước dưới đây.'));
+  if (!adsTab) setAdsTab(S.ads.hasDevToken && S.ads.customerId && !sc.connected ? 'api' : 'script');
 
   // fraud
   $('#thr').value = S.fraud.threshold; $('#thrVal').textContent = S.fraud.threshold;
@@ -343,6 +385,7 @@ const loaders = {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.copy) { navigator.clipboard.writeText($(b.dataset.copy).textContent).then(() => toast('Đã sao chép')); return; }
+  if (b.dataset.adstab) { setAdsTab(b.dataset.adstab); return; }
   if (b.dataset.reload) { busy(b, () => loaders[b.dataset.reload]()); return; }
   if (b.hasAttribute('data-save-client')) {
     const box = b.closest('div').parentElement;
@@ -390,6 +433,14 @@ $('#saveConv').onclick = (e) => busy(e.target, async () => { S = await api('/api
 $('#createConv').onclick = (e) => busy(e.target, async () => {
   try { S = await api('/api/ads/conversion-action', {}); render(); await loaders.conv(); toast('Đã tạo hành động chuyển đổi "Ads Guard - Chuyển đổi website"'); }
   catch (err) { showErr('#adsMsg', err); }
+});
+$('#checkScript').onclick = (e) => busy(e.target, async () => {
+  S = await api('/api/settings'); render();
+  if (!S.adsScript.connected) msg('#scriptStatus', 'bad', 'Chưa nhận được dữ liệu. Kiểm tra: đã bấm Ủy quyền chưa, đã chạy Xem trước chưa; mở mục "Nhật ký" của tập lệnh trong Google Ads để xem lỗi.');
+});
+$('#rotateKey').onclick = (e) => busy(e.target, async () => {
+  if (!confirm('Tạo khóa mới? Mã đang dán trong Google Ads sẽ ngừng hoạt động cho đến khi Sếp dán mã mới.')) return;
+  S = await api('/api/script-key/rotate', {}); render(); toast('Đã tạo khóa mới — hãy sao chép mã và dán lại vào Google Ads');
 });
 $('#thr').oninput = () => { $('#thrVal').textContent = $('#thr').value; };
 $('#addMyIp').onclick = () => { const w = $('#whitelist'); const list = w.value.split(/[\s,]+/).filter(Boolean); if (!list.includes(S.myIp)) list.push(S.myIp); w.value = list.join(', '); };

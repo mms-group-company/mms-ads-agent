@@ -12,6 +12,7 @@ import { runSync, startSyncLoop } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
 import { makeAdmin } from './admin.js';
+import { makeAdsScript } from './adsScript.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
@@ -36,7 +37,8 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
     }
     return normalizeIp(req.socket.remoteAddress);
   }
-  const admin = makeAdmin({ db, settings, auth, runSync: sync, clientIp });
+  const adsScript = makeAdsScript({ db, settings });
+  const admin = makeAdmin({ db, settings, auth, runSync: sync, clientIp, adsScript });
 
   function cors(req, res) {
     const origin = req.headers.origin;
@@ -75,6 +77,9 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
       }
       if (url.pathname === '/healthz') return json(res, 200, { ok: true });
 
+      // ----- Google Ads Script gửi số liệu / lấy IP cần chặn (xác thực bằng khóa riêng) -----
+      if (await adsScript.handle(req, res, url)) return;
+
       // ----- Đăng nhập, cài đặt, kết nối Google (tự kiểm tra quyền bên trong) -----
       if (await admin(req, res, url, pages)) return;
 
@@ -98,8 +103,10 @@ export function createServer(db = openDb(), { sync = runSync } = {}) {
           return json(res, 200, { ok: true, status: m[2] === 'reject' ? 'rejected' : 'pending' });
         }
         if (!enabled.ads) {
-          db.prepare("UPDATE ip_flags SET status='approved', decided_at=?, push_result=? WHERE ip=?").run(Date.now(), 'Chưa kết nối Google Ads — hãy thêm IP thủ công', ip);
-          return json(res, 200, { ok: true, status: 'approved', message: 'Đã duyệt. Chưa kết nối Google Ads nên cần thêm IP vào loại trừ thủ công.' });
+          const viaScript = adsScript.status().connected;
+          const note = viaScript ? 'Đang chờ Google Ads Script chặn (tối đa 1 giờ)' : 'Chưa kết nối Google Ads — vào Cài đặt để kết nối, hoặc thêm IP thủ công';
+          db.prepare("UPDATE ip_flags SET status='approved', decided_at=?, push_result=? WHERE ip=?").run(Date.now(), note, ip);
+          return json(res, 200, { ok: true, status: 'approved', message: viaScript ? 'Đã duyệt. Google Ads Script sẽ chặn IP này trong lần chạy tới (tối đa 1 giờ).' : 'Đã duyệt. ' + note + '.' });
         }
         try {
           const r = await excludeIpInAds(ip);

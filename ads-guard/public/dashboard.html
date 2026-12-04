@@ -153,7 +153,7 @@ function render() {
 
   $('#alerts').innerHTML = data.alerts.length
     ? data.alerts.map((a) => `<div class="alert ${a.level}">${a.level === 'critical' ? '🔴' : '🟡'} <b>${esc(a.campaign)}</b> (${a.date}): ${esc(a.msg)}</div>`).join('')
-    : `<div class="badge b-green">🟢 Không có bất thường</div> <span class="muted">${data.enabled.ads ? 'Biến động nhỏ được coi là bình thường.' : 'Chưa kết nối Google Ads API.'}</span>`;
+    : `<div class="badge b-green">🟢 Không có bất thường</div> <span class="muted">${data.campaigns.length ? 'Biến động nhỏ được coi là bình thường.' : 'Chưa có dữ liệu Google Ads — vào Cài đặt để kết nối.'}</span>`;
 
   renderFlags();
 
@@ -178,8 +178,8 @@ function render() {
     <td>${c.suspicious ? '<span class="badge b-red">Nghi ảo</span>' : c.uploaded_to_ads === 1 ? '<span class="badge b-green">Đã đẩy về Ads</span>' : c.uploaded_to_ads === -1 ? `<span class="badge b-amber" title="${esc(c.upload_error)}">Lỗi đẩy</span>` : '<span class="badge b-muted">Hợp lệ</span>'}</td>
     <td class="muted">${esc((c.page_url || '').replace(/^https?:\/\/[^/]+/, '').slice(0, 60))}</td></tr>`).join('') : `<tr><td colspan="7" class="empty">Chưa có chuyển đổi.</td></tr>`;
 
-  const src = { google_ads: 'Google Ads', ga4: 'GA4', search_console: 'Search Console', offline_conversions: 'Đẩy chuyển đổi về Ads' };
-  const en = { google_ads: data.enabled.ads, ga4: data.enabled.ga4, search_console: data.enabled.gsc, offline_conversions: data.enabled.offlineConversions };
+  const src = { google_ads: 'Google Ads API', google_ads_script: 'Google Ads Script', ga4: 'GA4', search_console: 'Search Console', offline_conversions: 'Đẩy chuyển đổi về Ads' };
+  const en = { google_ads: data.enabled.ads, google_ads_script: data.enabled.adsScript, ga4: data.enabled.ga4, search_console: data.enabled.gsc, offline_conversions: data.enabled.offlineConversions };
   $('#sync').innerHTML = '<div class="tbl"><table><tbody>' + Object.keys(src).map((s) => {
     const l = data.sync.find((x) => x.source === s);
     const st = !en[s] ? '<span class="badge b-muted">Chưa cấu hình</span>' : !l ? '<span class="badge b-amber">Chưa chạy</span>' : l.ok ? '<span class="badge b-green">OK</span>' : '<span class="badge b-red">Lỗi</span>';

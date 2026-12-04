@@ -58,6 +58,8 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
 - Màn hình đồng ý OAuth loại *External* phải **Publish app**, nếu không Google tự thu hồi đăng nhập sau 7 ngày.
 - Bật 4 API: Google Ads API, Google Analytics Data API, Google Analytics Admin API, Google Search Console API.
 - Developer token Google Ads mức *Test* chỉ dùng với tài khoản test; xin *Basic access* trong Trung tâm API (MCC).
+- **Chưa có developer token?** Dùng *Google Ads Script* (Cài đặt → mục 5 → Cách 1): dán mã do hệ thống sinh vào Google Ads → Tập lệnh, chạy hàng giờ.
+  Script gửi số liệu chiến dịch về dashboard và tự chặn các IP đã duyệt. (Không đẩy được chuyển đổi offline — cần API.)
 - Chạy sau proxy (Railway, Nginx…) cần `TRUST_PROXY=true` để Redirect URI là `https://`. Có thể ép bằng biến `PUBLIC_URL`.
 
 ## 4. Cách chấm điểm click ảo
