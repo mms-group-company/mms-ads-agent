@@ -34,6 +34,31 @@ export function saveSearchTerms(db, rows) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// Cụm từ tìm kiếm theo ngày: thay dữ liệu của những ngày vừa nhận, giữ lịch sử ~2 năm,
+// rồi tính lại bảng tổng 30 ngày (dùng cho trợ lý AI & các phần cũ)
+export function saveSearchTermsDaily(db, rows) {
+  const ok = rows.filter((r) => r && r.term && r.campaign_id && /^\d{4}-\d{2}-\d{2}$/.test(r.date));
+  if (!ok.length) return 0;
+  const dates = [...new Set(ok.map((r) => r.date))];
+  const st = db.prepare('INSERT OR REPLACE INTO search_terms_daily VALUES (?,?,?,?,?,?,?,?,?,?)');
+  const del = db.prepare('DELETE FROM search_terms_daily WHERE date = ?');
+  const vn = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+  db.exec('BEGIN');
+  try {
+    for (const d of dates) del.run(d);
+    for (const r of ok) {
+      st.run(r.date, String(r.term).slice(0, 300), String(r.campaign_id), String(r.campaign_name || '').slice(0, 300), String(r.ad_group_id || ''),
+        String(r.ad_group_name || '').slice(0, 300), Number(r.impressions) || 0, Number(r.clicks) || 0, Number(r.cost) || 0, Number(r.conversions) || 0);
+    }
+    db.prepare('DELETE FROM search_terms_daily WHERE date < ?').run(vn(Date.now() - 800 * 86400_000));
+    db.exec('DELETE FROM search_terms');
+    db.prepare(`INSERT INTO search_terms SELECT term, campaign_id, MAX(campaign_name), ad_group_id, MAX(ad_group_name), SUM(impressions), SUM(clicks), SUM(cost), SUM(conversions), ?
+      FROM search_terms_daily WHERE date >= ? GROUP BY term, campaign_id, ad_group_id`).run(Date.now(), vn(Date.now() - 30 * 86400_000));
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return ok.length;
+}
+
 // GCLID → chiến dịch / nhóm QC / từ khóa (để biết lead đến từ từ khóa nào)
 export function saveGclidMap(db, rows) {
   const st = db.prepare('INSERT OR REPLACE INTO gclid_map VALUES (?,?,?,?,?,?,?)');
@@ -81,9 +106,9 @@ async function doSync(db) {
   });
 
   await step(db, 'search_terms', enabled.ads, async () => {
-    const rows = await g.fetchSearchTerms();
-    saveSearchTerms(db, rows);
-    return `${rows.length} cụm từ tìm kiếm`;
+    const rows = await g.fetchSearchTerms(from, to);
+    saveSearchTermsDaily(db, rows);
+    return `${rows.length} dòng cụm từ tìm kiếm/ngày`;
   });
 
   await step(db, 'impression_share', enabled.ads, async () => {

@@ -236,7 +236,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const body = async () => JSON.parse(await readBody(req) || '{}');
         try {
           if (req.method === 'GET') {
-            if (p === 'sales') return json(res, 200, sales.status());
+            if (p === 'sales') return json(res, 200, sales.status(days));
             if (p === 'values') return json(res, 200, { config: readValues(ws.settings), suggest: suggestValues(db), sync: { api: !!enabled.offlineConversions, script: ws.settings.get('offlineViaScript') === '1' } });
             if (p === 'funnel') return json(res, 200, { funnel: cro.funnel(days, q.get('dim') || 'page'), forms: cro.forms(days) });
             if (p === 'heat') return json(res, 200, q.get('page') ? cro.heat(q.get('page'), q.get('dev') === 'desktop' ? 'desktop' : 'mobile', days) : { pages: cro.heatPages(days) });
@@ -252,7 +252,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             }
           }
           if (req.method === 'POST') {
-            if (p === 'sales') return json(res, 200, sales.saveConfig(await body()));
+            if (p === 'sales') return json(res, 200, sales.saveConfig(await body(), days));
             if (p === 'values') { ws.settings.set({ convValues: JSON.stringify(validateValues(await body(), readValues(ws.settings))) }); return json(res, 200, { config: readValues(ws.settings), suggest: suggestValues(db) }); }
             if (p === 'lp/run') {
               const b = await body();

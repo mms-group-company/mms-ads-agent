@@ -358,14 +358,15 @@ export async function createUploadConversionAction(name = 'Ads Guard - Chuyển 
 }
 
 // ================= Cụm từ tìm kiếm & từ khóa phủ định =================
-export async function fetchSearchTerms() {
+export async function fetchSearchTerms(from, to) {
   const rows = await adsQuery(`
-    SELECT search_term_view.search_term, campaign.id, campaign.name, ad_group.id, ad_group.name,
+    SELECT segments.date, search_term_view.search_term, campaign.id, campaign.name, ad_group.id, ad_group.name,
            metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
     FROM search_term_view
-    WHERE segments.date DURING LAST_30_DAYS AND metrics.clicks > 0`);
+    WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.clicks > 0
+    ORDER BY metrics.cost_micros DESC LIMIT 50000`);
   return rows.map((r) => ({
-    term: r.searchTermView.searchTerm, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
+    date: r.segments.date, term: r.searchTermView.searchTerm, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
     ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name,
     impressions: Number(r.metrics.impressions || 0), clicks: Number(r.metrics.clicks || 0),
     cost: Number(r.metrics.costMicros || 0) / 1e6, conversions: Number(r.metrics.conversions || 0),

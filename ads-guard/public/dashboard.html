@@ -118,6 +118,7 @@
 
   <section class="card" id="wasteCard">
     <h2>Từ khóa lãng phí tiền <span class="muted" id="wasteSum"></span></h2>
+    <p class="muted" id="wasteNote" style="font-size:12px;margin:-4px 0 8px"></p>
     <div class="tabs" id="wasteTabs">
       <button data-w="terms" class="active">Cụm từ khách gõ</button><button data-w="ngrams">Từ lặp lại nhiều lần</button><button data-w="queue">Đã phủ định</button>
     </div>
@@ -264,7 +265,10 @@ let wasteTab = 'terms';
 function renderWaste() {
   const w = data.wasted;
   document.querySelectorAll('#wasteTabs button').forEach((b) => b.classList.toggle('active', b.dataset.w === wasteTab));
-  $('#wasteSum').textContent = w.terms.length ? `— ${money(w.totalWasted)} trong 30 ngày${w.cpa ? ` · CPA TB ${money(w.cpa)}` : ''}` : '';
+  const P = w.period || {};
+  $('#wasteSum').textContent = w.terms.length ? `— ${money(w.totalWasted)} ${P.daily ? 'trong khoảng đã chọn' : 'trong 30 ngày gần nhất'}${w.cpa ? ` · CPA TB ${money(w.cpa)}` : ''}` : '';
+  $('#wasteNote').innerHTML = !w.updatedAt ? '' : !P.daily ? '⚠️ Đang dùng số liệu tổng 30 ngày gần nhất (không đổi theo khoảng ngày). Dán lại <b>Google Ads Script bản 6</b> (Cài đặt → mục 5) để xem theo khoảng ngày bất kỳ.'
+    : P.since && P.since > P.from ? `ℹ️ Số liệu cụm từ theo ngày mới có từ ${fmtD(P.since)}, phần trước ngày đó chưa có.` : '';
   const body = $('#wasteBody');
   if (!w.updatedAt && wasteTab !== 'queue') { body.innerHTML = '<div class="empty">Chưa có dữ liệu cụm từ tìm kiếm. Kết nối Google Ads (API hoặc Script bản mới) để phân tích.</div>'; return; }
   const btn = (items, label) => `<button class="ok" data-neg='${esc(JSON.stringify(items))}'>${label}</button>`;

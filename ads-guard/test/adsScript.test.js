@@ -45,8 +45,8 @@ function makeSandbox(mutations) {
       currentAccount: () => ({ getTimeZone: () => 'Asia/Ho_Chi_Minh', getCustomerId: () => '123-456-7890', getName: () => 'Shop A' }),
       search(q) {
         if (q.includes('search_term_view')) return iter([
-          { searchTermView: { searchTerm: 'dịch vụ seo miễn phí' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { id: '5', name: 'SEO' }, metrics: { impressions: '50', clicks: '6', costMicros: '90000000000', conversions: 0 } },
-          { searchTermView: { searchTerm: 'dịch vụ seo' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { id: '5', name: 'SEO' }, metrics: { impressions: '400', clicks: '40', costMicros: '300000000000', conversions: 4 } },
+          { segments: { date: '2026-12-03' }, searchTermView: { searchTerm: 'dịch vụ seo miễn phí' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { id: '5', name: 'SEO' }, metrics: { impressions: '50', clicks: '6', costMicros: '90000000000', conversions: 0 } },
+          { segments: { date: '2026-12-03' }, searchTermView: { searchTerm: 'dịch vụ seo' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { id: '5', name: 'SEO' }, metrics: { impressions: '400', clicks: '40', costMicros: '300000000000', conversions: 4 } },
         ]);
         if (q.includes('click_view')) return iter([{ clickView: { gclid: 'GCLID-WON', keywordInfo: { text: 'dịch vụ seo', matchType: 'PHRASE' } }, segments: { date: '2026-12-03' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { name: 'SEO' } }]);
         if (q.includes('metrics.')) return iter(metrics);

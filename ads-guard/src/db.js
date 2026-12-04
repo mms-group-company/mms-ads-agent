@@ -205,6 +205,13 @@ export function openDb(file = config.dbPath) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, ext_id TEXT UNIQUE, caller TEXT, called TEXT, started_at INTEGER, duration INTEGER,
       status TEXT, recording TEXT, source TEXT, session_id TEXT, gclid TEXT, lead_id INTEGER, created_at INTEGER
     );
+    -- Cụm từ tìm kiếm theo từng ngày (để xem từ khóa lãng phí theo khoảng ngày bất kỳ)
+    CREATE TABLE IF NOT EXISTS search_terms_daily (
+      date TEXT, term TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_id TEXT, ad_group_name TEXT,
+      impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL,
+      PRIMARY KEY (date, term, campaign_id, ad_group_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_search_terms_daily ON search_terms_daily(date);
     -- Chiến dịch mà Ads Guard đã đặt lịch giá thầu (được phép thay lịch đó, không đụng lịch Sếp tự đặt)
     CREATE TABLE IF NOT EXISTS ads_schedule_owned (campaign_id TEXT PRIMARY KEY, at INTEGER);
   `);

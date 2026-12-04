@@ -132,7 +132,7 @@ export function makeCalls({ db, settings, leads }) {
       FROM calls c LEFT JOIN leads l ON l.id = c.lead_id WHERE c.started_at BETWEEN ? AND ? GROUP BY 1 ORDER BY n DESC`).all(since, until)
       .map((r) => ({ ...r, label: SOURCES[r.source] || (r.source === 'main' ? 'Số chính' : 'Không rõ') }));
     const recent = db.prepare(`SELECT c.*, m.campaign_name, m.keyword, l.status lead_status FROM calls c LEFT JOIN gclid_map m ON m.gclid = c.gclid LEFT JOIN leads l ON l.id = c.lead_id
-      ORDER BY c.started_at DESC LIMIT 30`).all();
+      WHERE c.started_at BETWEEN ? AND ? ORDER BY c.started_at DESC LIMIT 200`).all(since, until);
     return { config: { ...c, key: undefined }, webhookPath: `/hook/call/${c.key}`, sources: SOURCES, bySource, recent };
   }
 

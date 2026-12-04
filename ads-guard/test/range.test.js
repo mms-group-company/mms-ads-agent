@@ -74,3 +74,38 @@ test('lead & chuyển đổi: lọc đúng khoảng ngày', async () => {
   assert.equal(f.funnel.days, 4);
   assert.equal((await fetch(base + '/range.js')).status, 200);
 });
+
+test('từ khóa lãng phí theo khoảng ngày (Script bản 6 gửi cụm từ theo ngày)', async () => {
+  const st = await get('/api/settings');
+  const code = st.adsScript.code;
+  assert.match(code, /VERSION = 6/);
+  assert.doesNotThrow(() => new Function(code), 'mã Script hợp lệ');
+  const key = /var KEY = '([^']+)'/.exec(code)[1];
+  const row = (date, term, clicks, cost, conv = 0) => ({ date, term, campaign_id: '1', campaign_name: 'C1', ad_group_id: '9', ad_group_name: 'G', impressions: clicks * 10, clicks, cost, conversions: conv });
+  const terms_daily = [row(ago(2), 'học seo miễn phí', 5, 50_000), row(ago(20), 'tuyển dụng nhân viên seo', 6, 60_000), row(ago(20), 'dịch vụ seo', 50, 2_000_000, 8)];
+  const r = await fetch(`${base}/api/ads-script/report`, { method: 'POST', body: JSON.stringify({ key, version: 6, rows: [], terms_daily }) }).then((x) => x.json());
+  assert.equal(r.ok, true);
+  const near = await get(`/api/summary?from=${ago(6)}&to=${ago(0)}`);
+  assert.deepEqual(near.wasted.terms.map((t) => t.term), ['học seo miễn phí']);
+  assert.equal(near.wasted.period.daily, true);
+  const far = await get(`/api/summary?from=${ago(29)}&to=${ago(0)}`);
+  assert.deepEqual(far.wasted.terms.map((t) => t.term).sort(), ['học seo miễn phí', 'tuyển dụng nhân viên seo']);
+  // bảng tổng 30 ngày được tính lại cho các phần khác
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM search_terms').get().n, 3);
+  // lần sau chỉ gửi 3 ngày gần nhất → giữ lịch sử ngày cũ
+  await fetch(`${base}/api/ads-script/report`, { method: 'POST', body: JSON.stringify({ key, version: 6, rows: [], terms_daily: [row(ago(1), 'seo là gì', 4, 40_000)] }) });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM search_terms_daily').get().n, 4);
+});
+
+test('bảng xếp hạng sale & danh sách cuộc gọi theo khoảng ngày', async () => {
+  db.prepare("UPDATE leads SET assigned_to = 'Lan'").run();
+  const s1 = await get(`/api/cv/sales?from=${ago(1)}&to=${ago(1)}`);
+  assert.equal(s1.board.reps.find((r) => r.name === 'Lan').leads, 3);
+  const s2 = await get(`/api/cv/sales?from=${ago(25)}&to=${ago(0)}`);
+  assert.equal(s2.board.reps.find((r) => r.name === 'Lan').leads, 4);
+  const ins = db.prepare("INSERT INTO calls (ext_id, caller, called, started_at, duration, status, source, created_at) VALUES (?, '0912', '028', ?, 30, 'answered', 'ads', ?)");
+  ins.run('k1', Date.parse(ago(1) + 'T09:00:00+07:00'), Date.now()); ins.run('k2', Date.parse(ago(10) + 'T09:00:00+07:00'), Date.now());
+  const c = await get(`/api/cv/calls?from=${ago(3)}&to=${ago(0)}`);
+  assert.equal(c.recent.length, 1);
+  assert.equal(c.bySource[0].n, 1);
+});

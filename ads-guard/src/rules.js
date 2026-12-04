@@ -302,7 +302,7 @@ export function makeRules({ db, settings, adsScript }) {
     if (viaApi()) return '';
     if (scriptReady()) return adsScript.status().version >= 5 ? 'Google Ads Script sẽ thực hiện trong lần chạy tới (tối đa 1 giờ).'
       : 'Google Ads Script sẽ thực hiện trong lần chạy tới. Riêng tăng ngân sách / lịch giờ vàng cần dán lại Script bản 5.';
-    if (adsScript.status().connected) return 'Cần dán lại Google Ads Script bản mới (phiên bản 5) để tự thực hiện.';
+    if (adsScript.status().connected) return 'Cần dán lại Google Ads Script bản mới (phiên bản 6) để tự thực hiện.';
     return 'Chưa kết nối Google Ads để tự thực hiện.';
   }
 

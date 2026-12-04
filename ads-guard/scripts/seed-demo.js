@@ -9,6 +9,7 @@ import { makeSales } from '../src/sales.js';
 import { makeAbTest } from '../src/abtest.js';
 import { makeCalls } from '../src/calls.js';
 import { makeCro } from '../src/cro.js';
+import { saveSearchTermsDaily } from '../src/sync.js';
 
 if (!process.argv.includes('--yes') && !config.dbPath.includes('demo')) {
   console.error('Để an toàn, chỉ seed vào DB có tên chứa "demo": DB_PATH=./data/demo.db npm run seed-demo');
@@ -58,7 +59,13 @@ const terms = [['dịch vụ seo', 220, 1450000, 18], ['dịch vụ seo tổng t
   ['seo website giá rẻ', 48, 380000, 0], ['học seo miễn phí', 12, 70000, 0], ['tuyển dụng nhân viên seo', 15, 95000, 0],
   ['khóa học seo online', 22, 150000, 0], ['khóa học seo cơ bản', 18, 130000, 0], ['khóa học seo cho người mới', 14, 98000, 0],
   ['seo là gì', 30, 160000, 0], ['dịch vụ seo hà nội', 70, 500000, 6]];
-for (const [t, c, cost, conv] of terms) db.prepare('INSERT OR REPLACE INTO search_terms VALUES (?,?,?,?,?,?,?,?,?,?)').run(t, '111', 'Search - Dịch vụ chính', '1', 'SEO', c * 12, c, cost * 10, conv, now);
+// chia đều 30 ngày (dạng Script bản 6 gửi về)
+const tdaily = [];
+for (const [t, c, cost, conv] of terms) for (let d = 1; d <= 30; d++) {
+  const share = (d % 3 === 0 ? 2 : 1) / 40, cl = Math.round(c * share), cv = Math.round(conv * share * 10) / 10;
+  if (cl) tdaily.push({ date: ymd(now - d * 86400_000), term: t, campaign_id: '111', campaign_name: 'Search - Dịch vụ chính', ad_group_id: '1', ad_group_name: 'SEO', impressions: cl * 12, clicks: cl, cost: cost * 10 * share, conversions: cv });
+}
+saveSearchTermsDaily(db, tdaily);
 
 const UA_M = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
 const UA_D = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';

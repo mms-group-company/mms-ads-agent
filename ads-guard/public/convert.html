@@ -109,11 +109,11 @@
   <section id="tab-sale" class="tab">
     <div class="card">
       <h2>Lead đang chờ gọi <span id="waitBadge"></span></h2>
-      <p class="muted small" style="margin-top:-4px">Thời gian chờ chỉ tính giờ làm việc. Lead quá <b id="remindTxt"></b> phút → Telegram nhắc sale; quá <b id="escTxt"></b> phút → báo quản lý.</p>
+      <p class="muted small" style="margin-top:-4px">Thời gian chờ chỉ tính giờ làm việc. Lead quá <b id="remindTxt"></b> phút → Telegram nhắc sale; quá <b id="escTxt"></b> phút → báo quản lý. Danh sách này luôn là lead đang chờ lúc này, không theo khoảng thời gian.</p>
       <div class="tbl"><table><thead><tr><th>#</th><th>Khách</th><th>Giao cho</th><th class="num">Đã chờ</th><th>Nhắc</th></tr></thead><tbody id="waiting"></tbody></table></div>
     </div>
     <div class="card">
-      <h2>Bảng xếp hạng sale (30 ngày)</h2>
+      <h2>Bảng xếp hạng sale <span class="muted small rlabel"></span></h2>
       <div class="tbl"><table><thead><tr><th>Sale</th><th class="num">Lead</th><th class="num">Đã gọi</th><th class="num">Gọi nhanh</th><th class="num">Thời gian gọi (giữa)</th><th class="num">Chốt</th><th class="num">Doanh thu</th><th class="num">Tỷ lệ chốt</th></tr></thead><tbody id="board"></tbody></table></div>
       <p class="muted small" id="boardNote"></p>
     </div>
@@ -151,7 +151,7 @@
       </div>
       <div class="row" style="margin-top:12px"><button class="primary" id="saveSales">Lưu cài đặt</button></div>
     </div>
-    <div class="card"><h2>Nhật ký chăm sóc gần đây</h2><div class="tbl"><table><thead><tr><th>Lúc</th><th>Lead</th><th>Việc</th><th>Ai</th></tr></thead><tbody id="fuLog"></tbody></table></div></div>
+    <div class="card"><h2>Nhật ký chăm sóc <span class="muted small rlabel"></span></h2><div class="tbl"><table><thead><tr><th>Lúc</th><th>Lead</th><th>Việc</th><th>Ai</th></tr></thead><tbody id="fuLog"></tbody></table></div></div>
   </section>
 
   <!-- ===== 12. Giá trị chuyển đổi ===== -->
@@ -316,7 +316,7 @@
     </div>
     <div class="card"><h2>Cuộc gọi theo nguồn <span class="muted small rlabel"></span></h2>
       <div class="tbl"><table><thead><tr><th>Nguồn</th><th class="num">Cuộc gọi</th><th class="num">Nghe máy</th><th class="num">Nhỡ</th><th class="num">Khớp click QC</th><th class="num">Chốt</th><th class="num">Doanh thu</th></tr></thead><tbody id="cBy"></tbody></table></div></div>
-    <div class="card"><h2>Cuộc gọi gần đây</h2>
+    <div class="card"><h2>Danh sách cuộc gọi <span class="muted small rlabel"></span></h2>
       <div class="tbl"><table><thead><tr><th>Lúc</th><th>Số gọi</th><th>Gọi tới</th><th class="num">Thời lượng</th><th>Trạng thái</th><th>Từ khóa</th></tr></thead><tbody id="cRecent"></tbody></table></div></div>
   </section>
 
@@ -348,7 +348,7 @@ const when = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit'
 const parseMoney = (v) => Number(String(v || '').replace(/[^\d]/g, '') || 0);
 const moneyIn = (v) => (v ? nf.format(v) : '');
 const BASEP = () => window.BASE || '';
-const RANGED = ['pheu', 'ban-do', 'nut', 'goi'];
+const RANGED = ['sale', 'pheu', 'ban-do', 'nut', 'goi'];
 let RANGE = null;
 const rq = () => RANGE.query();
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
@@ -409,10 +409,10 @@ function renderSales(d) {
   const KIND = { followup: '📞 Đã gọi lại', followup_tg: '🔁 Nhắc chăm sóc', email: '✉️ Email cảm ơn', escalate: '🚨 Báo quản lý' };
   $('#fuLog').innerHTML = d.followups.length ? d.followups.map((f) => `<tr><td class="small">${when(f.at)}</td><td>#${f.lead_id} ${esc(f.name || '')}</td><td>${KIND[f.kind] || esc(f.kind)} <span class="muted small">${esc(f.note || '')}</span></td><td>${esc(f.who || f.assigned_to || '')}</td></tr>`).join('') : empty(4, 'Chưa có.');
 }
-loaders.sale = async () => renderSales(await api('/api/cv/sales'));
+loaders.sale = async () => renderSales(await api('/api/cv/sales?' + rq()));
 $('#saveSales').onclick = (e) => busy(e.target, async () => {
   const reps = [...document.querySelectorAll('.rep')].map((r) => ({ name: r.querySelector('.rName').value, tg: r.querySelector('.rTg').value, active: r.querySelector('.rOn').checked }));
-  renderSales(await api('/api/cv/sales', { reps, assign: $('#sAssign').value, remindMin: Number($('#sRemind').value), escalateMin: Number($('#sEsc').value), manager: $('#sManager').value,
+  renderSales(await api('/api/cv/sales?' + rq(), { reps, assign: $('#sAssign').value, remindMin: Number($('#sRemind').value), escalateMin: Number($('#sEsc').value), manager: $('#sManager').value,
     work: { start: Number($('#sStart').value), end: Number($('#sEnd').value), days: [...document.querySelectorAll('.wd:checked')].map((x) => Number(x.value)) },
     followup: { on: $('#fuOn').checked, days: $('#fuDays').value.split(/[,\s]+/).map(Number).filter(Boolean) },
     email: { on: $('#emOn').checked, subject: $('#emSubject').value, body: $('#emBody').value } }));

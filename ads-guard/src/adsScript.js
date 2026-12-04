@@ -3,9 +3,9 @@
 import crypto from 'node:crypto';
 import { readValues, valueFor } from './values.js';
 import { config } from './config.js';
-import { saveSearchTerms, saveGclidMap, saveImpressionShare } from './sync.js';
+import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare } from './sync.js';
 
-export const SCRIPT_VERSION = 5;
+export const SCRIPT_VERSION = 6;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -36,7 +36,7 @@ export function makeAdsScript({ db, settings }) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
   const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
-  async function readJson(req, limit = 5_000_000) {
+  async function readJson(req, limit = 15_000_000) {
     let s = ''; for await (const c of req) { s += c; if (s.length > limit) throw new Error('too large'); }
     return s ? JSON.parse(s) : {};
   }
@@ -61,11 +61,12 @@ export function makeAdsScript({ db, settings }) {
         }
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
-      if (Array.isArray(b.terms)) saveSearchTerms(db, b.terms.slice(0, 50000));
+      if (Array.isArray(b.terms_daily)) saveSearchTermsDaily(db, b.terms_daily.slice(0, 50000));
+      else if (Array.isArray(b.terms)) saveSearchTerms(db, b.terms.slice(0, 50000));
       if (Array.isArray(b.clicks)) saveGclidMap(db, b.clicks.slice(0, 50000));
       if (Array.isArray(b.is_rows)) saveImpressionShare(db, b.is_rows.slice(0, 50000));
       settings.set({ _scriptVersion: String(Number(b.version) || 1), _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
-      db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
+      db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms_daily) ? `, ${b.terms_daily.length} dòng cụm từ tìm kiếm/ngày` : Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
       json(res, 200, { ok: true, received: rows.length }); return true;
     }
     if (url.pathname === '/api/ads-script/ips' && req.method === 'GET') {
@@ -206,15 +207,19 @@ function sendReport() {
       conv_value: Number(r.metrics.conversionsValue || 0), invalid_clicks: Number(r.metrics.invalidClicks || 0)
     });
   }
-  var terms = [];
+  // Cụm từ tìm kiếm theo ngày: lần đầu mỗi ngày lấy 30 ngày, các lần sau chỉ lấy 3 ngày gần nhất (số liệu chuyển đổi còn cập nhật)
+  var terms = [], props = null, fullKey = 'ag_terms_full';
+  try { props = PropertiesService.getScriptProperties(); } catch (e) { props = null; }
+  var full = !props || props.getProperty(fullKey) !== to;
+  var tFrom = full ? from : Utilities.formatDate(new Date(Date.now() - 2 * 86400000), tz, 'yyyy-MM-dd');
   var st = AdsApp.search(
-    "SELECT search_term_view.search_term, campaign.id, campaign.name, ad_group.id, ad_group.name, " +
+    "SELECT segments.date, search_term_view.search_term, campaign.id, campaign.name, ad_group.id, ad_group.name, " +
     "metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions " +
-    "FROM search_term_view WHERE segments.date DURING LAST_30_DAYS AND metrics.clicks > 0");
-  while (st.hasNext() && terms.length < 20000) {
+    "FROM search_term_view WHERE segments.date BETWEEN '" + tFrom + "' AND '" + to + "' AND metrics.clicks > 0 ORDER BY metrics.cost_micros DESC");
+  while (st.hasNext() && terms.length < 25000) {
     var t = st.next();
     terms.push({
-      term: t.searchTermView.searchTerm, campaign_id: t.campaign.id, campaign_name: t.campaign.name,
+      date: t.segments.date, term: t.searchTermView.searchTerm, campaign_id: t.campaign.id, campaign_name: t.campaign.name,
       ad_group_id: t.adGroup.id, ad_group_name: t.adGroup.name,
       impressions: Number(t.metrics.impressions || 0), clicks: Number(t.metrics.clicks || 0),
       cost: Number(t.metrics.costMicros || 0) / 1e6, conversions: Number(t.metrics.conversions || 0)
@@ -247,7 +252,8 @@ function sendReport() {
         top_is: m.searchTopImpressionShare, abs_top_is: m.searchAbsoluteTopImpressionShare });
     }
   } catch (e) { Logger.log('Không lấy được tỷ lệ hiển thị: ' + e); }
-  var out = call('/api/ads-script/report', 'post', { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms: terms, clicks: clicks, is_rows: isRows });
+  var out = call('/api/ads-script/report', 'post', { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms_daily: terms, clicks: clicks, is_rows: isRows });
+  if (props && full) { try { props.setProperty(fullKey, to); } catch (e) { /* bỏ qua */ } }
   Logger.log('Đã gửi ' + out.received + ' dòng số liệu, ' + terms.length + ' cụm từ tìm kiếm, ' + clicks.length + ' click về Ads Guard');
 }
 

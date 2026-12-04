@@ -71,6 +71,10 @@ Nút **📅** trên Dashboard, trang Lead và trang Chuyển đổi chọn kho�
 - **Tùy chỉnh**: chọn ngày bắt đầu và ngày kết thúc.
 - **So sánh** (Dashboard): với kỳ trước cùng số ngày hoặc cùng kỳ năm trước. Mỗi ô số liệu hiện % tăng/giảm: xanh là tốt hơn, đỏ là kém hơn.
 
+Bảng xếp hạng sale, nhật ký chăm sóc và danh sách cuộc gọi cũng lọc theo khoảng đã chọn. Riêng danh sách "Lead đang chờ gọi" luôn hiện lead đang chờ lúc này.
+**Từ khóa lãng phí** theo khoảng ngày cần **Google Ads Script bản 6** (hoặc Google Ads API): lần chạy đầu mỗi ngày Script gửi cụm từ tìm kiếm
+chia theo ngày của 30 ngày gần nhất, các lần sau gửi 3 ngày gần nhất. Hệ thống tự lưu dần lịch sử (tối đa ~2 năm), nên
+xem được khoảng dài hơn 30 ngày kể từ lúc dán Script bản 6. Script cũ vẫn chạy, nhưng bảng này chỉ hiện tổng 30 ngày gần nhất.
 "7 ngày qua" không tính hôm nay, giống Google Ads. Mọi ngày tính theo giờ Việt Nam. Khoảng đã chọn được nhớ và dùng chung giữa các trang.
 
 ## 3b. Tính năng nâng cao
@@ -125,7 +129,7 @@ Cài đặt cũ (1 website) vẫn chạy như trước: website chính chính l�
 
 ## 3d. Tối ưu tự động: quy tắc, đối thủ, trợ lý AI
 
-Mở **🎯 Tối ưu** (`/optimize`) trên dashboard. Trang này cần **Google Ads Script bản 5**: nếu đang dùng bản cũ, vào
+Mở **🎯 Tối ưu** (`/optimize`) trên dashboard. Trang này cần **Google Ads Script bản 6**: nếu đang dùng bản cũ, vào
 Cài đặt → mục 5, sao chép mã mới và dán đè vào tập lệnh trong Google Ads (mỗi tài khoản / mỗi khách 1 lần).
 
 **Quy tắc tự động** (tab ⚙️). Mỗi quy tắc có 3 chế độ: *Tắt*, *Đề xuất, chờ duyệt* (mặc định) hoặc *Tự động*. Ở chế độ
@@ -173,7 +177,7 @@ Ngày mùng 2 hằng tháng, hệ thống nhắc tải file lên. Ngoài ra, **m
 ## 3e. Tối ưu chuyển đổi (trang 📈 Chuyển đổi)
 
 Mở **📈 Chuyển đổi** (`/convert`) trên dashboard. Mã t.js tự cập nhật (trình duyệt giữ tối đa 5 phút), **không cần gắn lại**.
-Quy tắc tăng ngân sách cần **Google Ads Script bản 5** (xem mục 3d).
+Quy tắc tăng ngân sách cần **Google Ads Script bản 5 trở lên** (xem mục 3d).
 
 | Tab | Làm gì | Sếp cần cài |
 |---|---|---|
@@ -254,7 +258,7 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET | `/api/rules` | Đề xuất chờ duyệt, lịch sử, cài đặt quy tắc |
 | POST | `/api/rules/config` \| `/api/rules/check` | Lưu cài đặt quy tắc / kiểm tra ngay |
 | POST | `/api/rules/:id/approve` \| `reject` | Áp dụng / bỏ qua đề xuất |
-| GET | `/api/ads-script/actions?key=` · POST `/api/ads-script/action-result` | Script v5 lấy hành động đã duyệt & báo kết quả |
+| GET | `/api/ads-script/actions?key=` · POST `/api/ads-script/action-result` | Script v5+ lấy hành động đã duyệt & báo kết quả |
 | GET | `/api/competitors?scope=` | Phân tích đối thủ + mức cạnh tranh |
 | POST | `/api/competitors/upload` \| `delete` | Tải file phiên đấu giá (`{file: base64, from?, to?}`) / xóa 1 kỳ |
 | GET | `/api/ai` · POST `/api/ai/settings` \| `/api/ai/run` | Trạng thái / lưu key & bật tắt / phân tích ngay |

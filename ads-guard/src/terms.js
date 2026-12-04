@@ -1,4 +1,5 @@
 // Phân tích cụm từ tìm kiếm: tìm từ tốn tiền không ra chuyển đổi, đề xuất từ khóa phủ định.
+import { toRange } from './range.js';
 
 // Từ ngữ thường cho thấy người tìm KHÔNG có ý định mua (thị trường Việt Nam)
 export const JUNK_WORDS = [
@@ -10,11 +11,18 @@ export const JUNK_WORDS = [
 const norm = (s) => String(s || '').toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
 const junkOf = (term) => JUNK_WORDS.find((w) => new RegExp(`(^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(term));
 
-export function wastedTerms(db) {
-  const rows = db.prepare(`SELECT term, campaign_id, MAX(campaign_name) campaign_name, SUM(impressions) impressions, SUM(clicks) clicks,
-      SUM(cost) cost, SUM(conversions) conversions FROM search_terms GROUP BY term, campaign_id`).all();
-  if (!rows.length) return { cpa: null, terms: [], ngrams: [], queue: queue(db), totalWasted: 0, updatedAt: null };
+// range: khoảng ngày (mặc định 30 ngày). Có dữ liệu theo ngày thì lọc đúng khoảng; chưa có (Script cũ) thì dùng bảng tổng 30 ngày.
+export function wastedTerms(db, range = 30) {
+  const R = toRange(range);
+  const daily = !!db.prepare('SELECT 1 FROM search_terms_daily LIMIT 1').get();
+  const rows = daily
+    ? db.prepare(`SELECT term, campaign_id, MAX(campaign_name) campaign_name, SUM(impressions) impressions, SUM(clicks) clicks,
+        SUM(cost) cost, SUM(conversions) conversions FROM search_terms_daily WHERE date BETWEEN ? AND ? GROUP BY term, campaign_id`).all(R.from, R.to)
+    : db.prepare(`SELECT term, campaign_id, MAX(campaign_name) campaign_name, SUM(impressions) impressions, SUM(clicks) clicks,
+        SUM(cost) cost, SUM(conversions) conversions FROM search_terms GROUP BY term, campaign_id`).all();
+  const period = daily ? { from: R.from, to: R.to, days: R.days, daily: true, since: db.prepare('SELECT MIN(date) d FROM search_terms_daily').get().d } : { daily: false, days: 30 };
   const updatedAt = db.prepare('SELECT MAX(updated_at) t FROM search_terms').get().t;
+  if (!rows.length) return { cpa: null, terms: [], ngrams: [], queue: queue(db), totalWasted: 0, updatedAt, period };
 
   const totalCost = rows.reduce((a, r) => a + r.cost, 0);
   const totalConv = rows.reduce((a, r) => a + r.conversions, 0);
@@ -71,7 +79,7 @@ export function wastedTerms(db) {
   const topGrams = picked.sort((a, b) => b.cost - a.cost).slice(0, 20);
 
   return {
-    cpa, costBar, updatedAt,
+    cpa, costBar, updatedAt, period,
     totalWasted: terms.reduce((a, t) => a + t.cost, 0),
     terms: terms.slice(0, 100), ngrams: topGrams, queue: queue(db),
   };

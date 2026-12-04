@@ -97,7 +97,7 @@ test('sale: chia lead lần lượt, nhắc gọi, báo quản lý, chăm sóc l
   sales.followupDone(ids[0], 'Lan', WED10);
   assert.ok(d.prepare("SELECT 1 FROM lead_log WHERE lead_id = ? AND kind = 'followup'").get(ids[0]));
 
-  const b = sales.board(30, WED10 + DAY);
+  const b = sales.board(30);
   assert.equal(b.reps.find((r) => r.name === 'Lan').leads, 2);
   assert.equal(b.reps.find((r) => r.name === 'Lan').contacted, 1);
   assert.throws(() => sales.saveConfig({ reps: [{ name: 'A', tg: 'có dấu cách' }] }));

@@ -81,7 +81,7 @@ export function summary(db, days = 30) {
       gscClicks: totals(gscDaily, 'clicks'), gscImpressions: totals(gscDaily, 'impressions'),
       ga4Sessions: totals(ga4Channels, 'sessions'),
     },
-    byHour, byDevice, wasted: wastedTerms(db),
+    byHour, byDevice, wasted: wastedTerms(db, R),
     adsDaily, campaigns, alerts: anomalies(db), ga4Channels, ga4Daily, gscDaily, gscQueries,
     siteDaily, convByName, convDaily, recentConversions, flags, sync,
   };

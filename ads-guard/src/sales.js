@@ -1,5 +1,6 @@
 // Đội sale: chia lead lần lượt, nhắc gọi ngay (tốc độ phản hồi), báo quản lý khi để lâu,
 // nhắc chăm sóc lại lead chưa chốt (ngày 1/3/7) kèm gợi ý câu nói, email cảm ơn tự động, bảng xếp hạng sale.
+import { toRange } from './range.js';
 import { sendMail } from './mailer.js';
 import { STATUSES } from './leads.js';
 
@@ -182,9 +183,9 @@ export function makeSales({ db, settings, send = null, enabledTg = () => false, 
 
   // Bảng xếp hạng sale
   function board(days = 30, now = Date.now()) {
-    const c = cfg();
+    const c = cfg(), R = toRange(days, now);
     const rows = db.prepare(`SELECT id, assigned_to, created_at, contacted_at, status, value FROM leads
-      WHERE created_at >= ? AND quality != 'spam' AND (source = 'web' OR form = 'call-tracking')`).all(now - days * DAY);
+      WHERE created_at BETWEEN ? AND ? AND quality != 'spam' AND (source = 'web' OR form = 'call-tracking')`).all(R.since, R.until);
     const by = new Map();
     for (const l of rows) {
       const k = l.assigned_to || '';
@@ -204,18 +205,18 @@ export function makeSales({ db, settings, send = null, enabledTg = () => false, 
     return { reps: out, total: { ...all, fastRate: all.contacted ? fastAll / all.contacted : null } };
   }
 
-  function status(now = Date.now()) {
-    const c = cfg();
+  function status(range = 30, now = Date.now()) {
+    const c = cfg(), R = toRange(range, now);
     const smtpOk = !!(settings.get('agency.smtpHost') && settings.get('agency.smtpPass'));
     return {
-      config: c, smtpOk, statuses: STATUSES, board: board(30, now),
+      config: c, smtpOk, statuses: STATUSES, board: board(R, now), range: { from: R.from, to: R.to, days: R.days },
       waiting: waiting().map((l) => ({ id: l.id, name: l.name, phone: l.phone, assigned_to: l.assigned_to, created_at: l.created_at, minutes: Math.round(workMinutes(l.created_at, now, c.work)), remind_level: l.remind_level })),
       followups: db.prepare(`SELECT g.at, g.kind, g.who, g.note, l.id lead_id, l.name, l.assigned_to FROM lead_log g JOIN leads l ON l.id = g.lead_id
-        WHERE g.kind IN ('followup','followup_tg','email','escalate') ORDER BY g.at DESC LIMIT 30`).all(),
+        WHERE g.kind IN ('followup','followup_tg','email','escalate') AND g.at BETWEEN ? AND ? ORDER BY g.at DESC LIMIT 100`).all(R.since, R.until),
     };
   }
 
-  function saveConfig(b) { settings.set({ sales: JSON.stringify(validateSales(b, cfg())) }); return status(); }
+  function saveConfig(b, range) { settings.set({ sales: JSON.stringify(validateSales(b, cfg())) }); return status(range); }
 
   return { config: cfg, assign, tick, followupDone, emailLead, board, status, saveConfig, repTag: (name) => repOf(name)?.tg || '', log };
 }
