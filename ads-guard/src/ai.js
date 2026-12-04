@@ -59,6 +59,49 @@ Yêu cầu:
 Giải thích dữ liệu: tiền là VND; *_pct là phần trăm (0–100); impression_share = tỷ lệ hiển thị; rank_lost = phần hiển thị mất do xếp hạng (đối thủ trả giá/chất lượng tốt hơn); budget_lost = mất do hết ngân sách;
 suspicious = click nghi ảo do Ads Guard phát hiện; leads_valid = lead hợp lệ sau khi lọc rác; won = đơn chốt; competitors = dữ liệu "phiên đấu giá" Sếp tải lên (có thể cũ hoặc trống).`;
 
+export async function claudeJson({ key, fetchImpl = (...a) => fetch(...a), apiUrl = API_URL, system, user, schema, maxTokens = 16000 }) {
+  if (!key) throw new Error('Chưa nhập API key của Claude (Anthropic) trong mục Trợ lý AI.');
+  const body = {
+    model: AI_MODEL, max_tokens: maxTokens,
+    // Mức "high" cho phân tích kỹ hơn mức mặc định
+    output_config: { effort: 'high', format: { type: 'json_schema', schema } },
+    // Nếu mô hình chính từ chối (bộ lọc an toàn), tự chạy lại trên mô hình dự phòng Anthropic chọn
+    fallbacks: 'default',
+    system,
+    messages: [{ role: 'user', content: user }],
+  };
+  let res, j;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      res = await fetchImpl(apiUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(600_000),
+      });
+    } catch (e) { if (attempt < 2) { await sleep(5000 * (attempt + 1)); continue; } throw new Error('Không kết nối được tới Claude API: ' + e.message); }
+    j = await res.json().catch(() => ({}));
+    if ((res.status === 429 || res.status >= 500) && attempt < 2) { await sleep(Number(res.headers.get('retry-after')) * 1000 || 10_000 * (attempt + 1)); continue; }
+    break;
+  }
+  if (!res.ok) {
+    const msg = j?.error?.message || '';
+    if (res.status === 401) throw new Error('API key của Claude không đúng hoặc đã bị thu hồi. Tạo key mới tại console.anthropic.com → API Keys.');
+    if (res.status === 403) throw new Error('API key không có quyền dùng Claude API (kiểm tra workspace / quyền của key).');
+    if (/credit balance|billing/i.test(msg)) throw new Error('Tài khoản Anthropic hết tiền. Nạp thêm tại console.anthropic.com → Billing.');
+    if (res.status === 429) throw new Error('Claude API đang giới hạn số lượt gọi, thử lại sau ít phút.');
+    if (res.status === 529 || res.status >= 500) throw new Error('Claude API đang quá tải, hệ thống sẽ thử lại lần sau.');
+    throw new Error(`Claude API lỗi ${res.status}: ${msg.slice(0, 300)}`);
+  }
+  if (j.stop_reason === 'refusal') throw new Error('AI từ chối phân tích lần này. Thử lại sau.');
+  if (j.stop_reason === 'max_tokens') throw new Error('Bản phân tích quá dài, bị cắt giữa chừng. Thử lại.');
+  // Nếu mô hình chính dừng giữa chừng và mô hình dự phòng làm tiếp, chỉ lấy phần sau khối "fallback" cuối cùng
+  const blocks = j.content || [];
+  const lastFb = blocks.map((b) => b.type).lastIndexOf('fallback');
+  const text = blocks.slice(lastFb + 1).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  let out; try { out = JSON.parse(text); } catch { throw new Error('AI trả về không đúng định dạng. Thử lại.'); }
+  return { out, model: j.model || AI_MODEL, usage: j.usage || {} };
+}
+
 export function makeAi({ db, settings, leads, competitors = null, rules = null, send = null, dashUrl = () => '', fetchImpl = (...a) => fetch(...a), apiUrl = API_URL }) {
   const apiKey = () => config.ai?.apiKey || '';
   const weekly = () => settings.get('aiWeekly') !== '0';
@@ -134,47 +177,8 @@ export function makeAi({ db, settings, leads, competitors = null, rules = null, 
 
   // ---------- Gọi Claude ----------
   async function callClaude(context) {
-    const key = apiKey();
-    if (!key) throw new Error('Chưa nhập API key của Claude (Anthropic) trong mục Trợ lý AI.');
-    const body = {
-      model: AI_MODEL, max_tokens: 16000,
-      // Mức "high" cho phân tích kỹ hơn mức mặc định
-      output_config: { effort: 'high', format: { type: 'json_schema', schema: SCHEMA } },
-      // Nếu mô hình chính từ chối (bộ lọc an toàn), tự chạy lại trên mô hình dự phòng Anthropic chọn
-      fallbacks: 'default',
-      system: SYSTEM,
-      messages: [{ role: 'user', content: `Số liệu tuần của tài khoản (JSON):\n${JSON.stringify(context)}` }],
-    };
-    let res, j;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        res = await fetchImpl(apiUrl, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
-          body: JSON.stringify(body), signal: AbortSignal.timeout(600_000),
-        });
-      } catch (e) { if (attempt < 2) { await sleep(5000 * (attempt + 1)); continue; } throw new Error('Không kết nối được tới Claude API: ' + e.message); }
-      j = await res.json().catch(() => ({}));
-      if ((res.status === 429 || res.status >= 500) && attempt < 2) { await sleep(Number(res.headers.get('retry-after')) * 1000 || 10_000 * (attempt + 1)); continue; }
-      break;
-    }
-    if (!res.ok) {
-      const msg = j?.error?.message || '';
-      if (res.status === 401) throw new Error('API key của Claude không đúng hoặc đã bị thu hồi. Tạo key mới tại console.anthropic.com → API Keys.');
-      if (res.status === 403) throw new Error('API key không có quyền dùng Claude API (kiểm tra workspace / quyền của key).');
-      if (/credit balance|billing/i.test(msg)) throw new Error('Tài khoản Anthropic hết tiền. Nạp thêm tại console.anthropic.com → Billing.');
-      if (res.status === 429) throw new Error('Claude API đang giới hạn số lượt gọi, thử lại sau ít phút.');
-      if (res.status === 529 || res.status >= 500) throw new Error('Claude API đang quá tải, hệ thống sẽ thử lại lần sau.');
-      throw new Error(`Claude API lỗi ${res.status}: ${msg.slice(0, 300)}`);
-    }
-    if (j.stop_reason === 'refusal') throw new Error('AI từ chối phân tích lần này. Thử lại sau.');
-    if (j.stop_reason === 'max_tokens') throw new Error('Bản phân tích quá dài, bị cắt giữa chừng. Thử lại.');
-    // Nếu mô hình chính dừng giữa chừng và mô hình dự phòng làm tiếp, chỉ lấy phần sau khối "fallback" cuối cùng
-    const blocks = j.content || [];
-    const lastFb = blocks.map((b) => b.type).lastIndexOf('fallback');
-    const text = blocks.slice(lastFb + 1).filter((b) => b.type === 'text').map((b) => b.text).join('');
-    let out; try { out = JSON.parse(text); } catch { throw new Error('AI trả về không đúng định dạng. Thử lại.'); }
-    return { out, model: j.model || AI_MODEL, usage: j.usage || {} };
+    return claudeJson({ key: apiKey(), fetchImpl, apiUrl, system: SYSTEM, schema: SCHEMA,
+      user: `Số liệu tuần của tài khoản (JSON):\n${JSON.stringify(context)}` });
   }
 
   let running = null;

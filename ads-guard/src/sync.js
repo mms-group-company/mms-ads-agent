@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { config, enabled } from './config.js';
 import { openDb } from './db.js';
 import * as g from './google.js';
+import { readValues, valueFor } from './values.js';
 
 const ymd = (d) => d.toISOString().slice(0, 10);
 const daysAgo = (n) => ymd(new Date(Date.now() + 7 * 3600_000 - n * 86400_000));
@@ -117,8 +118,15 @@ async function doSync(db) {
   });
 
   await step(db, 'offline_conversions', enabled.offlineConversions, async () => {
-    const pending = db.prepare(`SELECT * FROM conversions WHERE gclid IS NOT NULL AND gclid != '' AND uploaded_to_ads = 0 AND suspicious = 0 AND created_at < ? LIMIT 200`)
-      .all(Date.now() - 10 * 60_000); // chờ 10 phút để chắc gclid đã ghi nhận
+    const vc = readValues({ get: (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null });
+    const all = db.prepare(`SELECT * FROM conversions WHERE gclid IS NOT NULL AND gclid != '' AND uploaded_to_ads = 0 AND suspicious = 0 AND created_at < ? LIMIT 200`)
+      .all(Date.now() - (vc.mode === 'quality' ? vc.holdHours * 3600_000 : 10 * 60_000)); // chờ để chắc gclid đã ghi nhận / sale kịp phân loại lead
+    const pending = [];
+    for (const c of all) {
+      const v = valueFor(db, c, vc);
+      if (v.value === null) db.prepare('UPDATE conversions SET uploaded_to_ads = 2, upload_error = ? WHERE id = ?').run(v.reason, c.id);
+      else pending.push({ ...c, value: v.value });
+    }
     if (!pending.length) return 'Không có chuyển đổi mới';
     const res = await g.uploadClickConversions(pending);
     const failedIdx = failures(res);

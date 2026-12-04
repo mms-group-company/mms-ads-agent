@@ -4,14 +4,29 @@ import { makeCollector } from '../src/collector.js';
 import { makeLeads } from '../src/leads.js';
 import { config } from '../src/config.js';
 import { AI_MODEL } from '../src/ai.js';
+import { makeSettings } from '../src/settings.js';
+import { makeSales } from '../src/sales.js';
+import { makeAbTest } from '../src/abtest.js';
+import { makeCalls } from '../src/calls.js';
+import { makeCro } from '../src/cro.js';
 
 if (!process.argv.includes('--yes') && !config.dbPath.includes('demo')) {
   console.error('Để an toàn, chỉ seed vào DB có tên chứa "demo": DB_PATH=./data/demo.db npm run seed-demo');
   process.exit(1);
 }
 const db = openDb();
-const leads = makeLeads(db);
-const c = makeCollector(db, { leads });
+const settings = makeSettings(db);
+settings.set({ sales: JSON.stringify({ reps: [{ name: 'Lan', tg: '@lan_sale', active: true }, { name: 'Hùng', tg: '@hung_sale', active: true }, { name: 'Mai', tg: '@mai_sale', active: true }], manager: '@truongphong' }),
+  convValues: JSON.stringify({ mode: 'quality' }), widget: JSON.stringify({ on: true, phone: '0909123456', zalo: '0909123456', form: '#lien-he' }) });
+const sales = makeSales({ db, settings });
+const leads = makeLeads(db, { onLead: (id, q) => sales.assign(id, q) });
+const abtest = makeAbTest({ db });
+const calls = makeCalls({ db, settings, leads });
+const cro = makeCro({ db, settings, abtest, calls });
+const AB = abtest.create({ name: 'Tiêu đề trang dịch vụ', page: '/dich-vu', selector: 'h1', variants: [null, 'Lên top Google trong 90 ngày — không lên không lấy tiền'], goal: 'lead' });
+const c = makeCollector(db, { leads, cro });
+// Điểm bấm mẫu: [x, y (phần nghìn), nhãn, là nút thật?]
+const SPOTS = [[500, 120, 'Nhận báo giá', 1], [820, 60, 'Gọi ngay', 1], [300, 420, 'Ảnh dự án', 0], [500, 640, 'Bảng giá', 1], [200, 880, 'Gửi', 1], [700, 300, 'Logo khách hàng', 0]];
 const NAMES = ['Nguyễn Minh Anh', 'Trần Thu Hà', 'Lê Quốc Bảo', 'Phạm Hoàng Nam', 'Võ Thị Lan', 'Đặng Tuấn Kiệt', 'Bùi Ngọc Mai', 'Hồ Gia Huy'];
 const NEEDS = ['Báo giá gói SEO tổng thể giúp em', 'Tư vấn chạy Google Ads cho shop nội thất', 'Cần thiết kế website bán hàng', 'Gọi lại sau 5h chiều nhé', ''];
 const KW = ['dịch vụ seo', 'chạy quảng cáo google', 'thiết kế website trọn gói'];
@@ -54,8 +69,11 @@ for (let d = 14; d >= 0; d--) {
   for (let i = 0; i < 25; i++) {
     const sid = `real${k++}`, t = base + r() * 3600_000, ip = `113.161.${Math.floor(r() * 255)}.${Math.floor(r() * 255)}`;
     const ad = r() < 0.6;
-    c.handle({ type: 'pv', sid, pid: sid, vid: sid, url: 'https://example.vn/dich-vu', gclid: ad ? 'Cj' + sid : null, utm: ad ? {} : { utm_source: 'facebook' }, timezone: 'Asia/Ho_Chi_Minh', language: 'vi-VN', screen: '390x844', fingerprint: 'fp' + sid }, { ip, userAgent: r() < 0.7 ? UA_M : UA_D }, t);
-    c.handle({ type: 'end', sid, pid: sid, duration_ms: 20000 + r() * 120000, touches: 5 + Math.floor(r() * 30), max_scroll: 40 + Math.floor(r() * 60) }, { ip, userAgent: UA_M }, t + 60000);
+    const ua = r() < 0.7 ? UA_M : UA_D, v = r() < 0.5 ? 1 : 0;
+    c.handle({ type: 'pv', sid, pid: sid, vid: sid, url: 'https://example.vn/dich-vu', gclid: ad ? 'Cj' + sid : null, utm: ad ? { utm_term: KW[k % 3] } : { utm_source: 'facebook' }, timezone: 'Asia/Ho_Chi_Minh', language: 'vi-VN', screen: '390x844', fingerprint: 'fp' + sid, ab: { [AB.id]: v } }, { ip, userAgent: ua }, t);
+    const clk = SPOTS.filter(() => r() < 0.35).map(([x, y, l, i2]) => ({ x: x + Math.round((r() - 0.5) * 80), y: y + Math.round((r() - 0.5) * 30), h: 3200, l, i: i2, r: !i2 && r() < 0.15 ? 1 : 0 }));
+    const fev = r() < 0.3 ? [{ n: 'form_start', f: 'lien-he' }, r() < 0.55 ? { n: 'form_abandon', f: 'lien-he', fld: ['phone', 'company', 'budget'][Math.floor(r() * 3)], c: 1 + Math.floor(r() * 3) } : { n: 'form_submit', f: 'lien-he' }] : [];
+    c.handle({ type: 'end', sid, pid: sid, url: 'https://example.vn/dich-vu', duration_ms: 20000 + r() * 120000, touches: 5 + Math.floor(r() * 30), max_scroll: 40 + Math.floor(r() * 60), clk, fev }, { ip, userAgent: ua }, t + 60000);
     if (r() < 0.12) {
       const name = ['form_submit', 'call_click', 'zalo_click'][Math.floor(r() * 3)];
       const lead = name === 'form_submit' ? { name: NAMES[Math.floor(r() * NAMES.length)], phone: '09' + String(10000000 + Math.floor(r() * 89999999)), message: NEEDS[Math.floor(r() * NEEDS.length)], fill_ms: 15000 + r() * 60000 } : null;
@@ -104,6 +122,17 @@ ra.run('cpa', 'pause', '333', 'PMax - Toàn bộ', '{}', 'CPA 7 ngày 480.000 �
 ra.run('fraud', 'schedule_bid', '', 'Tất cả chiến dịch Search', JSON.stringify({ ranges: [[1, 5]], modifier: 0.7 }), '1h–5h: 46% click nghi ảo (38/83 click, 14 ngày)', 'demo-sched', 'pending', 0, now - 7200_000, null, null, null);
 ra.run('overspend', 'pause', '111', 'Search - Dịch vụ chính', '{}', 'Tiêu 1,45 triệu = 161% ngân sách ngày', 'demo-over', 'done', 1, now - 2 * 86400_000, now - 2 * 86400_000, now - 2 * 86400_000, 'Đã tạm dừng chiến dịch (Google Ads Script)');
 ra.run('resume', 'enable', '111', 'Search - Dịch vụ chính', '{}', 'Bật lại sau khi tạm dừng vì vượt ngân sách', 'demo-resume', 'done', 1, now - 86400_000, now - 86400_000, now - 86400_000, 'Đã bật lại chiến dịch (Google Ads Script)');
+// Trang Chuyển đổi: sale đã gọi, cuộc gọi, chấm điểm trang đích
+db.prepare("UPDATE leads SET contacted_at = created_at + (id % 7) * 240000 WHERE status != 'new'").run();
+db.prepare("UPDATE leads SET created_at = ? WHERE id IN (SELECT id FROM leads WHERE status = 'new' ORDER BY id DESC LIMIT 2)").run(now - 22 * 60_000);
+settings.set({ calls: JSON.stringify({ mode: 'source', main: '0909123456', src: { ads: '02873001111', social: '02873002222', organic: '', direct: '' }, pool: [], leaseMin: 30, minTalk: 20, key: 'demo-key-0123456789abcdef' }) });
+for (let i = 0; i < 14; i++) calls.webhook({ call_id: 'demo' + i, caller: '09' + String(30000000 + i * 1234567).slice(0, 8), called: i % 3 ? '02873001111' : '02873002222', start: new Date(now - i * 5 * 3600_000).toISOString(), duration: i % 4 === 0 ? 0 : 40 + i * 17, status: i % 4 === 0 ? 'missed' : 'answered' });
+db.prepare('INSERT INTO lp_audits (url, created_at, trigger, score, facts, ai, input_tokens, output_tokens, error) VALUES (?,?,?,?,?,?,?,?,?)').run('https://example.vn/dich-vu', now - 86400_000, 'weekly', 62,
+  JSON.stringify({ title: 'Dịch vụ SEO', h1: ['Dịch vụ SEO tổng thể'], tel: ['0909123456'], zalo: true, forms: [{ fields: 6 }], trust: ['đánh giá', 'logo khách hàng'], response_ms: 820, psi: { score: 48, lcp: '4,6 giây' }, stats: { ads_visits_30d: 540, lead_rate_pct: 3.1 } }),
+  JSON.stringify({ score: 62, summary: 'Trang đúng chủ đề nhưng tải chậm trên điện thoại và form quá dài, khách từ từ khóa "báo giá" không thấy giá.', keyword_match: 'Khớp "dịch vụ seo"; thiếu nội dung cho "bảng giá seo".',
+    fixes: [{ priority: 'cao', title: 'Rút form còn 3 ô: tên, số điện thoại, nhu cầu', why: '58% khách bỏ dở ở ô "Ngân sách"', how: 'Bỏ ô Công ty và Ngân sách, hỏi khi gọi lại' },
+      { priority: 'cao', title: 'Nén ảnh đầu trang', why: 'Nội dung chính hiện sau 4,6 giây trên 4G', how: 'Đổi ảnh banner sang WebP dưới 150 KB' },
+      { priority: 'trung bình', title: 'Thêm bảng giá tham khảo', why: 'Nhiều click từ từ khóa "giá"', how: 'Thêm 3 gói giá ngay dưới phần giới thiệu' }] }), 9000, 1400, null);
 const ai = db.prepare('INSERT INTO auction_insights VALUES (?,?,?,?,?,?,?,?,?,?,?)');
 for (const [ps, pe, rows] of [[ymd(now - 61 * 86400_000), ymd(now - 31 * 86400_000), [['__me__', 0.52], ['seoviet.vn', 0.41, 0.55, 0.38], ['agency-x.com', 0.22, 0.3, 0.45]]],
   [ymd(now - 30 * 86400_000), ymd(now - 86400_000), [['__me__', 0.41], ['seoviet.vn', 0.53, 0.68, 0.57], ['agency-x.com', 0.2, 0.28, 0.4], ['quangcao247.vn', 0.18, 0.24, 0.33]]]])

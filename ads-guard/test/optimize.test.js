@@ -108,8 +108,9 @@ test('khung giờ / thiết bị nhiều click ảo → đề xuất giảm giá
   const r = await post('/api/rules/check');
   assert.equal(r.created, 2);
   const sched = r.pending.find((x) => x.kind === 'schedule_bid'), dev = r.pending.find((x) => x.kind === 'device_bid');
-  assert.deepEqual(sched.params, { ranges: [[2, 3]], modifier: 0.7 });
-  assert.match(sched.reason, /2h–3h: 100% click/);
+  // "Giờ vàng" bật (mặc định) → lịch giảm giá thầu giờ click ảo được gộp chung 1 lịch, cho phép thay lịch Ads Guard đặt trước
+  assert.deepEqual(sched.params, { ranges: [[2, 3, 0.7]], modifier: null, replaceOwned: true });
+  assert.match(sched.reason, /giờ 2h–3h nhiều click ảo \(100%\) → giảm giá thầu 30%/);
   assert.deepEqual(dev.params, { device: 'MOBILE', modifier: 0.7 });
 
   // Telegram: tin đề xuất có nút, bấm "Bỏ qua"

@@ -11,8 +11,14 @@ import { startSyncLoop } from './sync.js';
 import { makeRules } from './rules.js';
 import { makeCompetitors } from './competitors.js';
 import { makeAi } from './ai.js';
+import { makeSales } from './sales.js';
+import { makeCro } from './cro.js';
+import { makeAbTest } from './abtest.js';
+import { makeCalls } from './calls.js';
+import { makeLpAudit } from './lpaudit.js';
+import { makeAudience } from './audience.js';
 
-export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null }) {
+export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
   const prefix = slug ? `/c/${slug}` : '';
   const store = { config: settings.target, id, slug };
   const run = (fn) => tenantStore.run(store, fn);
@@ -21,16 +27,26 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
   return run(() => {
     const adsScript = makeAdsScript({ db, settings });
     const actions = makeActions({ db, adsScript });
-    const leads = makeLeads(db);
+    let sales = null;
+    const leads = makeLeads(db, { onLead: (lid, q) => { try { sales?.assign(lid, q); } catch (e) { console.error('[sales]', e.message); } } });
     const telegram = makeTelegram({ db, settings, actions, leads, tag: id ? `${id}~` : '', prefix, label: id ? name : '' });
     const tgSend = (t, extra) => (telegram.enabled() ? telegram.send(t, extra) : null);
     const rules = makeRules({ db, settings, adsScript });
     adsScript.setRules(rules); telegram.setRules(rules);
+    sales = makeSales({ db, settings, send: tgSend, enabledTg: () => telegram.enabled(), buttons: () => !!settings.get('_tgWebhook'), dashUrl: telegram.dashUrl,
+      company: () => name() || settings.get('agency.name') || '', tag: id ? `${id}~` : '' });
+    telegram.setSales(sales);
+    let cro = null;
+    const abtest = makeAbTest({ db, send: tgSend, dashUrl: telegram.dashUrl, onChange: () => cro?.invalidate() });
+    const calls = makeCalls({ db, settings, leads });
+    cro = makeCro({ db, settings, workHours: () => sales.config().work, abtest, calls });
+    const lpaudit = makeLpAudit({ db, settings, send: tgSend, dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
+    const audience = makeAudience({ db });
     const competitors = makeCompetitors({ db, send: tgSend, dashUrl: telegram.dashUrl });
     const ai = makeAi({ db, settings, leads, competitors, rules, send: tgSend, dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
     const collector = makeCollector(db, {
-      leads,
+      leads, cro,
       // IP điểm rất cao được tự duyệt → đẩy ngay nếu đang dùng Google Ads API (Script sẽ tự lấy trong lần chạy tới)
       onFlag: (ip, kind) => { if (kind === 'auto') actions.pushAutoApproved().catch((e) => console.error('[auto]', e.message)); },
     });
@@ -40,14 +56,16 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(30_000, () => collector.sweep());
       every(10 * 60_000, () => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); });
       every(10 * 60_000, () => rules.tick().catch((e) => console.error('[rules]', e.message)));
-      every(30 * 60_000, () => { competitors.tick().catch((e) => console.error('[competitors]', e.message)); ai.tick().catch((e) => console.error('[ai]', e.message)); });
+      every(30 * 60_000, () => { competitors.tick().catch((e) => console.error('[competitors]', e.message)); ai.tick().catch((e) => console.error('[ai]', e.message));
+        lpaudit.tick().catch((e) => console.error('[lpaudit]', e.message)); });
+      every(60 * 60_000, () => abtest.tick().catch((e) => console.error('[abtest]', e.message)));
       timers.push(...telegram.start());
       if (!monitorFetch) timers.push(...monitor.start());
     }
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai,
+      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

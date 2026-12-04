@@ -162,5 +162,51 @@ export function openDb(file = config.dbPath) {
   add('ip_flags', 'auto', 'INTEGER DEFAULT 0');       // 1 = hệ thống tự duyệt
   add('ip_flags', 'notified', 'INTEGER DEFAULT 0');   // đã báo Telegram
   add('sessions', 'device', 'TEXT');                  // mobile | desktop | tablet
+  // Sale: giao lead, thời gian gọi lần đầu, nhắc việc, chăm sóc lại
+  add('leads', 'assigned_to', 'TEXT');
+  add('leads', 'contacted_at', 'INTEGER');
+  add('leads', 'remind_level', 'INTEGER DEFAULT 0');  // 1 = đã nhắc sale, 2 = đã báo quản lý
+  add('leads', 'fu_step', 'INTEGER DEFAULT 0');       // số lần đã nhắc chăm sóc lại
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lead_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id INTEGER, at INTEGER, kind TEXT, who TEXT, note TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_lead_log ON lead_log(lead_id);
+    -- Sự kiện form (bắt đầu điền / gửi / bỏ dở) — chỉ tên ô, không bao giờ lưu nội dung khách gõ
+    CREATE TABLE IF NOT EXISTS page_events (
+      sid TEXT, page TEXT, name TEXT, form TEXT, field TEXT, filled INTEGER, at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_page_events ON page_events(at);
+    CREATE INDEX IF NOT EXISTS idx_page_events_sid ON page_events(sid);
+    -- Điểm bấm (bản đồ click): x theo phần nghìn chiều rộng, y theo phần nghìn chiều cao trang
+    CREATE TABLE IF NOT EXISTS click_points (
+      page TEXT, dev TEXT, x INTEGER, y INTEGER, doc_h INTEGER, label TEXT, interactive INTEGER, rage INTEGER, at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_click_points ON click_points(page, at);
+    -- Thử nghiệm A/B
+    CREATE TABLE IF NOT EXISTS ab_tests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, page TEXT, selector TEXT, variants TEXT, goal TEXT,
+      status TEXT DEFAULT 'running', auto_winner INTEGER DEFAULT 1, winner INTEGER, created_at INTEGER, ended_at INTEGER, note TEXT
+    );
+    CREATE TABLE IF NOT EXISTS ab_exposures (
+      test_id INTEGER, variant INTEGER, vid TEXT, sid TEXT, at INTEGER, PRIMARY KEY (test_id, vid)
+    );
+    -- AI chấm điểm trang đích
+    CREATE TABLE IF NOT EXISTS lp_audits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, created_at INTEGER, trigger TEXT, score INTEGER, facts TEXT, ai TEXT,
+      input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0, error TEXT
+    );
+    -- Theo dõi cuộc gọi: số ảo gán cho lượt truy cập + cuộc gọi tổng đài báo về
+    CREATE TABLE IF NOT EXISTS number_leases (
+      number TEXT, sid TEXT, gclid TEXT, source TEXT, at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_number_leases ON number_leases(number, at);
+    CREATE TABLE IF NOT EXISTS calls (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ext_id TEXT UNIQUE, caller TEXT, called TEXT, started_at INTEGER, duration INTEGER,
+      status TEXT, recording TEXT, source TEXT, session_id TEXT, gclid TEXT, lead_id INTEGER, created_at INTEGER
+    );
+    -- Chiến dịch mà Ads Guard đã đặt lịch giá thầu (được phép thay lịch đó, không đụng lịch Sếp tự đặt)
+    CREATE TABLE IF NOT EXISTS ads_schedule_owned (campaign_id TEXT PRIMARY KEY, at INTEGER);
+  `);
   return db;
 }

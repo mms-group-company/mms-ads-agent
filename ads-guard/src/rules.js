@@ -12,7 +12,7 @@ const nextVnMidnight = (now) => Date.parse(vnDate(now + DAY) + 'T00:05:00+07:00'
 const weekKey = (now) => { const d = new Date(now + 7 * 3600_000); const day = (d.getUTCDay() + 6) % 7; return vnDate(now - day * DAY); };
 
 export const MODES = { off: 'Tắt', suggest: 'Đề xuất, chờ duyệt', auto: 'Tự động làm' };
-export const KIND_LABEL = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Giảm giá thầu theo khung giờ' };
+export const KIND_LABEL = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch' };
 export const DEVICE_LABEL = { MOBILE: 'Điện thoại', DESKTOP: 'Máy tính', TABLET: 'Máy tính bảng' };
 const DEVICE_OF = { mobile: 'MOBILE', desktop: 'DESKTOP', tablet: 'TABLET' };
 
@@ -20,6 +20,8 @@ export const DEFAULT_RULES = {
   cpa: { mode: 'suggest', days: 7, maxCpa: 0, factor: 2 },          // maxCpa = 0: tự lấy factor × CPA trung bình tài khoản
   overspend: { mode: 'suggest', pct: 150, accountCap: 0 },          // % ngân sách ngày; accountCap: trần chi tiêu cả tài khoản/ngày (0 = tắt)
   fraud: { mode: 'suggest', days: 14, rate: 40, minClicks: 20, cut: 30 },
+  scale: { mode: 'suggest', days: 30, minRoas: 3, step: 20, maxBudget: 0 },    // chiến dịch lãi + hết ngân sách → tăng ngân sách
+  golden: { mode: 'suggest', days: 30, lift: 150, minLeads: 5, boost: 20 },   // giờ ra lead tốt → tăng giá thầu
 };
 
 export function readRules(settings) {
@@ -38,6 +40,10 @@ export function validateRules(body) {
   if (body.overspend) r.overspend = { mode: mode(body.overspend.mode), pct: num(body.overspend.pct, 105, 300, '% ngân sách'), accountCap: num(body.overspend.accountCap || 0, 0, 1e11, 'Trần chi tiêu') };
   if (body.fraud) r.fraud = { mode: mode(body.fraud.mode), days: num(body.fraud.days, 7, 60, 'Số ngày'), rate: num(body.fraud.rate, 15, 90, 'Tỷ lệ click ảo'),
     minClicks: num(body.fraud.minClicks, 5, 1000, 'Số click tối thiểu'), cut: num(body.fraud.cut, 10, 90, 'Mức giảm') };
+  if (body.scale) r.scale = { mode: mode(body.scale.mode), days: num(body.scale.days, 7, 90, 'Số ngày'), minRoas: num(body.scale.minRoas, 1, 50, 'ROAS tối thiểu'),
+    step: num(body.scale.step, 5, 50, 'Mức tăng'), maxBudget: num(body.scale.maxBudget || 0, 0, 1e11, 'Ngân sách tối đa') };
+  if (body.golden) r.golden = { mode: mode(body.golden.mode), days: num(body.golden.days, 14, 90, 'Số ngày'), lift: num(body.golden.lift, 120, 500, 'Mức vượt trung bình'),
+    minLeads: num(body.golden.minLeads, 3, 1000, 'Số lead tối thiểu'), boost: num(body.golden.boost, 5, 50, 'Mức tăng giá thầu') };
   return r;
 }
 
@@ -140,19 +146,28 @@ export function makeRules({ db, settings, adsScript }) {
     return { n: all.n || 0, bad: all.bad || 0, rate: all.n ? (all.bad || 0) / all.n : 0, hours, devices };
   }
 
-  function checkFraud(rc, now) {
-    if (rc.mode === 'off') return [];
+  // Khung giờ click ảo cao (tối đa 2 khoảng)
+  function fraudHours(rc, now) {
     const st = fraudStats(rc.days, now);
-    if (st.n < rc.minClicks) return [];
+    if (st.n < rc.minClicks) return { st, ranges: [] };
     const hot = (x) => x.n >= rc.minClicks && x.bad / x.n >= rc.rate / 100 && x.bad / x.n >= st.rate * 1.5;
+    const hotHours = st.hours.filter(hot);
+    if (!hotHours.length || hotHours.length >= 20) return { st, hot, ranges: [] };
+    const rate = new Map(hotHours.map((x) => [x.h, x.bad]));
+    const ranges = hourRanges(hotHours.map((x) => x.h), (h) => rate.get(h) || 0);
+    const inR = hotHours.filter((x) => ranges.some(([s, e]) => x.h >= s && x.h < e));
+    return { st, hot, ranges, n: inR.reduce((a, x) => a + x.n, 0), bad: inR.reduce((a, x) => a + x.bad, 0) };
+  }
+
+  function checkFraud(rc, now, goldenOn = false) {
+    if (rc.mode === 'off') return [];
+    const fh = fraudHours(rc, now), st = fh.st;
+    if (st.n < rc.minClicks) return [];
     const modifier = Math.round((1 - rc.cut / 100) * 100) / 100;
     const ids = [];
-    const hotHours = st.hours.filter(hot);
-    if (hotHours.length && hotHours.length < 20) {
-      const rate = new Map(hotHours.map((x) => [x.h, x.bad]));
-      const ranges = hourRanges(hotHours.map((x) => x.h), (h) => rate.get(h) || 0);
-      const inR = hotHours.filter((x) => ranges.some(([s, e]) => x.h >= s && x.h < e));
-      const n = inR.reduce((a, x) => a + x.n, 0), b = inR.reduce((a, x) => a + x.bad, 0);
+    // Khi bật "Giờ vàng", lịch giá thầu được gộp chung (giảm giờ click ảo + tăng giờ vàng) trong checkGolden
+    if (fh.ranges.length && !goldenOn) {
+      const ranges = fh.ranges, n = fh.n, b = fh.bad;
       if (!db.prepare("SELECT 1 FROM rule_actions WHERE kind = 'schedule_bid' AND status IN ('pending','approved','done')").get()) {
         const id = propose(rc.mode, { rule: 'fraud', kind: 'schedule_bid', campaign_name: 'Tất cả chiến dịch Search', params: { ranges, modifier },
           reason: `Khung giờ ${fmtRanges(ranges)}: ${pct(b / n)} click quảng cáo nghi ảo (${b}/${n} click, ${rc.days} ngày), trung bình chỉ ${pct(st.rate)}. Giảm giá thầu ${rc.cut}% ở các giờ này.`,
@@ -162,7 +177,7 @@ export function makeRules({ db, settings, adsScript }) {
     }
     for (const d of st.devices) {
       const dev = DEVICE_OF[d.device];
-      if (!dev || !hot(d)) continue;
+      if (!dev || !fh.hot(d)) continue;
       if (db.prepare("SELECT 1 FROM rule_actions WHERE kind = 'device_bid' AND params LIKE ? AND status IN ('pending','approved','done')").get(`%"${dev}"%`)) continue;
       const id = propose(rc.mode, { rule: 'fraud', kind: 'device_bid', campaign_name: 'Tất cả chiến dịch Search/Display', params: { device: dev, modifier },
         reason: `${DEVICE_LABEL[dev]}: ${pct(d.bad / d.n)} click quảng cáo nghi ảo (${d.bad}/${d.n} click, ${rc.days} ngày), trung bình chỉ ${pct(st.rate)}. Giảm giá thầu ${rc.cut}% trên ${DEVICE_LABEL[dev].toLowerCase()}.`,
@@ -170,6 +185,87 @@ export function makeRules({ db, settings, adsScript }) {
       if (id) ids.push(id);
     }
     return ids;
+  }
+
+  // ---------- 4. Chiến dịch lãi nhưng hết ngân sách → tăng ngân sách ----------
+  function checkScale(rc, cpaRc, now) {
+    if (rc.mode === 'off') return [];
+    const to = vnDate(now - DAY), from = vnDate(now - rc.days * DAY), from7 = vnDate(now - 7 * DAY);
+    const { list } = activeCampaigns();
+    const stats = new Map(db.prepare(`SELECT campaign_id, SUM(cost) cost, SUM(conversions) conv,
+        SUM(CASE WHEN date >= ? AND budget > 0 AND cost >= budget * 0.9 THEN 1 ELSE 0 END) capped FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_id`)
+      .all(from7, from, to).map((r) => [r.campaign_id, r]));
+    const rev = new Map(db.prepare(`SELECT m.campaign_id, COALESCE(SUM(l.value), 0) v, COUNT(*) n FROM leads l JOIN gclid_map m ON m.gclid = l.gclid
+      WHERE l.status = 'won' AND l.created_at >= ? GROUP BY m.campaign_id`).all(now - rc.days * DAY).map((r) => [r.campaign_id, r]));
+    const lost = new Map(db.prepare('SELECT campaign_id, AVG(budget_lost) b FROM ads_is_daily WHERE date >= ? GROUP BY campaign_id').all(from7).map((r) => [r.campaign_id, r.b]));
+    const tot = [...stats.values()].reduce((a, r) => ({ c: a.c + r.cost, v: a.v + r.conv }), { c: 0, v: 0 });
+    const avgCpa = tot.v ? tot.c / tot.v : null;
+    const cpaLimit = cpaRc.maxCpa > 0 ? cpaRc.maxCpa : avgCpa;
+    const ids = [];
+    for (const c of list) {
+      const st = stats.get(c.campaign_id);
+      if (!st || !c.budget || st.cost <= 0 || openFor(c.campaign_id, 'budget') || openFor(c.campaign_id, 'pause')) continue;
+      const r = rev.get(c.campaign_id), roas = r ? r.v / st.cost : 0;
+      const lostB = lost.get(c.campaign_id);
+      const limited = (lostB != null && lostB >= 0.1) || st.capped >= 3;
+      if (!limited) continue;
+      let why = null;
+      if (r && r.v > 0 && roas >= rc.minRoas) why = `ROAS thật ${roas.toFixed(1)} (doanh thu chốt ${money(r.v)} / chi ${money(st.cost)}, ${rc.days} ngày) ≥ ${rc.minRoas}`;
+      else if ((!r || !r.v) && st.conv >= 5 && cpaLimit && st.cost / st.conv <= cpaLimit * 0.7) why = `CPA ${money(st.cost / st.conv)} thấp hơn 30% so với ${cpaRc.maxCpa > 0 ? 'ngưỡng' : 'trung bình tài khoản'} (${money(cpaLimit)}), ${Math.round(st.conv)} chuyển đổi`;
+      if (!why) continue;
+      let amount = Math.ceil(c.budget * (1 + rc.step / 100) / 1000) * 1000;
+      if (rc.maxBudget > 0) amount = Math.min(amount, rc.maxBudget);
+      if (amount <= c.budget) continue;
+      const limitTxt = lostB != null && lostB >= 0.1 ? `mất ${pct(lostB)} lượt hiển thị do hết ngân sách` : `tiêu hết ngân sách ${st.capped}/7 ngày gần nhất`;
+      const id = propose(rc.mode, { rule: 'scale', kind: 'budget', campaign_id: c.campaign_id, campaign_name: c.campaign_name, params: { amount, from: c.budget },
+        reason: `${why}, nhưng đang ${limitTxt}. Tăng ngân sách ${money(c.budget)} → ${money(amount)}/ngày (+${rc.step}%).`,
+        dedupe: `scale|${c.campaign_id}|${weekKey(now)}` }, now);
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+
+  // ---------- 5. Giờ vàng: giờ ra lead tốt → tăng giá thầu (gộp với giờ click ảo → giảm) ----------
+  function goldenStats(days, now) {
+    const since = now - days * DAY;
+    const hours = db.prepare(`SELECT CAST(strftime('%H', s.started_at/1000, 'unixepoch', '+7 hours') AS INTEGER) h, COUNT(*) n,
+        SUM(EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.quality IN ('ok','suspect') AND l.status != 'junk')) leads,
+        SUM(EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.status = 'won')) won
+      FROM sessions s WHERE s.started_at >= ? AND s.gclid IS NOT NULL AND s.fraud_score < ? GROUP BY h`).all(since, Number(config.fraudThreshold));
+    const n = hours.reduce((a, x) => a + x.n, 0), leads = hours.reduce((a, x) => a + x.leads, 0);
+    return { hours, n, leads, rate: n ? leads / n : 0 };
+  }
+
+  function checkGolden(rc, fraudRc, now) {
+    if (rc.mode === 'off') return [];
+    const gs = goldenStats(rc.days, now);
+    const good = gs.hours.filter((x) => x.leads >= rc.minLeads && gs.rate > 0 && x.leads / x.n >= gs.rate * rc.lift / 100);
+    const fh = fraudRc.mode === 'off' ? { ranges: [] } : fraudHours(fraudRc, now);
+    const down = Math.round((1 - fraudRc.cut / 100) * 100) / 100, up = Math.round((1 + rc.boost / 100) * 100) / 100;
+    const badH = new Set(fh.ranges.flatMap(([s, e]) => Array.from({ length: e - s }, (_, i) => s + i)));
+    const lead = new Map(good.map((x) => [x.h, x.leads]));
+    let up_ = hourRanges(good.map((x) => x.h).filter((h) => !badH.has(h)), (h) => lead.get(h) || 0);
+    let ranges = [...fh.ranges.map(([s, e]) => [s, e, down]), ...up_.map(([s, e]) => [s, e, up])].sort((a, b) => a[0] - b[0]);
+    // Google cho tối đa 6 lịch/ngày: bớt khoảng giờ vàng yếu nhất nếu vượt
+    while (g.scheduleSegments(ranges, 1).length > 6 && up_.length) {
+      up_ = up_.slice(0, -1);
+      ranges = [...fh.ranges.map(([s, e]) => [s, e, down]), ...up_.map(([s, e]) => [s, e, up])].sort((a, b) => a[0] - b[0]);
+    }
+    if (!ranges.length) return [];
+    const json = JSON.stringify(ranges);
+    if (db.prepare("SELECT 1 FROM rule_actions WHERE kind = 'schedule_bid' AND status IN ('pending','approved')").get()) return [];
+    const last = db.prepare("SELECT params FROM rule_actions WHERE kind = 'schedule_bid' AND status = 'done' ORDER BY id DESC LIMIT 1").get();
+    if (last && JSON.stringify(JSON.parse(last.params).ranges) === json) return [];
+    const parts = [];
+    if (up_.length) {
+      const inR = good.filter((x) => up_.some(([s, e]) => x.h >= s && x.h < e));
+      const n = inR.reduce((a, x) => a + x.n, 0), l = inR.reduce((a, x) => a + x.leads, 0);
+      parts.push(`Giờ vàng ${fmtRanges(up_)}: tỷ lệ ra lead ${pct(l / n)} (${l} lead / ${n} click, ${rc.days} ngày), gấp ${(l / n / gs.rate).toFixed(1)}× trung bình ${pct(gs.rate)} → tăng giá thầu ${rc.boost}%`);
+    }
+    if (fh.ranges.length) parts.push(`giờ ${fmtRanges(fh.ranges)} nhiều click ảo (${pct(fh.bad / fh.n)}) → giảm giá thầu ${fraudRc.cut}%`);
+    const id = propose(up_.length ? rc.mode : fraudRc.mode, { rule: up_.length ? 'golden' : 'fraud', kind: 'schedule_bid', campaign_name: 'Tất cả chiến dịch Search',
+      params: { ranges, modifier: null, replaceOwned: true }, reason: parts.join('; ') + '. Các giờ khác giữ nguyên.', dedupe: `golden|${json}|${weekKey(now)}` }, now);
+    return id ? [id] : [];
   }
 
   // ---------- Thực hiện ----------
@@ -181,27 +277,32 @@ export function makeRules({ db, settings, adsScript }) {
     if (a.kind === 'pause') return g.setCampaignStatus(a.campaign_id, 'PAUSED');
     if (a.kind === 'enable') return g.setCampaignStatus(a.campaign_id, 'ENABLED');
     if (a.kind === 'device_bid') return g.setDeviceBidModifier(p.device, p.modifier);
-    if (a.kind === 'schedule_bid') return g.setAdScheduleBids(p.ranges, p.modifier);
+    if (a.kind === 'schedule_bid') return g.setAdScheduleBids(p.ranges, p.modifier, owned());
+    if (a.kind === 'budget') return g.setCampaignBudget(a.campaign_id, p.amount);
     return { ok: false, message: 'Không rõ hành động' };
   }
 
   const finish = db.prepare('UPDATE rule_actions SET status = ?, result = ?, done_at = ? WHERE id = ?');
-  function markResult(id, ok, message, now = Date.now()) {
+  const owned = () => db.prepare('SELECT campaign_id FROM ads_schedule_owned').all().map((r) => r.campaign_id);
+  function markResult(id, ok, message, now = Date.now(), campaigns = null) {
     finish.run(ok ? 'done' : 'failed', String(message || '').slice(0, 500), now, id);
+    // Ghi nhớ chiến dịch Ads Guard đã đặt lịch → lần sau được thay lịch đó
+    if (ok && Array.isArray(campaigns)) for (const c of campaigns.slice(0, 500)) db.prepare('INSERT OR REPLACE INTO ads_schedule_owned VALUES (?,?)').run(String(c).slice(0, 30), now);
   }
 
   async function runApproved() {
     if (!viaApi()) return;
     const rows = db.prepare("SELECT * FROM rule_actions WHERE status = 'approved' ORDER BY id LIMIT 20").all();
     for (const a of rows) {
-      try { const r = await execute(a); markResult(a.id, r.ok, r.message); } catch (e) { markResult(a.id, false, e.message); }
+      try { const r = await execute(a); markResult(a.id, r.ok, r.message, Date.now(), r.campaigns); } catch (e) { markResult(a.id, false, e.message); }
     }
   }
 
   function waitingNote() {
     if (viaApi()) return '';
-    if (scriptReady()) return 'Google Ads Script sẽ thực hiện trong lần chạy tới (tối đa 1 giờ).';
-    if (adsScript.status().connected) return 'Cần dán lại Google Ads Script bản mới (phiên bản 4) để tự thực hiện.';
+    if (scriptReady()) return adsScript.status().version >= 5 ? 'Google Ads Script sẽ thực hiện trong lần chạy tới (tối đa 1 giờ).'
+      : 'Google Ads Script sẽ thực hiện trong lần chạy tới. Riêng tăng ngân sách / lịch giờ vàng cần dán lại Script bản 5.';
+    if (adsScript.status().connected) return 'Cần dán lại Google Ads Script bản mới (phiên bản 5) để tự thực hiện.';
     return 'Chưa kết nối Google Ads để tự thực hiện.';
   }
 
@@ -241,7 +342,9 @@ export function makeRules({ db, settings, adsScript }) {
   async function tick(now = Date.now()) {
     housekeeping(now);
     const rc = getCfg();
-    const ids = [...checkCpa(rc.cpa, now), ...checkOverspend(rc.overspend, now), ...checkFraud(rc.fraud, now)];
+    const goldenOn = rc.golden.mode !== 'off';
+    const ids = [...checkCpa(rc.cpa, now), ...checkOverspend(rc.overspend, now), ...checkFraud(rc.fraud, now, goldenOn),
+      ...checkScale(rc.scale, rc.cpa, now), ...checkGolden(rc.golden, rc.fraud, now)];
     await runApproved();
     return ids;
   }
@@ -249,7 +352,7 @@ export function makeRules({ db, settings, adsScript }) {
   // ---------- Cho Google Ads Script ----------
   function scriptQueue() {
     return db.prepare("SELECT id, kind, campaign_id, params FROM rule_actions WHERE status = 'approved' ORDER BY id LIMIT 50").all()
-      .map((a) => ({ ...a, params: JSON.parse(a.params || '{}') }));
+      .map((a) => { const p = JSON.parse(a.params || '{}'); return { ...a, params: a.kind === 'schedule_bid' ? { ...p, owned: owned() } : p }; });
   }
 
   function list() {

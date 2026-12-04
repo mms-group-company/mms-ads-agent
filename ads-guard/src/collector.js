@@ -65,6 +65,7 @@ export function makeCollector(db, hooks = {}) {
       });
       aggregate.run({ sid, now, ended: ev.type === 'end' ? 1 : 0 });
     }
+    if (hooks.cro) { try { hooks.cro.ingest(ev, s, now); } catch (e) { console.error('[cro]', e.message); } }
 
     if (ev.type === 'conv') {
       const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};

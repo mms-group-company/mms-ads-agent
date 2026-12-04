@@ -15,6 +15,7 @@ const vnHour = (ms = Date.now()) => new Date(ms + 7 * 3600_000).getUTCHours();
 export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = '', label = '' }) {
   const enabled = () => !!(config.telegram.botToken && config.telegram.chatId);
   let rules = null; // quy tắc tự động (gắn sau)
+  let sales = null; // đội sale (gắn sau)
 
   async function call(method, body, token = config.telegram.botToken) {
     let res;
@@ -113,6 +114,15 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       }).catch(() => {});
       return ok();
     }
+    if (act === 'fu' && sales) {
+      const text = sales.followupDone(Number(ip), who);
+      await call('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});
+      await call('editMessageText', {
+        chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
+        text: `${q.message.text ? esc(q.message.text) : ''}\n\n📞 <b>${esc(text)}</b>${who ? ` — ${esc(who)}` : ''}`,
+      }).catch(() => {});
+      return ok();
+    }
     if (act === 'ra' && rules) {
       const r = await rules.decide(Number(ip), arg === 'ap' ? 'approve' : 'reject');
       await call('answerCallbackQuery', { callback_query_id: q.id, text: r.message.slice(0, 190) }).catch(() => {});
@@ -183,6 +193,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
         l.email ? `✉️ ${esc(l.email)}` : null,
         l.message ? `📝 ${esc(l.message.slice(0, 400))}` : null,
         extra ? `📋 ${extra}` : null,
+        l.assigned_to ? `👤 Giao cho: <b>${esc(l.assigned_to)}</b>${sales?.repTag(l.assigned_to) ? ' ' + esc(sales.repTag(l.assigned_to)) : ''}` : null,
         `📍 ${esc(channelOf(l))}${camp ? ` · ${esc(camp)}` : ''}${kw ? ` · từ khóa "${esc(kw)}"` : ''}`,
         `${icon} Chất lượng: <b>${QUALITY[l.quality]}</b>${reasons.length ? '\n' + reasons.slice(0, 4).map((r) => '• ' + esc(r)).join('\n') : ''}`,
         dashUrl() ? `<a href="${esc(dashUrl())}/leads">Mở danh sách lead</a>` : null,
@@ -256,7 +267,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
 
   async function tick() {
     if (!enabled()) return;
-    try { await flushLeads(); await flushFlags(); await flushRules(); await flushAnomalies(); await maybeDaily(); }
+    try { await flushLeads(); await flushFlags(); await flushRules(); await flushAnomalies(); await maybeDaily(); if (sales) await sales.tick(); }
     catch (e) { console.error('[telegram]', e.message); }
   }
 
@@ -270,5 +281,5 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   }
 
   return { enabled, status, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, dailyText, tick, start, flushFlags, flushLeads, flushRules,
-    dashUrl, setRules: (r) => { rules = r; } };
+    dashUrl, setRules: (r) => { rules = r; }, setSales: (s) => { sales = s; } };
 }

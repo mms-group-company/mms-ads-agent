@@ -439,30 +439,52 @@ const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'
 // nếu không quảng cáo sẽ ngừng chạy ở giờ không có lịch)
 export function scheduleSegments(ranges, modifier) {
   const segs = []; let h = 0;
-  for (const [s, e] of [...ranges].sort((a, b) => a[0] - b[0])) {
+  for (const r of [...ranges].sort((a, b) => a[0] - b[0])) {
+    const [s, e] = r;
     if (s > h) segs.push({ start: h, end: s, mod: null });
-    segs.push({ start: s, end: e, mod: modifier }); h = e;
+    segs.push({ start: s, end: e, mod: r[2] ?? modifier }); h = e;
   }
   if (h < 24) segs.push({ start: h, end: 24, mod: null });
   return segs;
 }
 
-export async function setAdScheduleBids(ranges, modifier) {
+// ranges: [[giờ bắt đầu, giờ kết thúc, hệ số?]...]. owned: chiến dịch Ads Guard từng đặt lịch → được thay lịch cũ.
+// Chiến dịch Sếp tự đặt lịch thì bỏ qua để không làm hỏng lịch của Sếp.
+export async function setAdScheduleBids(ranges, modifier, owned = []) {
   const camps = (await adsQuery("SELECT campaign.id, campaign.name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'"))
     .filter((c) => c.campaign.advertisingChannelType === 'SEARCH');
   if (!camps.length) return { ok: false, message: 'Không có chiến dịch Search đang chạy' };
-  const withSchedule = new Set((await adsQuery("SELECT campaign.id FROM campaign_criterion WHERE campaign_criterion.type = 'AD_SCHEDULE'")).map((r) => String(r.campaign.id)));
+  const crit = await adsQuery("SELECT campaign.id, campaign_criterion.resource_name FROM campaign_criterion WHERE campaign_criterion.type = 'AD_SCHEDULE'");
+  const withSchedule = new Map();
+  for (const r of crit) { const id = String(r.campaign.id); if (!withSchedule.has(id)) withSchedule.set(id, []); withSchedule.get(id).push(r.campaignCriterion.resourceName); }
+  const own = new Set(owned.map(String));
   const segs = scheduleSegments(ranges, modifier);
-  const ops = [], skipped = [];
+  const ops = [], skipped = [], touched = [];
   for (const c of camps) {
     const id = String(c.campaign.id);
-    if (withSchedule.has(id)) { skipped.push(c.campaign.name); continue; }
+    if (withSchedule.has(id)) {
+      if (!own.has(id)) { skipped.push(c.campaign.name); continue; }
+      for (const rn of withSchedule.get(id)) ops.push({ remove: rn });
+    }
+    touched.push(id);
     for (const d of DAYS) for (const sg of segs) {
       ops.push({ create: { campaign: `customers/${config.ads.customerId}/campaigns/${id}`,
-        adSchedule: { dayOfWeek: d, startHour: sg.start, startMinute: 'ZERO', endHour: sg.end, endMinute: 'ZERO' }, ...(sg.mod ? { bidModifier: sg.mod } : {}) } });
+        adSchedule: { dayOfWeek: d, startHour: sg.start, startMinute: 'ZERO', endHour: sg.end, endMinute: 'ZERO' }, ...(sg.mod && sg.mod !== 1 ? { bidModifier: sg.mod } : {}) } });
     }
   }
   if (ops.length) await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: ops }, adsHeaders());
-  const done = camps.length - skipped.length;
-  return { ok: done > 0, message: `Đã đặt lịch giảm giá thầu trên ${done} chiến dịch (Google Ads API)` + (skipped.length ? `; bỏ qua vì đã có lịch quảng cáo riêng: ${skipped.join(', ')}` : '') };
+  return { ok: touched.length > 0, campaigns: touched,
+    message: `Đã đặt lịch giá thầu theo giờ trên ${touched.length} chiến dịch (Google Ads API)` + (skipped.length ? `; bỏ qua vì đã có lịch quảng cáo riêng: ${skipped.join(', ')}` : '') };
+}
+
+// Đổi ngân sách ngày của 1 chiến dịch (không đụng ngân sách dùng chung nhiều chiến dịch)
+export async function setCampaignBudget(campaignId, amount) {
+  const r = (await adsQuery(`SELECT campaign.name, campaign_budget.resource_name, campaign_budget.amount_micros, campaign_budget.explicitly_shared
+    FROM campaign WHERE campaign.id = ${Number(campaignId)}`))[0];
+  if (!r) return { ok: false, message: 'Không tìm thấy chiến dịch' };
+  if (r.campaignBudget.explicitlyShared) return { ok: false, message: 'Chiến dịch dùng ngân sách chung với chiến dịch khác — Sếp đổi tay trong Google Ads để tránh ảnh hưởng chiến dịch khác' };
+  await gfetch(`${adsBase()}/campaignBudgets:mutate`, {
+    operations: [{ update: { resourceName: r.campaignBudget.resourceName, amountMicros: String(Math.round(amount) * 1_000_000) }, updateMask: 'amount_micros' }],
+  }, adsHeaders());
+  return { ok: true, message: `Đã đổi ngân sách "${r.campaign.name}" ${Math.round(Number(r.campaignBudget.amountMicros) / 1e6).toLocaleString('vi-VN')} ₫ → ${Math.round(amount).toLocaleString('vi-VN')} ₫/ngày (Google Ads API)` };
 }

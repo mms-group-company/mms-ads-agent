@@ -9,7 +9,8 @@
   'use strict';
   var script = document.currentScript || document.querySelector('script[src*="/t.js"]');
   if (!script) return;
-  var ENDPOINT = script.src.replace(/\/t\.js.*$/, '') + '/collect';
+  var BASE = script.src.replace(/\/t\.js.*$/, ''), ENDPOINT = BASE + '/collect';
+  var CFG = /*__AG_CFG__*/null || {}; // cấu hình do máy chủ chèn: A/B, tiêu đề theo từ khóa, nút liên hệ, số điện thoại
   var AUTO = script.getAttribute('data-auto') !== '0';
   var IDLE = 30 * 60 * 1000;
 
@@ -56,7 +57,28 @@
   var mm = 0;
   addEventListener('mousemove', function () { if (++mm % 5 === 0) b.mouse_moves++; }, { passive: true });
   addEventListener('keydown', function () { b.key_presses++; }, { passive: true });
-  addEventListener('click', function () { b.clicks++; }, { passive: true });
+  // Bản đồ bấm: vị trí (phần nghìn chiều rộng/cao trang) + tên phần tử; ô nhập chỉ lấy tên ô, không lấy nội dung
+  var clk = [], fev = [], recent = [];
+  function docH() { return Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0, 1); }
+  function isAction(el) { return !!(el.closest && el.closest('a,button,input,select,textarea,label,summary,[onclick],[role=button],[role=link],[role=tab]')); }
+  function labelOf(el) {
+    var t = (el.closest && el.closest('a,button,[role=button],img,h1,h2,h3,label,input,select,textarea')) || el, tag = t.tagName.toLowerCase(), x = '';
+    if (tag === 'img') x = t.getAttribute('alt') || (t.getAttribute('src') || '').split('/').pop().split('?')[0];
+    else if (/^(input|select|textarea)$/.test(tag)) x = t.getAttribute('name') || t.getAttribute('placeholder') || t.type || '';
+    else { x = (t.innerText || t.textContent || '').replace(/\s+/g, ' ').trim(); if (x.length > 40 && !/^(a|button|h1|h2|h3|label)$/.test(tag)) x = ''; }
+    if (!x) x = t.id ? '#' + t.id : (typeof t.className === 'string' && t.className.trim() ? '.' + t.className.trim().split(/\s+/)[0] : '');
+    return (tag + ' ' + x).slice(0, 60);
+  }
+  addEventListener('click', function (e) {
+    b.clicks++;
+    var el = e.target;
+    if (!el || el.nodeType !== 1 || clk.length >= 40 || (el.closest && el.closest('[data-ag-w]'))) return;
+    var W = Math.max(document.documentElement.scrollWidth, innerWidth, 1), H = docH(), t = Date.now();
+    recent = recent.filter(function (c) { return t - c.t < 1000 && Math.abs(c.x - e.pageX) < 30 && Math.abs(c.y - e.pageY) < 30; });
+    recent.push({ t: t, x: e.pageX, y: e.pageY });
+    if (recent.length > 3) return; // bấm liên tục: chỉ ghi 1 lần
+    clk.push({ x: Math.round(e.pageX / W * 1000), y: Math.round(e.pageY / H * 1000), h: H, l: labelOf(el), i: isAction(el) ? 1 : 0, r: recent.length === 3 ? 1 : 0 });
+  }, { passive: true, capture: true });
   addEventListener('touchstart', function () { b.touches++; }, { passive: true });
   addEventListener('scroll', function () {
     var h = document.documentElement.scrollHeight - innerHeight;
@@ -67,20 +89,56 @@
     var data = { type: type, sid: sid, pid: pid, vid: vid, url: location.href, t: Date.now(), duration_ms: Date.now() - start };
     for (var k in b) data[k] = b[k];
     for (var e in extra || {}) data[e] = extra[e];
+    if (clk.length) { data.clk = clk; clk = []; }
+    if (fev.length) { data.fev = fev; fev = []; }
     var body = JSON.stringify(data);
     if (navigator.sendBeacon && navigator.sendBeacon(ENDPOINT, new Blob([body], { type: 'text/plain' }))) return;
     try { fetch(ENDPOINT, { method: 'POST', body: body, keepalive: true, mode: 'cors', headers: { 'content-type': 'text/plain' } }); } catch (x) { }
   }
 
+  // ---- Đổi chữ trên trang (A/B, tiêu đề theo từ khóa): chỉ đặt textContent, không chèn HTML ----
+  var PATH = location.pathname.replace(/\/+$/, '') || '/';
+  function pageMatch(p) {
+    if (!p || p === '*') return true;
+    p = p.replace(/\/+$/, '') || '/';
+    return p.slice(-1) === '*' ? PATH.indexOf(p.slice(0, -1).replace(/\/+$/, '')) === 0 : PATH === p;
+  }
+  function setText(sel, txt) {
+    function apply() {
+      try { var els = document.querySelectorAll(sel); for (var i = 0; i < els.length; i++) if (els[i].getAttribute('data-ag-t') !== txt) { els[i].textContent = txt; els[i].setAttribute('data-ag-t', txt); } } catch (x) { }
+    }
+    apply();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
+    try { var mo = new MutationObserver(apply); mo.observe(document.documentElement, { childList: true, subtree: true }); setTimeout(function () { mo.disconnect(); }, 5000); } catch (x) { }
+  }
+  var ab = {}, hasAb = false;
+  (CFG.ab || []).forEach(function (t) {
+    if (!pageMatch(t.p)) return;
+    var v = t.w != null ? t.w : parseInt(hash(vid + '|' + t.id), 16) % t.v.length; // cố định theo thiết bị
+    if (t.w == null) { ab[t.id] = v; hasAb = true; }
+    if (t.v[v] != null) setText(t.s, t.v[v]);
+  });
+  // Tiêu đề theo từ khóa khách tìm (utm_term={keyword} trong mẫu theo dõi của Google Ads)
+  var term = params.get('utm_term') || params.get('kw') || params.get('keyword') || store('_ag_kw') || '';
+  term = String(term).toLowerCase().replace(/[+_]/g, ' ').replace(/[^0-9a-z\u00c0-\u024f\u1e00-\u1eff\s]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (term) store('_ag_kw', term);
+  (CFG.dki || []).forEach(function (r) {
+    if (!term || !pageMatch(r.p)) return;
+    var txt = null;
+    for (var i = 0; i < (r.m || []).length && txt == null; i++) if (term.indexOf(r.m[i][0]) >= 0) txt = r.m[i][1];
+    if (txt == null && r.t && (CFG.kw || []).indexOf(term) >= 0) txt = r.t.replace('{kw}', term.charAt(0).toUpperCase() + term.slice(1));
+    if (txt != null) setText(r.s, txt);
+  });
+
   send('pv', {
     new_session: !!newSession, gclid: gclid, gbraid: gbraid, wbraid: wbraid, utm: utm,
     referrer: document.referrer, fingerprint: fingerprint(), webdriver: !!navigator.webdriver,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '', language: navigator.language || '',
-    screen: screen.width + 'x' + screen.height
+    screen: screen.width + 'x' + screen.height, ab: hasAb ? ab : undefined
   });
   var hb = setInterval(function () { send('hb'); store('_ag_last', String(Date.now())); }, 15000);
   setTimeout(function () { clearInterval(hb); }, 10 * 60 * 1000);
-  addEventListener('pagehide', function () { send('end'); });
+  addEventListener('pagehide', function () { flushForms(); send('end'); });
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') send('hb'); });
 
   // ---- Chuyển đổi ----
@@ -133,13 +191,127 @@
       }
     }, true);
     document.addEventListener('click', function (e) {
-      var a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
+      var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.closest('[data-ag-w]')) return;
       var h = a.getAttribute('href');
       if (/^tel:/i.test(h)) conversion('call_click', { meta: { tel: h.slice(4) } });
       else if (/zalo\.me|zalo:\/\//i.test(h)) conversion('zalo_click');
       else if (/m\.me\/|messenger\.com/i.test(h)) conversion('messenger_click');
     }, true);
   }
+
+  // ---- Bỏ dở form: chỉ ghi TÊN ô khách dừng lại và số ô đã điền, không lấy nội dung ----
+  var forms = {};
+  function formKey(f) { return String(f.id || f.getAttribute('name') || f.getAttribute('action') || 'form').slice(0, 80); }
+  function fieldKey(el) {
+    var l = '';
+    if (el.id) { try { var lb = document.querySelector('label[for="' + el.id.replace(/["\\]/g, '') + '"]'); if (lb) l = lb.textContent; } catch (x) { } }
+    if (!l && el.closest) { var pl = el.closest('label'); if (pl) l = pl.textContent; }
+    l = l || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.name || el.id || el.type || el.tagName;
+    return String(l).replace(/\s+/g, ' ').trim().slice(0, 40);
+  }
+  function filled(f) { var n = 0, els = f.elements || []; for (var i = 0; i < els.length; i++) { var el = els[i]; if (!/^(submit|button|hidden|reset|image|checkbox|radio)$/i.test(el.type || '') && el.value) n++; } return n; }
+  document.addEventListener('focusin', function (e) {
+    var el = e.target, f = el && el.form;
+    if (!f || f.closest('[data-ag-w]') || /^(submit|button|hidden|reset|image)$/i.test(el.type || '')) return;
+    var k = formKey(f);
+    if (!forms[k]) { forms[k] = { f: f, done: false }; fev.push({ n: 'form_start', f: k }); }
+    forms[k].last = fieldKey(el);
+  }, true);
+  document.addEventListener('submit', function (e) {
+    var f = e.target; if (!f || !f.tagName || f.closest('[data-ag-w]')) return;
+    var k = formKey(f);
+    if (forms[k]) forms[k].done = true;
+    fev.push({ n: 'form_submit', f: k });
+  }, true);
+  function flushForms() {
+    for (var k in forms) if (!forms[k].done && !forms[k].sent) { forms[k].sent = true; fev.push({ n: 'form_abandon', f: k, fld: forms[k].last, c: filled(forms[k].f) }); }
+  }
+
+  // ---- Số điện thoại theo nguồn / theo lượt click quảng cáo (theo dõi cuộc gọi) ----
+  var NUM = null;
+  function srcOf() {
+    if (gclid || gbraid || wbraid || getCookie('_ag_gclid') || /cpc|ppc|paid/i.test(utm.utm_medium || '')) return 'ads';
+    var r = document.referrer + ' ' + (utm.utm_source || '');
+    if (/facebook|fb\.|instagram|zalo|tiktok|youtube/i.test(r)) return 'social';
+    if (/google\.|bing\.|coccoc|yahoo/i.test(r)) return 'organic';
+    return 'direct';
+  }
+  function swapNumber(to) {
+    var main = String(CFG.num.main).replace(/\D/g, '').replace(/^84/, '0');
+    if (!to || !main || to === main) return;
+    var core = main.replace(/^0/, '').split('').join('[\\s.\\-]?');
+    var re = new RegExp('(?:\\+?84[\\s.\\-]?|0)' + core + '(?!\\d)', 'g');
+    var pretty = to.replace(/^(\d{4})(\d{3})(\d+)$/, '$1 $2 $3');
+    function run() {
+      try {
+        var links = document.querySelectorAll('a[href^="tel:"]');
+        for (var i = 0; i < links.length; i++) { var h = links[i].getAttribute('href'); if (h.replace(/\D/g, '').replace(/^84/, '0') === main) links[i].setAttribute('href', 'tel:' + to); }
+        var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), n, hits = [];
+        while ((n = w.nextNode())) { re.lastIndex = 0; if (re.test(n.nodeValue) && !/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName)) hits.push(n); }
+        for (var j = 0; j < hits.length; j++) hits[j].nodeValue = hits[j].nodeValue.replace(re, pretty);
+      } catch (x) { }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    try { var mo = new MutationObserver(function () { mo.disconnect(); run(); mo.observe(document.body, { childList: true, subtree: true }); });
+      var start = function () { mo.observe(document.body, { childList: true, subtree: true }); setTimeout(function () { mo.disconnect(); }, 8000); };
+      if (document.body) start(); else document.addEventListener('DOMContentLoaded', start); } catch (x) { }
+  }
+  if (CFG.num) {
+    var src = srcOf(), saved = store('_ag_num');
+    if (saved) { NUM = saved; swapNumber(NUM); }
+    else if (CFG.num.sess && src === 'ads') {
+      try {
+        fetch(BASE + '/num?sid=' + encodeURIComponent(sid) + '&g=' + encodeURIComponent(gclid || getCookie('_ag_gclid') || ''), { mode: 'cors' })
+          .then(function (r) { return r.json(); }).then(function (j) { if (j && j.n) { NUM = j.n; store('_ag_num', NUM); swapNumber(NUM); } }).catch(function () { });
+      } catch (x) { }
+    } else if (CFG.num.src && CFG.num.src[src]) { NUM = CFG.num.src[src]; store('_ag_num', NUM); swapNumber(NUM); }
+  }
+
+  // ---- Nút liên hệ nổi (Gọi / Zalo / Form), đổi theo giờ làm việc ----
+  function widget(w) {
+    if (!document.body) return document.addEventListener('DOMContentLoaded', function () { widget(w); });
+    var d = new Date(Date.now() + 7 * 3600000), hr = w.hours || { start: 0, end: 24, days: [0, 1, 2, 3, 4, 5, 6] };
+    var open = hr.days.indexOf(d.getUTCDay()) >= 0 && d.getUTCHours() >= hr.start && d.getUTCHours() < hr.end;
+    var right = w.pos !== 'left', box = document.createElement('div');
+    box.setAttribute('data-ag-w', '1');
+    box.style.cssText = 'position:fixed;bottom:16px;' + (right ? 'right' : 'left') + ':16px;z-index:2147483000;display:flex;flex-direction:column;gap:10px;align-items:' + (right ? 'flex-end' : 'flex-start') + ';font:600 14px/1.3 system-ui,Arial,sans-serif';
+    function btn(label, bg, href, name) {
+      var a = document.createElement('a');
+      a.textContent = label; a.setAttribute('data-ag-w', '1');
+      if (href) { a.href = href; if (/^https?:/.test(href)) a.target = '_blank'; } else a.href = '#';
+      a.style.cssText = 'display:block;padding:11px 16px;border-radius:999px;color:#fff;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;background:' + bg;
+      a.addEventListener('click', function () { fev.push({ n: 'widget', f: name }); if (name === 'widget_call' || name === 'widget_zalo') conversion(name, { meta: { open: open } }); else send('hb'); });
+      return a;
+    }
+    var phone = NUM || w.phone;
+    if (phone && (open || !w.offCall)) box.appendChild(btn('📞 ' + (w.phoneLabel || 'Gọi ngay'), w.color, 'tel:' + phone, 'widget_call'));
+    if (w.zalo) box.appendChild(btn('💬 Zalo', '#0068ff', w.zalo, 'widget_zalo'));
+    if (w.form && open) {
+      var link = /^(https?:|\/)/.test(w.form), fb = btn('📝 ' + (w.formLabel || 'Nhận tư vấn'), '#333', link ? w.form : null, 'widget_form');
+      if (!link) fb.addEventListener('click', function (e) { e.preventDefault(); try { var t = document.querySelector(w.form); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); var i = t.querySelector('input,textarea'); if (i) i.focus(); } } catch (x) { } });
+      box.appendChild(fb);
+    }
+    if (!open && w.cb) {
+      var panel = document.createElement('div'), opened = 0;
+      panel.style.cssText = 'display:none;background:#fff;color:#222;padding:12px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);width:240px;font-weight:400';
+      var p1 = document.createElement('div'); p1.textContent = 'Ngoài giờ làm việc. Để lại số, chúng tôi gọi lại ngay đầu giờ.'; p1.style.marginBottom = '8px';
+      function inp(ph, type) { var i = document.createElement('input'); i.placeholder = ph; i.type = type || 'text'; i.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin:0 0 8px;padding:9px;border:1px solid #ccc;border-radius:8px;font:14px system-ui,Arial'; return i; }
+      var nm = inp('Tên của bạn'), ph = inp('Số điện thoại', 'tel'), go = document.createElement('button');
+      go.type = 'button'; go.textContent = 'Gửi'; go.style.cssText = 'width:100%;padding:10px;border:0;border-radius:8px;color:#fff;font:600 14px system-ui,Arial;cursor:pointer;background:' + w.color;
+      go.addEventListener('click', function () {
+        if (!/\d{9,}/.test(ph.value.replace(/\D/g, ''))) { ph.style.borderColor = '#e53935'; ph.focus(); return; }
+        fev.push({ n: 'widget', f: 'widget_callback' });
+        conversion('widget_callback', { lead: { name: nm.value.slice(0, 120), phone: ph.value.slice(0, 40), form: 'ag-callback', fill_ms: Date.now() - opened } });
+        panel.textContent = '✅ Đã nhận! Chúng tôi sẽ gọi lại sớm.';
+      });
+      panel.appendChild(p1); panel.appendChild(nm); panel.appendChild(ph); panel.appendChild(go);
+      var cbb = btn('🌙 ' + w.cb, '#5b3cc4', null, 'widget_cb_open');
+      cbb.addEventListener('click', function (e) { e.preventDefault(); opened = opened || Date.now(); panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; });
+      box.appendChild(panel); box.appendChild(cbb);
+    }
+    if (box.childNodes.length) document.body.appendChild(box);
+  }
+  if (CFG.wg && pageMatch(CFG.wg.p)) widget(CFG.wg);
 
   var q = (window.adsGuard && window.adsGuard.q) || [];
   window.adsGuard = function (cmd, a, b2) {

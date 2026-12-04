@@ -139,7 +139,10 @@ export function makeLeads(db, hooks = {}) {
       set.status = b.status;
       if (b.status === 'won' && l.status !== 'won') { set.won_at = now; set.won_uploaded = 0; set.won_upload_error = null; }
       if (b.status !== 'won' && l.status === 'won' && l.won_uploaded !== 1) { set.won_at = null; }
+      // Lần đầu sale xử lý lead (gọi / chốt / không mua) → tính thời gian phản hồi
+      if (b.status !== 'new' && !l.contacted_at) set.contacted_at = now;
     }
+    if (b.assigned_to !== undefined) set.assigned_to = str(b.assigned_to, 60);
     if (b.value !== undefined) {
       // VND không có số lẻ: "15.000.000", "15,000,000 đ" → 15000000
       const v = typeof b.value === 'number' ? b.value : Number(String(b.value).replace(/[^\d]/g, '') || 0);

@@ -118,6 +118,22 @@
           <p class="muted small" style="margin:6px 0 0" id="fraudNow"></p>
           <p class="note warn small" style="margin:8px 0 0">Lưu ý: chiến dịch dùng giá thầu tự động (Tối đa hóa chuyển đổi, CPA/ROAS mục tiêu) thì Google <b>bỏ qua</b> điều chỉnh giá thầu theo giờ/thiết bị (chỉ áp dụng mức −100%). Chiến dịch đã có lịch quảng cáo riêng sẽ được bỏ qua để không làm hỏng lịch của Sếp.</p>
         </div>
+        <div class="rule">
+          <div class="head"><h3>4. Chiến dịch lãi nhưng hết ngân sách → tăng ngân sách</h3><select data-r="scale.mode"></select></div>
+          <label>Xét <input type="number" data-r="scale.days" min="7" max="90"> ngày</label>
+          <label>ROAS thật (doanh thu chốt / chi phí) ≥ <input type="number" step="0.5" data-r="scale.minRoas" min="1" max="50" style="width:80px"></label>
+          <label>Tăng mỗi lần <input type="number" data-r="scale.step" min="5" max="50"> %</label>
+          <label>Ngân sách tối đa <input class="money" type="text" inputmode="numeric" data-r="scale.maxBudget" placeholder="Không giới hạn"> ₫/ngày</label>
+          <p class="muted small" style="margin:6px 0 0">Chỉ đề xuất khi chiến dịch <b>đang bị giới hạn ngân sách</b> (mất ≥10% hiển thị do ngân sách, hoặc tiêu hết ngân sách ≥3/7 ngày). Chưa có doanh thu đơn chốt thì dùng CPA thấp hơn 30% so với trung bình. Tối đa 1 lần/tuần mỗi chiến dịch. Không đụng ngân sách dùng chung.</p>
+        </div>
+        <div class="rule">
+          <div class="head"><h3>5. Giờ vàng ra lead → tăng giá thầu</h3><select data-r="golden.mode"></select></div>
+          <label>Xét <input type="number" data-r="golden.days" min="14" max="90"> ngày</label>
+          <label>Tỷ lệ ra lead ≥ <input type="number" data-r="golden.lift" min="120" max="500"> % trung bình</label>
+          <label>tối thiểu <input type="number" data-r="golden.minLeads" min="3" max="1000"> lead/giờ</label>
+          <label>Tăng giá thầu <input type="number" data-r="golden.boost" min="5" max="50"> %</label>
+          <p class="muted small" style="margin:6px 0 0">Gộp chung 1 lịch với quy tắc 3: giờ vàng tăng giá thầu, giờ nhiều click ảo giảm giá thầu, các giờ khác giữ nguyên. Lịch được cập nhật tối đa 1 lần/tuần khi giờ vàng thay đổi; chỉ thay lịch do Ads Guard đặt, không đụng lịch Sếp tự đặt. Cần Google Ads Script bản 5 hoặc Google Ads API.</p>
+        </div>
       </div>
       <div class="row" style="margin-top:12px"><button class="primary" id="saveRules">Lưu cài đặt</button></div>
     </div>
@@ -162,7 +178,7 @@
     <div class="card" style="margin-top:16px">
       <h2>Mức cạnh tranh của Sếp (tự động, 7 ngày so với 7 ngày trước)</h2>
       <div class="tbl"><table><thead><tr><th>Chiến dịch Search</th><th class="num">Tỷ lệ hiển thị</th><th class="num">Mất do xếp hạng</th><th class="num">Mất do ngân sách</th><th class="num">CPC</th><th>Tín hiệu</th></tr></thead><tbody id="pressure"></tbody></table></div>
-      <p class="muted small">"Mất do xếp hạng" tăng = đối thủ trả giá cao hơn hoặc quảng cáo tốt hơn. Số liệu lấy tự động qua Google Ads Script (bản 4) hoặc Google Ads API.</p>
+      <p class="muted small">"Mất do xếp hạng" tăng = đối thủ trả giá cao hơn hoặc quảng cáo tốt hơn. Số liệu lấy tự động qua Google Ads Script (bản 4 trở lên) hoặc Google Ads API.</p>
     </div>
   </section>
 
@@ -221,7 +237,7 @@ const loaded = {};
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
 // ---------- Quy tắc ----------
-const KIND = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Giảm giá thầu theo khung giờ' };
+const KIND = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch' };
 const ST = { pending: ['Chờ duyệt', 'b-amber'], approved: ['Đã duyệt, chờ thực hiện', 'b-blue'], done: ['Đã làm', 'b-green'], failed: ['Lỗi', 'b-red'], rejected: ['Bỏ qua', 'b-muted'], expired: ['Hết hạn', 'b-muted'] };
 const badge = (s) => `<span class="badge ${ST[s]?.[1] || 'b-muted'}">${ST[s]?.[0] || s}</span>`;
 const moneyIn = (v) => (v ? nf.format(v) : '');
@@ -302,7 +318,7 @@ function renderComp(d) {
   const chg = (a, b) => (a === null || b === null || b === undefined) ? '' : `<div class="muted small">tuần trước ${pct(b)}</div>`;
   $('#pressure').innerHTML = d.pressure.length ? d.pressure.map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${pct(p.is)}${chg(p.is, p.prevIs)}</td><td class="num">${pct(p.rank)}${chg(p.rank, p.prevRank)}</td>
       <td class="num">${pct(p.budget)}</td><td class="num">${p.cpc ? money(p.cpc) : '–'}${p.cpcOld ? `<div class="muted small">tuần trước ${money(p.cpcOld)}</div>` : ''}</td><td>${sig(p)}</td></tr>`).join('')
-    : '<tr><td colspan="6" class="empty">Chưa có số liệu. Cần chiến dịch Search và Google Ads Script bản 4 (hoặc Google Ads API).</td></tr>';
+    : '<tr><td colspan="6" class="empty">Chưa có số liệu. Cần chiến dịch Search và Google Ads Script bản 4 trở lên (hoặc Google Ads API).</td></tr>';
 }
 async function loadComp(scope) { renderComp(await api('/api/competitors' + (scope !== undefined ? '?scope=' + encodeURIComponent(scope) : ''))); }
 $('#scopeSel').onchange = (e) => loadComp(e.target.value);

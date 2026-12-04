@@ -15,19 +15,21 @@ import { healthSummary } from './monitor.js';
 import { makeWorkspace } from './workspace.js';
 import { makeClients } from './clients.js';
 import { makeAgency } from './agency.js';
+import crypto from 'node:crypto';
+import { readValues, validateValues, suggestValues } from './values.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html') };
 
-export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, autoSync = false, background = true } = {}) {
+export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
   const auth = makeAuth(rootSettings);
   onAdsVersionDetected((v) => rootSettings.set({ 'ads.apiVersion': v }));
-  const opts = { monitorFetch: monitorFetch || null, aiFetch: aiFetch || null, background: background && !monitorFetch };
+  const opts = { monitorFetch: monitorFetch || null, aiFetch: aiFetch || null, webFetch: webFetch || null, background: background && !monitorFetch };
   const root = makeWorkspace({ id: 0, slug: '', db, settings: rootSettings, ...opts });
   const clients = makeClients({ rootDb: db, rootDbPath: db.path || ':memory:', root, rootSettings, ...opts, onCreate: (ws) => { if (autoSync) ws.startSync(); } });
   if (autoSync) root.startSync();
@@ -112,13 +114,34 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   }), { clients, root, agency });
 
   async function handleWs(ws, req, res, url) {
-    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai } = ws;
+    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience } = ws;
     const db = ws.db, admin = adminOf(ws), pages = wsPages(ws);
     {
       // ----- Công khai: script + thu sự kiện -----
       if (req.method === 'GET' && url.pathname === '/t.js') {
-        res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600', 'access-control-allow-origin': '*' });
-        return res.end(TRACKER);
+        // Chèn cấu hình (A/B, tiêu đề theo từ khóa, nút liên hệ, số điện thoại) vào mã theo dõi; trình duyệt giữ 5 phút
+        const cfg = JSON.stringify(cro.trackerConfig()).replace(/</g, '\\u003c');
+        res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
+        return res.end(String(TRACKER).replace('/*__AG_CFG__*/null', () => cfg));
+      }
+      // Số điện thoại riêng cho lượt click quảng cáo (theo dõi cuộc gọi)
+      if (req.method === 'GET' && url.pathname === '/num') {
+        const ip = clientIp(req), n = (rate.get(ip) || 0) + 1; rate.set(ip, n);
+        res.setHeader('access-control-allow-origin', '*');
+        if (n > 120) return json(res, 429, {});
+        return json(res, 200, { n: calls.lease(url.searchParams.get('sid'), url.searchParams.get('g')) });
+      }
+      // Tổng đài báo cuộc gọi về (khóa bí mật nằm trong đường dẫn)
+      const hk = /^\/hook\/call\/([\w-]{10,})$/.exec(url.pathname);
+      if (hk) {
+        const want = Buffer.from(calls.key() || ''), got = Buffer.from(hk[1]);
+        if (!want.length || want.length !== got.length || !crypto.timingSafeEqual(want, got)) return json(res, 403, { error: 'Sai khóa' });
+        let body = Object.fromEntries(url.searchParams);
+        if (req.method === 'POST') {
+          const raw = await readBody(req, 65_536);
+          try { body = { ...body, ...JSON.parse(raw) }; } catch { body = { ...body, ...Object.fromEntries(new URLSearchParams(raw)) }; }
+        }
+        try { return json(res, 200, calls.webhook(body)); } catch (e) { return json(res, 400, { error: e.message }); }
       }
       if (url.pathname === '/collect') {
         if (req.method === 'OPTIONS') { cors(req, res); res.setHeader('access-control-allow-methods', 'POST'); res.setHeader('access-control-allow-headers', 'content-type'); res.writeHead(204); return res.end(); }
@@ -197,6 +220,54 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const b = JSON.parse(await readBody(req) || '{}');
         competitors.remove(String(b.period_start || ''), String(b.period_end || ''), String(b.scope || ''));
         return json(res, 200, competitors.analysis(null));
+      }
+      // ----- Chuyển đổi: sale, giá trị, phễu, bản đồ click, trang đích, A/B, nút liên hệ, cuộc gọi, remarketing -----
+      if (req.method === 'GET' && url.pathname === '/convert') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.convert()); }
+      if (url.pathname.startsWith('/api/cv/')) {
+        const p = url.pathname.slice(8), q = url.searchParams;
+        const days = Math.min(180, Math.max(1, Number(q.get('days')) || 30));
+        const body = async () => JSON.parse(await readBody(req) || '{}');
+        try {
+          if (req.method === 'GET') {
+            if (p === 'sales') return json(res, 200, sales.status());
+            if (p === 'values') return json(res, 200, { config: readValues(ws.settings), suggest: suggestValues(db), sync: { api: !!enabled.offlineConversions, script: ws.settings.get('offlineViaScript') === '1' } });
+            if (p === 'funnel') return json(res, 200, { funnel: cro.funnel(days, q.get('dim') || 'page'), forms: cro.forms(days) });
+            if (p === 'heat') return json(res, 200, q.get('page') ? cro.heat(q.get('page'), q.get('dev') === 'desktop' ? 'desktop' : 'mobile', days) : { pages: cro.heatPages(days) });
+            if (p === 'lp') return json(res, 200, lpaudit.status());
+            if (p === 'ab') return json(res, 200, { tests: abtest.list(), dki: cro.dki(), keywords: cro.topKeywords() });
+            if (p === 'widget') return json(res, 200, { config: cro.widget(), stats: cro.widgetStats(days), work: sales.config().work });
+            if (p === 'calls') return json(res, 200, calls.status(days));
+            if (p === 'audience') return json(res, 200, { lists: audience.summary() });
+            if (p === 'audience.csv') {
+              const r = audience.csv(q.get('list') || 'won', { hashed: q.get('hashed') !== '0' });
+              res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="khach-${q.get('list') || 'won'}-${new Date().toISOString().slice(0, 10)}.csv"` });
+              return res.end(r.text);
+            }
+          }
+          if (req.method === 'POST') {
+            if (p === 'sales') return json(res, 200, sales.saveConfig(await body()));
+            if (p === 'values') { ws.settings.set({ convValues: JSON.stringify(validateValues(await body(), readValues(ws.settings))) }); return json(res, 200, { config: readValues(ws.settings), suggest: suggestValues(db) }); }
+            if (p === 'lp/run') {
+              const b = await body();
+              let urls = null;
+              if (b.url) {
+                const u = new URL(String(b.url));
+                if (!/^https?:$/.test(u.protocol) || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[)/i.test(u.hostname) || !u.hostname.includes('.')) throw new Error('Địa chỉ trang không hợp lệ');
+                urls = [u.href];
+              }
+              return json(res, 200, { audits: await lpaudit.run({ trigger: 'manual', urls }), status: lpaudit.status() });
+            }
+            if (p === 'lp/settings') { const b = await body(); ws.settings.set({ lpWeekly: b.weekly ? '1' : '0' }); return json(res, 200, lpaudit.status()); }
+            if (p === 'ab') { abtest.create(await body()); return json(res, 200, { tests: abtest.list() }); }
+            const am = /^ab\/(\d+)\/(pause|resume|stop|winner|delete)$/.exec(p);
+            if (am) { abtest.update(Number(am[1]), am[2], await body()); return json(res, 200, { tests: abtest.list() }); }
+            if (p === 'dki') return json(res, 200, { dki: cro.saveDki(await body()) });
+            if (p === 'widget') return json(res, 200, { config: cro.saveWidget(await body()), stats: cro.widgetStats(days), work: sales.config().work });
+            if (p === 'calls') { calls.saveConfig(await body()); cro.invalidate(); return json(res, 200, calls.status(days)); }
+            if (p === 'calls/rotate') { calls.rotateKey(); return json(res, 200, calls.status(days)); }
+          }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
       }
       if (req.method === 'GET' && url.pathname === '/api/ai') return json(res, 200, ai.status());
       if (req.method === 'POST' && url.pathname === '/api/ai/settings') {

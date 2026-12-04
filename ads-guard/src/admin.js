@@ -175,7 +175,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
 
     // ----- Mọi thứ phía dưới cần đăng nhập -----
     const isApi = p.startsWith('/api/');
-    const adminPaths = ['/', '/dashboard', '/settings', '/leads', '/optimize', '/oauth/start', '/oauth/callback', '/chart.umd.js'];
+    const adminPaths = ['/', '/dashboard', '/settings', '/leads', '/optimize', '/convert', '/oauth/start', '/oauth/callback', '/chart.umd.js'];
     if (!isApi && !adminPaths.includes(p)) return false;
     if (!auth.isAuthed(req)) {
       if (isApi) json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' });

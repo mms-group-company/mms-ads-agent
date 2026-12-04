@@ -115,7 +115,7 @@ Cài đặt cũ (1 website) vẫn chạy như trước: website chính chính l�
 
 ## 3d. Tối ưu tự động: quy tắc, đối thủ, trợ lý AI
 
-Mở **🎯 Tối ưu** (`/optimize`) trên dashboard. Trang này cần **Google Ads Script bản 4**: nếu đang dùng bản cũ, vào
+Mở **🎯 Tối ưu** (`/optimize`) trên dashboard. Trang này cần **Google Ads Script bản 5**: nếu đang dùng bản cũ, vào
 Cài đặt → mục 5, sao chép mã mới và dán đè vào tập lệnh trong Google Ads (mỗi tài khoản / mỗi khách 1 lần).
 
 **Quy tắc tự động** (tab ⚙️). Mỗi quy tắc có 3 chế độ: *Tắt*, *Đề xuất, chờ duyệt* (mặc định) hoặc *Tự động*. Ở chế độ
@@ -129,6 +129,13 @@ Hệ thống kiểm tra mỗi 10 phút.
 3. **Khung giờ / thiết bị nhiều click ảo → giảm giá thầu** (mặc định giảm 30% khi tỷ lệ click ảo ≥40%, tối thiểu 20 click
    trong 14 ngày). Chiến dịch dùng giá thầu tự động (Tối đa hóa chuyển đổi, CPA/ROAS mục tiêu) sẽ bị Google bỏ qua
    điều chỉnh này. Chiến dịch đã có lịch quảng cáo riêng cũng được bỏ qua.
+4. **Chiến dịch có lãi bị giới hạn ngân sách → tăng ngân sách** (mặc định +20% mỗi lần). Điều kiện: chiến dịch mất hiển thị
+   do ngân sách ≥10% hoặc tiêu hết ngân sách ≥3 ngày trong tuần, **và** ROAS thật (doanh thu đơn đã chốt ÷ chi phí) ≥ mức Sếp đặt,
+   hoặc CPA thấp hơn 30% so với ngưỡng. Có thể đặt **trần ngân sách** để không bao giờ tăng quá mức đó. Ngân sách dùng chung
+   giữa nhiều chiến dịch sẽ không bị đổi.
+5. **Giờ vàng → tăng giá thầu** (mặc định +20%) cho các khung giờ có tỷ lệ ra lead ≥1,5 lần mức trung bình (cần ≥5 lead mỗi khung).
+   Quy tắc này gộp chung với quy tắc 3 thành 1 lịch giá thầu (Google cho tối đa 6 khung/ngày). Hệ thống chỉ thay lịch do chính
+   nó đặt, không đụng lịch Sếp tự cài.
 
 Có Google Ads API thì hành động chạy ngay. Nếu chỉ có Script, hành động chạy ở lần Script chạy tiếp theo (tối đa ~1 giờ).
 
@@ -152,6 +159,26 @@ Ngày mùng 2 hằng tháng, hệ thống nhắc tải file lên. Ngoài ra, **m
 - Chi phí khoảng **2.000–8.000 ₫ mỗi lần**, tức 10.000–30.000 ₫/tháng mỗi khách. Chi phí thực tế hiển thị trong tab.
 - Bảo mật: AI chỉ nhận số liệu quảng cáo tổng hợp, **không** nhận tên, SĐT, email, nội dung form hay IP của khách.
 - Bấm **Phân tích ngay** để chạy thử bất kỳ lúc nào. Bỏ chọn "Gửi phân tích mỗi sáng thứ Hai" để tắt.
+
+## 3e. Tối ưu chuyển đổi (trang 📈 Chuyển đổi)
+
+Mở **📈 Chuyển đổi** (`/convert`) trên dashboard. Mã t.js tự cập nhật (trình duyệt giữ tối đa 5 phút), **không cần gắn lại**.
+Quy tắc tăng ngân sách cần **Google Ads Script bản 5** (xem mục 3d).
+
+| Tab | Làm gì | Sếp cần cài |
+|---|---|---|
+| ☎️ Sale | Chia lead lần lượt cho từng sale. Lead mới chưa ai gọi sau 5 phút (chỉ tính giờ làm việc) thì Telegram nhắc sale, sau 15 phút thì báo quản lý. Lead đã gọi mà chưa chốt được nhắc gọi lại sau 1/3/7 ngày, kèm gợi ý câu nói. Có bảng xếp hạng sale: tốc độ gọi, tỷ lệ chốt, doanh thu. | Nhập tên sale + Telegram. Muốn gửi email cảm ơn khách thì cài email gửi (SMTP) ở **Khách hàng → Thương hiệu & email gửi báo cáo**. Mỗi email có sẵn dòng để khách từ chối nhận. |
+| 💰 Giá trị chuyển đổi | Gửi giá trị về Google Ads theo chất lượng lead: lead tốt, lead nghi ngờ, gọi, Zalo. Lead rác hoặc click ảo không gửi. Hệ thống chờ vài giờ để kịp chấm, rồi mới gửi. Google sẽ tối ưu ra lead tốt thay vì ra nhiều lead. | Chọn "Theo chất lượng lead". Nên chuyển chiến dịch sang **Tối đa hóa giá trị chuyển đổi** sau khi có ≥30 chuyển đổi. |
+| 🔻 Phễu & form | Đếm theo từng bước: truy cập → xem kỹ → tương tác → lead → hợp lệ → sale đã gọi → chốt. Chia theo trang, thiết bị, nguồn hoặc từ khóa. Chỉ ra **ô form làm khách bỏ dở**. Chỉ ghi tên ô, **không bao giờ lưu nội dung khách gõ** khi họ chưa gửi. | Không. |
+| 🔥 Bản đồ click | Cho biết khách bấm ở đâu, cuộn tới đâu, bấm vào chỗ không phải nút, và bấm liên tục vì bực. | Không. Trang có chặn hiển thị trong khung thì xem danh sách bên cạnh. |
+| 🧭 Trang đích AI | Mỗi thứ Ba (9h), hệ thống chấm điểm 3 trang nhận nhiều click quảng cáo nhất. Điểm dựa trên tốc độ (Google PageSpeed), nút gọi/Zalo, độ dài form, độ khớp từ khóa và yếu tố tạo niềm tin. Kết quả gửi Telegram kèm 3–5 việc cần sửa. | Có API key Anthropic (mục 3d) thì AI viết đề xuất, khoảng 2.000–6.000 ₫ mỗi trang. Không có key thì chấm theo luật, miễn phí. |
+| 🧪 A/B & tiêu đề | **A/B**: đổi chữ của tiêu đề, nút hoặc ưu đãi cho một nửa số khách để đo bản nào ra nhiều lead hơn. Khi chắc chắn ≥95% (đủ ≥200 lượt mỗi bản, ≥7 ngày), hệ thống tự áp dụng bản thắng. **Tiêu đề theo từ khóa**: khách tìm "seo" thì thấy tiêu đề về SEO. | Google Ads → Tài khoản → Cài đặt → **Hậu tố URL cuối cùng**: `utm_term={keyword}`. |
+| 📲 Nút liên hệ | Nút Gọi / Zalo / Form nổi trên điện thoại. Ngoài giờ làm việc, nút gọi được ẩn và khách thấy nút "Để lại SĐT, sáng mai gọi lại". Có bảng thống kê nút nào ra khách. | Nhập số điện thoại, Zalo. |
+| 📞 Theo dõi cuộc gọi | Website tự đổi số hiển thị theo nguồn khách (quảng cáo, mạng xã hội...), hoặc mỗi lượt click quảng cáo 1 số để biết cả từ khóa. Cuộc gọi đủ dài thành lead và được đẩy về Google Ads. Cuộc gọi nhỡ được báo để gọi lại. | **Phải thuê số ảo** của nhà cung cấp tổng đài (Stringee, CMC, VNPT, Viettel...), chế độ theo nguồn cần 2–4 số, theo lượt click cần ≥3 số. Sau đó dán **địa chỉ webhook** trong tab vào tổng đài. |
+| 🎯 Remarketing | Tải danh sách khách đã chốt, đang tư vấn, không mua dưới dạng email/SĐT **đã mã hóa SHA-256**, đúng chuẩn Google Ads Customer Match. | Google Ads → Công cụ → Trình quản lý đối tượng → Phân khúc → **+** → Danh sách khách hàng → tải file lên. Tài khoản cần chi tiêu đủ điều kiện theo chính sách Google. |
+
+Bảo mật: AI chỉ nhận nội dung công khai của trang và số liệu tổng hợp. Danh sách remarketing chỉ có email/SĐT đã mã hóa.
+Dữ liệu từ bot/trình duyệt tự động bị bỏ, không tính vào phễu, bản đồ click hay A/B.
 
 ## 4. Cách chấm điểm click ảo
 
@@ -217,8 +244,15 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET | `/api/rules` | Đề xuất chờ duyệt, lịch sử, cài đặt quy tắc |
 | POST | `/api/rules/config` \| `/api/rules/check` | Lưu cài đặt quy tắc / kiểm tra ngay |
 | POST | `/api/rules/:id/approve` \| `reject` | Áp dụng / bỏ qua đề xuất |
-| GET | `/api/ads-script/actions?key=` · POST `/api/ads-script/action-result` | Script v4 lấy hành động đã duyệt & báo kết quả |
+| GET | `/api/ads-script/actions?key=` · POST `/api/ads-script/action-result` | Script v5 lấy hành động đã duyệt & báo kết quả |
 | GET | `/api/competitors?scope=` | Phân tích đối thủ + mức cạnh tranh |
 | POST | `/api/competitors/upload` \| `delete` | Tải file phiên đấu giá (`{file: base64, from?, to?}`) / xóa 1 kỳ |
 | GET | `/api/ai` · POST `/api/ai/settings` \| `/api/ai/run` | Trạng thái / lưu key & bật tắt / phân tích ngay |
+| GET/POST | `/api/cv/sales` \| `values` \| `widget` \| `calls` \| `dki` | Đọc / lưu cài đặt sale, giá trị chuyển đổi, nút liên hệ, cuộc gọi, tiêu đề theo từ khóa |
+| GET | `/api/cv/funnel?days=&dim=` · `/api/cv/heat?page=&dev=&days=` | Phễu + form bỏ dở · bản đồ click |
+| GET/POST | `/api/cv/ab` · POST `/api/cv/ab/:id/pause\|resume\|stop\|winner\|delete` | Thử nghiệm A/B |
+| GET | `/api/cv/lp` · POST `/api/cv/lp/run` \| `/api/cv/lp/settings` | Chấm điểm trang đích |
+| GET | `/api/cv/audience` · `/api/cv/audience.csv?list=won\|open\|lost` | Danh sách remarketing (SHA-256) |
+| GET | `/num?sid=&g=` | (công khai) số điện thoại riêng cho lượt click quảng cáo |
+| GET/POST | `/hook/call/<khóa>` | (công khai, có khóa bí mật) tổng đài báo cuộc gọi |
 | * | `/c/<mã-khách>/...` | Mọi đường dẫn ở trên, cho từng khách (`/c/<mã>/t.js`, `/c/<mã>/collect`, `/c/<mã>/api/...`) |
