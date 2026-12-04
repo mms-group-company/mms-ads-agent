@@ -48,11 +48,11 @@ export function saveGclidMap(db, rows) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
-let running = null;
+const running = new Map(); // mỗi khách hàng (DB) 1 khóa
 // Không chạy chồng 2 lượt đồng bộ cùng lúc
 export function runSync(db) {
-  if (!running) running = doSync(db).finally(() => { running = null; });
-  return running;
+  if (!running.has(db)) running.set(db, doSync(db).finally(() => running.delete(db)));
+  return running.get(db);
 }
 
 async function doSync(db) {
@@ -134,8 +134,9 @@ function failures(res) {
 // Luôn chạy vòng lặp; mỗi lượt tự kiểm tra đã kết nối chưa (cài đặt có thể đổi trên trang quản trị)
 export function startSyncLoop(db) {
   const tick = () => { if (enabled.oauth) runSync(db).catch((e) => console.error('[sync]', e)); };
-  setTimeout(tick, 5000).unref();
-  setInterval(tick, config.syncIntervalMinutes * 60_000).unref();
+  const a = setTimeout(tick, 5000), b = setInterval(tick, config.syncIntervalMinutes * 60_000);
+  a.unref(); b.unref();
+  return [a, b];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

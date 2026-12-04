@@ -1,0 +1,46 @@
+// 1 "không gian làm việc" = 1 khách hàng (website + tài khoản quảng cáo) với CSDL & cài đặt riêng.
+// Mọi việc của khách chạy trong ngữ cảnh riêng (tenantStore) nên `config` tự trỏ đúng cấu hình của khách đó.
+import { tenantStore } from './config.js';
+import { makeCollector } from './collector.js';
+import { makeActions } from './actions.js';
+import { makeTelegram } from './telegram.js';
+import { makeAdsScript } from './adsScript.js';
+import { makeLeads } from './leads.js';
+import { makeMonitor } from './monitor.js';
+import { startSyncLoop } from './sync.js';
+
+export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true }) {
+  const prefix = slug ? `/c/${slug}` : '';
+  const store = { config: settings.target, id, slug };
+  const run = (fn) => tenantStore.run(store, fn);
+  const timers = [];
+
+  return run(() => {
+    const adsScript = makeAdsScript({ db, settings });
+    const actions = makeActions({ db, adsScript });
+    const leads = makeLeads(db);
+    const telegram = makeTelegram({ db, settings, actions, leads, tag: id ? `${id}~` : '', prefix, label: id ? name : '' });
+    const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
+    const collector = makeCollector(db, {
+      leads,
+      // IP điểm rất cao được tự duyệt → đẩy ngay nếu đang dùng Google Ads API (Script sẽ tự lấy trong lần chạy tới)
+      onFlag: (ip, kind) => { if (kind === 'auto') actions.pushAutoApproved().catch((e) => console.error('[auto]', e.message)); },
+    });
+
+    const every = (ms, fn) => { const h = setInterval(fn, ms); h.unref(); timers.push(h); };
+    if (background) {
+      every(30_000, () => collector.sweep());
+      every(10 * 60_000, () => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); });
+      timers.push(...telegram.start());
+      if (!monitorFetch) timers.push(...monitor.start());
+    }
+
+    const ws = {
+      id, slug, prefix, db, settings, run, get name() { return name(); },
+      adsScript, actions, leads, telegram, monitor, collector,
+      startSync: () => run(() => timers.push(...startSyncLoop(db))),
+      close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
+    };
+    return ws;
+  });
+}

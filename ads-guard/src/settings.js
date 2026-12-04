@@ -1,32 +1,63 @@
 // Lưu/đọc cài đặt trong SQLite và áp vào config đang chạy.
 import crypto from 'node:crypto';
-import { applySettings, SETTING_KEYS } from './config.js';
+import { applySettings, SETTING_KEYS, SHARED_KEYS, rootConfig } from './config.js';
 
-export function makeSettings(db) {
-  const getAll = () => Object.fromEntries(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]));
-  const reload = () => applySettings(getAll());
+// Khóa nội bộ chỉ lưu ở hệ thống gốc (đăng nhập, bot Telegram, địa chỉ web)
+const ROOT_ONLY = ['_adminUser', '_adminHash', '_sessionSecret', '_publicUrl', '_tgSecret', '_tgWebhook', '_tgBotUsername'];
+const isShared = (k) => SHARED_KEYS.includes(k) || ROOT_ONLY.includes(k) || k.startsWith('agency.');
 
-  function get(key) { return db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null; }
+// parent: cài đặt gốc — khi có, đây là cài đặt của 1 khách hàng: dùng chung Google/Telegram với gốc,
+// còn GA4, Search Console, tài khoản Ads, chống click ảo… là riêng.
+export function makeSettings(db, { parent = null, target = parent ? null : rootConfig } = {}) {
+  const own = () => Object.fromEntries(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]));
+  const listeners = [];
+  function getAll() {
+    const m = own();
+    if (!parent) return m;
+    const p = parent.getAll();
+    for (const k of SHARED_KEYS) m[k] = p[k] ?? null;
+    // Khách hàng mới: không lấy mã tài khoản từ biến môi trường của hệ thống gốc
+    for (const k of ['ga4PropertyId', 'gscSiteUrl', 'ads.customerId', 'ads.loginCustomerId', 'ads.conversionAction', 'allowedOrigins', 'monitorUrls']) m[k] ??= '';
+    if (!m['telegram.chatId']) { m['telegram.chatId'] = p['telegram.chatId'] ?? null; m._tgChatTitle = p._tgChatTitle ?? null; m._tgChatInherited = '1'; }
+    return m;
+  }
+  const reload = () => { applySettings(getAll(), target); };
+
+  function get(key) {
+    if (parent && (isShared(key) || key === '_tgChatTitle' || key === '_tgChatInherited')) {
+      if (key === '_tgChatTitle' || key === '_tgChatInherited') return getAll()[key] ?? null;
+      return parent.get(key);
+    }
+    return db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
+  }
 
   function set(values) {
     const up = db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at');
     const del = db.prepare('DELETE FROM settings WHERE key = ?');
+    const fwd = {};
     for (const [k, v] of Object.entries(values)) {
+      if (parent && isShared(k)) { fwd[k] = v; continue; }
       if (v === null) del.run(k);
       else up.run(k, String(v), Date.now());
     }
+    if (Object.keys(fwd).length) parent.set(fwd); // gốc đổi → tự nạp lại cho mọi khách
     reload();
+    for (const fn of listeners) fn();
   }
+  const onChange = (fn) => listeners.push(fn);
+  if (parent) parent.onChange(reload);
 
   // Khóa ký cookie đăng nhập, tạo 1 lần và lưu lại
   function secret() {
+    if (parent) return parent.secret();
     let s = get('_sessionSecret');
     if (!s) { s = crypto.randomBytes(32).toString('hex'); set({ _sessionSecret: s }); }
     return s;
   }
 
+  if (!target) throw new Error('target');
   reload();
-  return { get, set, getAll, reload, secret, keys: SETTING_KEYS };
+  return { get, set, getAll, reload, secret, onChange, target, keys: SETTING_KEYS };
 }
 
 // ---------- Mật khẩu (scrypt) ----------

@@ -1,0 +1,120 @@
+// Danh sách khách hàng của agency. Mỗi khách: 1 file CSDL riêng (data/clients/<ten>.db), dashboard riêng /c/<ten>/,
+// link báo cáo riêng /r/<mã>. Hệ thống gốc (MMS) là khách hàng mặc định, đường dẫn "/".
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { openDb } from './db.js';
+import { makeSettings } from './settings.js';
+import { baseConfig } from './config.js';
+import { makeWorkspace } from './workspace.js';
+
+const token = () => crypto.randomBytes(18).toString('base64url');
+
+// "Nội thất An Phát" → "noi-that-an-phat"
+export function slugify(name) {
+  return String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'khach-hang';
+}
+
+export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFetch = null, background = true, onCreate = () => {} }) {
+  rootDb.exec(`CREATE TABLE IF NOT EXISTS clients (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE, name TEXT, website TEXT,
+    report_token TEXT, report_emails TEXT DEFAULT '', report_weekly INTEGER DEFAULT 1, report_monthly INTEGER DEFAULT 1,
+    created_at INTEGER, archived INTEGER DEFAULT 0
+  )`);
+  // Hàng của hệ thống gốc (slug rỗng) để dùng chung cơ chế báo cáo
+  if (!rootDb.prepare("SELECT 1 FROM clients WHERE slug = ''").get()) {
+    rootDb.prepare("INSERT INTO clients (slug, name, website, report_token, created_at) VALUES ('', '', '', ?, ?)").run(token(), Date.now());
+  }
+  const dir = rootDbPath === ':memory:' ? null : path.join(path.dirname(path.resolve(rootDbPath)), 'clients');
+  const live = new Map(); // id → workspace
+  const rootRow = () => rootDb.prepare("SELECT * FROM clients WHERE slug = ''").get();
+  const row = (id) => rootDb.prepare('SELECT * FROM clients WHERE id = ?').get(id);
+  const displayName = (r) => r.name || rootSettings.get('agency.name') || 'Website chính';
+
+  function open(r) {
+    if (live.has(r.id)) return live.get(r.id);
+    if (dir) fs.mkdirSync(dir, { recursive: true });
+    const db = openDb(dir ? path.join(dir, `${r.slug}.db`) : ':memory:');
+    const settings = makeSettings(db, { parent: rootSettings, target: baseConfig() });
+    const ws = makeWorkspace({ id: r.id, slug: r.slug, name: () => row(r.id)?.name || r.name, db, settings, monitorFetch, background });
+    live.set(r.id, ws);
+    onCreate(ws);
+    return ws;
+  }
+  for (const r of rootDb.prepare("SELECT * FROM clients WHERE slug != '' AND archived = 0").all()) open(r);
+
+  function bySlug(slug) {
+    if (!slug) return root;
+    const r = rootDb.prepare('SELECT * FROM clients WHERE slug = ? AND archived = 0').get(slug);
+    return r ? open(r) : null;
+  }
+  function byId(id) {
+    if (!id) return root;
+    const r = row(id);
+    return r && !r.archived ? open(r) : null;
+  }
+  function byToken(t) {
+    if (!t || t.length < 16) return null;
+    const r = rootDb.prepare('SELECT * FROM clients WHERE report_token = ? AND archived = 0').get(t);
+    if (!r) return null;
+    return { row: { ...r, name: displayName(r) }, ws: r.slug ? open(r) : root };
+  }
+
+  function create({ name, website }) {
+    name = String(name || '').trim().slice(0, 100);
+    if (!name) throw new Error('Nhập tên khách hàng');
+    let slug = slugify(name), i = 2;
+    while (rootDb.prepare('SELECT 1 FROM clients WHERE slug = ?').get(slug)) slug = `${slugify(name).slice(0, 36)}-${i++}`;
+    const r = rootDb.prepare('INSERT INTO clients (slug, name, website, report_token, created_at) VALUES (?,?,?,?,?)')
+      .run(slug, name, cleanSite(website), token(), Date.now());
+    const ws = open(row(Number(r.lastInsertRowid)));
+    if (website) ws.run(() => { try { ws.settings.set({ allowedOrigins: originsOf(website) }); } catch { /* bỏ qua */ } });
+    return ws;
+  }
+
+  function update(id, b) {
+    const r = row(id);
+    if (!r) throw new Error('Không tìm thấy khách hàng');
+    const set = {};
+    if (b.name !== undefined) { set.name = String(b.name).trim().slice(0, 100); if (!set.name && r.slug) throw new Error('Tên không được trống'); }
+    if (b.website !== undefined) set.website = cleanSite(b.website);
+    if (b.report_emails !== undefined) {
+      const emails = String(b.report_emails).split(/[\s,;]+/).filter(Boolean);
+      const bad = emails.find((e) => !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e));
+      if (bad) throw new Error(`Email không hợp lệ: ${bad}`);
+      if (emails.length > 10) throw new Error('Tối đa 10 email');
+      set.report_emails = emails.join(', ');
+    }
+    if (b.report_weekly !== undefined) set.report_weekly = b.report_weekly ? 1 : 0;
+    if (b.report_monthly !== undefined) set.report_monthly = b.report_monthly ? 1 : 0;
+    if (b.archived !== undefined) {
+      if (!r.slug) throw new Error('Không thể lưu trữ website chính');
+      set.archived = b.archived ? 1 : 0;
+      if (set.archived && live.has(id)) { live.get(id).close(); live.delete(id); }
+    }
+    if (b.rotateToken) set.report_token = token();
+    const cols = Object.keys(set);
+    if (cols.length) rootDb.prepare(`UPDATE clients SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...cols.map((c) => set[c]), id);
+    return { ...row(id), name: displayName(row(id)) };
+  }
+
+  // Tất cả khách hàng đang hoạt động, kèm workspace (hệ thống gốc đứng đầu)
+  function all({ archived = false } = {}) {
+    const rows = rootDb.prepare(`SELECT * FROM clients WHERE slug = '' OR archived = ? ORDER BY slug = '' DESC, name COLLATE NOCASE`).all(archived ? 1 : 0);
+    return rows.map((r) => ({ row: { ...r, name: displayName(r) }, ws: !r.slug ? root : r.archived ? null : open(r) }));
+  }
+
+  return { bySlug, byId, byToken, create, update, all, rootRow, live };
+}
+
+function cleanSite(w) {
+  w = String(w || '').trim().slice(0, 200);
+  if (!w) return '';
+  try { return new URL(/^https?:\/\//.test(w) ? w : `https://${w}`).origin; } catch { throw new Error('Website không hợp lệ'); }
+}
+function originsOf(website) {
+  const u = new URL(cleanSite(website));
+  const alt = u.hostname.startsWith('www.') ? u.hostname.slice(4) : `www.${u.hostname}`;
+  return `${u.origin},${u.protocol}//${alt}`;
+}

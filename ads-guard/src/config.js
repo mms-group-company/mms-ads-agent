@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import path from 'node:path';
 
 try { process.loadEnvFile(process.env.ENV_FILE || '.env'); } catch { /* không có .env thì dùng biến môi trường */ }
@@ -8,7 +9,8 @@ const env = process.env;
 // Phiên bản Google Ads API mặc định; nếu Google ngừng hỗ trợ, hệ thống tự dò bản mới hơn
 export const DEFAULT_ADS_VERSION = 'v26';
 
-export const config = {
+// Cấu hình gốc (MMS). Mỗi khách hàng có 1 bản cấu hình riêng, chọn theo ngữ cảnh đang chạy.
+export function baseConfig() { return {
   port: Number(env.PORT || 8080),
   trustProxy: env.TRUST_PROXY === 'true',
   dbPath: env.DB_PATH || './data/ads-guard.db',
@@ -43,7 +45,19 @@ export const config = {
   ga4PropertyId: env.GA4_PROPERTY_ID || '',
   gscSiteUrl: env.GSC_SITE_URL || '',
   syncIntervalMinutes: Number(env.SYNC_INTERVAL_MINUTES || 60),
-};
+}; }
+
+export const rootConfig = baseConfig();
+// Ngữ cảnh khách hàng đang xử lý (request, vòng đồng bộ, Telegram…)
+export const tenantStore = new AsyncLocalStorage();
+const cur = () => tenantStore.getStore()?.config || rootConfig;
+export const config = new Proxy({}, {
+  get: (_, p) => cur()[p],
+  set: (_, p, v) => { cur()[p] = v; return true; },
+  has: (_, p) => p in cur(),
+  ownKeys: () => Reflect.ownKeys(cur()),
+  getOwnPropertyDescriptor: (_, p) => ({ ...Reflect.getOwnPropertyDescriptor(cur(), p), configurable: true }),
+});
 
 export const enabled = {
   get oauth() { return !!(config.google.clientId && config.google.clientSecret && config.google.refreshToken); },
@@ -63,34 +77,34 @@ export function loadDatacenterCidrs() {
 // ---------- Cài đặt lưu trong DB (trang quản trị) ghi đè biến môi trường ----------
 // key trong bảng settings → cách áp vào config
 const SETTERS = {
-  'google.clientId': (v) => { config.google.clientId = v; },
-  'google.clientSecret': (v) => { config.google.clientSecret = v; },
-  'google.refreshToken': (v) => { config.google.refreshToken = v; },
-  'google.email': (v) => { config.google.email = v; },
-  'ads.developerToken': (v) => { config.ads.developerToken = v; },
-  'ads.customerId': (v) => { config.ads.customerId = String(v).replace(/-/g, ''); },
-  'ads.customerName': (v) => { config.ads.customerName = v; },
-  'ads.loginCustomerId': (v) => { config.ads.loginCustomerId = String(v).replace(/-/g, ''); },
-  'ads.conversionAction': (v) => { config.ads.conversionAction = v; },
-  'ads.wonConversionAction': (v) => { config.ads.wonConversionAction = v; },
-  'ads.apiVersion': (v) => { if (/^v\d+$/.test(v)) config.ads.apiVersion = v; },
-  'ga4PropertyId': (v) => { config.ga4PropertyId = String(v).replace(/^properties\//, ''); },
-  'ga4PropertyName': (v) => { config.ga4PropertyName = v; },
-  'gscSiteUrl': (v) => { config.gscSiteUrl = v; },
-  'allowedOrigins': (v) => { config.allowedOrigins = list(v); },
-  'fraudThreshold': (v) => { config.fraudThreshold = Number(v) || 60; },
-  'autoApproveScore': (v) => { config.autoApproveScore = Number(v) || 0; },
-  'blockRanges': (v) => { config.blockRanges = v !== '0' && v !== 'false'; },
-  'telegram.botToken': (v) => { config.telegram.botToken = v; },
-  'telegram.chatId': (v) => { config.telegram.chatId = String(v); },
-  'telegram.dailyHour': (v) => { config.telegram.dailyHour = Number.isFinite(Number(v)) && v !== '' ? Number(v) : 8; },
-  'offlineConvName': (v) => { config.offlineConvName = v; },
-  'wonConvName': (v) => { config.wonConvName = v || 'Ads Guard - Chốt đơn'; },
-  'leadAlerts': (v) => { config.leadAlerts = ['all', 'good', 'off'].includes(v) ? v : 'good'; },
-  'monitorOn': (v) => { config.monitorOn = v !== '0' && v !== 'false'; },
-  'monitorUrls': (v) => { config.monitorUrls = list(v); },
-  'whitelistIps': (v) => { config.whitelistIps = new Set(list(v)); },
-  'expectedTimezones': (v) => { config.expectedTimezones = list(v); },
+  'google.clientId': (c, v) => { c.google.clientId = v; },
+  'google.clientSecret': (c, v) => { c.google.clientSecret = v; },
+  'google.refreshToken': (c, v) => { c.google.refreshToken = v; },
+  'google.email': (c, v) => { c.google.email = v; },
+  'ads.developerToken': (c, v) => { c.ads.developerToken = v; },
+  'ads.customerId': (c, v) => { c.ads.customerId = String(v).replace(/-/g, ''); },
+  'ads.customerName': (c, v) => { c.ads.customerName = v; },
+  'ads.loginCustomerId': (c, v) => { c.ads.loginCustomerId = String(v).replace(/-/g, ''); },
+  'ads.conversionAction': (c, v) => { c.ads.conversionAction = v; },
+  'ads.wonConversionAction': (c, v) => { c.ads.wonConversionAction = v; },
+  'ads.apiVersion': (c, v) => { if (/^v\d+$/.test(v)) c.ads.apiVersion = v; },
+  'ga4PropertyId': (c, v) => { c.ga4PropertyId = String(v).replace(/^properties\//, ''); },
+  'ga4PropertyName': (c, v) => { c.ga4PropertyName = v; },
+  'gscSiteUrl': (c, v) => { c.gscSiteUrl = v; },
+  'allowedOrigins': (c, v) => { c.allowedOrigins = list(v); },
+  'fraudThreshold': (c, v) => { c.fraudThreshold = Number(v) || 60; },
+  'autoApproveScore': (c, v) => { c.autoApproveScore = Number(v) || 0; },
+  'blockRanges': (c, v) => { c.blockRanges = v !== '0' && v !== 'false'; },
+  'telegram.botToken': (c, v) => { c.telegram.botToken = v; },
+  'telegram.chatId': (c, v) => { c.telegram.chatId = String(v); },
+  'telegram.dailyHour': (c, v) => { c.telegram.dailyHour = Number.isFinite(Number(v)) && v !== '' ? Number(v) : 8; },
+  'offlineConvName': (c, v) => { c.offlineConvName = v; },
+  'wonConvName': (c, v) => { c.wonConvName = v || 'Ads Guard - Chốt đơn'; },
+  'leadAlerts': (c, v) => { c.leadAlerts = ['all', 'good', 'off'].includes(v) ? v : 'good'; },
+  'monitorOn': (c, v) => { c.monitorOn = v !== '0' && v !== 'false'; },
+  'monitorUrls': (c, v) => { c.monitorUrls = list(v); },
+  'whitelistIps': (c, v) => { c.whitelistIps = new Set(list(v)); },
+  'expectedTimezones': (c, v) => { c.expectedTimezones = list(v); },
 };
 export const SETTING_KEYS = Object.keys(SETTERS);
 
@@ -111,9 +125,12 @@ const ENV_DEFAULTS = {
   'whitelistIps': env.WHITELIST_IPS || '', 'expectedTimezones': env.EXPECTED_TIMEZONES || 'Asia/Ho_Chi_Minh,Asia/Saigon',
 };
 
-export function applySettings(map) {
+// Cài đặt dùng chung cho mọi khách hàng (1 tài khoản Google của agency, 1 bot Telegram)
+export const SHARED_KEYS = ['google.clientId', 'google.clientSecret', 'google.refreshToken', 'google.email', 'ads.developerToken', 'ads.apiVersion', 'telegram.botToken'];
+
+export function applySettings(map, target = cur()) {
   for (const k of SETTING_KEYS) {
     const v = map[k] !== undefined && map[k] !== null ? map[k] : ENV_DEFAULTS[k];
-    SETTERS[k](v ?? '');
+    SETTERS[k](target, v ?? '');
   }
 }

@@ -8,7 +8,7 @@ import { monitorTargets } from './monitor.js';
 const mask = (s) => (s ? `••••${String(s).slice(-4)}` : '');
 const ipRe = /^[0-9a-fA-F:.]+$/;
 
-export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, telegram, monitor }) {
+export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, telegram, monitor, ws = { id: 0, prefix: '' } }) {
   const redirectUri = (req) => `${publicBaseUrl(req)}/oauth/callback`;
   const syncSoon = () => { if (enabled.oauth) runSync(db).catch(() => {}); };
 
@@ -25,8 +25,9 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
   }
 
   function state(req) {
-    const base = publicBaseUrl(req);
-    if (settings.get('_publicUrl') !== base) settings.set({ _publicUrl: base }); // dùng cho link trong Telegram
+    const root = publicBaseUrl(req);
+    if (settings.get('_publicUrl') !== root) settings.set({ _publicUrl: root }); // dùng cho link trong Telegram
+    const base = root + ws.prefix; // địa chỉ riêng của khách hàng (mã theo dõi, Ads Script)
     const sites = trackingStatus();
     const s = {
       baseUrl: base,
@@ -44,6 +45,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       leads: { alerts: config.leadAlerts },
       monitor: { on: config.monitorOn, urls: config.monitorUrls.join('\n'), targets: monitorTargets(db) },
       myIp: clientIp(req),
+      tenant: ws.id ? { name: ws.name, prefix: ws.prefix } : null,
     };
     s.checklist = [
       { key: 'google', label: 'Đăng nhập Google', done: s.google.connected },
@@ -177,7 +179,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     if (!isApi && !adminPaths.includes(p)) return false;
     if (!auth.isAuthed(req)) {
       if (isApi) json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' });
-      else redirect(res, '/login?next=' + encodeURIComponent(p));
+      else redirect(res, '/login?next=' + encodeURIComponent(ws.prefix + p));
       return true;
     }
     // Chống CSRF: POST phải đến từ chính trang quản trị
@@ -261,6 +263,8 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
           await telegram.send('✅ Ads Guard đã kết nối Telegram. Từ giờ cảnh báo click ảo và báo cáo hằng ngày sẽ gửi vào đây.');
         } else if (p === '/api/telegram/test') {
           await telegram.send('🧪 <b>Tin thử</b> — dưới đây là mẫu báo cáo hằng ngày:\n\n' + telegram.dailyText());
+        } else if (p === '/api/telegram/disconnect' && ws.id) {
+          settings.set({ 'telegram.chatId': null, _tgChatTitle: null }); // khách hàng quay về dùng nhóm chung
         } else if (p === '/api/telegram/disconnect') {
           settings.set({ 'telegram.botToken': '', 'telegram.chatId': '', _tgChatTitle: '', _tgBotUsername: '', _tgWebhook: '' });
         } else { json(res, 404, {}); return true; }

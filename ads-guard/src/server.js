@@ -4,47 +4,38 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, enabled } from './config.js';
 import { openDb } from './db.js';
-import { makeCollector } from './collector.js';
 import { normalizeIp } from './fraud.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
-import { makeActions } from './actions.js';
-import { makeTelegram } from './telegram.js';
-import { runSync, startSyncLoop } from './sync.js';
+import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
 import { makeAdmin } from './admin.js';
-import { makeAdsScript } from './adsScript.js';
-import { makeLeads } from './leads.js';
-import { makeMonitor, healthSummary } from './monitor.js';
+import { healthSummary } from './monitor.js';
+import { makeWorkspace } from './workspace.js';
+import { makeClients } from './clients.js';
+import { makeAgency } from './agency.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html') };
 
-export function createServer(db = openDb(), { sync = runSync, monitorFetch } = {}) {
-  const settings = makeSettings(db);
-  const auth = makeAuth(settings);
-  onAdsVersionDetected((v) => settings.set({ 'ads.apiVersion': v }));
-  const adsScript = makeAdsScript({ db, settings });
-  const actions = makeActions({ db, adsScript });
-  const leads = makeLeads(db);
-  const telegram = makeTelegram({ db, settings, actions, leads });
-  const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
-  const collector = makeCollector(db, {
-    leads,
-    // IP điểm rất cao được tự duyệt → đẩy ngay nếu đang dùng Google Ads API (Script sẽ tự lấy trong lần chạy tới)
-    onFlag: (ip, kind) => { if (kind === 'auto') actions.pushAutoApproved().catch((e) => console.error('[auto]', e.message)); },
-  });
+export function createServer(db = openDb(), { sync = runSync, monitorFetch, autoSync = false, background = true } = {}) {
+  const rootSettings = makeSettings(db);
+  const auth = makeAuth(rootSettings);
+  onAdsVersionDetected((v) => rootSettings.set({ 'ads.apiVersion': v }));
+  const opts = { monitorFetch: monitorFetch || null, background: background && !monitorFetch };
+  const root = makeWorkspace({ id: 0, slug: '', db, settings: rootSettings, ...opts });
+  const clients = makeClients({ rootDb: db, rootDbPath: db.path || ':memory:', root, rootSettings, ...opts, onCreate: (ws) => { if (autoSync) ws.startSync(); } });
+  if (autoSync) root.startSync();
+  const agency = makeAgency({ rootDb: db, rootSettings, clients, auth, pages });
+  if (background && !monitorFetch) agency.start();
+
   const rate = new Map(); // giới hạn 120 sự kiện/phút/IP để chống spam DB
   setInterval(() => rate.clear(), 60_000).unref();
-  setInterval(() => collector.sweep(), 30_000).unref();
-  setInterval(() => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); }, 10 * 60_000).unref();
-  telegram.start();
-  if (!monitorFetch) monitor.start();
 
   function clientIp(req) {
     if (config.trustProxy) {
@@ -53,7 +44,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch } = {
     }
     return normalizeIp(req.socket.remoteAddress);
   }
-  const admin = makeAdmin({ db, settings, auth, runSync: sync, clientIp, adsScript, telegram, monitor });
+  const admins = new WeakMap();
+  const adminOf = (ws) => {
+    if (!admins.has(ws)) admins.set(ws, makeAdmin({ db: ws.db, settings: ws.settings, auth, runSync: sync, clientIp, adsScript: ws.adsScript, telegram: ws.telegram, monitor: ws.monitor, ws }));
+    return admins.get(ws);
+  };
 
   function cors(req, res) {
     const origin = req.headers.origin;
@@ -71,9 +66,55 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch } = {
     return Buffer.concat(chunks).toString();
   }
 
-  return http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://x');
+  // Trang HTML của 1 khách hàng: thêm thanh chọn khách + tự thêm tiền tố /c/<tên> vào đường dẫn
+  const wsPages = (ws) => Object.fromEntries(Object.entries(pages).map(([k, f]) => [k, () => withBar(f(), ws)]));
+  function withBar(html, ws) {
+    const B = JSON.stringify(ws.prefix);
+    const others = clients.all().length > 1 || ws.id;
+    const bar = `<div style="background:#1b1f24;color:#e7eaee;font:13px/1.4 system-ui,sans-serif;padding:7px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span>Khách hàng: <b>${esc(ws.id ? ws.name : (rootSettings.get('agency.name') || 'Website chính'))}</b></span>
+      <a href="/clients" style="color:#9cc0ff">${others ? '⇄ Đổi khách hàng / Báo cáo' : '+ Quản lý nhiều khách hàng'}</a></div>`;
+    const script = `<script>(function(){var B=window.BASE=${B};if(!B)return;var f=window.fetch;
+      var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency)/.test(u)?B+u:u};
+      window.fetch=function(u,o){return f.call(this,fix(u),o)};
+      document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a)return;var h=a.getAttribute('href');
+        if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
+    return String(html).replace('<head>', () => '<head>' + script).replace('<body>', () => '<body>' + bar);
+  }
+
+  return Object.assign(http.createServer(async (req, res) => {
+    const raw = new URL(req.url, 'http://x');
     try {
+      // ----- Dùng chung: Telegram, báo cáo khách hàng, quản lý agency -----
+      if (raw.pathname === '/healthz') return json(res, 200, { ok: true });
+      if (raw.pathname === '/tg/webhook' && req.method === 'POST') {
+        return root.telegram.handleWebhook(req, res, (id) => { const w = clients.byId(id); return w && w.id ? (q, data) => w.run(() => w.telegram.handleCallback(q, data)) : null; });
+      }
+      if (req.method === 'GET' && raw.pathname === '/chart.umd.js') {
+        res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' }); return res.end(CHARTJS);
+      }
+      if (await agency.handle(req, res, raw)) return;
+
+      // ----- Chọn khách hàng theo đường dẫn /c/<tên>/… (không có = website chính) -----
+      let ws = root, url = raw;
+      const cm = /^\/c\/([a-z0-9-]+)(\/.*)?$/.exec(raw.pathname);
+      if (cm) {
+        ws = clients.bySlug(cm[1]);
+        if (!ws) return json(res, 404, { error: 'Không tìm thấy khách hàng' });
+        if (!cm[2]) { res.writeHead(302, { location: ws.prefix + '/' }); return res.end(); }
+        url = new URL(cm[2] + raw.search, 'http://x');
+      }
+      return await ws.run(() => handleWs(ws, req, res, url));
+    } catch (e) {
+      console.error(e);
+      if (!res.headersSent) return json(res, 400, { error: 'bad request' });
+    }
+  }), { clients, root, agency });
+
+  async function handleWs(ws, req, res, url) {
+    const { collector, adsScript, telegram, actions, leads, monitor } = ws;
+    const db = ws.db, admin = adminOf(ws), pages = wsPages(ws);
+    {
       // ----- Công khai: script + thu sự kiện -----
       if (req.method === 'GET' && url.pathname === '/t.js') {
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600', 'access-control-allow-origin': '*' });
@@ -90,20 +131,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch } = {
         collector.handle(ev, { ip, userAgent: req.headers['user-agent'] || '' });
         res.writeHead(204); return res.end();
       }
-      if (url.pathname === '/healthz') return json(res, 200, { ok: true });
 
       // ----- Google Ads Script gửi số liệu / lấy IP cần chặn (xác thực bằng khóa riêng) -----
       if (await adsScript.handle(req, res, url)) return;
-      if (url.pathname === '/tg/webhook' && req.method === 'POST') return telegram.handleWebhook(req, res);
 
       // ----- Đăng nhập, cài đặt, kết nối Google (tự kiểm tra quyền bên trong) -----
       if (await admin(req, res, url, pages)) return;
 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/dashboard')) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.dashboard());
-      }
-      if (req.method === 'GET' && url.pathname === '/chart.umd.js') {
-        res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'private, max-age=86400' }); return res.end(CHARTJS);
       }
       if (req.method === 'GET' && url.pathname === '/api/summary') {
         const days = Math.min(90, Math.max(1, Number(url.searchParams.get('days')) || 30));
@@ -148,18 +184,17 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch } = {
         return json(res, 200, { ok: true, message: 'Đồng bộ xong' });
       }
       return json(res, 404, { error: 'not found' });
-    } catch (e) {
-      console.error(e);
-      if (!res.headersSent) return json(res, 400, { error: 'bad request' });
     }
-  });
+  }
 }
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const db = openDb();
-  createServer(db).listen(config.port, () => {
+  const server = createServer(db, { autoSync: true });
+  server.listen(config.port, () => {
     console.log(`ads-guard chạy tại http://localhost:${config.port}`);
-    console.log(`Kết nối: Ads=${enabled.ads} GA4=${enabled.ga4} GSC=${enabled.gsc} OfflineConv=${enabled.offlineConversions}`);
+    console.log(`Kết nối: Ads=${enabled.ads} GA4=${enabled.ga4} GSC=${enabled.gsc} · ${server.clients.live.size} khách hàng khác`);
   });
-  startSyncLoop(db);
 }

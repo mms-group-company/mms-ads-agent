@@ -10,6 +10,7 @@ Hệ thống tự host, **không cần thư viện ngoài** (Node.js ≥ 22.13, 
 | `src/fraud.js` | Chấm điểm click ảo theo session và theo IP (0–100) kèm lý do |
 | `src/sync.js` | Mỗi giờ kéo dữ liệu Google Ads, GA4, Search Console; đẩy chuyển đổi có GCLID về Google Ads |
 | Dashboard `/` | KPI, cảnh báo bất thường campaign, biểu đồ, **duyệt chặn IP** (1 bấm → đẩy vào loại trừ IP của Google Ads) |
+| Khách hàng `/clients` | Quản lý nhiều khách (mỗi khách dashboard riêng), báo cáo tuần/tháng gắn logo qua email hoặc link |
 
 ## 1. Cài đặt (không cần biết code)
 
@@ -87,6 +88,31 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
 
 Google Ads Script có phiên bản; khi hệ thống báo có bản mới, sao chép mã và dán đè vào tập lệnh trong Google Ads.
 
+## 3c. Nhiều khách hàng (agency) & báo cáo gắn logo
+
+Dành cho trường hợp MMS chạy quảng cáo cho nhiều khách. Mở **🏢 Khách hàng** (`/clients`):
+
+- **Thêm khách hàng** (tên + website). Mỗi khách có **dashboard, mã theo dõi, Google Ads Script, cài đặt chống click ảo,
+  lead, giám sát website và cơ sở dữ liệu riêng** (`data/clients/<mã-khách>.db`) — số liệu không lẫn giữa các khách.
+  Đường dẫn của khách: `/c/<mã-khách>/` (dashboard), `/c/<mã-khách>/settings`, `/c/<mã-khách>/leads`.
+- **Dùng chung**: đăng nhập Google (OAuth), developer token, bot Telegram, tài khoản quản trị. Chỉ cần đăng nhập Google
+  1 lần ở website chính; tài khoản Google đó phải có quyền xem GA4 / Search Console / Google Ads của khách (khách thêm
+  email của MMS vào tài khoản của họ, hoặc liên kết tài khoản Ads vào MCC của MMS).
+- Trong **Cài đặt của từng khách**: gắn **mã theo dõi riêng** của khách lên website khách, chọn GA4 / Search Console /
+  tài khoản Ads của khách, và dán **Google Ads Script riêng** vào tài khoản Google Ads của khách (mã script đã chứa đúng địa chỉ của khách).
+- **Telegram**: mặc định gửi về nhóm chung, mỗi tin có tên khách ở đầu; có thể bấm "Gửi vào nhóm riêng của khách này".
+- **Báo cáo cho khách** (nút 📑 Báo cáo trên từng khách):
+  - **Link báo cáo** `/r/<mã-bí-mật>` gửi cho khách xem không cần đăng nhập (tuần trước, tháng trước, 7/30 ngày qua; in / lưu PDF).
+    Bấm **Đổi link** để link cũ hết hiệu lực.
+  - **Email tự động**: báo cáo tuần (sáng thứ Hai) và báo cáo tháng (sáng ngày 1), giờ Việt Nam, tối đa 10 email nhận.
+    Báo cáo gồm tóm tắt, chi phí, lead, CPA, biểu đồ theo ngày, chiến dịch, từ khóa ra khách và phần "Bảo vệ ngân sách"
+    (click ảo phát hiện, IP đã chặn, từ khóa lãng phí đã loại, lead rác đã lọc).
+- **Thương hiệu & email gửi** (cuối trang Khách hàng): tên công ty, màu, logo, SĐT, website hiện trên báo cáo.
+  Gửi email qua Gmail / Google Workspace: bật **Xác minh 2 bước** cho tài khoản gửi → tạo **Mật khẩu ứng dụng**
+  (myaccount.google.com/apppasswords) → dán vào ô "Mật khẩu ứng dụng", máy chủ `smtp.gmail.com`, cổng 465 → bấm **Gửi thử**.
+
+Cài đặt cũ (1 website) vẫn chạy như trước: website chính chính là "khách hàng" đầu tiên.
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),
@@ -145,3 +171,7 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET | `/api/discover/ga4` \| `gsc` \| `ads` \| `conversions` | Tự liệt kê tài khoản |
 | POST | `/api/flags/:ip/approve` \| `reject` \| `reset` | Duyệt chặn / bỏ qua / xem lại IP |
 | POST | `/api/sync` | Đồng bộ Google ngay |
+| GET/POST | `/api/clients`, `/api/clients/:id` | Danh sách / thêm / sửa khách hàng (cần đăng nhập) |
+| POST | `/api/clients/:id/send-report` | Gửi báo cáo ngay (`{"period":"week"\|"month"}`) |
+| GET | `/r/:token?p=week\|month\|last7\|last30` | Trang báo cáo cho khách (công khai theo link bí mật) |
+| * | `/c/<mã-khách>/...` | Mọi đường dẫn ở trên, cho từng khách (`/c/<mã>/t.js`, `/c/<mã>/collect`, `/c/<mã>/api/...`) |

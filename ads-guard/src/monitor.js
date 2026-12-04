@@ -107,8 +107,9 @@ export function makeMonitor({ db, send = null, fetchImpl = (...a) => fetch(...a)
   }
 
   function start() {
-    setTimeout(() => tick(), 30_000).unref();
-    setInterval(() => tick(), 5 * 60_000).unref();
+    const a = setTimeout(() => tick(), 30_000), b = setInterval(() => tick(), 5 * 60_000);
+    a.unref(); b.unref();
+    return [a, b];
   }
 
   return { tick, start, checkSites, checkTracking, checkOne };

@@ -290,6 +290,7 @@
         <button class="btn primary" id="saveTgHour">Lưu</button>
         <button class="btn" id="tgTest">Gửi tin thử</button>
         <button class="btn sm" id="tgDisconnect">Ngắt kết nối</button>
+        <button class="btn sm" id="tgOwn" hidden>Gửi vào nhóm riêng của khách này</button>
       </div>
       <label>Báo lead mới (khách gửi form) cho sale gọi ngay</label>
       <div class="row" style="margin-top:0">
@@ -357,7 +358,7 @@ async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (r.status === 401) {
     const j = await r.json().catch(() => ({}));
-    if (j.code === 'LOGIN') { location.href = '/login?next=/settings'; throw new Error('login'); }
+    if (j.code === 'LOGIN') { location.href = '/login?next=' + (window.BASE || '') + '/settings'; throw new Error('login'); }
     throw Object.assign(new Error(j.error || 'Cần đăng nhập Google lại'), j);
   }
   const j = await r.json();
@@ -372,6 +373,12 @@ function showErr(el, e) {
 async function busy(btn, fn) { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
 
 function render() {
+  if (S.tenant) {
+    $('#sec-google').hidden = true; $('#sec-account').hidden = true;
+    document.title = 'Cài đặt — ' + S.tenant.name;
+    $('header h1').textContent = '⚙️ Cài đặt — ' + S.tenant.name;
+    if (!S.google.connected) msg('#topMsg', 'warn', 'Chưa đăng nhập Google: vào Cài đặt của website chính để đăng nhập 1 lần, dùng chung cho mọi khách hàng.');
+  }
   // tiến độ
   $('#progress').innerHTML = S.checklist.map((c, i) => `<a class="pill ${c.done ? 'done' : ''}" href="#sec-${c.key}">${c.done ? '✓' : i + 1 + '.'} ${esc(c.label)}</a>`).join('');
   S.checklist.forEach((c) => { const n = document.querySelector(`[data-step="${c.key}"]`); if (n) { n.classList.toggle('done', c.done); n.textContent = c.done ? '✓' : n.dataset.n || n.textContent; } });
@@ -422,7 +429,11 @@ function render() {
   $('#tgConnected').hidden = !tg.enabled; $('#tgSetup').hidden = tg.enabled;
   $('#tgNum').classList.toggle('done', tg.enabled); $('#tgNum').textContent = tg.enabled ? '✓' : '7';
   $('#tgChat').textContent = tg.chatTitle || tg.chatId; $('#tgBot').textContent = '@' + tg.botUsername;
-  $('#tgButtons').textContent = tg.buttons ? '' : ' (nút Chặn trong Telegram cần địa chỉ https)';
+  $('#tgButtons').textContent = (tg.chatInherited && S.tenant ? ' (nhóm chung — mỗi tin ghi rõ tên khách)' : '') + (tg.buttons ? '' : ' (nút Chặn trong Telegram cần địa chỉ https)');
+  if (S.tenant) {
+    $('#tgDisconnect').textContent = 'Dùng lại nhóm chung'; $('#tgDisconnect').hidden = tg.chatInherited;
+    $('#tgOwn').hidden = !tg.chatInherited;
+  }
   $('#tgStep2').style.opacity = tg.hasToken ? 1 : .45;
   $('#tgBotLink').textContent = tg.botUsername ? '@' + tg.botUsername : '(lưu token trước)';
   if (tg.botUsername) $('#tgBotLink').href = 'https://t.me/' + tg.botUsername;
@@ -583,7 +594,8 @@ $('#saveTgToken').onclick = tgDo('/api/telegram/token', () => ({ token: $('#tgTo
 $('#tgDetect').onclick = tgDo('/api/telegram/detect', null, '✓ Đã kết nối — kiểm tra Telegram, sẽ có tin nhắn xác nhận.');
 $('#tgTest').onclick = tgDo('/api/telegram/test', null, '✓ Đã gửi tin thử.');
 $('#saveTgHour').onclick = tgDo('/api/settings', () => ({ telegramHour: Number($('#tgHour').value) }), '✓ Đã lưu giờ gửi báo cáo.');
-$('#tgDisconnect').onclick = async (e) => { if (confirm('Ngắt kết nối Telegram?')) await tgDo('/api/telegram/disconnect', null, 'Đã ngắt kết nối.')(e); };
+$('#tgOwn').onclick = () => { $('#tgSetup').hidden = false; $('#tgSetup li').hidden = true; $('#tgStep2').scrollIntoView({ block: 'center' }); };
+$('#tgDisconnect').onclick = async (e) => { if (confirm(S.tenant ? 'Quay về gửi cảnh báo vào nhóm Telegram chung?' : 'Ngắt kết nối Telegram?')) await tgDo('/api/telegram/disconnect', null, 'Đã ngắt kết nối.')(e); };
 $('#thr').oninput = () => { $('#thrVal').textContent = $('#thr').value; };
 $('#addMyIp').onclick = () => { const w = $('#whitelist'); const list = w.value.split(/[\s,]+/).filter(Boolean); if (!list.includes(S.myIp)) list.push(S.myIp); w.value = list.join(', '); };
 $('#saveFraud').onclick = (e) => busy(e.target, async () => {
@@ -606,7 +618,7 @@ $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: '
     if (q.get('missing')) msg('#topMsg', 'warn', 'Sếp chưa tick đủ quyền khi đăng nhập Google (' + q.get('missing') + '). Bấm "Đăng nhập lại" và tick tất cả các ô.');
   }
   if (q.get('err')) { msg('#gMsg', 'bad', q.get('err')); $('#sec-google').scrollIntoView(); }
-  if (q.size) history.replaceState(null, '', '/settings');
+  if (q.size) history.replaceState(null, '', (window.BASE || '') + '/settings');
   loaders.ga4(); loaders.gsc(); loaders.ads();
   if (S.tracking.sites.length) $('#checkTracking').click();
 })();

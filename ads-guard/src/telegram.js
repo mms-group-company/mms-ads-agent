@@ -10,7 +10,8 @@ const money = (v) => `${Math.round(v || 0).toLocaleString('vi-VN')} ₫`;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
 const vnHour = (ms = Date.now()) => new Date(ms + 7 * 3600_000).getUTCHours();
 
-export function makeTelegram({ db, settings, actions, leads }) {
+// tag: tiền tố nút bấm để biết thuộc khách hàng nào ("12~"); prefix: đường dẫn dashboard của khách ("/c/ten-khach")
+export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = '', label = '' }) {
   const enabled = () => !!(config.telegram.botToken && config.telegram.chatId);
 
   async function call(method, body, token = config.telegram.botToken) {
@@ -27,8 +28,10 @@ export function makeTelegram({ db, settings, actions, leads }) {
     return j.result;
   }
 
-  const send = (text, extra = {}) => call('sendMessage', { chat_id: config.telegram.chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
-  const dashUrl = () => settings.get('_publicUrl') || '';
+  // Nhiều khách hàng dùng chung 1 nhóm Telegram → mỗi tin ghi rõ tên khách
+  const lbl = () => (typeof label === 'function' ? label() : label);
+  const send = (text, extra = {}) => call('sendMessage', { chat_id: config.telegram.chatId, text: lbl() ? `🏷 <b>${esc(lbl())}</b>\n${text}` : text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
+  const dashUrl = () => { const u = settings.get('_publicUrl'); return u ? u + prefix : ''; };
 
   // ---- Cài đặt ----
   async function connectBot(token) {
@@ -51,7 +54,7 @@ export function makeTelegram({ db, settings, actions, leads }) {
   }
 
   async function setupWebhook() {
-    const base = dashUrl();
+    const base = settings.get('_publicUrl') || '';
     if (!base.startsWith('https://')) return false; // Telegram chỉ gọi được địa chỉ https
     let secret = settings.get('_tgSecret');
     if (!secret) { secret = crypto.randomBytes(24).toString('hex'); settings.set({ _tgSecret: secret }); }
@@ -63,13 +66,14 @@ export function makeTelegram({ db, settings, actions, leads }) {
   function status() {
     return {
       hasToken: !!config.telegram.botToken, botUsername: settings.get('_tgBotUsername') || '',
-      chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', dailyHour: config.telegram.dailyHour,
+      chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', chatInherited: settings.get('_tgChatInherited') === '1', dailyHour: config.telegram.dailyHour,
       buttons: !!settings.get('_tgWebhook'), enabled: enabled(), leadAlerts: config.leadAlerts,
     };
   }
 
   // ---- Nhận bấm nút từ Telegram ----
-  async function handleWebhook(req, res) {
+  // route(id) → hàm xử lý nút của khách hàng id (nút có tiền tố "id~")
+  async function handleWebhook(req, res, route = null) {
     const ok = () => { res.writeHead(200); res.end('ok'); };
     const secret = settings.get('_tgSecret');
     const got = String(req.headers['x-telegram-bot-api-secret-token'] || '');
@@ -78,11 +82,23 @@ export function makeTelegram({ db, settings, actions, leads }) {
     let u; try { u = JSON.parse(body); } catch { return ok(); }
     const q = u.callback_query;
     if (!q) return ok();
+    const m = /^(\d+)~(.*)$/s.exec(String(q.data || ''));
+    if (m && route) {
+      const h = route(Number(m[1]));
+      if (h) await h(q, m[2]); else await call('answerCallbackQuery', { callback_query_id: q.id, text: 'Khách hàng này không còn trong hệ thống' }).catch(() => {});
+      return ok();
+    }
+    await handleCallback(q, String(q.data || ''));
+    return ok();
+  }
+
+  async function handleCallback(q, data) {
+    const ok = () => {};
     if (String(q.message?.chat?.id) !== String(config.telegram.chatId)) {
       await call('answerCallbackQuery', { callback_query_id: q.id, text: 'Không có quyền' }).catch(() => {});
       return ok();
     }
-    const [act, ip, arg] = String(q.data || '').split('|');
+    const [act, ip, arg] = data.split('|');
     const who = q.from?.first_name || q.from?.username || '';
     if (act === 'ld' && leads) {
       let text;
@@ -115,7 +131,7 @@ export function makeTelegram({ db, settings, actions, leads }) {
       const isRange = f.kind === 'range';
       const head = f.auto ? `🤖 <b>Đã tự duyệt chặn ${isRange ? 'dải IP' : 'IP'} ${esc(f.ip)}</b>` : `🚨 <b>${isRange ? 'Dải IP' : 'IP'} nghi click ảo: ${esc(f.ip)}</b>`;
       const text = `${head}\nĐiểm: <b>${f.score}</b>/100 · ${f.ad_clicks} click quảng cáo\n${reasons}${dashUrl() ? `\n\n<a href="${esc(dashUrl())}">Mở dashboard</a>` : ''}`;
-      const markup = f.status === 'pending' ? { reply_markup: { inline_keyboard: [[{ text: '✅ Chặn trên Google Ads', callback_data: `ap|${f.ip}` }, { text: '❌ Bỏ qua', callback_data: `rj|${f.ip}` }]] } } : {};
+      const markup = f.status === 'pending' ? { reply_markup: { inline_keyboard: [[{ text: '✅ Chặn trên Google Ads', callback_data: `${tag}ap|${f.ip}` }, { text: '❌ Bỏ qua', callback_data: `${tag}rj|${f.ip}` }]] } } : {};
       await send(text, markup);
       db.prepare('UPDATE ip_flags SET notified = 1 WHERE ip = ?').run(f.ip);
     }
@@ -145,7 +161,7 @@ export function makeTelegram({ db, settings, actions, leads }) {
         dashUrl() ? `<a href="${esc(dashUrl())}/leads">Mở danh sách lead</a>` : null,
       ].filter(Boolean).join('\n');
       const markup = settings.get('_tgWebhook') ? { reply_markup: { inline_keyboard: [[
-        { text: '📞 Đã liên hệ', callback_data: `ld|${l.id}|contacted` }, { text: '🚫 Rác', callback_data: `ld|${l.id}|junk` }]] } } : {};
+        { text: '📞 Đã liên hệ', callback_data: `${tag}ld|${l.id}|contacted` }, { text: '🚫 Rác', callback_data: `${tag}ld|${l.id}|junk` }]] } } : {};
       await send(lines, markup);
     }
   }
@@ -218,11 +234,12 @@ export function makeTelegram({ db, settings, actions, leads }) {
   }
 
   function start() {
-    setInterval(tick, 60_000).unref();
+    const h = setInterval(tick, 60_000); h.unref();
     // Lúc mới bật Telegram: không gửi dồn các IP cũ
     db.prepare('UPDATE ip_flags SET notified = 1 WHERE notified = 0 AND last_seen < ?').run(Date.now() - 86400_000);
     db.prepare('UPDATE leads SET notified = 1 WHERE notified = 0 AND created_at < ?').run(Date.now() - 6 * 3600_000);
+    return [h];
   }
 
-  return { enabled, status, connectBot, detectChat, setupWebhook, handleWebhook, send, dailyText, tick, start, flushFlags, flushLeads };
+  return { enabled, status, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, dailyText, tick, start, flushFlags, flushLeads };
 }

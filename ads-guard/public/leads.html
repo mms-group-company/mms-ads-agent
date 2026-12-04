@@ -127,7 +127,7 @@ let status = '', data = null;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=/leads'; throw new Error('login'); }
+  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/leads'; throw new Error('login'); }
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || 'Có lỗi');
   return j;
@@ -209,7 +209,7 @@ $('#statusTabs').addEventListener('click', (e) => {
 });
 $('#days').onchange = load; $('#quality').onchange = load;
 let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(load, 300); };
-$('#csv').onclick = () => { location.href = '/api/leads.csv?days=' + $('#days').value; };
+$('#csv').onclick = () => { location.href = (window.BASE || '') + '/api/leads.csv?days=' + $('#days').value; };
 $('#addBtn').onclick = async (e) => {
   e.target.disabled = true;
   try {
