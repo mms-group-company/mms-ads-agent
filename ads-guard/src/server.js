@@ -17,6 +17,7 @@ import { makeClients } from './clients.js';
 import { makeAgency } from './agency.js';
 import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues } from './values.js';
+import { rangeFromQuery, compareRange } from './range.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
@@ -95,6 +96,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && raw.pathname === '/chart.umd.js') {
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' }); return res.end(CHARTJS);
       }
+      if (req.method === 'GET' && raw.pathname === '/range.js') {
+        res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(file('range.js'));
+      }
       if (await agency.handle(req, res, raw)) return;
 
       // ----- Chọn khách hàng theo đường dẫn /c/<tên>/… (không có = website chính) -----
@@ -165,18 +169,21 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.dashboard());
       }
       if (req.method === 'GET' && url.pathname === '/api/summary') {
-        const days = Math.min(90, Math.max(1, Number(url.searchParams.get('days')) || 30));
-        return json(res, 200, { ...summary(db, days), leadStats: leads.stats(days), health: healthSummary(db) });
+        const r = rangeFromQuery(url.searchParams);
+        const cr = compareRange(r, url.searchParams.get('cmp'));
+        const out = { ...summary(db, r), leadStats: leads.stats(r), health: healthSummary(db) };
+        if (cr) { const p = summary(db, cr); out.compare = { range: p.range, kpi: p.kpi, leadStats: leads.stats(cr) }; }
+        return json(res, 200, out);
       }
       // ----- Khách hàng tiềm năng -----
       if (req.method === 'GET' && url.pathname === '/leads') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.leads()); }
       if (req.method === 'GET' && url.pathname === '/api/leads') {
         const q = url.searchParams;
-        return json(res, 200, leads.list({ days: Math.min(365, Math.max(1, Number(q.get('days')) || 30)), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100) }));
+        return json(res, 200, leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100) }));
       }
       if (req.method === 'GET' && url.pathname === '/api/leads.csv') {
         res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"` });
-        return res.end(leads.csv(Math.min(365, Number(url.searchParams.get('days')) || 90)));
+        return res.end(leads.csv(rangeFromQuery(url.searchParams, { def: 90 })));
       }
       if (req.method === 'POST' && url.pathname === '/api/leads') {
         try { const r = leads.addManual(JSON.parse(await readBody(req) || '{}')); return json(res, 200, leads.get(r.id)); }
@@ -225,7 +232,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/convert') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.convert()); }
       if (url.pathname.startsWith('/api/cv/')) {
         const p = url.pathname.slice(8), q = url.searchParams;
-        const days = Math.min(180, Math.max(1, Number(q.get('days')) || 30));
+        const days = rangeFromQuery(q);
         const body = async () => JSON.parse(await readBody(req) || '{}');
         try {
           if (req.method === 'GET') {

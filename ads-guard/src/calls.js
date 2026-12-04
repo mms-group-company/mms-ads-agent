@@ -1,6 +1,7 @@
 // Theo dõi cuộc gọi: mỗi nguồn (hoặc mỗi lượt click quảng cáo) hiện 1 số điện thoại riêng trên website (t.js tự đổi số),
 // tổng đài (Stringee, CMC, VNPT, Viettel, FPT…) báo cuộc gọi về webhook → biết cuộc gọi đến từ nguồn / từ khóa nào,
 // tạo lead, đẩy chuyển đổi về Google Ads. Cuộc gọi nhỡ → báo ngay để gọi lại. Cần thuê số ảo của nhà cung cấp tổng đài.
+import { toRange } from './range.js';
 import crypto from 'node:crypto';
 import { normalizePhone } from './leads.js';
 
@@ -125,10 +126,10 @@ export function makeCalls({ db, settings, leads }) {
   function status(days = 30, now = Date.now()) {
     if (!cfg().key) rotateKey();
     const c = cfg();
-    const since = now - days * DAY;
+    const { since, until } = toRange(days, now);
     const bySource = db.prepare(`SELECT COALESCE(c.source, 'unknown') source, COUNT(*) n, SUM(c.status = 'answered') answered, SUM(c.status = 'missed') missed,
         SUM(c.gclid IS NOT NULL) matched, SUM(l.status = 'won') won, COALESCE(SUM(CASE WHEN l.status = 'won' THEN l.value END), 0) revenue
-      FROM calls c LEFT JOIN leads l ON l.id = c.lead_id WHERE c.started_at >= ? GROUP BY 1 ORDER BY n DESC`).all(since)
+      FROM calls c LEFT JOIN leads l ON l.id = c.lead_id WHERE c.started_at BETWEEN ? AND ? GROUP BY 1 ORDER BY n DESC`).all(since, until)
       .map((r) => ({ ...r, label: SOURCES[r.source] || (r.source === 'main' ? 'Số chính' : 'Không rõ') }));
     const recent = db.prepare(`SELECT c.*, m.campaign_name, m.keyword, l.status lead_status FROM calls c LEFT JOIN gclid_map m ON m.gclid = c.gclid LEFT JOIN leads l ON l.id = c.lead_id
       ORDER BY c.started_at DESC LIMIT 30`).all();

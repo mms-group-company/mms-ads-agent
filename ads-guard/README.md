@@ -63,6 +63,16 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
   Script gửi số liệu chiến dịch về dashboard và tự chặn các IP đã duyệt. (Không đẩy được chuyển đổi offline — cần API.)
 - Chạy sau proxy (Railway, Nginx…) cần `TRUST_PROXY=true` để Redirect URI là `https://`. Có thể ép bằng biến `PUBLIC_URL`.
 
+## 3a. Chọn khoảng thời gian
+
+Nút **📅** trên Dashboard, trang Lead và trang Chuyển đổi chọn khoảng thời gian giống Google Ads:
+- **Các mốc có sẵn**: Hôm nay, Hôm qua, 7 / 14 / 30 / 90 ngày qua, Tuần này, Tuần trước (T2–CN), Tháng này, Tháng trước,
+  Quý này, Quý trước, Năm nay, Năm trước, Toàn bộ (tối đa 3 năm).
+- **Tùy chỉnh**: chọn ngày bắt đầu và ngày kết thúc.
+- **So sánh** (Dashboard): với kỳ trước cùng số ngày hoặc cùng kỳ năm trước. Mỗi ô số liệu hiện % tăng/giảm: xanh là tốt hơn, đỏ là kém hơn.
+
+"7 ngày qua" không tính hôm nay, giống Google Ads. Mọi ngày tính theo giờ Việt Nam. Khoảng đã chọn được nhớ và dùng chung giữa các trang.
+
 ## 3b. Tính năng nâng cao
 
 - **Telegram** (Cài đặt → mục 7): báo cáo mỗi sáng (chi phí, CPA, chuyển đổi, click ảo, từ khóa lãng phí, cảnh báo),
@@ -232,7 +242,7 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 |---|---|---|
 | GET | `/t.js` | Script tracker (công khai) |
 | POST | `/collect` | Nhận sự kiện (công khai, giới hạn 120 req/phút/IP, kiểm tra `ALLOWED_ORIGINS`) |
-| GET | `/api/summary?days=30` | Toàn bộ số liệu dashboard (cần đăng nhập) |
+| GET | `/api/summary?from=YYYY-MM-DD&to=YYYY-MM-DD&cmp=prev\|year` | Toàn bộ số liệu dashboard theo khoảng ngày (giờ VN, tính cả 2 đầu), kèm kỳ so sánh. Vẫn nhận `?days=30` kiểu cũ. Áp dụng cho `/api/leads`, `/api/leads.csv`, `/api/cv/*` |
 | GET/POST | `/api/settings` | Đọc / lưu cài đặt (không bao giờ trả về mã bí mật) |
 | GET | `/oauth/start`, `/oauth/callback` | Đăng nhập Google |
 | GET | `/api/discover/ga4` \| `gsc` \| `ads` \| `conversions` | Tự liệt kê tài khoản |

@@ -1,5 +1,6 @@
 // Tối ưu chuyển đổi trên website: phễu chuyển đổi, bỏ dở form, bản đồ bấm & cuộn, tiêu đề theo từ khóa,
 // nút liên hệ nổi. Mã theo dõi t.js chỉ gửi TÊN ô form / vị trí bấm — không bao giờ gửi nội dung khách gõ mà chưa gửi.
+import { toRange } from './range.js';
 import { config } from './config.js';
 
 const DAY = 86400_000;
@@ -96,6 +97,7 @@ export function makeCro({ db, settings, workHours = () => ({ start: 8, end: 20, 
   // ---------- 13. Phễu chuyển đổi ----------
   function funnel(days = 30, dim = 'page', now = Date.now()) {
     if (!DIMS[dim]) dim = 'page';
+    const R = toRange(days, now);
     const rows = db.prepare(`SELECT s.id, s.landing_url, s.device, s.gclid, s.gbraid, s.wbraid, s.utm_source, s.utm_medium, s.utm_term, s.referrer,
         s.max_scroll, s.duration_ms, m.keyword,
         EXISTS (SELECT 1 FROM page_events e WHERE e.sid = s.id AND e.name = 'form_start') fstart,
@@ -105,7 +107,7 @@ export function makeCro({ db, settings, workHours = () => ({ start: 8, end: 20, 
       LEFT JOIN (SELECT session_id, 1 lead, MAX(quality IN ('ok','suspect') AND status != 'junk') valid,
           MAX(contacted_at IS NOT NULL OR status IN ('contacted','won','lost')) contacted, MAX(status = 'won') won
         FROM leads WHERE session_id IS NOT NULL GROUP BY session_id) l ON l.session_id = s.id
-      WHERE s.started_at >= ? AND s.fraud_score < ? AND s.webdriver = 0`).all(now - days * DAY, config.fraudThreshold);
+      WHERE s.started_at BETWEEN ? AND ? AND s.fraud_score < ? AND s.webdriver = 0`).all(R.since, R.until, config.fraudThreshold);
     const keyOf = (s) => dim === 'device' ? (DEVICE[s.device] || 'Khác') : dim === 'source' ? sourceOf(s)
       : dim === 'keyword' ? (s.keyword || s.utm_term || '(không rõ)') : (pathOf(pageKey(s.landing_url) || '') || '(không rõ)');
     const by = new Map(); const total = Array(7).fill(0);
@@ -117,7 +119,7 @@ export function makeCro({ db, settings, workHours = () => ({ start: 8, end: 20, 
       flags.forEach((f, i) => { a[i] += f; total[i] += f; });
     }
     const list = [...by.entries()].map(([key, counts]) => ({ key, counts })).sort((a, b) => b.counts[0] - a.counts[0]).slice(0, 30);
-    return { days, dim, dims: DIMS, steps: FUNNEL_STEPS, total, rows: list, insights: insights(total, list) };
+    return { days: R.days, dim, dims: DIMS, steps: FUNNEL_STEPS, total, rows: list, insights: insights(total, list) };
   }
 
   function insights(t, rows) {
@@ -139,11 +141,11 @@ export function makeCro({ db, settings, workHours = () => ({ start: 8, end: 20, 
 
   // ---------- 14. Bỏ dở form ----------
   function forms(days = 30, now = Date.now()) {
-    const since = now - days * DAY;
+    const { since, until } = toRange(days, now);
     const list = db.prepare(`SELECT page, form, SUM(name = 'form_start') starts, SUM(name = 'form_submit') submits, SUM(name = 'form_abandon') abandons
-      FROM page_events WHERE at >= ? AND name LIKE 'form_%' GROUP BY page, form HAVING starts > 0 ORDER BY starts DESC LIMIT 30`).all(since);
-    const fields = db.prepare(`SELECT page, form, field, COUNT(*) n, AVG(filled) filled FROM page_events WHERE at >= ? AND name = 'form_abandon'
-      GROUP BY page, form, field ORDER BY n DESC`).all(since);
+      FROM page_events WHERE at BETWEEN ? AND ? AND name LIKE 'form_%' GROUP BY page, form HAVING starts > 0 ORDER BY starts DESC LIMIT 30`).all(since, until);
+    const fields = db.prepare(`SELECT page, form, field, COUNT(*) n, AVG(filled) filled FROM page_events WHERE at BETWEEN ? AND ? AND name = 'form_abandon'
+      GROUP BY page, form, field ORDER BY n DESC`).all(since, until);
     return list.map((f) => {
       const fl = fields.filter((x) => x.page === f.page && x.form === f.form).slice(0, 8)
         .map((x) => ({ field: x.field || '(không rõ)', n: x.n, share: f.abandons ? x.n / f.abandons : 0, filled: Math.round((x.filled || 0) * 10) / 10 }));
@@ -158,36 +160,36 @@ export function makeCro({ db, settings, workHours = () => ({ start: 8, end: 20, 
 
   // ---------- 15. Bản đồ bấm & cuộn ----------
   function heatPages(days = 30, now = Date.now()) {
-    return db.prepare(`SELECT page, COUNT(*) clicks, SUM(dev = 'mobile') mobile FROM click_points WHERE at >= ? GROUP BY page ORDER BY clicks DESC LIMIT 30`).all(now - days * DAY)
+    return db.prepare(`SELECT page, COUNT(*) clicks, SUM(dev = 'mobile') mobile FROM click_points WHERE at BETWEEN ? AND ? GROUP BY page ORDER BY clicks DESC LIMIT 30`).all(toRange(days, now).since, toRange(days, now).until)
       .map((p) => ({ ...p, path: pathOf(p.page) }));
   }
 
   function heat(page, dev = 'mobile', days = 30, now = Date.now()) {
-    const since = now - days * DAY;
+    const { since, until } = toRange(days, now);
     const devs = dev === 'mobile' ? ['mobile', 'tablet'] : ['desktop'];
     const ph = devs.map(() => '?').join(',');
-    const pts = db.prepare(`SELECT x, y, doc_h h, rage r, interactive i FROM click_points WHERE page = ? AND dev IN (${ph}) AND at >= ? ORDER BY at DESC LIMIT 5000`).all(page, ...devs, since);
+    const pts = db.prepare(`SELECT x, y, doc_h h, rage r, interactive i FROM click_points WHERE page = ? AND dev IN (${ph}) AND at BETWEEN ? AND ? ORDER BY at DESC LIMIT 5000`).all(page, ...devs, since, until);
     const hs = pts.map((p) => p.h).filter((h) => h > 0).sort((a, b) => a - b);
-    const top = db.prepare(`SELECT label, COUNT(*) n, MAX(interactive) i, SUM(rage) rage FROM click_points WHERE page = ? AND dev IN (${ph}) AND at >= ? AND label IS NOT NULL
-      GROUP BY label ORDER BY n DESC LIMIT 60`).all(page, ...devs, since);
+    const top = db.prepare(`SELECT label, COUNT(*) n, MAX(interactive) i, SUM(rage) rage FROM click_points WHERE page = ? AND dev IN (${ph}) AND at BETWEEN ? AND ? AND label IS NOT NULL
+      GROUP BY label ORDER BY n DESC LIMIT 60`).all(page, ...devs, since, until);
     const dead = top.filter((t) => !t.i && t.n >= 3 && !/^(body|html|main|section|div|p|span)\s*$/.test(t.label)).slice(0, 10);
     const rage = top.filter((t) => t.rage > 0).sort((a, b) => b.rage - a.rage).slice(0, 10);
     // Độ sâu cuộn: % lượt xem trang kéo tới 25/50/75/100%
-    const views = db.prepare(`SELECT p.url, p.max_scroll FROM pages p JOIN sessions s ON s.id = p.sid WHERE s.started_at >= ? AND s.webdriver = 0
-      AND s.device IN (${ph}) AND p.url LIKE ? LIMIT 50000`).all(since, ...devs, page.split('?')[0] + '%').filter((v) => pageKey(v.url) === page);
+    const views = db.prepare(`SELECT p.url, p.max_scroll FROM pages p JOIN sessions s ON s.id = p.sid WHERE s.started_at BETWEEN ? AND ? AND s.webdriver = 0
+      AND s.device IN (${ph}) AND p.url LIKE ? LIMIT 50000`).all(since, until, ...devs, page.split('?')[0] + '%').filter((v) => pageKey(v.url) === page);
     const reach = [25, 50, 75, 100].map((t) => ({ at: t, share: views.length ? views.filter((v) => v.max_scroll >= t - 2).length / views.length : 0 }));
     return { page, dev, points: pts.map((p) => [p.x, p.y, p.r]), docH: hs.length ? hs[Math.floor(hs.length / 2)] : 0, top: top.slice(0, 15), dead, rage, views: views.length, reach };
   }
 
   // ---------- 19. Nút liên hệ nổi: thống kê ----------
   function widgetStats(days = 30, now = Date.now()) {
-    const since = now - days * DAY;
-    const clicks = db.prepare(`SELECT form btn, COUNT(*) n FROM page_events WHERE name = 'widget' AND at >= ? GROUP BY form`).all(since);
+    const { since, until } = toRange(days, now);
+    const clicks = db.prepare(`SELECT form btn, COUNT(*) n FROM page_events WHERE name = 'widget' AND at BETWEEN ? AND ? GROUP BY form`).all(since, until);
     const leads = db.prepare(`SELECT COUNT(*) n, SUM(quality IN ('ok','suspect') AND status != 'junk') valid, SUM(status = 'won') won, COALESCE(SUM(CASE WHEN status = 'won' THEN value END), 0) revenue
-      FROM leads WHERE form = 'ag-callback' AND created_at >= ?`).get(since);
+      FROM leads WHERE form = 'ag-callback' AND created_at BETWEEN ? AND ?`).get(since, until);
     // Lead (form trên trang) của các lượt truy cập có bấm nút nổi
     const after = db.prepare(`SELECT e.form btn, COUNT(DISTINCT l.id) leads, SUM(l.status = 'won') won FROM page_events e JOIN leads l ON l.session_id = e.sid
-      WHERE e.name = 'widget' AND e.at >= ? AND l.quality IN ('ok','suspect') GROUP BY e.form`).all(since);
+      WHERE e.name = 'widget' AND e.at BETWEEN ? AND ? AND l.quality IN ('ok','suspect') GROUP BY e.form`).all(since, until);
     const LABEL = { widget_call: '📞 Gọi', widget_zalo: '💬 Zalo', widget_form: '📝 Form', widget_cb_open: '🌙 Mở form gọi lại', widget_callback: '🌙 Gửi SĐT ngoài giờ' };
     return { buttons: Object.keys(LABEL).map((k) => ({ key: k, label: LABEL[k], clicks: clicks.find((c) => c.btn === k)?.n || 0,
       leads: after.find((a) => a.btn === k)?.leads || 0, won: after.find((a) => a.btn === k)?.won || 0 })), callback: leads };

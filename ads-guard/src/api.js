@@ -1,30 +1,31 @@
 // Truy vấn tổng hợp cho dashboard.
 import { config, enabled } from './config.js';
 import { wastedTerms } from './terms.js';
+import { toRange } from './range.js';
 
 const VN = "'+7 hours'";
 const dayExpr = (col) => `date(${col}/1000, 'unixepoch', ${VN})`;
 
 export function summary(db, days = 30) {
-  const since = Date.now() - days * 86400_000;
-  const fromDate = new Date(since + 7 * 3600_000).toISOString().slice(0, 10);
+  const R = toRange(days);
+  const { since, until } = R, fromDate = R.from, toDate = R.to;
 
   // ---- Google Ads ----
   const adsDaily = db.prepare(`SELECT date, SUM(cost) cost, SUM(clicks) clicks, SUM(impressions) impressions,
       SUM(conversions) conversions, SUM(conv_value) conv_value, SUM(invalid_clicks) invalid_clicks
-    FROM ads_daily WHERE date >= ? GROUP BY date ORDER BY date`).all(fromDate);
+    FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date`).all(fromDate, toDate);
   const campaigns = db.prepare(`SELECT campaign_id, campaign_name, channel, MAX(status) status, MAX(budget) budget,
       SUM(cost) cost, SUM(clicks) clicks, SUM(impressions) impressions, SUM(conversions) conversions,
       SUM(conv_value) conv_value, SUM(invalid_clicks) invalid_clicks
-    FROM ads_daily WHERE date >= ? GROUP BY campaign_id ORDER BY cost DESC`).all(fromDate);
+    FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_id ORDER BY cost DESC`).all(fromDate, toDate);
 
   // ---- GA4 ----
   const ga4Channels = db.prepare(`SELECT channel, SUM(sessions) sessions, SUM(users) users, SUM(engaged_sessions) engaged,
-      SUM(conversions) conversions, SUM(revenue) revenue FROM ga4_daily WHERE date >= ? GROUP BY channel ORDER BY sessions DESC`).all(fromDate);
-  const ga4Daily = db.prepare(`SELECT date, SUM(sessions) sessions, SUM(conversions) conversions FROM ga4_daily WHERE date >= ? GROUP BY date ORDER BY date`).all(fromDate);
+      SUM(conversions) conversions, SUM(revenue) revenue FROM ga4_daily WHERE date BETWEEN ? AND ? GROUP BY channel ORDER BY sessions DESC`).all(fromDate, toDate);
+  const ga4Daily = db.prepare(`SELECT date, SUM(sessions) sessions, SUM(conversions) conversions FROM ga4_daily WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date`).all(fromDate, toDate);
 
   // ---- Search Console ----
-  const gscDaily = db.prepare(`SELECT * FROM gsc_daily WHERE date >= ? ORDER BY date`).all(fromDate);
+  const gscDaily = db.prepare(`SELECT * FROM gsc_daily WHERE date BETWEEN ? AND ? ORDER BY date`).all(fromDate, toDate);
   const gscQueries = db.prepare(`SELECT * FROM gsc_queries ORDER BY clicks DESC LIMIT 25`).all();
 
   // ---- Website (tracker riêng) ----
@@ -33,12 +34,12 @@ export function summary(db, days = 30) {
       SUM(CASE WHEN (gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL)
                AND (fraud_score >= ? OR f.ip IS NOT NULL) THEN 1 ELSE 0 END) suspicious_ad_sessions
     FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
-    WHERE started_at >= ? GROUP BY 1 ORDER BY 1`).all(config.fraudThreshold, since);
+    WHERE started_at BETWEEN ? AND ? GROUP BY 1 ORDER BY 1`).all(config.fraudThreshold, since, until);
   const convByName = db.prepare(`SELECT name, COUNT(*) n, SUM(value) value,
       SUM(CASE WHEN gclid IS NOT NULL AND gclid != '' THEN 1 ELSE 0 END) from_ads,
       SUM(suspicious) suspicious, SUM(CASE WHEN uploaded_to_ads = 1 THEN 1 ELSE 0 END) uploaded
-    FROM conversions WHERE created_at >= ? GROUP BY name ORDER BY n DESC`).all(since);
-  const convDaily = db.prepare(`SELECT ${dayExpr('created_at')} date, COUNT(*) n FROM conversions WHERE created_at >= ? AND suspicious = 0 GROUP BY 1 ORDER BY 1`).all(since);
+    FROM conversions WHERE created_at BETWEEN ? AND ? GROUP BY name ORDER BY n DESC`).all(since, until);
+  const convDaily = db.prepare(`SELECT ${dayExpr('created_at')} date, COUNT(*) n FROM conversions WHERE created_at BETWEEN ? AND ? AND suspicious = 0 GROUP BY 1 ORDER BY 1`).all(since, until);
   const recentConversions = db.prepare(`SELECT id, name, value, ip, gclid, utm_source, utm_campaign, page_url, created_at, suspicious, uploaded_to_ads, upload_error
     FROM conversions ORDER BY created_at DESC LIMIT 50`).all();
 
@@ -53,18 +54,18 @@ export function summary(db, days = 30) {
 
   // Click quảng cáo theo giờ trong ngày & theo thiết bị (hợp lệ vs nghi ảo)
   const badExpr = `(s.fraud_score >= ${Number(config.fraudThreshold)} OR f.ip IS NOT NULL)`;
-  const adWhere = `s.started_at >= ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`;
+  const adWhere = `s.started_at BETWEEN ? AND ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`;
   const join = `FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'`;
   const byHourRows = db.prepare(`SELECT CAST(strftime('%H', s.started_at/1000, 'unixepoch', '+7 hours') AS INTEGER) h, COUNT(*) n,
-      SUM(CASE WHEN ${badExpr} THEN 1 ELSE 0 END) bad ${join} WHERE ${adWhere} GROUP BY h`).all(since);
+      SUM(CASE WHEN ${badExpr} THEN 1 ELSE 0 END) bad ${join} WHERE ${adWhere} GROUP BY h`).all(since, until);
   const byHour = Array.from({ length: 24 }, (_, h) => { const r = byHourRows.find((x) => x.h === h); return { h, n: r?.n || 0, bad: r?.bad || 0 }; });
   const byDevice = db.prepare(`SELECT COALESCE(s.device, 'không rõ') device, COUNT(*) n, SUM(CASE WHEN ${badExpr} THEN 1 ELSE 0 END) bad,
-      AVG(s.duration_ms) avg_ms ${join} WHERE ${adWhere} GROUP BY 1 ORDER BY n DESC`).all(since);
+      AVG(s.duration_ms) avg_ms ${join} WHERE ${adWhere} GROUP BY 1 ORDER BY n DESC`).all(since, until);
 
   const sync = db.prepare(`SELECT source, ok, message, MAX(at) at FROM sync_log GROUP BY source`).all();
 
   return {
-    days, threshold: config.fraudThreshold,
+    days: R.days, range: { from: R.from, to: R.to, days: R.days }, threshold: config.fraudThreshold,
     enabled: { ads: enabled.ads, ga4: enabled.ga4, gsc: enabled.gsc, offlineConversions: enabled.offlineConversions, wonLeads: enabled.ads && !!config.ads.wonConversionAction,
       adsScript: !!db.prepare("SELECT 1 FROM sync_log WHERE source = 'google_ads_script' LIMIT 1").get() },
     kpi: {

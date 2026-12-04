@@ -1,6 +1,7 @@
 // Khách hàng tiềm năng (lead): lưu form khách gửi, chấm lead ảo, sale cập nhật trạng thái,
 // đơn chốt được đẩy về Google Ads kèm doanh thu.
 import { config } from './config.js';
+import { toRange } from './range.js';
 
 const str = (v, n = 500) => (v == null || v === '' ? null : String(v).trim().slice(0, n) || null);
 const DAY = 86400_000;
@@ -166,8 +167,8 @@ export function makeLeads(db, hooks = {}) {
   const get = (id) => shape(db.prepare(`${SELECT} WHERE l.id = ?`).get(id));
 
   function list({ days = 30, status = '', quality = '', q = '', limit = 500 } = {}) {
-    const since = Date.now() - days * DAY;
-    const where = ['l.created_at >= ?']; const args = [since];
+    const { since, until } = toRange(days);
+    const where = ['l.created_at BETWEEN ? AND ?']; const args = [since, until];
     if (status) { where.push('l.status = ?'); args.push(status); }
     if (quality === 'valid') where.push("l.quality IN ('ok','suspect')");
     else if (quality) { where.push('l.quality = ?'); args.push(quality); }
@@ -177,8 +178,7 @@ export function makeLeads(db, hooks = {}) {
   }
 
   function stats(days = 30) {
-    const since = Date.now() - days * DAY;
-    const fromDate = new Date(since + 7 * 3600_000).toISOString().slice(0, 10);
+    const { since, until, from: fromDate, to: toDate } = toRange(days);
     const s = db.prepare(`SELECT COUNT(*) total,
         SUM(CASE WHEN quality IN ('ok','suspect') AND status != 'junk' THEN 1 ELSE 0 END) valid,
         SUM(CASE WHEN quality = 'spam' OR status = 'junk' THEN 1 ELSE 0 END) spam,
@@ -189,15 +189,15 @@ export function makeLeads(db, hooks = {}) {
         SUM(CASE WHEN gclid IS NOT NULL AND quality IN ('ok','suspect') AND status != 'junk' THEN 1 ELSE 0 END) ads_valid,
         SUM(CASE WHEN gclid IS NOT NULL AND status = 'won' THEN 1 ELSE 0 END) ads_won,
         COALESCE(SUM(CASE WHEN gclid IS NOT NULL AND status = 'won' THEN value ELSE 0 END), 0) ads_revenue
-      FROM leads WHERE created_at >= ?`).get(since);
-    const cost = db.prepare('SELECT COALESCE(SUM(cost),0) c FROM ads_daily WHERE date >= ?').get(fromDate).c;
+      FROM leads WHERE created_at BETWEEN ? AND ?`).get(since, until);
+    const cost = db.prepare('SELECT COALESCE(SUM(cost),0) c FROM ads_daily WHERE date BETWEEN ? AND ?').get(fromDate, toDate).c;
     return { ...s, adsCost: cost, costPerLead: s.ads_valid ? cost / s.ads_valid : null, costPerWon: s.ads_won ? cost / s.ads_won : null,
       roas: cost ? s.ads_revenue / cost : null, closeRate: s.valid ? s.won / s.valid : null };
   }
 
   // Chất lượng lead theo chiến dịch / từ khóa — biết từ khóa nào ra khách mua thật
   function byCampaign(days = 30) {
-    const since = Date.now() - days * DAY;
+    const { since, until } = toRange(days);
     return db.prepare(`SELECT COALESCE(m.campaign_name, l.utm_campaign, CASE WHEN l.gclid IS NOT NULL THEN '(Google Ads)' ELSE NULL END,
           CASE l.source WHEN 'call' THEN '(Gọi điện)' WHEN 'zalo' THEN '(Zalo)' WHEN 'other' THEN '(Nhập tay)' ELSE '(' || COALESCE(l.utm_source, 'Không qua quảng cáo') || ')' END) campaign,
         COALESCE(m.keyword, l.utm_term, '') keyword,
@@ -207,7 +207,7 @@ export function makeLeads(db, hooks = {}) {
         SUM(CASE WHEN l.status = 'won' THEN 1 ELSE 0 END) won,
         COALESCE(SUM(CASE WHEN l.status = 'won' THEN l.value ELSE 0 END), 0) revenue
       FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid
-      WHERE l.created_at >= ? GROUP BY 1, 2 ORDER BY total DESC LIMIT 100`).all(since);
+      WHERE l.created_at BETWEEN ? AND ? GROUP BY 1, 2 ORDER BY total DESC LIMIT 100`).all(since, until);
   }
 
   function csv(days = 90) {

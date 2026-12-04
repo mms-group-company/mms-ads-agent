@@ -103,6 +103,7 @@
     <button data-t="goi">📞 Theo dõi cuộc gọi</button>
     <button data-t="remarketing">🎯 Remarketing</button>
   </div>
+  <div id="rangeRow" class="row" hidden><span class="muted small">Khoảng thời gian:</span><div id="range"></div></div>
 
   <!-- ===== 10–11. Sale ===== -->
   <section id="tab-sale" class="tab">
@@ -181,8 +182,7 @@
     <div class="card">
       <div class="row" style="justify-content:space-between">
         <h2 style="margin:0">Phễu chuyển đổi</h2>
-        <div class="row"><select id="fDays"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select>
-          <select id="fDim"></select></div>
+        <div class="row"><select id="fDim"></select></div>
       </div>
       <div id="funnelBars" style="margin-top:12px"></div>
       <div id="funnelInsights" style="margin-top:10px"></div>
@@ -200,8 +200,7 @@
   <section id="tab-ban-do" class="tab" hidden>
     <div class="card">
       <div class="row"><select id="hPage" style="max-width:100%"></select>
-        <select id="hDev"><option value="mobile">📱 Điện thoại</option><option value="desktop">💻 Máy tính</option></select>
-        <select id="hDays"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select></div>
+        <select id="hDev"><option value="mobile">📱 Điện thoại</option><option value="desktop">💻 Máy tính</option></select></div>
       <p class="muted small" id="hInfo"></p>
       <div class="hm-grid">
         <div><div id="hView" class="hm-view"></div><p class="muted small">Trang được hiển thị tĩnh (không chạy mã của trang). Nếu trang chặn hiển thị trong khung, xem danh sách bên cạnh.</p></div>
@@ -292,7 +291,7 @@
       <div id="wPreview" class="note" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end"></div>
       <div class="row" style="margin-top:12px"><button class="primary" id="saveWidget">Lưu</button></div>
     </div>
-    <div class="card"><h2>Nút nào ra khách nhiều nhất (30 ngày)</h2>
+    <div class="card"><h2>Nút nào ra khách nhiều nhất <span class="muted small rlabel"></span></h2>
       <div class="tbl"><table><thead><tr><th>Nút</th><th class="num">Lượt bấm</th><th class="num">Lead hợp lệ (cùng lượt truy cập)</th><th class="num">Chốt</th></tr></thead><tbody id="wStats"></tbody></table></div>
       <p class="muted small" id="wCb"></p></div>
   </section>
@@ -315,7 +314,7 @@
       <p class="muted small">Hệ thống tự đọc các trường phổ biến: caller/from, called/to/hotline, duration/billsec, status, call_id, recording_url, start_time.</p>
       <div class="row" style="margin-top:12px"><button class="primary" id="saveCalls">Lưu</button></div>
     </div>
-    <div class="card"><h2>Cuộc gọi theo nguồn (30 ngày)</h2>
+    <div class="card"><h2>Cuộc gọi theo nguồn <span class="muted small rlabel"></span></h2>
       <div class="tbl"><table><thead><tr><th>Nguồn</th><th class="num">Cuộc gọi</th><th class="num">Nghe máy</th><th class="num">Nhỡ</th><th class="num">Khớp click QC</th><th class="num">Chốt</th><th class="num">Doanh thu</th></tr></thead><tbody id="cBy"></tbody></table></div></div>
     <div class="card"><h2>Cuộc gọi gần đây</h2>
       <div class="tbl"><table><thead><tr><th>Lúc</th><th>Số gọi</th><th>Gọi tới</th><th class="num">Thời lượng</th><th>Trạng thái</th><th>Từ khóa</th></tr></thead><tbody id="cRecent"></tbody></table></div></div>
@@ -338,6 +337,7 @@
   </section>
 </main>
 <div id="toast"></div>
+<script src="/range.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -348,6 +348,9 @@ const when = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit'
 const parseMoney = (v) => Number(String(v || '').replace(/[^\d]/g, '') || 0);
 const moneyIn = (v) => (v ? nf.format(v) : '');
 const BASEP = () => window.BASE || '';
+const RANGED = ['pheu', 'ban-do', 'nut', 'goi'];
+let RANGE = null;
+const rq = () => RANGE.query();
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -366,6 +369,8 @@ const loaders = {};
 const loaded = {};
 function showTab(t) {
   if (!document.getElementById('tab-' + t)) t = 'sale';
+  $('#rangeRow').hidden = !RANGED.includes(t);
+  document.querySelectorAll('.rlabel').forEach((x) => x.textContent = '(' + RANGE.label() + ')');
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   if (!loaded[t] && loaders[t]) { loaded[t] = true; loaders[t]().catch((e) => toast(e.message)); }
@@ -435,7 +440,7 @@ $('#saveValues').onclick = (e) => busy(e.target, async () => {
 
 // ---------- 13–14. Phễu & form ----------
 async function loadFunnel() {
-  const d = await api(`/api/cv/funnel?days=${$('#fDays').value}&dim=${$('#fDim').value || 'page'}`);
+  const d = await api(`/api/cv/funnel?${rq()}&dim=${$('#fDim').value || 'page'}`);
   const f = d.funnel;
   if (!$('#fDim').options.length) { $('#fDim').innerHTML = Object.entries(f.dims).map(([k, v]) => `<option value="${k}">Theo ${v.toLowerCase()}</option>`).join(''); $('#fDim').value = f.dim; }
   const t = f.total, max = t[0] || 1;
@@ -453,11 +458,11 @@ async function loadFunnel() {
       ${fm.tips.map((t2) => `<div class="note warn">💡 ${esc(t2)}</div>`).join('')}</div>`).join('') : '<p class="empty">Chưa có dữ liệu form (cần mã theo dõi t.js bản mới — tự cập nhật, không cần gắn lại).</p>';
 }
 loaders.pheu = loadFunnel;
-$('#fDays').onchange = $('#fDim').onchange = () => loadFunnel().catch((e) => toast(e.message));
+$('#fDim').onchange = () => loadFunnel().catch((e) => toast(e.message));
 
 // ---------- 15. Bản đồ click ----------
 async function loadHeatPages() {
-  const d = await api(`/api/cv/heat?days=${$('#hDays').value}`);
+  const d = await api(`/api/cv/heat?${rq()}`);
   const cur = $('#hPage').value;
   $('#hPage').innerHTML = d.pages.length ? d.pages.map((p) => `<option value="${esc(p.page)}">${esc(p.path)} (${nf.format(p.clicks)} lượt bấm)</option>`).join('') : '<option value="">Chưa có dữ liệu bấm</option>';
   if (cur && d.pages.some((p) => p.page === cur)) $('#hPage').value = cur;
@@ -467,7 +472,7 @@ async function loadHeat() {
   const page = $('#hPage').value;
   if (!page) { $('#hView').innerHTML = '<p class="empty" style="padding:16px">Chưa có dữ liệu. Mã theo dõi t.js tự ghi vị trí bấm sau khi cập nhật (tối đa 5 phút).</p>'; return; }
   const dev = $('#hDev').value;
-  const d = await api(`/api/cv/heat?page=${encodeURIComponent(page)}&dev=${dev}&days=${$('#hDays').value}`);
+  const d = await api(`/api/cv/heat?page=${encodeURIComponent(page)}&dev=${dev}&${rq()}`);
   const fw = dev === 'mobile' ? 390 : 1280, H = Math.min(20000, Math.max(800, d.docH || 2500));
   const box = $('#hView'), scale = Math.min(1, (box.clientWidth || fw) / fw);
   box.innerHTML = `<div style="height:${H * scale}px;position:relative"><div style="width:${fw}px;height:${H}px;transform:scale(${scale});transform-origin:0 0;position:absolute;left:0;top:0">
@@ -491,7 +496,6 @@ async function loadHeat() {
 }
 loaders['ban-do'] = loadHeatPages;
 $('#hPage').onchange = $('#hDev').onchange = () => loadHeat().catch((e) => toast(e.message));
-$('#hDays').onchange = () => loadHeatPages().catch((e) => toast(e.message));
 
 // ---------- 16. Trang đích AI ----------
 const scoreBadge = (s) => s == null ? badge('Lỗi', 'muted') : badge(s + '/100', s >= 75 ? 'green' : s >= 50 ? 'amber' : 'red');
@@ -586,10 +590,10 @@ function renderWidget(d) {
   $('#wCb').textContent = cb.n ? `Form "gọi lại sáng mai" ngoài giờ: ${cb.n} lead (${cb.valid || 0} hợp lệ, ${cb.won || 0} chốt, ${money(cb.revenue)}).` : '';
   wPreview();
 }
-loaders.nut = async () => renderWidget(await api('/api/cv/widget'));
+loaders.nut = async () => renderWidget(await api('/api/cv/widget?' + rq()));
 $('#saveWidget').onclick = (e) => busy(e.target, async () => {
   const b = {}; for (const f of WF) { const el = $('#w' + f); b[wKey(f)] = el.type === 'checkbox' ? el.checked : el.value; }
-  renderWidget(await api('/api/cv/widget', b)); toast('Đã lưu — website cập nhật trong tối đa 5 phút');
+  renderWidget(await api('/api/cv/widget?' + rq(), b)); toast('Đã lưu — website cập nhật trong tối đa 5 phút');
 });
 
 // ---------- 23. Cuộc gọi ----------
@@ -603,14 +607,14 @@ function renderCalls(d) {
   $('#cRecent').innerHTML = d.recent.length ? d.recent.map((r) => `<tr><td class="small">${when(r.started_at)}</td><td>${esc(r.caller || '')}</td><td>${esc(r.called || '')}</td><td class="num">${r.duration}s</td>
     <td>${badge(...(STC[r.status] || [r.status, 'muted']))}</td><td class="small">${esc(r.keyword || '')}${r.campaign_name ? ' <span class="muted">· ' + esc(r.campaign_name) + '</span>' : ''}</td></tr>`).join('') : empty(6, 'Chưa có.');
 }
-loaders.goi = async () => renderCalls(await api('/api/cv/calls'));
+loaders.goi = async () => renderCalls(await api('/api/cv/calls?' + rq()));
 $('#saveCalls').onclick = (e) => busy(e.target, async () => {
   const src = {}; document.querySelectorAll('.cs').forEach((i) => src[i.dataset.k] = i.value);
-  renderCalls(await api('/api/cv/calls', { mode: $('#cMode').value, main: $('#cMain').value, src, pool: $('#cPool').value, leaseMin: Number($('#cLease').value), minTalk: Number($('#cMinTalk').value) }));
+  renderCalls(await api('/api/cv/calls?' + rq(), { mode: $('#cMode').value, main: $('#cMain').value, src, pool: $('#cPool').value, leaseMin: Number($('#cLease').value), minTalk: Number($('#cMinTalk').value) }));
   toast('Đã lưu — website cập nhật trong tối đa 5 phút');
 });
 $('#cCopy').onclick = () => { navigator.clipboard?.writeText($('#cHook').value); toast('Đã sao chép'); };
-$('#cRotate').onclick = (e) => { if (confirm('Đổi khóa? Địa chỉ cũ sẽ ngừng hoạt động, cần cập nhật lại trong tổng đài.')) busy(e.target, async () => renderCalls(await api('/api/cv/calls/rotate', {}))); };
+$('#cRotate').onclick = (e) => { if (confirm('Đổi khóa? Địa chỉ cũ sẽ ngừng hoạt động, cần cập nhật lại trong tổng đài.')) busy(e.target, async () => renderCalls(await api('/api/cv/calls/rotate?' + rq(), {}))); };
 
 // ---------- 22. Remarketing ----------
 loaders.remarketing = async () => {
@@ -619,6 +623,7 @@ loaders.remarketing = async () => {
     <td><a href="${BASEP()}/api/cv/audience.csv?list=${l.key}"><button class="sm" ${l.count ? '' : 'disabled'}>⬇ Tải file</button></a></td></tr>`).join('');
 };
 
+RANGE = AGRange.mount($('#range'), { onChange: () => { for (const t of RANGED) loaded[t] = false; showTab(location.hash.slice(1) || 'sale'); } });
 showTab(location.hash.slice(1) || 'sale');
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'sale'));
 </script>

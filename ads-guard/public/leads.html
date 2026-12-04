@@ -81,7 +81,7 @@
         <button data-s="won">Chốt đơn</button><button data-s="lost">Không mua</button><button data-s="junk">Rác</button>
       </div>
       <div class="row">
-        <select id="days"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option><option value="365">1 năm</option></select>
+        <div id="range"></div>
         <select id="quality"><option value="">Mọi chất lượng</option><option value="valid">Hợp lệ</option><option value="ok">Tốt</option><option value="suspect">Nghi ngờ</option><option value="spam">Rác/ảo</option><option value="dup">Trùng</option></select>
         <input id="q" class="grow" placeholder="Tìm tên, SĐT, nội dung…">
         <button id="csv">⬇ Tải Excel</button>
@@ -112,6 +112,7 @@
   </section>
 </main>
 <div id="toast"></div>
+<script src="/range.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -123,6 +124,7 @@ const dt = (ms) => { if (!ms) return '–'; const d = new Date(ms), p = (x) => S
 const STATUS = { new: 'Mới', contacted: 'Đã liên hệ', won: 'Chốt đơn', lost: 'Không mua', junk: 'Rác' };
 const QUAL = { ok: ['Tốt', 'b-green'], suspect: ['Nghi ngờ', 'b-amber'], spam: ['Rác/ảo', 'b-red'], dup: ['Trùng', 'b-muted'] };
 let status = '', data = null;
+const RANGE = AGRange.mount($('#range'), { onChange: () => load() });
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
 async function api(path, body) {
@@ -132,7 +134,7 @@ async function api(path, body) {
   if (!r.ok) throw new Error(j.error || 'Có lỗi');
   return j;
 }
-const params = () => new URLSearchParams({ days: $('#days').value, status, quality: $('#quality').value, q: $('#q').value.trim() });
+const params = () => new URLSearchParams({ from: RANGE.value().from, to: RANGE.value().to, status, quality: $('#quality').value, q: $('#q').value.trim() });
 
 async function load() {
   data = await api('/api/leads?' + params());
@@ -207,9 +209,9 @@ $('#statusTabs').addEventListener('click', (e) => {
   document.querySelectorAll('#statusTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === status));
   load();
 });
-$('#days').onchange = load; $('#quality').onchange = load;
+$('#quality').onchange = load;
 let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(load, 300); };
-$('#csv').onclick = () => { location.href = (window.BASE || '') + '/api/leads.csv?days=' + $('#days').value; };
+$('#csv').onclick = () => { location.href = (window.BASE || '') + '/api/leads.csv?' + RANGE.query(); };
 $('#addBtn').onclick = async (e) => {
   e.target.disabled = true;
   try {
