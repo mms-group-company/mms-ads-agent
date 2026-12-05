@@ -216,7 +216,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
         const r = await g.exchangeCode(url.searchParams.get('code'), redirectUri(req));
         const missing = ['adwords', 'analytics.readonly', 'webmasters.readonly'].filter((s) => !r.scopes.some((x) => x.endsWith(s)));
         if (config.google.refreshToken && config.google.refreshToken !== r.refreshToken) g.revokeToken(config.google.refreshToken);
-        settings.set({ 'google.refreshToken': r.refreshToken, 'google.email': r.email });
+        settings.set({ 'google.refreshToken': r.refreshToken, 'google.email': r.email, _googleScopes: r.scopes.join(' ') });
         g.resetTokenCache();
         syncSoon();
         redirect(res, '/settings?connected=1' + (missing.length ? '&missing=' + encodeURIComponent(missing.join(',')) : ''));
@@ -225,7 +225,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     }
     if (p === '/api/google/disconnect' && req.method === 'POST') {
       if (config.google.refreshToken) await g.revokeToken(config.google.refreshToken);
-      settings.set({ 'google.refreshToken': '', 'google.email': '' }); g.resetTokenCache();
+      settings.set({ 'google.refreshToken': '', 'google.email': '', _googleScopes: '' }); g.resetTokenCache();
       json(res, 200, state(req)); return true;
     }
 

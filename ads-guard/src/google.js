@@ -16,7 +16,11 @@ function friendly(status, j, text, url) {
   const msg = err?.message || (typeof j === 'string' ? j.slice(0, 300) : '');
   const details = JSON.stringify(err?.details || '');
   const api = url.includes('googleads') ? 'Google Ads API' : url.includes('analyticsadmin') ? 'Google Analytics Admin API'
-    : url.includes('analyticsdata') ? 'Google Analytics Data API' : url.includes('webmasters') ? 'Google Search Console API' : 'Google API';
+    : url.includes('analyticsdata') ? 'Google Analytics Data API' : url.includes('webmasters') ? 'Google Search Console API'
+    : url.includes('/drive/') ? 'Google Drive API' : 'Google API';
+  if (url.includes('/drive/') && /insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(msg + details)) {
+    return new GoogleError('Chưa cấp quyền Google Drive. Bấm "Đăng nhập Google lại" và tick ô cho phép Google Drive.', { code: 'NO_DRIVE_SCOPE', raw: msg });
+  }
   const act = /"activationUrl":"([^"]+)"/.exec(details)?.[1] || /(https:\/\/console\.developers\.google\.com\/apis\/api\/[^\s"]+)/.exec(msg)?.[1];
   if (/SERVICE_DISABLED|has not been used in project|is disabled/i.test(msg + details)) {
     return new GoogleError(`${api} chưa được bật trong Google Cloud. Bấm "Bật API", chờ 1–2 phút rồi thử lại.`, { code: 'API_DISABLED', fixUrl: act, raw: msg });
@@ -248,6 +252,8 @@ export const OAUTH_SCOPES = [
   'openid', 'email',
   'https://www.googleapis.com/auth/adwords',
   'https://www.googleapis.com/auth/analytics.readonly',
+  // Chỉ thấy/sửa các file do Ads Guard tự tạo trên Google Drive (dùng để sao lưu dữ liệu)
+  'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/webmasters.readonly',
 ];
 
@@ -591,3 +597,49 @@ export async function excludeLocations(campaignId, items) {
   const failed = (j.partialFailureError?.details || []).flatMap((d) => d.errors || []).length;
   return { ok: failed < ops.length, message: `Đã loại trừ ${ops.length - failed}/${ops.length} vùng (Google Ads API)` };
 }
+
+// ---------------- Google Drive (sao lưu) ----------------
+// Quyền drive.file: Ads Guard chỉ thấy thư mục + file sao lưu do chính nó tạo, không đọc được file khác của Sếp.
+const DRIVE = 'https://www.googleapis.com/drive/v3';
+async function driveRaw(url, opts = {}) {
+  const res = await netFetch(url, { ...opts, headers: { authorization: `Bearer ${await accessToken()}`, ...(opts.headers || {}) } });
+  if (!res.ok) {
+    const text = await res.text();
+    let j; try { j = JSON.parse(text); } catch { j = text; }
+    throw friendly(res.status, j, text, url);
+  }
+  return res;
+}
+export const drive = {
+  async folder(name) {
+    const q = `mimeType = 'application/vnd.google-apps.folder' and name = '${name.replace(/'/g, "\\'")}' and trashed = false`;
+    const r = await gfetch(`${DRIVE}/files?` + new URLSearchParams({ q, fields: 'files(id,name)', spaces: 'drive' }));
+    if (r.files?.length) return r.files[0].id;
+    const c = await gfetch(`${DRIVE}/files?fields=id`, { name, mimeType: 'application/vnd.google-apps.folder' });
+    return c.id;
+  },
+  async list(folderId) {
+    const out = []; let pageToken = '';
+    do {
+      const r = await gfetch(`${DRIVE}/files?` + new URLSearchParams({ q: `'${folderId}' in parents and trashed = false`, fields: 'nextPageToken,files(id,name,size,createdTime,appProperties)', pageSize: '1000', orderBy: 'createdTime desc', ...(pageToken ? { pageToken } : {}) }));
+      out.push(...(r.files || [])); pageToken = r.nextPageToken || '';
+    } while (pageToken && out.length < 5000);
+    return out.map((f) => ({ id: f.id, name: f.name, size: Number(f.size) || 0, createdTime: f.createdTime, props: f.appProperties || {} }));
+  },
+  // Tải lên kiểu "resumable": 1 lệnh tạo phiên + 1 lệnh gửi toàn bộ file (không giới hạn 5MB như multipart)
+  async upload(name, folderId, buf, props = {}) {
+    const init = await driveRaw('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
+      method: 'POST', headers: { 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': 'application/gzip', 'x-upload-content-length': String(buf.length) },
+      body: JSON.stringify({ name, parents: [folderId], appProperties: props, mimeType: 'application/gzip' }),
+    });
+    const loc = init.headers.get('location');
+    if (!loc) throw new GoogleError('Google Drive không trả về địa chỉ tải lên');
+    const r = await driveRaw(loc, { method: 'PUT', headers: { 'content-type': 'application/gzip' }, body: buf });
+    return (await r.json()).id;
+  },
+  async download(id) {
+    const r = await driveRaw(`${DRIVE}/files/${encodeURIComponent(id)}?alt=media`);
+    return Buffer.from(await r.arrayBuffer());
+  },
+  async remove(id) { await driveRaw(`${DRIVE}/files/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
+};

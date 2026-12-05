@@ -191,4 +191,18 @@ db.prepare('INSERT INTO ai_reports (created_at, period, trigger, headline, summa
     { priority: 'cao', title: 'Tăng giá thầu từ khóa "dịch vụ seo" 15%', why: 'Mất 42% hiển thị do xếp hạng; seoviet.vn đứng trên 57% lượt', how: 'Google Ads → Từ khóa → sửa CPC tối đa', campaign: 'Search - Dịch vụ chính', impact: '+5–8 lead/tuần' },
     { priority: 'trung bình', title: 'Gọi lại 6 lead chưa liên hệ', why: 'Lead để quá 24h tỷ lệ chốt giảm mạnh', how: 'Mở trang Lead, lọc "Mới"', campaign: '', impact: '1–2 đơn' }]),
   JSON.stringify(['CPC Search - Dịch vụ chính', 'Tỷ lệ click ảo khung 1h–5h']), AI_MODEL, 14200, 2900, null);
+// Nhập doanh thu (Google Sheet): ghép đơn vào lead chốt + vài đơn chưa khớp; trạng thái sao lưu Google Drive
+{
+  const { makeRevenue } = await import('../src/revenue.js');
+  const rev = makeRevenue({ db, settings });
+  const won = db.prepare("SELECT id, phone, created_at FROM leads WHERE phone IS NOT NULL AND status IN ('won','contacted') ORDER BY id DESC LIMIT 12").all();
+  const d = (t) => new Date(t + 7 * 3600_000).toISOString().slice(0, 10).split('-').reverse().join('/');
+  const rows = [['Mã đơn', 'Ngày chốt', 'Số điện thoại', 'Tổng tiền', 'Trạng thái']];
+  won.forEach((l, i) => rows.push([`DH${1200 + i}`, d(l.created_at + (i + 1) * 86400_000 / 2), l.phone, (8 + (i * 7) % 25) * 1_000_000 + '', i === 3 ? 'Đã huỷ' : 'Hoàn thành']));
+  rows.push(['DH1290', d(now - 2 * 86400_000), '0938111222', '12.500.000', 'Hoàn thành'], ['DH1291', d(now - 86400_000), '0907333444', '6.000.000', 'Hoàn thành']);
+  settings.set({ revenue: JSON.stringify({ sheetUrl: '', auto: true, map: {} }), revenueKey: 'demo-revenue-key-0123456789' });
+  rev.importRows(rows, { source: 'sheet' });
+}
+settings.set({ backup: JSON.stringify({ on: true, keep: 30, folderId: 'demo', lastAt: now - 5 * 3600_000, lastOk: true, lastDay: ymd(now), lastTrigger: 'auto',
+  files: [{ db: 'main', name: 'adsguard-main.db.gz', size: 3_400_000 }] }), _googleScopes: 'openid email https://www.googleapis.com/auth/drive.file' });
 console.log('Đã tạo dữ liệu demo:', db.prepare('SELECT COUNT(*) n FROM sessions').get().n, 'sessions,', db.prepare('SELECT COUNT(*) n FROM ip_flags').get().n, 'IP bị đánh dấu');

@@ -15,6 +15,8 @@ import { healthSummary } from './monitor.js';
 import { makeWorkspace } from './workspace.js';
 import { makeClients } from './clients.js';
 import { makeAgency } from './agency.js';
+import { makeBackup } from './backup.js';
+import { publicBaseUrl } from './auth.js';
 import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues } from './values.js';
 import { rangeFromQuery, compareRange } from './range.js';
@@ -26,7 +28,7 @@ const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
 const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html') };
 
-export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, autoSync = false, background = true } = {}) {
+export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
   const auth = makeAuth(rootSettings);
   onAdsVersionDetected((v) => rootSettings.set({ 'ads.apiVersion': v }));
@@ -36,6 +38,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   if (autoSync) root.startSync();
   const agency = makeAgency({ rootDb: db, rootSettings, clients, auth, pages });
   if (background && !monitorFetch) agency.start();
+  const backup = makeBackup({ rootDb: db, rootSettings, clients, auth, ...(drive ? { drive } : {}),
+    dataDir: db.path && db.path !== ':memory:' ? path.dirname(path.resolve(db.path)) : null,
+    send: (t) => root.run(() => (root.telegram.enabled() ? root.telegram.send(t) : null)) });
+  if (background && !monitorFetch) backup.start();
 
   const rate = new Map(); // giới hạn 120 sự kiện/phút/IP để chống spam DB
   setInterval(() => rate.clear(), 60_000).unref();
@@ -78,7 +84,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       <span>Khách hàng: <b>${esc(ws.id ? ws.name : (rootSettings.get('agency.name') || 'Website chính'))}</b></span>
       <a href="/clients" style="color:#9cc0ff">${others ? '⇄ Đổi khách hàng / Báo cáo' : '+ Quản lý nhiều khách hàng'}</a></div>`;
     const script = `<script>(function(){var B=window.BASE=${B};if(!B)return;var f=window.fetch;
-      var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency)/.test(u)?B+u:u};
+      var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency|backup)/.test(u)?B+u:u};
       window.fetch=function(u,o){return f.call(this,fix(u),o)};
       document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a)return;var h=a.getAttribute('href');
         if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
@@ -100,6 +106,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(file('range.js'));
       }
       if (await agency.handle(req, res, raw)) return;
+      if (await backup.handle(req, res, raw)) return;
 
       // ----- Chọn khách hàng theo đường dẫn /c/<tên>/… (không có = website chính) -----
       let ws = root, url = raw;
@@ -115,10 +122,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       console.error(e);
       if (!res.headersSent) return json(res, 400, { error: 'bad request' });
     }
-  }), { clients, root, agency });
+  }), { clients, root, agency, backup });
 
   async function handleWs(ws, req, res, url) {
-    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa } = ws;
+    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue } = ws;
     const db = ws.db, admin = adminOf(ws), pages = wsPages(ws);
     {
       // ----- Công khai: script + thu sự kiện -----
@@ -146,6 +153,16 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           try { body = { ...body, ...JSON.parse(raw) }; } catch { body = { ...body, ...Object.fromEntries(new URLSearchParams(raw)) }; }
         }
         try { return json(res, 200, calls.webhook(body)); } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      // Google Sheet (Apps Script) / phần mềm bán hàng gửi doanh thu về (khóa bí mật nằm trong đường dẫn)
+      const rk = /^\/hook\/revenue\/([\w-]{10,})$/.exec(url.pathname);
+      if (rk) {
+        const want = Buffer.from(revenue.key() || ''), got = Buffer.from(rk[1]);
+        if (!want.length || want.length !== got.length || !crypto.timingSafeEqual(want, got)) return json(res, 403, { error: 'Sai khóa' });
+        if (req.method !== 'POST') return json(res, 405, { error: 'Dùng POST' });
+        const raw = await readBody(req, 12_000_000);
+        let body; try { body = JSON.parse(raw); } catch { body = Object.fromEntries(new URLSearchParams(raw)); }
+        try { return json(res, 200, revenue.webhook(body)); } catch (e) { return json(res, 400, { error: e.message }); }
       }
       if (url.pathname === '/collect') {
         if (req.method === 'OPTIONS') { cors(req, res); res.setHeader('access-control-allow-methods', 'POST'); res.setHeader('access-control-allow-headers', 'content-type'); res.writeHead(204); return res.end(); }
@@ -272,6 +289,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === 'widget') return json(res, 200, { config: cro.widget(), stats: cro.widgetStats(days), work: sales.config().work });
             if (p === 'calls') return json(res, 200, calls.status(days));
             if (p === 'audience') return json(res, 200, { lists: audience.summary() });
+            if (p === 'revenue') return json(res, 200, revenue.status(publicBaseUrl(req) + ws.prefix));
             if (p === 'audience.csv') {
               const r = audience.csv(q.get('list') || 'won', { hashed: q.get('hashed') !== '0' });
               res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="khach-${q.get('list') || 'won'}-${new Date().toISOString().slice(0, 10)}.csv"` });
@@ -299,6 +317,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === 'widget') return json(res, 200, { config: cro.saveWidget(await body()), stats: cro.widgetStats(days), work: sales.config().work });
             if (p === 'calls') { calls.saveConfig(await body()); cro.invalidate(); return json(res, 200, calls.status(days)); }
             if (p === 'calls/rotate') { calls.rotateKey(); return json(res, 200, calls.status(days)); }
+            if (p.startsWith('revenue')) {
+              const base = publicBaseUrl(req) + ws.prefix;
+              if (p === 'revenue') revenue.saveConfig(await body());
+              else if (p === 'revenue/preview') return json(res, 200, await revenue.preview(await body()));
+              else if (p === 'revenue/sync') { const r = await revenue.syncSheet(); return json(res, 200, { result: r, ...revenue.status(base) }); }
+              else if (p === 'revenue/rotate') revenue.rotateKey();
+              else return json(res, 404, { error: 'not found' });
+              return json(res, 200, revenue.status(base));
+            }
           }
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }

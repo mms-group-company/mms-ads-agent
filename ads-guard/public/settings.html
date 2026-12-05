@@ -104,12 +104,13 @@
       <div class="info">
         <b>Chuẩn bị 1 lần (~5 phút) trong Google Cloud</b> — làm theo thứ tự:
         <ol class="steps" style="margin-top:10px">
-          <li>Bật 4 API (mỗi nút mở 1 trang, bấm <b>Enable / Bật</b>):
+          <li>Bật 5 API (mỗi nút mở 1 trang, bấm <b>Enable / Bật</b>):
             <div class="row" style="margin-top:6px">
               <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/googleads.googleapis.com">Google Ads API</a>
               <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com">Analytics Data API</a>
               <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com">Analytics Admin API</a>
               <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/searchconsole.googleapis.com">Search Console API</a>
+              <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/drive.googleapis.com">Google Drive API</a>
             </div>
           </li>
           <li>Mở <a target="_blank" rel="noopener" href="https://console.cloud.google.com/auth/audience">Đối tượng (Audience)</a>: nếu email công ty dùng Google Workspace chọn <b>Internal</b>; nếu là <b>External</b> thì bấm <b>Publish app</b> (nếu không, kết nối sẽ tự mất sau 7 ngày).</li>
@@ -338,6 +339,23 @@
     <div class="row"><button class="btn primary" id="saveAcc">Đổi mật khẩu</button></div>
     <div class="msg" id="accMsg"></div>
   </section>
+  <!-- 10. BACKUP -->
+  <section class="card" id="sec-backup">
+    <h2><span class="num" id="bkNum">10</span> Sao lưu dữ liệu lên Google Drive</h2>
+    <p class="desc">Mỗi đêm (khoảng 2 giờ sáng) tự sao lưu toàn bộ dữ liệu — lead, cài đặt, số liệu của website chính và <b>mọi khách hàng</b> — vào thư mục <b>"Ads Guard - Sao lưu"</b> trên Google Drive của Sếp. Máy chủ Railway lỗi hay lỡ xóa nhầm thì bấm <b>Khôi phục</b> là có lại. File sao lưu <b>không chứa mật khẩu / mã bí mật</b>; Ads Guard chỉ được thấy các file do chính nó tạo trên Drive.</p>
+    <div id="bkScope"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="bkOn" style="width:auto"> <span>Tự sao lưu mỗi đêm</span></label>
+    <label>Giữ bản sao lưu trong</label>
+    <select id="bkKeep" style="max-width:220px"><option value="7">7 ngày</option><option value="14">14 ngày</option><option value="30">30 ngày</option><option value="60">60 ngày</option><option value="90">90 ngày</option><option value="180">180 ngày</option><option value="365">365 ngày</option></select>
+    <div class="row"><button class="btn primary" id="bkSave">Lưu</button><button class="btn" id="bkRun">Sao lưu ngay</button><a class="btn sm" id="bkFolder" target="_blank" rel="noopener" hidden>Mở thư mục trên Drive</a></div>
+    <div class="msg" id="bkMsg"></div>
+    <h3 style="font-size:15px;margin:20px 0 6px">Khôi phục</h3>
+    <p class="muted" style="margin:0 0 8px">Chọn bản sao lưu → <b>Khôi phục</b>. Dữ liệu hiện tại được thay bằng dữ liệu trong bản đó (trước khi khôi phục, hệ thống tự chụp lại dữ liệu hiện tại trên máy chủ để lỡ tay vẫn quay lại được). Đăng nhập Google, Telegram, mật khẩu đang dùng được giữ nguyên.</p>
+    <div class="row" style="margin-top:0"><button class="btn sm" id="bkList">Xem các bản sao lưu</button>
+      <label style="margin:0;display:flex;gap:6px;align-items:center">Khôi phục: <select id="bkWhich" style="width:auto"></select></label></div>
+    <div id="bkSets" style="margin-top:10px"></div>
+    <details><summary>Tải bản sao lưu về máy</summary><div id="bkDl" class="row"></div></details>
+  </section>
 </main>
 <div id="toast"></div>
 <script>
@@ -374,7 +392,7 @@ async function busy(btn, fn) { btn.disabled = true; try { await fn(); } finally 
 
 function render() {
   if (S.tenant) {
-    $('#sec-google').hidden = true; $('#sec-account').hidden = true;
+    $('#sec-google').hidden = true; $('#sec-account').hidden = true; $('#sec-backup').hidden = true;
     document.title = 'Cài đặt — ' + S.tenant.name;
     $('header h1').textContent = '⚙️ Cài đặt — ' + S.tenant.name;
     if (!S.google.connected) msg('#topMsg', 'warn', 'Chưa đăng nhập Google: vào Cài đặt của website chính để đăng nhập 1 lần, dùng chung cho mọi khách hàng.');
@@ -595,6 +613,56 @@ $('#tgDetect').onclick = tgDo('/api/telegram/detect', null, '✓ Đã kết nố
 $('#tgTest').onclick = tgDo('/api/telegram/test', null, '✓ Đã gửi tin thử.');
 $('#saveTgHour').onclick = tgDo('/api/settings', () => ({ telegramHour: Number($('#tgHour').value) }), '✓ Đã lưu giờ gửi báo cáo.');
 $('#tgOwn').onclick = () => { $('#tgSetup').hidden = false; $('#tgSetup li').hidden = true; $('#tgStep2').scrollIntoView({ block: 'center' }); };
+
+// ---------- 10. Sao lưu ----------
+let BK = null;
+const fmtSize = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const fmtTime = (t) => new Date(t).toLocaleString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+function renderBackup(b) {
+  BK = b;
+  $('#bkOn').checked = b.on; $('#bkKeep').value = String(b.keep);
+  $('#bkNum').classList.toggle('done', b.on && b.lastOk === true); $('#bkNum').textContent = b.on && b.lastOk === true ? '✓' : '10';
+  $('#bkFolder').hidden = !b.folderUrl; if (b.folderUrl) $('#bkFolder').href = b.folderUrl;
+  $('#bkScope').innerHTML = !b.connected ? '<div class="warn" style="margin-bottom:12px">Cần đăng nhập Google ở bước 1 trước.</div>'
+    : b.driveScope === false ? '<div class="warn" style="margin-bottom:12px">Chưa cấp quyền Google Drive. Bấm nút dưới, đăng nhập và <b>tick ô cho phép Google Drive</b>. Nếu Google báo "Google Drive API chưa bật": mở mục 1 → bật Google Drive API.<br><a class="btn sm" href="/oauth/start" style="margin-top:8px">Đăng nhập Google lại</a></div>'
+    : b.driveScope === null ? '<div class="info" style="margin-bottom:12px">Sếp đăng nhập Google từ trước khi có tính năng sao lưu — có thể cần <a href="/oauth/start">đăng nhập Google lại</a> để cấp quyền Google Drive. Bấm "Sao lưu ngay" để thử.</div>' : '';
+  const last = b.lastAt ? (b.lastOk ? ['ok', `✓ Sao lưu gần nhất: ${fmtTime(b.lastAt)} — ${b.files.length} file, ${fmtSize(b.files.reduce((a, f) => a + f.size, 0))}`] : ['bad', `Lần sao lưu ${fmtTime(b.lastAt)} bị lỗi: ${b.lastError}`]) : null;
+  if (last) msg('#bkMsg', ...last); else $('#bkMsg').innerHTML = '';
+  if (b.lastRestore) $('#bkMsg').insertAdjacentHTML('beforeend', `<div class="info" style="margin-top:8px">Lần khôi phục gần nhất: ${fmtTime(b.lastRestore.at)} (từ bản ${fmtTime(b.lastRestore.from)})</div>`);
+  const cur = $('#bkWhich').value || 'all';
+  $('#bkWhich').innerHTML = '<option value="all">Tất cả dữ liệu</option>' + b.dbs.map((d) => `<option value="${esc(d.key)}">Chỉ ${esc(d.label)}</option>`).join('');
+  $('#bkWhich').value = [...$('#bkWhich').options].some((o) => o.value === cur) ? cur : 'all';
+  $('#bkDl').innerHTML = b.dbs.map((d) => `<a class="btn sm" href="/api/backup/download?db=${encodeURIComponent(d.key)}">⬇ ${esc(d.label)}</a>`).join('');
+}
+async function loadBackup() { if (!S || S.tenant) return; try { renderBackup(await api('/api/backup')); } catch (e) { if (e.message !== 'login') showErr('#bkMsg', e); } }
+$('#bkSave').onclick = (e) => busy(e.target, async () => { try { renderBackup(await api('/api/backup', { on: $('#bkOn').checked, keep: Number($('#bkKeep').value) })); toast('Đã lưu'); } catch (er) { showErr('#bkMsg', er); } });
+$('#bkRun').onclick = (e) => busy(e.target, async () => {
+  msg('#bkMsg', 'info', 'Đang sao lưu… (có thể mất 1–2 phút nếu dữ liệu lớn)');
+  try { const r = await api('/api/backup/run', {}); renderBackup(r.status); toast(`Đã sao lưu ${r.files} file lên Google Drive`); }
+  catch (er) { showErr('#bkMsg', er); }
+});
+$('#bkList').onclick = (e) => busy(e.target, async () => {
+  $('#bkSets').innerHTML = '<p class="muted">Đang tải danh sách từ Google Drive…</p>';
+  try {
+    const r = await api('/api/backup/list'); renderBackup(r.status);
+    $('#bkSets').innerHTML = r.sets.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Thời điểm</th><th>Gồm</th><th>Dung lượng</th><th></th></tr></thead><tbody>${r.sets.map((s) => `<tr><td>${fmtTime(s.at)}</td>
+      <td class="muted" style="font-size:13px">${s.files.map((f) => esc(f.label)).join(', ')}</td><td>${fmtSize(s.size)}</td><td><button class="btn sm" data-restore="${s.at}">Khôi phục</button></td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="muted">Chưa có bản sao lưu nào trên Google Drive. Bấm "Sao lưu ngay".</p>';
+  } catch (er) { $('#bkSets').innerHTML = ''; showErr('#bkMsg', er); }
+});
+$('#bkSets').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-restore]'); if (!b) return;
+  const which = $('#bkWhich').value, label = $('#bkWhich').selectedOptions[0].textContent;
+  if (!confirm(`KHÔI PHỤC "${label}" về bản sao lưu lúc ${fmtTime(Number(b.dataset.restore))}?\n\nDữ liệu phát sinh SAU thời điểm đó (lead mới, cập nhật của sale…) sẽ mất. Hệ thống tự chụp lại dữ liệu hiện tại trên máy chủ trước khi khôi phục.`)) return;
+  busy(b, async () => {
+    msg('#bkMsg', 'info', 'Đang khôi phục… đừng tắt trang.');
+    try {
+      const r = await api('/api/backup/restore', { at: Number(b.dataset.restore), db: which, confirm: true });
+      renderBackup(r.status);
+      msg('#bkMsg', 'ok', `✓ Đã khôi phục: ${r.done.map((d) => `${d.label} (${d.leads} lead)`).join(', ')}${r.skipped.length ? ` · Bỏ qua: ${r.skipped.map((d) => d.label).join(', ')}` : ''}. Tải lại trang để thấy dữ liệu mới.`);
+    } catch (er) { showErr('#bkMsg', er); }
+  });
+});
 $('#tgDisconnect').onclick = async (e) => { if (confirm(S.tenant ? 'Quay về gửi cảnh báo vào nhóm Telegram chung?' : 'Ngắt kết nối Telegram?')) await tgDo('/api/telegram/disconnect', null, 'Đã ngắt kết nối.')(e); };
 $('#thr').oninput = () => { $('#thrVal').textContent = $('#thr').value; };
 $('#addMyIp').onclick = () => { const w = $('#whitelist'); const list = w.value.split(/[\s,]+/).filter(Boolean); if (!list.includes(S.myIp)) list.push(S.myIp); w.value = list.join(', '); };
@@ -619,7 +687,7 @@ $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: '
   }
   if (q.get('err')) { msg('#gMsg', 'bad', q.get('err')); $('#sec-google').scrollIntoView(); }
   if (q.size) history.replaceState(null, '', (window.BASE || '') + '/settings');
-  loaders.ga4(); loaders.gsc(); loaders.ads();
+  loaders.ga4(); loaders.gsc(); loaders.ads(); loadBackup();
   if (S.tracking.sites.length) $('#checkTracking').click();
 })();
 </script>

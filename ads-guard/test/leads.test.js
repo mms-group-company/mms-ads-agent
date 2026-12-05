@@ -120,7 +120,7 @@ test('sale cập nhật trạng thái, giá trị đơn; thống kê theo chiế
 test('Telegram: báo lead mới kèm SĐT, nút Đã liên hệ / Rác', async () => {
   const db = openDb(':memory:');
   const settings = makeSettings(db);
-  settings.set({ _publicUrl: 'https://ads.example.vn', _tgWebhook: 'https://ads.example.vn', _tgSecret: 'x'.repeat(48), 'telegram.botToken': '1:abc', 'telegram.chatId': '-100123' });
+  settings.set({ _publicUrl: 'https://ads.example.vn', _tgWebhook: 'https://ads.example.vn', _tgSecret: 'x'.repeat(48), 'telegram.botToken': '1:abc', 'telegram.chatId': '-100123', 'telegram.dailyHour': '-1' });
   const leads = makeLeads(db);
   const c = makeCollector(db, { leads });
   const sent = [];

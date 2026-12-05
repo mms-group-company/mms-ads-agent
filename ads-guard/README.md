@@ -218,10 +218,21 @@ Quy tắc tăng ngân sách cần **Google Ads Script bản 5 trở lên** (xem 
 | 🧪 A/B & tiêu đề | **A/B**: đổi chữ của tiêu đề, nút hoặc ưu đãi cho một nửa số khách để đo bản nào ra nhiều lead hơn. Khi chắc chắn ≥95% (đủ ≥200 lượt mỗi bản, ≥7 ngày), hệ thống tự áp dụng bản thắng. **Tiêu đề theo từ khóa**: khách tìm "seo" thì thấy tiêu đề về SEO. | Google Ads → Tài khoản → Cài đặt → **Hậu tố URL cuối cùng**: `utm_term={keyword}`. |
 | 📲 Nút liên hệ | Nút Gọi / Zalo / Form nổi trên điện thoại. Ngoài giờ làm việc, nút gọi được ẩn và khách thấy nút "Để lại SĐT, sáng mai gọi lại". Có bảng thống kê nút nào ra khách. | Nhập số điện thoại, Zalo. |
 | 📞 Theo dõi cuộc gọi | Website tự đổi số hiển thị theo nguồn khách (quảng cáo, mạng xã hội...), hoặc mỗi lượt click quảng cáo 1 số để biết cả từ khóa. Cuộc gọi đủ dài thành lead và được đẩy về Google Ads. Cuộc gọi nhỡ được báo để gọi lại. | **Phải thuê số ảo** của nhà cung cấp tổng đài (Stringee, CMC, VNPT, Viettel...), chế độ theo nguồn cần 2–4 số, theo lượt click cần ≥3 số. Sau đó dán **địa chỉ webhook** trong tab vào tổng đài. |
+| 💵 Nhập doanh thu | Đơn chốt ở Google Sheet / phần mềm bán hàng tự cập nhật vào lead: tìm lead theo **số điện thoại** (hoặc email, mã lead) → **Chốt đơn** + doanh thu = tổng các đơn còn hiệu lực. Đơn **huỷ / hoàn** không tính; đơn có trước ngày khách để lại thông tin không tính cho quảng cáo; đơn chưa khớp được tự ghép khi có lead mới trùng số. Lead có GCLID được đẩy doanh thu về Google Ads như khi sale tự nhập. | Chọn 1 trong 3 cách: **(1) Apps Script** (khuyên dùng, Sheet vẫn riêng tư): bấm Tạo mã → dán vào Google Sheet → Tiện ích mở rộng → Apps Script → chạy hàm `caiDatTuDong`, tự gửi mỗi giờ. **(2) Link Google Sheet** chia sẻ "Bất kỳ ai có đường liên kết – Người xem", hệ thống đọc mỗi giờ. **(3) Webhook** cho CRM / Zapier / Make: POST JSON `{"order_id","phone","value","status","date"}`. Bảng cần cột Số điện thoại (hoặc Email) và Doanh thu; tên cột tự nhận, nhận sai thì tự chọn cột. |
 | 🎯 Remarketing | Tải danh sách khách đã chốt, đang tư vấn, không mua dưới dạng email/SĐT **đã mã hóa SHA-256**, đúng chuẩn Google Ads Customer Match. | Google Ads → Công cụ → Trình quản lý đối tượng → Phân khúc → **+** → Danh sách khách hàng → tải file lên. Tài khoản cần chi tiêu đủ điều kiện theo chính sách Google. |
 
 Bảo mật: AI chỉ nhận nội dung công khai của trang và số liệu tổng hợp. Danh sách remarketing chỉ có email/SĐT đã mã hóa.
 Dữ liệu từ bot/trình duyệt tự động bị bỏ, không tính vào phễu, bản đồ click hay A/B.
+
+## 3f. Sao lưu dữ liệu lên Google Drive
+
+**Cài đặt → 10. Sao lưu dữ liệu**: tick "Tự sao lưu mỗi đêm" → Lưu. Mỗi đêm (từ 2 giờ sáng giờ VN) hệ thống sao lưu CSDL của website chính và **mọi khách hàng** thành file `.db.gz` trong thư mục **"Ads Guard - Sao lưu"** trên Google Drive, giữ 7–365 ngày (mặc định 30, luôn giữ ít nhất 3 bản gần nhất). Lỗi thì 1 tiếng sau thử lại và báo Telegram.
+
+- **Cần**: bật **Google Drive API** trong Google Cloud (mục 1) và **đăng nhập Google lại 1 lần** để cấp quyền Drive. Quyền dùng là `drive.file`: Ads Guard chỉ thấy file do chính nó tạo, không đọc được file khác trên Drive.
+- File sao lưu **không chứa mã bí mật** (Client secret, refresh token, developer token, token Telegram, API key AI, mật khẩu SMTP, mật khẩu quản trị). Có dữ liệu khách (lead) nên đừng chia sẻ thư mục này.
+- **Khôi phục**: Xem các bản sao lưu → chọn "Tất cả dữ liệu" hoặc 1 khách hàng → **Khôi phục**. Trước khi khôi phục, hệ thống chụp lại dữ liệu hiện tại vào `data/backups/` trên máy chủ (giữ 10 bản). Đăng nhập Google, Telegram, mật khẩu đang dùng được giữ nguyên.
+- **Máy chủ mất sạch dữ liệu** (Railway hỏng volume): cài lại → đăng nhập Google → Cài đặt → 10 → Khôi phục "Tất cả dữ liệu". Danh sách khách hàng, lead, cài đặt quay về; nhập lại token Telegram / API key AI nếu cần (vì không nằm trong bản sao lưu). Mã Google Ads Script cũ vẫn chạy tiếp.
+- Có nút **Tải bản sao lưu về máy** (đã bỏ mã bí mật) để tự cất giữ.
 
 ## 4. Cách chấm điểm click ảo
 
@@ -297,6 +308,10 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET | `/api/competitors?scope=` | Phân tích đối thủ + mức cạnh tranh |
 | POST | `/api/competitors/upload` \| `delete` | Tải file phiên đấu giá (`{file: base64, from?, to?}`) / xóa 1 kỳ |
 | GET | `/api/ai` · POST `/api/ai/settings` \| `/api/ai/run` | Trạng thái / lưu key & bật tắt / phân tích ngay |
+| GET/POST | `/api/cv/revenue` · POST `revenue/preview` \| `revenue/sync` \| `revenue/rotate` | Nhập doanh thu: trạng thái / lưu link Sheet, cột / đọc thử / đọc ngay / đổi khóa webhook |
+| POST | `/hook/revenue/:key` | Apps Script (`{"rows":[[…]]}`) hoặc CRM (1 đơn, mảng, `{"orders":[…]}`) gửi doanh thu |
+| GET/POST | `/api/backup` · GET `/api/backup/list` \| `/api/backup/download?db=` | Trạng thái / bật-tắt, số ngày giữ / bản sao lưu trên Drive / tải về máy |
+| POST | `/api/backup/run` \| `/api/backup/restore` (`{at, db, confirm: true}`) | Sao lưu ngay / khôi phục |
 | GET/POST | `/api/cv/sales` \| `values` \| `widget` \| `calls` \| `dki` | Đọc / lưu cài đặt sale, giá trị chuyển đổi, nút liên hệ, cuộc gọi, tiêu đề theo từ khóa |
 | GET | `/api/cv/funnel?days=&dim=` · `/api/cv/heat?page=&dev=&days=` | Phễu + form bỏ dở · bản đồ click |
 | GET/POST | `/api/cv/ab` · POST `/api/cv/ab/:id/pause\|resume\|stop\|winner\|delete` | Thử nghiệm A/B |

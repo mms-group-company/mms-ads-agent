@@ -20,6 +20,7 @@ import { makeAudience } from './audience.js';
 import { makeBudget } from './budget.js';
 import { makeAdHealth } from './adHealth.js';
 import { makeRsa } from './rsa.js';
+import { makeRevenue } from './revenue.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
   const prefix = slug ? `/c/${slug}` : '';
@@ -48,8 +49,10 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const budget = makeBudget({ db, settings, send: tgSend, dashUrl: telegram.dashUrl });
     const adHealth = makeAdHealth({ db, send: tgSend, dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     const rsa = makeRsa({ db, rules, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
+    const revenue = makeRevenue({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     // Có danh sách quảng cáo mới → kiểm tra link mới + báo quảng cáo bị từ chối ngay
-    adsScript.onInventory(() => { adHealth.tick().catch((e) => console.error('[adHealth]', e.message)); });
+    adsScript.onInventory(() => { adHealth.tick().catch((e) => console.error('[adHealth]', e.message));
+        Promise.resolve().then(() => revenue.tick()).catch((e) => console.error('[revenue]', e.message)); });
     const competitors = makeCompetitors({ db, send: tgSend, dashUrl: telegram.dashUrl });
     const ai = makeAi({ db, settings, leads, competitors, rules, send: tgSend, dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
@@ -64,7 +67,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(30_000, () => collector.sweep());
       every(10 * 60_000, () => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); });
       every(10 * 60_000, () => rules.tick().catch((e) => console.error('[rules]', e.message)));
-      every(10 * 60_000, () => { budget.tick().catch((e) => console.error('[budget]', e.message)); adHealth.tick().catch((e) => console.error('[adHealth]', e.message)); });
+      every(10 * 60_000, () => { budget.tick().catch((e) => console.error('[budget]', e.message)); adHealth.tick().catch((e) => console.error('[adHealth]', e.message));
+        Promise.resolve().then(() => revenue.tick()).catch((e) => console.error('[revenue]', e.message)); });
       every(30 * 60_000, () => { competitors.tick().catch((e) => console.error('[competitors]', e.message)); ai.tick().catch((e) => console.error('[ai]', e.message));
         lpaudit.tick().catch((e) => console.error('[lpaudit]', e.message)); });
       every(60 * 60_000, () => abtest.tick().catch((e) => console.error('[abtest]', e.message)));
@@ -74,7 +78,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa,
+      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };
