@@ -269,6 +269,42 @@ Tài khoản tạo lúc cài đặt là **Chủ agency** (toàn quyền). Vào *
 - Đăng nhập sai 5 lần (1 tài khoản) hoặc 20 lần (1 địa chỉ IP) trong 15 phút → tạm khoá 15 phút.
 - Duyệt đề xuất qua nút Telegram không gắn với tài khoản web: ai trong nhóm Telegram cũng bấm được — chỉ thêm người được tin tưởng vào nhóm.
 
+### Đăng nhập 2 lớp (Google Authenticator)
+
+- Mỗi người vào **Tài khoản** (`/team`) → **Đăng nhập 2 lớp** → quét mã QR bằng Google Authenticator / Microsoft Authenticator / Authy → nhập mã 6 số để bật → **lưu 10 mã dự phòng** (mỗi mã dùng 1 lần, khi mất điện thoại).
+- Từ đó đăng nhập cần mật khẩu + mã 6 số trên điện thoại.
+- **Bắt buộc theo vai trò** (chủ chọn ở `/team`, mặc định **tắt**): ví dụ bắt buộc Chủ + Quản lý. Người thuộc vai trò đó chưa bật sẽ chỉ vào được trang Tài khoản cho tới khi cài xong. Muốn bắt buộc cho vai trò Chủ thì chủ phải tự bật 2 lớp trước.
+- Nhân viên mất điện thoại và hết mã dự phòng: chủ / quản lý bấm **Tắt 2 lớp của người này** trong phần sửa nhân viên.
+- **Chủ mất điện thoại và hết mã dự phòng**: thêm biến `ADMIN_2FA_RESET=1` trong Railway → Variables → khởi động lại → đăng nhập bằng mật khẩu → **xoá biến đó ngay**.
+- Khóa bí mật 2 lớp được mã hoá trước khi lưu; mã dự phòng chỉ lưu bản băm.
+
+## 3h. Giao việc cho nhân viên (📋 Việc cần làm)
+
+Trang `/tasks` (nút **📋 Việc cần làm** trên thanh trên cùng, có số việc đang mở).
+
+- **Tự tạo việc** từ dữ liệu từng khách: đề xuất của Trợ lý AI, cảnh báo bất thường mức cao, thay đổi Google Ads làm kết quả xấu đi, quảng cáo bị từ chối, link đích hỏng. Quảng cáo được duyệt lại / link chạy lại → việc **tự đóng**.
+- **Người phụ trách mặc định** cho từng khách (chủ cài cuối trang) → việc tự tạo giao luôn cho người đó. Hạn chót mặc định theo mức ưu tiên: cao 1 ngày, trung bình 3, thấp 7 (sửa được).
+- Ở trang Tối ưu có nút **📌 Giao việc** cạnh mỗi đề xuất AI và mỗi cảnh báo bất thường.
+- **Nhắc Telegram** (gửi vào nhóm Telegram của khách đó): khi có việc mới được giao, và mỗi sáng 8h tóm tắt việc đến hạn / quá hạn. Mỗi người điền **Telegram của tôi** (@tên) ở trang Tài khoản để được gọi đúng tên.
+- Chủ & quản lý: giao / đổi người / dời hạn / huỷ việc, xem **năng suất 30 ngày**: số việc xong, % đúng hạn, việc đang mở, quá hạn, thời gian hoàn thành trung bình. Nhân viên khác chỉ thấy và cập nhật việc của mình (Bắt đầu → Xong, ghi chú), tự thêm việc cho chính mình.
+
+## 3i. Phí dịch vụ hàng tháng (💵 Phí dịch vụ — chỉ chủ)
+
+Trang `/billing`.
+
+1. **Mức phí của từng khách**: phí cố định / % chi phí quảng cáo (có mức tối thiểu) / cố định + %; VAT 0–5–8–10%; thông tin bên nhận (tên công ty, MST, địa chỉ); tuỳ chọn **thu luôn chi phí quảng cáo** (khi agency trả Google hộ khách).
+2. **Tài khoản nhận tiền**: ngân hàng, số tài khoản, chủ tài khoản → phiếu có **mã QR chuyển khoản VietQR** (khách quét bằng app ngân hàng, tự điền số tiền + nội dung).
+3. **Sáng ngày 1** hằng tháng: hệ thống tự lập **đề nghị thanh toán** tháng trước theo chi phí quảng cáo thực tế, gửi kèm báo cáo tháng (email có phần phí + link phiếu; trang báo cáo có thẻ phí). Phiếu in / lưu PDF được.
+4. Trên trang: tổng đề nghị, đã thu, còn phải thu; phiếu **Nháp** sửa được (± điều chỉnh có ghi lý do, tính lại); bấm **✓ Đã thu** khi nhận tiền. Phiếu nháp khách không xem được.
+
+## 3j. So sánh với mặt bằng ngành
+
+Ở trang **Khách hàng** chọn **Ngành nghề** cho từng khách (trong phần Báo cáo cho khách). Mỗi khách có mục **📊 So với mặt bằng ngành** (30 ngày): giá mỗi click, CTR, tỉ lệ ra khách, chi phí mỗi khách tiềm năng, tỉ lệ chốt đơn, tỉ lệ click nghi ảo — so với **trung vị** và khoảng phổ biến của các khách cùng ngành.
+
+- Cần **ít nhất 3 khách cùng ngành** có đủ số liệu; chưa đủ thì so với toàn agency (cũng cần ≥ 3 khách).
+- Chỉ đưa ra số trung vị — **không hiện tên hay số liệu riêng** của khách nào.
+- Phần này cũng có trong báo cáo tuần / tháng gửi khách (tắt được cho từng khách: bỏ chọn "Hiện phần So với mặt bằng ngành").
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),

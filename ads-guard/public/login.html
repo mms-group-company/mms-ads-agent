@@ -30,11 +30,17 @@
     <label for="p2">Nhập lại mật khẩu</label>
     <input id="p2" type="password" autocomplete="new-password">
   </div>
+  <div id="codeWrap" hidden>
+    <label for="code">Mã 6 số trên ứng dụng xác thực (Google Authenticator…)</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="11">
+    <p style="margin:6px 0 0;font-size:12px">Mất điện thoại? Nhập 1 <b>mã dự phòng</b> (dạng xxxxx-xxxxx) đã lưu lúc cài đặt.</p>
+  </div>
   <button id="btn">Đăng nhập</button>
   <div class="err" id="err"></div>
 </form>
 <script>
-let setup = false;
+let setup = false, ticket = null;
+function reset2() { ticket = null; document.getElementById('codeWrap').hidden = true; for (const id of ['u', 'p']) document.getElementById(id).readOnly = false; document.getElementById('btn').textContent = 'Đăng nhập'; document.getElementById('p').value = ''; }
 fetch('/api/auth/status').then((r) => r.json()).then((s) => {
   if (s.authed) return go();
   if (s.needsSetup) {
@@ -51,8 +57,24 @@ document.getElementById('f').addEventListener('submit', async (e) => {
   const err = document.getElementById('err'); err.textContent = '';
   const user = document.getElementById('u').value.trim(), password = document.getElementById('p').value;
   if (setup && password !== document.getElementById('p2').value) { err.textContent = 'Hai mật khẩu không khớp'; return; }
+  if (ticket) {
+    const r = await fetch('/api/auth/login2', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ticket, code: document.getElementById('code').value.trim() }) });
+    const j = await r.json();
+    if (r.ok) { if (j.usedRecovery) alert(`Đã dùng 1 mã dự phòng, còn ${j.recoveryLeft} mã. Vào "Tài khoản của tôi" để cài lại ứng dụng nếu đã mất điện thoại.`); go(); }
+    else { err.textContent = j.error || 'Có lỗi'; if (j.code === 'TICKET') reset2(); }
+    return;
+  }
   const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user, password }) });
   const j = await r.json();
+  if (r.ok && j.need2fa) {
+    ticket = j.ticket;
+    for (const id of ['u', 'p']) document.getElementById(id).readOnly = true;
+    document.getElementById('codeWrap').hidden = false;
+    document.getElementById('sub').textContent = 'Bước 2/2: nhập mã xác thực';
+    document.getElementById('btn').textContent = 'Xác nhận';
+    document.getElementById('code').focus();
+    return;
+  }
   if (r.ok) go(); else err.textContent = j.error || 'Có lỗi';
 });
 </script>

@@ -37,6 +37,7 @@
   .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px; margin-top: 12px; }
   .stat { background: var(--soft); border-radius: 8px; padding: 8px 10px; }
   .stat .l { font-size: 11px; color: var(--muted); } .stat .v { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-width: 560px) { .bench-r { display: none; } }
   .rep { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
   @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } }
@@ -53,7 +54,7 @@
 <body>
 <header>
   <h1>🏢 Khách hàng</h1>
-  <div class="row"><span class="muted small" id="meName"></span><a class="btn sm" href="/team" id="teamLink">👥 Nhân viên & phân quyền</a><button class="btn sm" id="logout">Đăng xuất</button></div>
+  <div class="row"><span class="muted small" id="meName"></span><a class="btn sm" href="/tasks">📋 Việc cần làm</a><a class="btn sm" href="/billing" id="billLink">💵 Phí dịch vụ</a><a class="btn sm" href="/team" id="teamLink">👥 Nhân viên & phân quyền</a><button class="btn sm" id="logout">Đăng xuất</button></div>
 </header>
 <main>
   <section class="card">
@@ -118,7 +119,29 @@ async function load() {
   items = j.items;
   $('#list').innerHTML = items.map(card).join('');
   $('#archivedCard').hidden = !j.archived.length;
+  loadBench();
   $('#archived').innerHTML = j.archived.map((a) => `<div class="row" style="margin-top:6px"><span>${esc(a.name)}</span><button class="btn sm" data-restore="${a.id}">Khôi phục</button></div>`).join('');
+}
+
+// 48. So với mặt bằng ngành (30 ngày): trung vị của các khách cùng ngành, cần ≥ 3 khách
+const IND = { 'nha-khoa': 'Nha khoa', 'tham-my': 'Thẩm mỹ / spa', 'y-te': 'Phòng khám / y tế', 'bat-dong-san': 'Bất động sản', 'noi-that': 'Nội thất / xây dựng',
+  'giao-duc': 'Giáo dục / đào tạo', 'du-lich': 'Du lịch / khách sạn', 'o-to': 'Ô tô / xe máy', 'tai-chinh': 'Tài chính / bảo hiểm', 'luat': 'Luật / tư vấn',
+  'thuong-mai': 'Bán lẻ / thương mại điện tử', 'cong-nghiep': 'Thiết bị / công nghiệp (B2B)', 'dich-vu': 'Dịch vụ khác' };
+async function loadBench() {
+  let B; try { B = await api('/api/clients/benchmark'); } catch { return; }
+  const fv = (k, v) => v == null ? '–' : B.metrics[k].fmt === 'money' ? money(v) : (v * 100).toFixed(v < 0.1 ? 1 : 0).replace('.', ',') + '%';
+  const V = { good: ['▲ tốt hơn hẳn', 'ok'], 'good-ish': ['tốt hơn', 'ok'], mid: ['ngang', ''], 'bad-ish': ['kém hơn', 'warn'], bad: ['▼ kém hơn hẳn', 'bad'] };
+  for (const it of B.items) {
+    const el = document.querySelector(`[data-id="${it.id}"] [data-bench]`); if (!el) continue;
+    const rows = Object.entries(it.metrics || {}).filter(([, x]) => x.median != null && x.value != null);
+    const sameInd = it.industry ? (B.counts[it.industry] || 0) : 0;
+    const note = !it.industry ? 'Chọn ngành nghề (trong phần Báo cáo cho khách) để so với khách cùng ngành.'
+      : sameInd < B.minPeers ? `Ngành ${esc(IND[it.industry])} mới có ${sameInd} khách — cần ít nhất ${B.minPeers} để so trong ngành; đang so với toàn agency.` : '';
+    el.innerHTML = rows.length || note ? `<details class="rep"><summary class="small">📊 So với mặt bằng ${it.scope === 'industry' ? 'ngành ' + esc(it.industryLabel) : 'toàn agency'}${rows.length ? ': ' + rows.filter(([, x]) => x.verdict && x.verdict.startsWith('bad')).length + ' chỉ số kém hơn' : ''}</summary>
+      ${note ? `<div class="small muted" style="margin:6px 0">${note}</div>` : ''}
+      ${rows.length ? `<div class="tbl"><table class="small" style="width:100%"><tr><th style="text-align:left">Chỉ số (30 ngày)</th><th>Khách này</th><th>Trung vị</th><th class="bench-r">Khoảng phổ biến</th><th></th></tr>${rows.map(([k, x]) => `<tr><td>${esc(B.metrics[k].label)}</td><td><b>${fv(k, x.value)}</b></td><td>${fv(k, x.median)}</td><td class="muted bench-r">${fv(k, x.p25)} – ${fv(k, x.p75)}</td><td><span class="chip ${V[x.verdict]?.[1] || ''}">${V[x.verdict]?.[0] || ''}</span></td></tr>`).join('')}</table></div>
+      <div class="small muted" style="margin-top:4px">So với ${rows[0][1].n} khách ${rows[0][1].scope === 'industry' ? 'cùng ngành' : 'của agency'} có đủ dữ liệu. Chỉ hiện trung vị, không hiện tên hay số liệu riêng của khách khác.</div>` : '<div class="small muted">Chưa đủ dữ liệu (cần ≥ 3 khách có số liệu 30 ngày).</div>'}</details>` : '';
+  }
 }
 
 function card(c) {
@@ -144,6 +167,7 @@ function card(c) {
       ${stat('Chi phí / lead', s.cpl ? money(s.cpl) : '–')}${stat('Chuyển đổi Ads', nf.format(Math.round(s.conv * 10) / 10))}
       ${stat('Doanh thu chốt', money(s.revenue))}${stat('Click nghi ảo', pct(s.suspiciousRate))}
     </div>
+    <div data-bench></div>
     <details class="rep"><summary class="small">Báo cáo cho khách: ${c.reportEmails ? `gửi ${[c.weekly && 'hằng tuần', c.monthly && 'hằng tháng'].filter(Boolean).join(' + ') || '(đang tắt)'} tới ${esc(c.reportEmails)}` : 'chưa có email nhận'}</summary>
       ${c.reportError ? `<div class="err">Lần gửi gần nhất bị lỗi: ${esc(c.reportError)}</div>` : ''}
       <label>Link báo cáo (gửi cho khách xem bất cứ lúc nào, không cần đăng nhập)</label>
@@ -152,6 +176,9 @@ function card(c) {
       <input data-f="emails" value="${esc(c.reportEmails)}" placeholder="giamdoc@khachhang.vn, marketing@khachhang.vn">
       <label class="check"><input type="checkbox" data-f="weekly" ${c.weekly ? 'checked' : ''}> Gửi báo cáo tuần — sáng thứ Hai</label>
       <label class="check"><input type="checkbox" data-f="monthly" ${c.monthly ? 'checked' : ''}> Gửi báo cáo tháng — sáng ngày 1</label>
+      <label>Ngành nghề <span class="muted">(để so sánh với khách cùng ngành — không lộ tên khách nào)</span></label>
+      <select data-f="industry"><option value="">— Chưa chọn —</option>${Object.entries(IND).map(([k, v]) => `<option value="${k}"${c.industry === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
+      <label class="check"><input type="checkbox" data-f="bench" ${c.benchReport !== false ? 'checked' : ''}> Hiện phần "So với mặt bằng ngành" trong báo cáo gửi khách</label>
       ${!c.isRoot ? `<label>Tên khách hàng</label><div class="grid2"><input data-f="name" value="${esc(c.name)}"><input data-f="website" value="${esc(c.website)}" placeholder="Website"></div>` : ''}
       <div class="row" style="margin-top:12px">
         <button class="btn primary sm" data-act="save">Lưu</button>
@@ -169,7 +196,7 @@ $('#list').addEventListener('click', (e) => {
   const box = b.closest('[data-id]'), id = box.dataset.id, f = (k) => box.querySelector(`[data-f=${k}]`);
   const act = b.dataset.act;
   if (act === 'save') busy(b, async () => {
-    const body = { report_emails: f('emails').value, report_weekly: f('weekly').checked, report_monthly: f('monthly').checked };
+    const body = { report_emails: f('emails').value, report_weekly: f('weekly').checked, report_monthly: f('monthly').checked, industry: f('industry').value, bench_report: f('bench').checked };
     if (f('name')) { body.name = f('name').value; body.website = f('website').value; }
     await api(`/api/clients/${id}`, body); toast('Đã lưu'); load();
   });
@@ -222,7 +249,7 @@ $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: '
 load();
 api('/api/me').then((me) => {
   $('#meName').textContent = `👤 ${me.name} · ${me.roleLabel}`;
-  if (me.role !== 'owner') { $('#agencyCard').hidden = true; $('#teamLink').textContent = 'Tài khoản'; return; }
+  if (me.role !== 'owner') { $('#agencyCard').hidden = true; $('#billLink').hidden = true; $('#teamLink').textContent = 'Tài khoản'; return; }
   api('/api/agency').then((a) => { A = a; renderAgency(); });
 }).catch(() => {});
 </script>

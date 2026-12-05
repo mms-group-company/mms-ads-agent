@@ -183,8 +183,26 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
         await new Promise((r) => setTimeout(r, 800));
         json(res, 401, { error: 'Sai tên đăng nhập hoặc mật khẩu' }); return true;
       }
+      // Đã bật đăng nhập 2 lớp → chưa cấp phiên, chờ mã 6 số
+      if (u.twofaOn) { json(res, 200, { need2fa: true, ticket: auth.ticket(u) }); return true; }
       fails.delete(ip); fails.delete('u:' + name);
-      auth.issue(res, req, u); json(res, 200, { ok: true, mustChange: !!u.mustChange }); return true;
+      auth.issue(res, req, u); json(res, 200, { ok: true, mustChange: !!u.mustChange, needs2fa: !!u.needs2fa }); return true;
+    }
+    if (p === '/api/auth/login2' && req.method === 'POST') {
+      const b = await readJson(req);
+      const ip = clientIp(req), u = auth.fromTicket(b.ticket);
+      if (!u) { json(res, 401, { error: 'Phiên đăng nhập đã hết hạn, nhập lại mật khẩu', code: 'TICKET' }); return true; }
+      const name = String(u.username).toLowerCase();
+      if (locked(ip, 20) || locked('u:' + name)) { json(res, 429, { error: 'Nhập sai quá nhiều lần. Thử lại sau 15 phút.' }); return true; }
+      const ok = auth.twofaCheck(u.id, String(b.code || ''));
+      if (!ok) {
+        fail1(ip); fail1('u:' + name);
+        await new Promise((r) => setTimeout(r, 800));
+        json(res, 401, { error: 'Mã không đúng hoặc đã dùng. Nhập mã mới nhất trên ứng dụng (đổi mỗi 30 giây)' }); return true;
+      }
+      fails.delete(ip); fails.delete('u:' + name);
+      auth.issue(res, req, u);
+      json(res, 200, { ok: true, mustChange: !!u.mustChange, usedRecovery: ok === 'recovery', recoveryLeft: auth.twofaState(u).recoveryLeft }); return true;
     }
     if (p === '/api/auth/logout' && req.method === 'POST') { auth.clear(res); json(res, 200, { ok: true }); return true; }
 

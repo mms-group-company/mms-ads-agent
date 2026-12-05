@@ -8,7 +8,7 @@ import { sendMail } from './mailer.js';
 const VN = 7 * 3600_000;
 const LOGO_MAX = 400_000;
 
-export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee = () => true, grant = () => {} }) {
+export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee = () => true, grant = () => {}, billing = null, benchmark = null }) {
   const get = (k) => rootSettings.get(k) || '';
   const brand = () => ({ name: get('agency.name'), color: get('agency.color') || '#1f5fd1', phone: get('agency.phone'), website: get('agency.website'), logo: get('agency.logo') });
   const smtp = () => ({ host: get('agency.smtpHost'), port: Number(get('agency.smtpPort')) || 465, user: get('agency.smtpUser'), pass: get('agency.smtpPass'), from: get('agency.smtpFrom') || get('agency.smtpUser'), fromName: get('agency.name') });
@@ -23,7 +23,12 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
   async function sendReport(entry, p = 'week', { to = null, now = Date.now(), base = baseUrl() } = {}) {
     if (!base) throw new Error('Chưa biết địa chỉ web của hệ thống — mở trang quản trị 1 lần để hệ thống ghi nhận');
     const R = report(entry, p, now);
-    const mail = renderEmail({ report: R, client: entry.row.name, brand: brand(), link: link(entry.row, base, R.period.p), logoUrl: logoUrl(base) });
+    // Báo cáo tháng gửi cho khách: kèm đề nghị thanh toán phí dịch vụ (47) + so sánh mặt bằng ngành (48)
+    const extra = [];
+    if (p === 'month' && !to && billing) { const b = billing.forMonthlyReport(entry, R.period.from.slice(0, 7), base); if (b) extra.push(b); }
+    if (benchmark) { const b = benchmark.emailBlock(entry, now); if (b) extra.push(b); }
+    const mail = renderEmail({ report: R, client: entry.row.name, brand: brand(), link: link(entry.row, base, R.period.p), logoUrl: logoUrl(base),
+      extra: extra.length ? { html: extra.map((x) => x.html).join(''), text: extra.map((x) => x.text).join('\n') } : null });
     const recipients = to || entry.row.report_emails;
     const out = { email: null, telegram: false };
     if (recipients) out.email = await sendMail(smtp(), { to: recipients, ...mail });
@@ -69,7 +74,7 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
       const err = rootDb.prepare('SELECT message, at FROM sync_log WHERE source = ? ORDER BY id DESC LIMIT 1').get(`report_${row.id}`);
       return { id: row.id, slug: row.slug, name: row.name, website: row.website, isRoot: !row.slug, dashboard: ws.prefix + '/',
         reportLink: link(row, base), reportEmails: row.report_emails, weekly: !!row.report_weekly, monthly: !!row.report_monthly,
-        reportError: err && Date.now() - err.at < 8 * 86400_000 ? err.message : null, ...info };
+        reportError: err && Date.now() - err.at < 8 * 86400_000 ? err.message : null, industry: row.industry || '', benchReport: row.bench_report !== 0, ...info };
     });
   }
 
@@ -114,7 +119,9 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
       const entry = clients.byToken(rm[1]);
       if (!entry) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' }); res.end('<meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">Link báo cáo không tồn tại hoặc đã được thay mới. Vui lòng liên hệ đơn vị quản lý quảng cáo.</p>'); return true; }
       const per = PERIODS[url.searchParams.get('p')] ? url.searchParams.get('p') : 'week';
-      const html = renderReportPage({ report: report(entry, per), client: entry.row.name, brand: brand(), token: rm[1], logoUrl: logoUrl(baseUrl(req)) });
+      const R = report(entry, per);
+      const extra = (per === 'month' && billing ? billing.reportBlock(entry, R.period.from.slice(0, 7), rm[1]) : '') + (benchmark ? benchmark.pageBlock(entry) : '');
+      const html = renderReportPage({ report: R, client: entry.row.name, brand: brand(), token: rm[1], logoUrl: logoUrl(baseUrl(req)), extra });
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, max-age=300', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' });
       res.end(html); return true;
     }

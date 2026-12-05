@@ -10,6 +10,7 @@ export const PERMS = {
   'convert.edit': 'Cài đặt Chuyển đổi: chia lead, A/B, nút liên hệ, cuộc gọi, nhập doanh thu',
   settings: 'Cài đặt của khách hàng: mã theo dõi, tài khoản Ads, Telegram, chống click ảo',
   'clients.manage': 'Thêm / sửa khách hàng, gửi báo cáo cho khách',
+  'tasks.manage': 'Giao việc cho người khác, xem năng suất nhân viên',
   system: 'Hệ thống: đăng nhập Google, API key AI, sao lưu, thương hiệu, nhân viên',
 };
 const ALL = Object.keys(PERMS);
@@ -56,6 +57,8 @@ export function permFor(method, p, wsId = 0) {
 // Đường dẫn cấp agency (không thuộc khách hàng nào)
 export function rootPermFor(method, p) {
   if (p === '/team' || p === '/api/me' || p.startsWith('/api/me/')) return 'login';
+  if (p === '/tasks' || p === '/api/tasks' || p.startsWith('/api/tasks/')) return 'login'; // tự lọc theo người
+  if (p === '/billing' || p.startsWith('/api/billing')) return 'system';
   if (p === '/clients' || p.startsWith('/api/clients')) return 'clients.manage';
   if (p.startsWith('/api/agency') || p.startsWith('/api/backup') || p.startsWith('/api/users') || p === '/api/audit') return 'system';
   return null; // không phải đường dẫn cấp agency
@@ -81,6 +84,8 @@ const ACTIONS = [
   [/^\/api\/settings/, 'Sửa cài đặt'], [/^\/api\/telegram\//, 'Cài đặt Telegram'], [/^\/api\/script-key/, 'Đổi khóa Ads Script'], [/^\/api\/ads\//, 'Tạo hành động chuyển đổi'],
   [/^\/api\/clients\/\d+\/send-report$/, 'Gửi báo cáo cho khách'], [/^\/api\/clients\/\d+$/, 'Sửa khách hàng'], [/^\/api\/clients$/, 'Thêm khách hàng'],
   [/^\/api\/agency/, 'Sửa thương hiệu / email'], [/^\/api\/backup\/restore$/, 'KHÔI PHỤC dữ liệu'], [/^\/api\/backup\/run$/, 'Sao lưu'], [/^\/api\/backup/, 'Cài đặt sao lưu'],
+  [/^\/api\/tasks\/config$/, 'Cài đặt giao việc'], [/^\/api\/tasks\/\d+\/delete$/, 'Xoá / huỷ việc'], [/^\/api\/tasks\/\d+$/, 'Cập nhật việc'], [/^\/api\/tasks$/, 'Giao việc'],
+  [/^\/api\/billing\/.*paid/, 'Đánh dấu đã thu phí'], [/^\/api\/billing/, 'Cài đặt phí dịch vụ'],
   [/^\/api\/users\/\d+\/delete$/, 'Xoá nhân viên'], [/^\/api\/users/, 'Thêm / sửa nhân viên'], [/^\/api\/me\/password$/, 'Đổi mật khẩu'],
   [/^\/api\/ai\/settings$/, 'Cài đặt AI'], [/^\/api\/google\/disconnect$/, 'Ngắt kết nối Google'], [/^\/api\/account$/, 'Đổi tài khoản chủ'],
 ];

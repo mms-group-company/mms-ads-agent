@@ -7,6 +7,7 @@ import { openDb } from './db.js';
 import { makeSettings } from './settings.js';
 import { baseConfig } from './config.js';
 import { makeWorkspace } from './workspace.js';
+import { INDUSTRIES } from './benchmark.js';
 
 const token = () => crypto.randomBytes(18).toString('base64url');
 
@@ -22,6 +23,10 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
     report_token TEXT, report_emails TEXT DEFAULT '', report_weekly INTEGER DEFAULT 1, report_monthly INTEGER DEFAULT 1,
     created_at INTEGER, archived INTEGER DEFAULT 0
   )`);
+  // Ngành nghề (so sánh mặt bằng ngành) + có hiện phần so sánh trong báo cáo gửi khách không
+  const cols = rootDb.prepare('PRAGMA table_info(clients)').all().map((c) => c.name);
+  if (!cols.includes('industry')) rootDb.exec("ALTER TABLE clients ADD COLUMN industry TEXT DEFAULT ''");
+  if (!cols.includes('bench_report')) rootDb.exec('ALTER TABLE clients ADD COLUMN bench_report INTEGER DEFAULT 1');
   // Hàng của hệ thống gốc (slug rỗng) để dùng chung cơ chế báo cáo
   if (!rootDb.prepare("SELECT 1 FROM clients WHERE slug = ''").get()) {
     rootDb.prepare("INSERT INTO clients (slug, name, website, report_token, created_at) VALUES ('', '', '', ?, ?)").run(token(), Date.now());
@@ -86,6 +91,8 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
       if (emails.length > 10) throw new Error('Tối đa 10 email');
       set.report_emails = emails.join(', ');
     }
+    if (b.industry !== undefined) { if (b.industry && !INDUSTRIES[b.industry]) throw new Error('Ngành không hợp lệ'); set.industry = b.industry || ''; }
+    if (b.bench_report !== undefined) set.bench_report = b.bench_report ? 1 : 0;
     if (b.report_weekly !== undefined) set.report_weekly = b.report_weekly ? 1 : 0;
     if (b.report_monthly !== undefined) set.report_monthly = b.report_monthly ? 1 : 0;
     if (b.archived !== undefined) {

@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { hashPassword, verifyPassword } from './settings.js';
 import { ROLES } from './roles.js';
+import { newSecret, verifyTotp, otpauthUri, recoveryCodes, hashCode, seal, unseal } from './totp.js';
+import { qrSvg } from './qr.js';
 
 const COOKIE = 'ag_session';
 const TTL = 30 * 86400_000;
@@ -22,10 +24,24 @@ export function makeAuth(settings, db = null) {
     created_at INTEGER, last_login INTEGER, note TEXT
   )`);
 
+  if (db && !db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'totp'").get()) db.exec('ALTER TABLE users ADD COLUMN totp TEXT');
+  if (db && !db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'tg'").get()) db.exec('ALTER TABLE users ADD COLUMN tg TEXT');
+  // Mất điện thoại của tài khoản chủ: đặt biến ADMIN_2FA_RESET=1 trên Railway, khởi động lại → tắt đăng nhập 2 lớp của chủ (rồi xoá biến)
+  if (process.env.ADMIN_2FA_RESET === '1' && settings.get('_totp')) { settings.set({ _totp: null }); console.log('[auth] Đã tắt đăng nhập 2 lớp của tài khoản chủ (ADMIN_2FA_RESET=1)'); }
+
   // Tài khoản chủ: ưu tiên mật khẩu đã đặt trong trang quản trị, nếu chưa có thì dùng ADMIN_PASSWORD
   const adminUser = () => settings.get('_adminUser') || config.adminUser || 'admin';
   const hasAccount = () => !!(settings.get('_adminHash') || config.adminPassword);
-  const owner = () => ({ id: 0, username: adminUser(), name: adminUser(), role: 'owner', clients: 'all', saleName: '', mustChange: false });
+  // ----- Đăng nhập 2 lớp -----
+  const tfRoles = () => { try { return JSON.parse(settings.get('_twofaRoles') || '[]'); } catch { return []; } };
+  const tfRead = (id) => unseal(id ? db?.prepare('SELECT totp FROM users WHERE id = ?').get(id)?.totp : settings.get('_totp'), settings.secret()) || {};
+  const tfWrite = (id, st) => {
+    const v = st ? seal(st, settings.secret()) : null;
+    if (id) db.prepare('UPDATE users SET totp = ? WHERE id = ?').run(v, id); else settings.set({ _totp: v });
+  };
+  const tfOn = (id) => !!tfRead(id).on;
+  const withTf = (u) => u && ({ ...u, twofaOn: tfOn(u.id), twofaRequired: tfRoles().includes(u.role), needs2fa: tfRoles().includes(u.role) && !tfOn(u.id) });
+  const owner = () => withTf({ id: 0, username: adminUser(), name: adminUser(), role: 'owner', clients: 'all', saleName: '', tg: settings.get('_ownerTg') || '', mustChange: false });
 
   function checkPassword(user, pw) {
     if (!user || !pw || user !== adminUser()) return false;
@@ -38,9 +54,9 @@ export function makeAuth(settings, db = null) {
   function setAccount(user, pw) { settings.set({ _adminUser: user, _adminHash: hashPassword(pw) }); }
 
   // ----- Nhân viên -----
-  const shape = (r) => r && ({ id: r.id, username: r.username, name: r.name || r.username, role: ROLES[r.role] ? r.role : 'viewer',
+  const shape = (r) => r && withTf({ id: r.id, username: r.username, name: r.name || r.username, role: ROLES[r.role] ? r.role : 'viewer',
     clients: r.clients === 'all' ? 'all' : JSON.parse(r.clients || '[]'), saleName: r.sale_name || '', active: !!r.active,
-    mustChange: !!r.must_change, createdAt: r.created_at, lastLogin: r.last_login, note: r.note || '', ver: r.ver });
+    mustChange: !!r.must_change, createdAt: r.created_at, lastLogin: r.last_login, note: r.note || '', ver: r.ver, tg: r.tg || '' });
   const row = (id) => db?.prepare('SELECT * FROM users WHERE id = ?').get(id);
   const listUsers = () => (db ? db.prepare('SELECT * FROM users ORDER BY active DESC, name COLLATE NOCASE').all().map(shape) : []);
 
@@ -64,6 +80,11 @@ export function makeAuth(settings, db = null) {
       }
     }
     if (b.saleName !== undefined) v.sale_name = String(b.saleName || '').trim().slice(0, 60) || null;
+    if (b.tg !== undefined) {
+      const t = String(b.tg || '').trim().replace(/^@?/, '@');
+      if (t !== '@' && !/^@[A-Za-z0-9_]{4,32}$/.test(t)) throw new Error('Telegram: nhập tên dạng @ten_telegram');
+      v.tg = t === '@' ? null : t;
+    }
     if (b.note !== undefined) v.note = String(b.note || '').trim().slice(0, 200) || null;
     if (b.active !== undefined) v.active = b.active ? 1 : 0;
     if (b.mustChange !== undefined) v.must_change = b.mustChange ? 1 : 0;
@@ -74,8 +95,8 @@ export function makeAuth(settings, db = null) {
   function createUser(b) {
     const v = validate(b, { isNew: true });
     const pw = checkPw(b.password);
-    const r = db.prepare(`INSERT INTO users (username, name, role, clients, sale_name, pass_hash, active, must_change, created_at, note) VALUES (?,?,?,?,?,?,1,?,?,?)`)
-      .run(v.username, v.name, v.role, v.clients, v.sale_name ?? null, hashPassword(pw), b.mustChange === false ? 0 : 1, Date.now(), v.note ?? null);
+    const r = db.prepare(`INSERT INTO users (username, name, role, clients, sale_name, pass_hash, active, must_change, created_at, note, tg) VALUES (?,?,?,?,?,?,1,?,?,?,?)`)
+      .run(v.username, v.name, v.role, v.clients, v.sale_name ?? null, hashPassword(pw), b.mustChange === false ? 0 : 1, Date.now(), v.note ?? null, v.tg ?? null);
     return shape(row(Number(r.lastInsertRowid)));
   }
   function updateUser(id, b) {
@@ -83,8 +104,9 @@ export function makeAuth(settings, db = null) {
     if (!cur) throw new Error('Không tìm thấy nhân viên');
     const v = validate(b, { id });
     if (b.password) { v.pass_hash = hashPassword(checkPw(b.password)); v.must_change = b.mustChange === false ? 0 : 1; }
-    // Đổi mật khẩu / khoá tài khoản → đăng xuất mọi thiết bị đang đăng nhập
-    if (b.password || (v.active === 0 && cur.active)) v.ver = (cur.ver || 1) + 1;
+    if (b.reset2fa) v.totp = null; // nhân viên mất điện thoại → chủ tắt đăng nhập 2 lớp, nhân viên cài lại
+    // Đổi mật khẩu / khoá tài khoản / tắt 2 lớp → đăng xuất mọi thiết bị đang đăng nhập
+    if (b.password || b.reset2fa || (v.active === 0 && cur.active)) v.ver = (cur.ver || 1) + 1;
     const cols = Object.keys(v);
     if (cols.length) db.prepare(`UPDATE users SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...cols.map((c) => v[c]), id);
     return shape(row(id));
@@ -121,6 +143,70 @@ export function makeAuth(settings, db = null) {
     return shape(r);
   }
 
+  // Bắt đầu cài: tạo khóa mới (chưa bật), trả mã QR để quét
+  function twofaStart(u) {
+    const st = tfRead(u.id);
+    if (st.on) throw new Error('Đăng nhập 2 lớp đang bật. Tắt đi rồi mới cài lại được');
+    const secret = newSecret();
+    tfWrite(u.id, { ...st, on: false, pending: secret });
+    const uri = otpauthUri(secret, u.username, settings.get('agency.name') ? `Ads Guard (${settings.get('agency.name')})` : 'Ads Guard');
+    return { secret: secret.replace(/(.{4})/g, '$1 ').trim(), uri, qr: qrSvg(uri, { size: 200 }) };
+  }
+  // Nhập mã đầu tiên để xác nhận → bật + 10 mã dự phòng (chỉ hiện 1 lần)
+  function twofaEnable(u, code, now = Date.now()) {
+    const st = tfRead(u.id);
+    if (!st.pending) throw new Error('Bấm "Bật đăng nhập 2 lớp" để lấy mã QR trước');
+    const k = verifyTotp(st.pending, code, { now });
+    if (k == null) throw new Error('Mã 6 số chưa đúng. Kiểm tra giờ trên điện thoại đã tự động chưa, rồi nhập mã mới nhất');
+    const codes = recoveryCodes();
+    tfWrite(u.id, { on: true, secret: st.pending, last: k, codes: codes.map(hashCode), at: now });
+    return codes;
+  }
+  function twofaDisable(u, password, code) {
+    if (tfRoles().includes(u.role)) throw new Error('Vai trò của bạn bắt buộc đăng nhập 2 lớp, không tắt được. Muốn đổi điện thoại thì nhờ chủ agency đặt lại');
+    const okPw = u.id === 0 ? checkPassword(adminUser(), String(password || '')) : verifyPassword(String(password || ''), row(u.id)?.pass_hash || '');
+    if (!okPw) throw new Error('Mật khẩu không đúng');
+    if (!twofaCheck(u.id, code)) throw new Error('Mã 6 số không đúng');
+    tfWrite(u.id, null);
+    if (u.id) db.prepare('UPDATE users SET ver = ver + 1 WHERE id = ?').run(u.id);
+  }
+  // Kiểm tra mã lúc đăng nhập: mã 6 số hoặc 1 mã dự phòng (dùng xong là hết)
+  function twofaCheck(id, code, now = Date.now()) {
+    const st = tfRead(id);
+    if (!st.on) return false;
+    const k = verifyTotp(st.secret, code, { last: st.last ?? -1, now });
+    if (k != null) { tfWrite(id, { ...st, last: k }); return true; }
+    const h = hashCode(code), i = String(code || '').replace(/[^a-z0-9]/gi, '').length === 10 ? (st.codes || []).indexOf(h) : -1;
+    if (i >= 0) { tfWrite(id, { ...st, codes: st.codes.filter((_, j) => j !== i) }); return 'recovery'; }
+    return false;
+  }
+  const twofaState = (u) => { const st = tfRead(u.id); return { on: !!st.on, required: tfRoles().includes(u.role), recoveryLeft: st.on ? (st.codes || []).length : 0, since: st.at || null }; };
+  function setTwofaRoles(roles) {
+    const ok = (Array.isArray(roles) ? roles : []).filter((r) => ROLES[r]);
+    settings.set({ _twofaRoles: JSON.stringify([...new Set(ok)]) });
+    return tfRoles();
+  }
+  // Vé tạm (5 phút) giữa bước mật khẩu và bước nhập mã
+  function ticket(u) {
+    const data = `t|${u.id}|${Date.now() + 5 * 60_000}|${u.id ? row(u.id)?.ver || 1 : 0}`;
+    return Buffer.from(`${data}|${sign(data)}`).toString('base64url');
+  }
+  function fromTicket(t) {
+    let s = ''; try { s = Buffer.from(String(t || ''), 'base64url').toString(); } catch { return null; }
+    const parts = s.split('|'); const sig = parts.pop(), data = parts.join('|'), want = sign(data);
+    if (parts.length !== 4 || parts[0] !== 't' || !sig || sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+    if (Number(parts[2]) < Date.now()) return null;
+    const id = Number(parts[1]);
+    if (!id) return owner();
+    const r = row(id);
+    return r && r.active && String(r.ver || 1) === parts[3] ? shape(r) : null;
+  }
+  function setOwnerTg(tg) {
+    const t = String(tg || '').trim().replace(/^@?/, '@');
+    if (t !== '@' && !/^@[A-Za-z0-9_]{4,32}$/.test(t)) throw new Error('Telegram: nhập tên dạng @ten_telegram');
+    settings.set({ _ownerTg: t === '@' ? null : t });
+  }
+
   function issue(res, req, u = owner()) {
     const exp = Date.now() + TTL;
     const data = u.id ? `u${u.id}|${exp}|${u.ver || row(u.id)?.ver || 1}` : `${adminUser()}|${exp}`;
@@ -153,7 +239,8 @@ export function makeAuth(settings, db = null) {
   const isOwner = (req) => user(req)?.role === 'owner';
 
   return { hasAccount, checkPassword, setAccount, issue, clear, isAuthed, isOwner, user, adminUser, login,
-    listUsers, createUser, updateUser, deleteUser, grant, changeOwnPassword, getUser: (id) => shape(row(id)) };
+    listUsers, createUser, updateUser, deleteUser, grant, changeOwnPassword, getUser: (id) => (id ? shape(row(id)) : owner()),
+    twofaStart, twofaEnable, twofaDisable, twofaCheck, twofaState, twofaOn: (u) => tfOn(u.id), twofaRoles: tfRoles, setTwofaRoles, ticket, fromTicket, setOwnerTg };
 }
 
 export function isHttps(req) {

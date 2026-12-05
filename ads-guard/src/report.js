@@ -37,7 +37,7 @@ export function periodRange(p = 'week', now = Date.now()) {
   return { p, from, to, label, days, start: startOf(from), end: startOf(to) + DAY, prev: { from: addDays(from, -days), to: addDays(from, -1), start: startOf(from) - days * DAY, end: startOf(from) } };
 }
 
-function totals(db, r) {
+export function totals(db, r) {
   const a = db.prepare(`SELECT COALESCE(SUM(cost),0) cost, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions,
     COALESCE(SUM(conversions),0) conv, COALESCE(SUM(conv_value),0) value, COALESCE(SUM(invalid_clicks),0) invalid
     FROM ads_daily WHERE date BETWEEN ? AND ?`).get(r.from, r.to);
@@ -137,7 +137,7 @@ function chart(daily) {
     <div class="legend"><span><i class="lb"></i>Chi phí</span><span><i class="ll"></i>${series === 'leads' ? 'Khách hàng tiềm năng' : 'Chuyển đổi'}</span></div>`;
 }
 
-export function renderReportPage({ report: R, client, brand, token, logoUrl }) {
+export function renderReportPage({ report: R, client, brand, token, logoUrl, extra = '' }) {
   const c = R.cur, p = R.prev, pr = R.protect;
   const color = /^#[0-9a-f]{6}$/i.test(brand.color || '') ? brand.color : '#1f5fd1';
   const kpi = (label, val, d, sub = '') => `<div class="kpi"><div class="kl">${label}</div><div class="kv">${val}</div><div class="ks">${d}${sub ? ` <span>${sub}</span>` : ''}</div></div>`;
@@ -207,13 +207,14 @@ ${R.keywords.length ? `<div class="card"><h2>Từ khóa mang về khách hàng</
 ${R.keywords.map((k) => `<tr><td>${esc(k.keyword)}</td><td class="n">${nf(k.leads)}</td><td class="n">${nf(k.won)}</td><td class="n">${k.revenue ? money(k.revenue) : '–'}</td></tr>`).join('')}
 </tbody></table></div></div>` : ''}
 
+${extra}
 <footer>${esc(brand.name || '')}${brand.phone ? ` · ${esc(brand.phone)}` : ''}${brand.website ? ` · <a href="${esc(brand.website)}" style="color:inherit">${esc(brand.website.replace(/^https?:\/\//, ''))}</a>` : ''}<br>
 Cập nhật ${new Date(R.generatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false })}${token ? '' : ''}</footer>
 </div></body></html>`;
 }
 
 // Email ngắn gọn (bảng + nút xem báo cáo đầy đủ); Gmail không hiện ảnh data: nên logo dùng link
-export function renderEmail({ report: R, client, brand, link, logoUrl }) {
+export function renderEmail({ report: R, client, brand, link, logoUrl, extra = null }) {
   const c = R.cur, p = R.prev;
   const color = /^#[0-9a-f]{6}$/i.test(brand.color || '') ? brand.color : '#1f5fd1';
   const d = (a, b, up = true) => { const x = change(a, b); if (x == null || !Number.isFinite(x) || Math.abs(x) < 0.005) return ''; const g = up ? x > 0 : x < 0; return ` <span style="color:${g ? '#1f9d55' : '#d93a3a'};font-size:12px">${x > 0 ? '▲' : '▼'}${Math.abs(Math.round(x * 100))}%</span>`; };
@@ -233,10 +234,10 @@ ${row('Chuyển đổi (Google Ads)', nf(c.conv, 1) + d(c.conv, p.conv))}
 ${c.won ? row('Đơn chốt / doanh thu', `${nf(c.won)} · ${money(c.revenue)}`) : ''}
 ${row('Click nghi ảo đã phát hiện', nf(R.protect.suspicious))}
 ${row('IP click ảo đã chặn', nf(R.protect.blocked))}
-</table>
+</table>${extra?.html || ''}
 <div style="text-align:center;margin:22px 0 6px"><a href="${esc(link)}" style="background:${color};color:#fff;text-decoration:none;padding:11px 22px;border-radius:8px;font-weight:600;display:inline-block">Xem báo cáo đầy đủ</a></div>
 </td></tr></table>
 <div style="text-align:center;color:#8a94a3;font-size:12px;margin-top:12px">${esc(brand.name || '')}${brand.phone ? ` · ${esc(brand.phone)}` : ''}${brand.website ? ` · ${esc(brand.website.replace(/^https?:\/\//, ''))}` : ''}</div></div>`;
-  const text = [`Báo cáo quảng cáo — ${client}`, R.period.label, '', ...R.highlights.map((h) => '• ' + h), '', `Xem báo cáo đầy đủ: ${link}`].join('\n');
+  const text = [`Báo cáo quảng cáo — ${client}`, R.period.label, '', ...R.highlights.map((h) => '• ' + h), '', `Xem báo cáo đầy đủ: ${link}`, extra?.text || ''].join('\n');
   return { subject: `${brand.name ? `[${brand.name}] ` : ''}Báo cáo ${R.period.p === 'month' ? 'tháng' : 'tuần'} ${R.period.p === 'month' ? R.period.label.replace('Tháng ', '') : `${dm(R.period.from)}–${dm(R.period.to)}`} — ${client}`, html, text };
 }

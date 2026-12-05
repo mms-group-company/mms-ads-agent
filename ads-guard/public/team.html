@@ -46,6 +46,10 @@
   .role:has(input:checked) { border-color: var(--accent); background: var(--blue-bg); }
   .role b { display: block; } .role span { font-size: 12px; color: var(--muted); }
   td.c { text-align: center; } .y { color: var(--green); font-weight: 700; } .n { color: var(--muted); }
+  .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; font-family: ui-monospace, Menlo, Consolas, monospace; margin: 8px 0; }
+  .codes span { background: var(--soft); border-radius: 6px; padding: 6px 8px; text-align: center; }
+  .qr { background: #fff; border-radius: 8px; padding: 6px; display: inline-block; line-height: 0; }
+  .steps { margin: 6px 0; padding-left: 20px; } .steps li { margin: 4px 0; }
   .pw { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; padding: 8px 12px; background: var(--soft); border-radius: 8px; user-select: all; }
   [hidden] { display: none !important; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
@@ -72,6 +76,49 @@
     </div>
     <div class="row"><button class="btn primary" id="pwSave">Đổi mật khẩu</button></div>
     <div class="msg" id="pwMsg"></div>
+    <label>Telegram của tôi <span class="muted">(để được nhắc khi có việc giao cho mình)</span></label>
+    <div class="row" style="margin-top:0"><input id="meTg" placeholder="@ten_telegram" style="flex:1 1 200px;width:auto" autocapitalize="none"><button class="btn" id="tgSave">Lưu</button></div>
+  </section>
+
+  <section class="card" id="twofa">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">🔐 Đăng nhập 2 lớp</h2><span id="tfBadge"></span></div>
+    <p class="muted small">Ngoài mật khẩu, mỗi lần đăng nhập cần thêm <b>mã 6 số</b> trên điện thoại (đổi mỗi 30 giây). Lộ mật khẩu cũng không ai vào được.</p>
+    <div class="warn" id="tfNeed" hidden><b>Bắt buộc:</b> vai trò của bạn cần bật đăng nhập 2 lớp trước khi làm việc.</div>
+    <div id="tfOff"><div class="row"><button class="btn primary" id="tfStart">Bật đăng nhập 2 lớp</button></div></div>
+    <div id="tfSetup" hidden>
+      <ol class="steps small">
+        <li>Cài ứng dụng <b>Google Authenticator</b> (hoặc Microsoft Authenticator, Authy) trên điện thoại.</li>
+        <li>Mở ứng dụng → dấu <b>+</b> → <b>Quét mã QR</b>, quét mã bên dưới. Không quét được thì chọn <i>Nhập khóa thiết lập</i> và gõ khóa bên dưới.</li>
+        <li>Nhập mã 6 số ứng dụng đang hiện để xác nhận.</li>
+      </ol>
+      <div class="row" style="align-items:flex-start;gap:16px"><div class="qr" id="tfQr"></div>
+        <div style="flex:1 1 220px;min-width:0"><label style="margin-top:0">Khóa thiết lập</label><div class="pw" id="tfSecret" style="overflow-wrap:anywhere"></div>
+          <label>Mã 6 số trên ứng dụng</label><input id="tfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" style="max-width:180px">
+          <div class="row"><button class="btn primary" id="tfEnable">Xác nhận & bật</button><button class="btn" id="tfCancel">Huỷ</button></div></div></div>
+    </div>
+    <div id="tfCodes" hidden>
+      <div class="ok"><b>✓ Đã bật đăng nhập 2 lớp.</b> Lưu 10 <b>mã dự phòng</b> dưới đây (chụp ảnh, in ra hoặc lưu vào nơi an toàn). Mất điện thoại thì dùng 1 mã để đăng nhập; mỗi mã dùng 1 lần. Các mã chỉ hiện <b>1 lần này</b>.</div>
+      <div class="codes" id="tfCodeList"></div>
+      <div class="row"><button class="btn" id="tfCopy">Sao chép mã</button><a class="btn primary" id="tfGo" href="/">Tôi đã lưu, tiếp tục →</a></div>
+    </div>
+    <div id="tfOn" hidden>
+      <p class="small" id="tfInfo"></p>
+      <details><summary class="small">Tắt đăng nhập 2 lớp / đổi điện thoại</summary>
+        <div class="grid2"><div><label>Mật khẩu</label><input id="tfPw" type="password" autocomplete="current-password"></div>
+          <div><label>Mã 6 số (hoặc mã dự phòng)</label><input id="tfOffCode" inputmode="numeric" autocomplete="one-time-code"></div></div>
+        <div class="row"><button class="btn danger" id="tfDisable">Tắt đăng nhập 2 lớp</button></div>
+        <p class="muted small">Đổi điện thoại: tắt rồi bật lại và quét mã mới bằng điện thoại mới.</p>
+      </details>
+    </div>
+    <div class="msg" id="tfMsg"></div>
+  </section>
+
+  <section class="card owner" hidden>
+    <h2>Bắt buộc đăng nhập 2 lớp</h2>
+    <p class="muted small" style="margin-top:0">Người thuộc vai trò được chọn phải cài đăng nhập 2 lớp ở lần đăng nhập tới, và không tự tắt được. Khuyên dùng cho <b>Chủ agency</b> và <b>Quản lý</b> — những tài khoản xem được mọi khách và mọi tài khoản quảng cáo.</p>
+    <div class="chk" id="tfRoles"></div>
+    <div class="row"><button class="btn primary" id="tfRolesSave">Lưu</button></div>
+    <div class="msg" id="tfRolesMsg"></div>
   </section>
 
   <!-- Chỉ chủ agency -->
@@ -80,7 +127,7 @@
       <h2 style="margin:0">Nhân viên</h2><button class="btn primary" id="addBtn">+ Thêm nhân viên</button>
     </div>
     <p class="muted small">Mỗi người 1 tài khoản riêng: giao đúng vai trò và đúng khách hàng. Nghỉ việc thì bấm <b>Khoá</b> — mọi thiết bị của người đó bị đăng xuất ngay.</p>
-    <div class="tbl"><table><thead><tr><th>Nhân viên</th><th>Vai trò</th><th>Khách hàng được giao</th><th>Đăng nhập gần nhất</th><th>Trạng thái</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Nhân viên</th><th>Vai trò</th><th>Khách hàng được giao</th><th>Đăng nhập gần nhất</th><th>2 lớp</th><th>Trạng thái</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
   </section>
 
   <section class="card owner" id="editor" hidden>
@@ -101,7 +148,9 @@
     <label id="pwLabel">Mật khẩu ban đầu</label>
     <div class="row" style="margin-top:0"><input id="fPw" type="text" autocomplete="off" style="flex:1 1 220px;width:auto" placeholder="Tối thiểu 8 ký tự"><button class="btn sm" id="genPw">Tạo ngẫu nhiên</button></div>
     <div class="chk" style="margin-top:8px"><label><input type="checkbox" id="fMust" checked> Bắt đổi mật khẩu ở lần đăng nhập đầu</label></div>
-    <label>Ghi chú <span class="muted">(không bắt buộc)</span></label><input id="fNote" placeholder="VD: nhân viên thời vụ đến 31/12">
+    <div class="grid2"><div><label>Telegram <span class="muted">(nhắc việc được giao)</span></label><input id="fTg" placeholder="@ten_telegram" autocapitalize="none"></div>
+    <div><label>Ghi chú <span class="muted">(không bắt buộc)</span></label><input id="fNote" placeholder="VD: nhân viên thời vụ đến 31/12"></div></div>
+    <div id="tfReset" class="row" hidden><span class="small">Đăng nhập 2 lớp: <b>đang bật</b>.</span><button class="btn sm danger" id="tfResetBtn">Đặt lại (nhân viên mất điện thoại)</button></div>
     <div class="row"><button class="btn primary" id="saveUser">Lưu</button><button class="btn" id="cancelEd">Huỷ</button><button class="btn danger" id="delUser" hidden>Xoá tài khoản</button></div>
     <div class="msg" id="edMsg"></div>
   </section>
@@ -139,6 +188,7 @@ async function busy(b, fn) { b.disabled = true; try { await fn(); } catch (e) { 
 
 let ME = null, D = null, editing = null;
 const roleBadge = (r) => `<span class="badge ${r === 'manager' ? 'b-blue' : ''}">${esc(D?.roles[r]?.label || r)}</span>`;
+const tfBadge = (on, req) => on ? '<span class="badge b-green">✓ Bật</span>' : req ? '<span class="badge b-red">Chưa cài</span>' : '<span class="badge">Tắt</span>';
 const scopeText = (c) => c === 'all' ? 'Tất cả' : c.map((id) => D.clients.find((x) => x.id === id)?.name || `#${id}`).map(esc).join(', ');
 
 function renderMe() {
@@ -146,17 +196,20 @@ function renderMe() {
   $('#meScope').innerHTML = ME.role === 'owner' ? '' : `Khách hàng được giao: ${ME.clients.map((c) => `<a href="${esc(c.prefix)}/">${esc(c.name)}</a>`).join(', ') || '<i>chưa có — liên hệ chủ agency</i>'}`
     + (ME.saleName ? `<br>Chỉ thấy lead giao cho sale <b>${esc(ME.saleName)}</b>` : '');
   $('#mustBox').hidden = !ME.mustChange;
-  $('#back').hidden = ME.mustChange; $('#back').href = ME.home || '/';
+  $('#back').hidden = ME.mustChange || (ME.twofa.required && !ME.twofa.on); $('#back').href = ME.home || '/';
   $('#toClients').hidden = !ME.pages['/clients'];
   $('#title').textContent = ME.role === 'owner' ? '👥 Nhân viên & phân quyền' : '👤 Tài khoản của tôi';
+  $('#meTg').value = ME.tg || '';
+  renderTf();
   document.querySelectorAll('.owner').forEach((el) => { if (el.id !== 'editor') el.hidden = ME.role !== 'owner'; });
 }
 
 function renderUsers() {
-  $('#users').innerHTML = `<tr><td><b>${esc(D.owner.name)}</b><div class="muted small">tài khoản chủ</div></td><td>${roleBadge('owner')}</td><td>Tất cả</td><td>–</td><td><span class="badge b-green">Hoạt động</span></td><td></td></tr>`
+  $('#users').innerHTML = `<tr><td><b>${esc(D.owner.name)}</b><div class="muted small">tài khoản chủ</div></td><td>${roleBadge('owner')}</td><td>Tất cả</td><td>–</td><td>${tfBadge(D.owner.twofaOn)}</td><td><span class="badge b-green">Hoạt động</span></td><td></td></tr>`
     + D.users.map((u) => `<tr><td><b>${esc(u.name)}</b><div class="muted small">${esc(u.username)}${u.note ? ' · ' + esc(u.note) : ''}</div></td>
       <td>${roleBadge(u.role)}${u.saleName ? `<div class="muted small">lead của: ${esc(u.saleName)}</div>` : ''}</td><td class="small">${scopeText(u.clients)}</td>
       <td class="small">${when(u.lastLogin)}${u.mustChange && u.active ? '<div class="muted">chưa đổi mật khẩu</div>' : ''}</td>
+      <td>${tfBadge(u.twofaOn, u.twofaRequired)}</td>
       <td>${u.active ? '<span class="badge b-green">Hoạt động</span>' : '<span class="badge b-red">Đã khoá</span>'}</td>
       <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Sửa</button> <button class="btn sm" data-lock="${u.id}">${u.active ? 'Khoá' : 'Mở khoá'}</button></td></tr>`).join('');
   // Bảng quyền
@@ -165,6 +218,7 @@ function renderUsers() {
     + Object.entries(D.perms).map(([k, label]) => `<tr><td class="small">${esc(label)}</td>${roles.map((r) => `<td class="c">${D.roles[r].perms.includes(k) ? '<span class="y">✓</span>' : '<span class="n">–</span>'}</td>`).join('')}</tr>`).join('') + '</tbody>';
   $('#fRoles').innerHTML = roles.filter((r) => r !== 'owner').map((r) => `<label class="role"><input type="radio" name="role" value="${r}" hidden><b>${esc(D.roles[r].label)}</b><span>${esc(D.roles[r].desc)}</span></label>`).join('');
   $('#fClients').innerHTML = D.clients.map((c) => `<label><input type="checkbox" value="${c.id}"> ${esc(c.name)}</label>`).join('');
+  $('#tfRoles').innerHTML = roles.map((r) => `<label><input type="checkbox" value="${r}" ${D.twofaRoles.includes(r) ? 'checked' : ''}> ${esc(D.roles[r].label)}</label>`).join('');
   $('#auUser').innerHTML = '<option value="">Mọi người</option>' + `<option value="0">${esc(D.owner.name)} (chủ)</option>` + D.users.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
 }
 
@@ -185,6 +239,7 @@ function openEditor(u) {
   editing = u ? u.id : null;
   $('#editor').hidden = false; msg('#edMsg', '', '');
   $('#edTitle').textContent = u ? `Sửa: ${u.name}` : 'Thêm nhân viên';
+  $('#fTg').value = u?.tg || ''; $('#tfReset').hidden = !u?.twofaOn;
   $('#fName').value = u?.name || ''; $('#fUser').value = u?.username || ''; $('#fSale').value = u?.saleName || ''; $('#fNote').value = u?.note || ''; $('#fPw').value = '';
   $('#pwLabel').textContent = u ? 'Đặt lại mật khẩu (để trống = giữ nguyên)' : 'Mật khẩu ban đầu';
   $('#fMust').checked = true; $('#delUser').hidden = !u;
@@ -215,7 +270,7 @@ $('#users').onclick = (e) => {
 $('#saveUser').onclick = (e) => busy(e.target, async () => {
   const role = document.querySelector('input[name=role]:checked')?.value;
   const scope = document.querySelector('input[name=scope]:checked').value;
-  const body = { name: $('#fName').value, username: $('#fUser').value, role, saleName: role === 'sale' ? $('#fSale').value : '', note: $('#fNote').value,
+  const body = { name: $('#fName').value, username: $('#fUser').value, role, saleName: role === 'sale' ? $('#fSale').value : '', note: $('#fNote').value, tg: $('#fTg').value,
     clients: scope === 'all' ? 'all' : [...document.querySelectorAll('#fClients input:checked')].map((c) => Number(c.value)), mustChange: $('#fMust').checked };
   const pw = $('#fPw').value;
   if (pw || !editing) body.password = pw;
@@ -242,10 +297,60 @@ $('#pwSave').onclick = (e) => busy(e.target, async () => {
     if (ME.mustChange) setTimeout(() => location.href = r.home && r.home !== '/team' ? r.home : '/', 900);
   } catch (er) { msg('#pwMsg', 'bad', esc(er.message)); }
 });
+// ----- Đăng nhập 2 lớp -----
+function renderTf() {
+  const t = ME.twofa;
+  $('#tfBadge').innerHTML = t.on ? '<span class="badge b-green">✓ Đang bật</span>' : '<span class="badge">Chưa bật</span>';
+  $('#tfNeed').hidden = !(t.required && !t.on);
+  $('#tfOff').hidden = t.on || !$('#tfSetup').hidden || !$('#tfCodes').hidden;
+  $('#tfOn').hidden = !t.on || !$('#tfCodes').hidden;
+  $('#tfInfo').innerHTML = t.on ? `Bật từ ${when(t.since)} · còn <b>${t.recoveryLeft}</b>/10 mã dự phòng${t.recoveryLeft <= 3 ? ' — <b>sắp hết</b>, nên tắt rồi bật lại để có mã mới' : ''}.${t.required ? ' Vai trò của bạn bắt buộc 2 lớp.' : ''}` : '';
+  if (t.required && t.on) $('#tfOn details').hidden = true;
+}
+$('#tfStart').onclick = (e) => busy(e.target, async () => {
+  const r = await api('/api/me/2fa/start', {});
+  $('#tfQr').innerHTML = r.qr; $('#tfSecret').textContent = r.secret;
+  $('#tfSetup').hidden = false; $('#tfOff').hidden = true; $('#tfCode').value = ''; $('#tfCode').focus(); msg('#tfMsg', '', '');
+});
+$('#tfCancel').onclick = () => { $('#tfSetup').hidden = true; renderTf(); };
+$('#tfEnable').onclick = (e) => busy(e.target, async () => {
+  try {
+    const r = await api('/api/me/2fa/enable', { code: $('#tfCode').value });
+    $('#tfSetup').hidden = true; $('#tfCodes').hidden = false; $('#tfQr').innerHTML = ''; $('#tfSecret').textContent = '';
+    $('#tfCodeList').innerHTML = r.codes.map((c) => `<span>${esc(c)}</span>`).join('');
+    $('#tfCodes').dataset.codes = r.codes.join('\n');
+    $('#tfGo').href = r.home && r.home !== '/team' ? r.home : (ME.home && ME.home !== '/team' ? ME.home : '/');
+    msg('#tfMsg', '', '');
+    ME = await api('/api/me'); renderMe();
+  } catch (er) { msg('#tfMsg', 'bad', esc(er.message)); }
+});
+$('#tfCopy').onclick = () => navigator.clipboard.writeText($('#tfCodes').dataset.codes).then(() => toast('Đã sao chép'), () => toast('Không sao chép được — hãy chụp ảnh màn hình'));
+$('#tfGo').onclick = () => { $('#tfCodes').hidden = true; };
+$('#tfDisable').onclick = (e) => busy(e.target, async () => {
+  try {
+    await api('/api/me/2fa/disable', { password: $('#tfPw').value, code: $('#tfOffCode').value });
+    $('#tfPw').value = $('#tfOffCode').value = '';
+    ME = await api('/api/me'); renderMe(); msg('#tfMsg', 'ok', 'Đã tắt đăng nhập 2 lớp.');
+  } catch (er) { msg('#tfMsg', 'bad', esc(er.message)); }
+});
+$('#tgSave').onclick = (e) => busy(e.target, async () => { await api('/api/me/profile', { tg: $('#meTg').value }); toast('Đã lưu'); });
+$('#tfRolesSave').onclick = (e) => busy(e.target, async () => {
+  try {
+    const r = await api('/api/users/2fa-policy', { roles: [...document.querySelectorAll('#tfRoles input:checked')].map((c) => c.value) });
+    D.twofaRoles = r.twofaRoles; D.users = r.users; renderUsers();
+    msg('#tfRolesMsg', 'ok', r.twofaRoles.length ? '✓ Đã lưu. Người chưa cài sẽ được yêu cầu cài ở lần mở trang tới.' : '✓ Đã lưu. Không bắt buộc vai trò nào.');
+  } catch (er) { msg('#tfRolesMsg', 'bad', esc(er.message)); }
+});
+$('#tfResetBtn').onclick = (e) => {
+  const u = D.users.find((x) => x.id === editing);
+  if (!u || !confirm(`Tắt đăng nhập 2 lớp của ${u.name}? Người này bị đăng xuất và phải cài lại bằng điện thoại mới.`)) return;
+  busy(e.target, async () => { D.users = (await api(`/api/users/${u.id}`, { reset2fa: true })).users; renderUsers(); $('#tfReset').hidden = true; toast('Đã đặt lại'); });
+};
 $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
 
 (async () => {
   ME = await api('/api/me'); renderMe();
+  if (location.hash === '#2fa' || (ME.twofa.required && !ME.twofa.on)) $("#twofa").scrollIntoView();
   if (ME.role === 'owner') { D = await api('/api/users'); renderUsers(); loadAudit().catch(() => {}); }
 })();
 </script>

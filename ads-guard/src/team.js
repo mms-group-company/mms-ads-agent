@@ -23,7 +23,7 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
   function home(u) {
     const page = homePage(u);
     const ws = wsList(u)[0];
-    if (u.mustChange) return '/team';
+    if (u.mustChange || u.needs2fa) return '/team';
     return page && ws ? ws.prefix + page : '/team';
   }
 
@@ -47,6 +47,11 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
       if (path.startsWith('/api/')) return json(res, 403, { error: 'Cần đổi mật khẩu trước khi làm việc', code: 'PW_CHANGE' }), true;
       return redirect(res, '/team'), true;
     }
+    // Vai trò bắt buộc đăng nhập 2 lớp mà chưa cài → chỉ được vào trang cài đặt
+    if (u.needs2fa && perm !== 'login') {
+      if (path.startsWith('/api/')) return json(res, 403, { error: 'Cần bật đăng nhập 2 lớp trước khi làm việc (vào Tài khoản của tôi)', code: '2FA_SETUP' }), true;
+      return redirect(res, '/team#2fa'), true;
+    }
     if (wsId != null && !canWs(u, wsId)) return deny(req, res, u, path, 'Tài khoản của bạn không được giao khách hàng này');
     if (!can(u, perm)) return deny(req, res, u, path);
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') audit(u, wsId ?? null, req, path);
@@ -55,11 +60,13 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
   const gateWs = (req, res, ws, path) => check(req, res, path, permFor(req.method, path, ws.id), ws.id);
   const gateRoot = (req, res, path) => check(req, res, path, rootPermFor(req.method, path), null);
 
+  const extra = {}; // server gắn thêm: số việc đang mở…
   const meInfo = (u, slug = '') => {
     const list = wsList(u);
     const cur = list.find((w) => w.slug === slug) || null;
     return { id: u.id, name: u.name, username: u.username, role: u.role, roleLabel: ROLES[u.role]?.label, perms: ROLES[u.role]?.perms || [],
-      mustChange: u.mustChange, saleName: u.saleName, clients: list.map(({ slug: s, name, prefix }) => ({ slug: s, name, prefix })), current: cur?.slug ?? null,
+      mustChange: u.mustChange, saleName: u.saleName, tg: u.tg || '', twofa: auth.twofaState(u), clients: list.map(({ slug: s, name, prefix }) => ({ slug: s, name, prefix })), current: cur?.slug ?? null,
+      tasksOpen: extra.tasksOpen ? extra.tasksOpen(u) : 0, billing: u.role === 'owner',
       pages: { '/': can(u, 'dashboard.view'), '/leads': can(u, 'leads.view'), '/optimize': can(u, 'optimize.view'), '/convert': can(u, 'convert.view'), '/settings': can(u, 'settings'), '/clients': can(u, 'clients.manage') } };
   };
 
@@ -91,11 +98,33 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
         auth.issue(res, req, nu); // phiên cũ hết hạn (đổi mật khẩu) → cấp phiên mới cho thiết bị này
         return json(res, 200, { ok: true, home: home(nu) }), true;
       }
+      // ----- Đăng nhập 2 lớp của chính mình -----
+      if (p === '/api/me/2fa/start' && req.method === 'POST') return json(res, 200, auth.twofaStart(u)), true;
+      if (p === '/api/me/2fa/enable' && req.method === 'POST') {
+        const codes = auth.twofaEnable(u, (await readJson(req)).code);
+        return json(res, 200, { codes, home: home(auth.getUser(u.id)) }), true;
+      }
+      if (p === '/api/me/2fa/disable' && req.method === 'POST') {
+        const b = await readJson(req);
+        auth.twofaDisable(u, b.password, b.code);
+        if (u.id) auth.issue(res, req, auth.getUser(u.id)); // phiên cũ hết hạn → cấp lại cho thiết bị này
+        return json(res, 200, { ok: true }), true;
+      }
+      if (p === '/api/me/profile' && req.method === 'POST') {
+        const b = await readJson(req);
+        if (u.id) auth.updateUser(u.id, { tg: b.tg }); else auth.setOwnerTg(b.tg);
+        return json(res, 200, { ok: true }), true;
+      }
       // ----- Chỉ chủ agency -----
       if (p === '/api/users' && req.method === 'GET') {
         return json(res, 200, { users: auth.listUsers(), roles: ROLES, perms: PERMS,
           clients: clients.all().filter((e) => e.ws).map((e) => ({ id: e.ws.id, name: e.row.name })),
-          owner: { name: auth.adminUser() } }), true;
+          owner: { name: auth.adminUser(), twofaOn: auth.twofaOn({ id: 0 }) }, twofaRoles: auth.twofaRoles() }), true;
+      }
+      if (p === '/api/users/2fa-policy' && req.method === 'POST') {
+        const roles = (await readJson(req)).roles || [];
+        if (roles.includes('owner') && !auth.twofaOn({ id: 0 })) throw new Error('Hãy bật đăng nhập 2 lớp cho tài khoản của chính mình (ở trên) trước khi bắt buộc cho Chủ agency');
+        return json(res, 200, { twofaRoles: auth.setTwofaRoles(roles), users: auth.listUsers() }), true;
       }
       if (p === '/api/users' && req.method === 'POST') return json(res, 200, { user: auth.createUser(await readJson(req)), users: auth.listUsers() }), true;
       const m = /^\/api\/users\/(\d+)(\/delete)?$/.exec(p);
@@ -108,6 +137,6 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
     return json(res, 404, { error: 'not found' }), true;
   }
 
-  return { gateWs, gateRoot, handle, home, meInfo, wsList, // id trong bảng clients → id khách hàng (website chính = 0)
+  return { gateWs, gateRoot, handle, home, meInfo, extra, wsList, // id trong bảng clients → id khách hàng (website chính = 0)
     canSee: (req, id) => canWs(req.user || auth.user(req), Number(id) === clients.rootRow().id ? 0 : Number(id)) };
 }

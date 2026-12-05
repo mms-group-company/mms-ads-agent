@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phí dịch vụ</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8; --accent: #2f6fdf;
+    --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831; --accent: #6b9cff;
+      --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 16px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+  input[type=checkbox], input[type=radio] { width: auto; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger { color: var(--red); }
+  .btn.sm { padding: 4px 10px; font-size: 13px; font-weight: 500; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--muted); }
+  .b-green { background: var(--green-bg); color: var(--green); } .b-red { background: var(--red-bg); color: var(--red); } .b-blue { background: var(--blue-bg); color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 14px; }
+  .chk { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; } .chk label { display: inline-flex; gap: 6px; align-items: center; margin: 0; color: var(--text); font-size: 14px; }
+  .ok { background: var(--green-bg); color: var(--green); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .bad { background: var(--red-bg); color: var(--red); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .warn { background: var(--amber-bg); color: var(--amber); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .info { background: var(--blue-bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .msg:empty { display: none; } .msg { margin-top: 10px; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+  .kpi { background: var(--soft); border-radius: 10px; padding: 10px 12px; } .kpi .l { font-size: 12px; color: var(--muted); } .kpi .v { font-size: 20px; font-weight: 700; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .b-amber { background: var(--amber-bg); color: var(--amber); }
+  .plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+  .cl { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; }
+  .cl summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; list-style: none; }
+  .cl summary::-webkit-details-marker { display: none; }
+  .cl summary b { flex: 1 1 180px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💵 Phí dịch vụ</h1>
+  <div class="row" style="margin:0"><a class="btn sm" href="/clients">🏢 Khách hàng</a><a class="btn sm" href="/">← Về trang làm việc</a></div>
+</header>
+<main>
+  <section class="card">
+    <div class="row" style="margin:0;justify-content:space-between">
+      <div class="row" style="margin:0"><label style="margin:0">Tháng</label><input type="month" id="month" style="width:auto"></div>
+      <button class="btn primary" id="gen">Lập / tính lại phiếu tháng này</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <p class="muted small" style="margin:10px 0 0">Ngày 1 hằng tháng, hệ thống tự lập phiếu tháng trước theo chi phí quảng cáo thực tế và gửi kèm báo cáo tháng cho khách (nếu bật). Phiếu ở trạng thái <b>Nháp</b> có thể tính lại hoặc điều chỉnh trước khi gửi.</p>
+    <div class="tbl" style="margin-top:8px"><table><thead><tr><th>Khách hàng</th><th>Cách tính</th><th class="n">Chi phí QC</th><th class="n">Phí</th><th class="n">Tổng</th><th>Trạng thái</th><th></th></tr></thead><tbody id="inv"></tbody></table></div>
+    <div class="msg" id="gMsg"></div>
+  </section>
+
+  <section class="card" id="unpaidBox" hidden>
+    <h2>Chưa thu</h2>
+    <div class="tbl"><table><thead><tr><th>Khách hàng</th><th>Tháng</th><th>Số phiếu</th><th class="n">Số tiền</th><th></th></tr></thead><tbody id="unpaid"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Mức phí của từng khách hàng</h2>
+    <p class="muted small" style="margin:0">Chọn cách tính: phí cố định mỗi tháng, % trên chi phí quảng cáo, hoặc cả hai. Có thể đặt mức tối thiểu.</p>
+    <div id="plans"></div>
+  </section>
+
+  <section class="card">
+    <h2>Tài khoản nhận tiền</h2>
+    <p class="muted small" style="margin:0">Dùng để tạo mã QR chuyển khoản (VietQR) trên đề nghị thanh toán — khách quét bằng app ngân hàng, số tiền và nội dung tự điền.</p>
+    <div class="grid2">
+      <div><label>Ngân hàng</label><select id="bin"><option value="">— Chọn ngân hàng —</option></select></div>
+      <div><label>Số tài khoản</label><input id="acc" inputmode="numeric" autocomplete="off"></div>
+      <div><label>Chủ tài khoản</label><input id="holder" placeholder="CONG TY TNHH ..." autocomplete="off"></div>
+      <div><label>Ký hiệu số phiếu</label><input id="prefix" maxlength="10" placeholder="DNTT"></div>
+      <div><label>Hạn thanh toán (số ngày sau cuối tháng)</label><input id="dueDays" type="number" min="0" max="60"></div>
+    </div>
+    <label>Ghi chú cuối phiếu <span class="muted">(không bắt buộc — VD: thông tin xuất hoá đơn)</span></label><textarea id="footer" rows="2" maxlength="500"></textarea>
+    <div class="chk" style="margin-top:10px"><label><input type="checkbox" id="auto"> Tự lập phiếu và gửi kèm báo cáo tháng (sáng ngày 1)</label></div>
+    <div class="row"><button class="btn primary" id="cfgSave">Lưu</button></div>
+    <div class="msg" id="cfgMsg"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = new Intl.NumberFormat('vi-VN');
+const money = (v) => nf.format(Math.round(v || 0)) + ' ₫';
+const toast = (t) => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (el.style.display = 'none'), 2600); };
+async function api(url, body) {
+  const r = await fetch(url, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = '/login?next=/billing'; throw new Error('Cần đăng nhập'); }
+  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+  return j;
+}
+const mLabel = (mk) => Number(mk.slice(5)) + '/' + mk.slice(0, 4);
+let D = null;
+const ST = { draft: '', sent: 'b-amber', paid: 'b-green' };
+const how = (p) => !p ? '<span class="muted">Chưa cài</span>' : p.mode === 'fixed' ? money(p.fixed) + '/tháng'
+  : p.mode === 'percent' ? p.percent + '% chi phí' + (p.min_fee ? ` (tối thiểu ${money(p.min_fee)})` : '') : money(p.fixed) + ' + ' + p.percent + '%';
+
+async function load() {
+  D = await api('/api/billing' + ($('month').value ? '?month=' + $('month').value : ''));
+  if (!$('month').value) $('month').value = D.month;
+  render();
+}
+function render() {
+  const t = D.totals;
+  $('kpis').innerHTML = [['Tổng đề nghị tháng ' + mLabel(D.month), money(t.invoiced)], ['Phí dịch vụ (chưa VAT)', money(t.fees)], ['Đã thu', money(t.paid)], ['Còn phải thu', money(t.invoiced - t.paid)]]
+    .map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  $('inv').innerHTML = D.rows.filter((r) => r.plan || r.invoice).map((r) => {
+    const i = r.invoice;
+    const acts = i ? [`<a class="btn sm" href="/r/${esc(r.token)}/invoice/${D.month}" target="_blank" rel="noopener">Xem phiếu</a>`,
+      i.status !== 'paid' ? `<button class="btn sm primary" data-paid="${i.id}">✓ Đã thu</button>` : `<button class="btn sm" data-st="sent" data-id="${i.id}">Mở lại</button>`,
+      i.status === 'draft' ? `<button class="btn sm" data-st="sent" data-id="${i.id}">Đánh dấu đã gửi</button>` : '',
+      i.status !== 'paid' ? `<button class="btn sm" data-adj="${i.id}">± Điều chỉnh</button><button class="btn sm" data-recalc="${i.id}">Tính lại</button>` : ''].join(' ') : '<span class="muted small">Chưa lập</span>';
+    return `<tr><td><b>${esc(r.name)}</b>${i ? `<div class="muted small">${esc(i.number)}</div>` : ''}</td><td class="small">${how(r.plan)}</td>
+      <td class="n">${i ? money(i.spend) : '–'}</td><td class="n">${i ? money(i.fee + (i.adjust || 0)) : '–'}${i && i.adjust ? `<div class="muted small">điều chỉnh ${i.adjust > 0 ? '+' : ''}${money(i.adjust)}</div>` : ''}</td>
+      <td class="n"><b>${i ? money(i.total) : '–'}</b>${i && i.vat ? `<div class="muted small">gồm VAT ${i.vat_rate}%</div>` : ''}</td>
+      <td>${i ? `<span class="badge ${ST[i.status]}">${esc(D.status[i.status])}</span>` : ''}</td><td><div class="row" style="margin:0;gap:4px">${acts}</div></td></tr>`;
+  }).join('') || '<tr><td colspan="7" class="muted">Chưa khách hàng nào được cài mức phí — cài ở phần bên dưới.</td></tr>';
+  $('unpaidBox').hidden = !D.unpaid.length;
+  $('unpaid').innerHTML = D.unpaid.map((i) => `<tr><td>${esc(i.name)}</td><td>${mLabel(i.month)}</td><td class="small">${esc(i.number)}</td><td class="n"><b>${money(i.total)}</b></td><td><button class="btn sm primary" data-paid="${i.id}">✓ Đã thu</button></td></tr>`).join('');
+  $('plans').innerHTML = D.rows.map((r) => {
+    const p = r.plan || { mode: 'none', vat: 0, attach: 1 };
+    return `<details class="cl" data-c="${r.clientId}"${r.plan ? '' : ''}><summary><b>${esc(r.name)}</b><span class="small">${how(r.plan)}${r.plan && r.plan.vat ? ` · VAT ${r.plan.vat}%` : ''}</span><span class="btn sm">Sửa</span></summary>
+      <div class="plan">
+        <div><label>Cách tính</label><select data-f="mode"><option value="none">Không tính phí</option>${Object.entries(D.modes).map(([k, v]) => `<option value="${k}"${p.mode === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div data-show="fixed mixed"><label>Phí cố định (₫/tháng)</label><input data-f="fixed" inputmode="numeric" value="${p.fixed ? nf.format(p.fixed) : ''}"></div>
+        <div data-show="percent mixed"><label>% trên chi phí quảng cáo</label><input data-f="percent" inputmode="decimal" value="${p.percent || ''}"></div>
+        <div data-show="percent mixed"><label>Phí tối thiểu (₫)</label><input data-f="min_fee" inputmode="numeric" value="${p.min_fee ? nf.format(p.min_fee) : ''}"></div>
+        <div data-show="fixed percent mixed"><label>Thuế GTGT</label><select data-f="vat">${[0, 5, 8, 10].map((v) => `<option value="${v}"${Number(p.vat) === v ? ' selected' : ''}>${v ? v + '%' : 'Không tính'}</option>`).join('')}</select></div>
+      </div>
+      <div data-show="fixed percent mixed">
+        <label>Thông tin bên nhận (tên công ty, MST, địa chỉ — hiện trên phiếu)</label><textarea data-f="bill_to" rows="2" maxlength="300">${esc(p.bill_to || '')}</textarea>
+        <div class="chk" style="margin-top:8px"><label><input type="checkbox" data-f="bill_spend"${p.bill_spend ? ' checked' : ''}> Thu luôn chi phí quảng cáo (agency trả Google hộ khách)</label>
+        <label><input type="checkbox" data-f="attach"${p.attach !== 0 ? ' checked' : ''}> Gửi kèm báo cáo tháng</label></div>
+      </div>
+      <div class="row"><button class="btn primary sm" data-save>Lưu mức phí</button></div></details>`;
+  }).join('');
+  document.querySelectorAll('#plans .cl').forEach(showFields);
+}
+function showFields(box) {
+  const m = box.querySelector('[data-f=mode]').value;
+  box.querySelectorAll('[data-show]').forEach((el) => { el.hidden = !el.dataset.show.split(' ').includes(m); });
+}
+$('plans').addEventListener('change', (e) => { if (e.target.dataset.f === 'mode') showFields(e.target.closest('.cl')); });
+$('plans').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-save]'); if (!b) return;
+  const box = b.closest('.cl'), f = (k) => box.querySelector(`[data-f=${k}]`), num = (k) => Number(String(f(k).value).replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
+  try {
+    await api('/api/billing/plan/' + box.dataset.c, { mode: f('mode').value, fixed: num('fixed'), percent: Number(String(f('percent').value).replace(',', '.')) || 0, min_fee: num('min_fee'),
+      vat: Number(f('vat').value), bill_to: f('bill_to').value, bill_spend: f('bill_spend').checked, attach: f('attach').checked });
+    toast('Đã lưu mức phí'); load();
+  } catch (err) { toast(err.message); }
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.paid) { const n = prompt('Ghi chú (không bắt buộc): ngày nhận, mã giao dịch…', ''); if (n == null) return; await api(`/api/billing/invoice/${b.dataset.paid}/paid`, { note: n }); toast('Đã đánh dấu đã thu ✓'); }
+    else if (b.dataset.st) await api(`/api/billing/invoice/${b.dataset.id}`, { status: b.dataset.st });
+    else if (b.dataset.recalc) { await api(`/api/billing/invoice/${b.dataset.recalc}`, { recalc: true }); toast('Đã tính lại theo chi phí mới nhất'); }
+    else if (b.dataset.adj) {
+      const i = D.rows.map((r) => r.invoice).find((x) => x && String(x.id) === b.dataset.adj);
+      const v = prompt('Số tiền điều chỉnh (₫) — số âm để giảm, VD: -500000', i?.adjust || 0); if (v == null) return;
+      const n = prompt('Lý do điều chỉnh (hiện trên phiếu)', i?.adjust_note || ''); if (n == null) return;
+      await api(`/api/billing/invoice/${b.dataset.adj}`, { adjust: Number(String(v).replace(/[^\d-]/g, '')) || 0, adjust_note: n }); toast('Đã điều chỉnh');
+    } else return;
+    load();
+  } catch (err) { toast(err.message); }
+});
+$('gen').onclick = async () => {
+  try { const r = await api('/api/billing/generate', { month: $('month').value }); $('gMsg').innerHTML = `<div class="ok">Đã lập / tính lại ${r.invoices.length} phiếu (phiếu đã gửi / đã thu giữ nguyên).</div>`; load(); }
+  catch (err) { $('gMsg').innerHTML = `<div class="bad">${esc(err.message)}</div>`; }
+};
+$('month').onchange = load;
+function fillCfg() {
+  const c = D.config;
+  $('bin').innerHTML = '<option value="">— Chọn ngân hàng —</option>' + Object.entries(D.banks).sort((a, b) => a[1].localeCompare(b[1])).map(([k, v]) => `<option value="${k}"${c.bin === k ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  $('acc').value = c.account; $('holder').value = c.holder; $('prefix').value = c.prefix; $('dueDays').value = c.dueDays; $('footer').value = c.footer; $('auto').checked = c.auto;
+}
+$('cfgSave').onclick = async () => {
+  try { const r = await api('/api/billing/config', { bin: $('bin').value, account: $('acc').value, holder: $('holder').value, prefix: $('prefix').value, dueDays: Number($('dueDays').value), footer: $('footer').value, auto: $('auto').checked });
+    D.config = r.config; fillCfg(); $('cfgMsg').innerHTML = '<div class="ok">Đã lưu.</div>'; }
+  catch (err) { $('cfgMsg').innerHTML = `<div class="bad">${esc(err.message)}</div>`; }
+};
+load().then(fillCfg).catch((e) => toast(e.message));
+</script>
+</body>
+</html>

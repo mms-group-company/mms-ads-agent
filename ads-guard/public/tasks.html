@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Việc cần làm</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8; --accent: #2f6fdf;
+    --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831; --accent: #6b9cff;
+      --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 16px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+  input[type=checkbox], input[type=radio] { width: auto; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger { color: var(--red); }
+  .btn.sm { padding: 4px 10px; font-size: 13px; font-weight: 500; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--muted); }
+  .b-green { background: var(--green-bg); color: var(--green); } .b-red { background: var(--red-bg); color: var(--red); } .b-blue { background: var(--blue-bg); color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 14px; }
+  .chk { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; } .chk label { display: inline-flex; gap: 6px; align-items: center; margin: 0; color: var(--text); font-size: 14px; }
+  .ok { background: var(--green-bg); color: var(--green); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .warn { background: var(--amber-bg); color: var(--amber); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .info { background: var(--blue-bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .msg:empty { display: none; } .msg { margin-top: 10px; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tabs button { font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .filters select { width: auto; flex: 1 1 160px; }
+  .task { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; display: grid; gap: 6px; }
+  .task.late { border-color: var(--red); }
+  .task.done { opacity: .7; }
+  .task .t { font-weight: 600; overflow-wrap: anywhere; }
+  .task .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 13px; color: var(--muted); align-items: center; }
+  .task pre { margin: 0; white-space: pre-wrap; font: 13px/1.5 inherit; font-family: inherit; color: var(--muted); overflow-wrap: anywhere; }
+  .task .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .task .acts select { width: auto; padding: 4px 8px; font-size: 13px; }
+  .b-amber { background: var(--amber-bg); color: var(--amber); }
+  .stats td:not(:first-child), .stats th:not(:first-child) { text-align: right; }
+  .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📋 Việc cần làm</h1>
+  <div class="row" style="margin:0"><a class="btn sm" id="back" href="/">← Về trang làm việc</a><a class="btn sm" href="/team">👤 Tài khoản</a></div>
+</header>
+<main>
+  <section class="card">
+    <div class="row" style="margin:0;justify-content:space-between">
+      <div class="tabs" id="scopes"></div>
+      <button class="btn primary" id="newBtn">+ Thêm việc</button>
+    </div>
+    <div class="filters">
+      <select id="fWs"><option value="">Tất cả khách hàng</option></select>
+      <select id="fStatus"><option value="open">Đang mở</option><option value="done">Đã xong / huỷ (30 ngày)</option><option value="all">Tất cả</option></select>
+    </div>
+    <div id="summary" class="small muted" style="margin-top:8px"></div>
+    <div id="list"></div>
+  </section>
+
+  <section class="card" id="newBox" hidden>
+    <h2>Thêm việc</h2>
+    <div class="grid2">
+      <div><label>Khách hàng</label><select id="nWs"></select></div>
+      <div id="nWhoWrap"><label>Giao cho</label><select id="nWho"></select></div>
+    </div>
+    <label>Việc cần làm</label><input id="nTitle" maxlength="200" placeholder="VD: Thêm từ khóa phủ định cho chiến dịch Niềng răng">
+    <label>Chi tiết <span class="muted">(không bắt buộc)</span></label><textarea id="nDetail" rows="3" maxlength="2000"></textarea>
+    <div class="grid2">
+      <div><label>Mức ưu tiên</label><select id="nPri"><option value="cao">Cao</option><option value="trung bình" selected>Trung bình</option><option value="thấp">Thấp</option></select></div>
+      <div><label>Hạn chót</label><input id="nDue" type="date"></div>
+    </div>
+    <input type="hidden" id="nLink">
+    <div class="row"><button class="btn primary" id="nSave">Lưu & giao việc</button><button class="btn" id="nCancel">Huỷ</button></div>
+    <div class="msg" id="nMsg"></div>
+  </section>
+
+  <section class="card" id="statsBox" hidden>
+    <h2>Năng suất 30 ngày qua</h2>
+    <p class="muted small" style="margin:0">Chỉ tính việc đã giao cho từng người. "Đúng hạn" = xong trước hạn chót. Việc tự đóng (lỗi đã hết) không tính.</p>
+    <div class="tbl"><table class="stats"><thead><tr><th>Người</th><th>Xong</th><th>Đúng hạn</th><th>Đang mở</th><th>Quá hạn</th><th>TB hoàn thành</th></tr></thead><tbody id="statsBody"></tbody></table></div>
+  </section>
+
+  <section class="card" id="cfgBox" hidden>
+    <h2>Cài đặt giao việc tự động</h2>
+    <p class="muted small" style="margin:0">Hệ thống tự tạo việc từ dữ liệu của từng khách hàng, giao cho người phụ trách và nhắc qua nhóm Telegram của khách hàng đó.</p>
+    <label>Tự tạo việc từ</label>
+    <div class="chk">
+      <label><input type="checkbox" id="cAi"> Đề xuất của Trợ lý AI</label>
+      <label><input type="checkbox" id="cAnomaly"> Cảnh báo bất thường (mức cao)</label>
+      <label><input type="checkbox" id="cChange"> Thay đổi làm kết quả xấu đi</label>
+      <label><input type="checkbox" id="cHealth"> Quảng cáo bị từ chối, link hỏng</label>
+    </div>
+    <label>Hạn chót mặc định (số ngày)</label>
+    <div class="grid2">
+      <div><label>Ưu tiên cao</label><input id="dCao" type="number" min="0" max="60"></div>
+      <div><label>Trung bình</label><input id="dTb" type="number" min="0" max="60"></div>
+      <div><label>Thấp</label><input id="dThap" type="number" min="0" max="60"></div>
+    </div>
+    <label>Người phụ trách mặc định của từng khách hàng</label>
+    <div class="tbl"><table><tbody id="assignBody"></tbody></table></div>
+    <div class="chk" style="margin-top:10px"><label><input type="checkbox" id="cRemind"> Nhắc qua Telegram: khi có việc mới và mỗi sáng 8h (việc đến hạn / quá hạn)</label></div>
+    <p class="muted small">Muốn nhắc đúng tên người trong nhóm Telegram: mỗi người điền tên Telegram (@…) ở trang Tài khoản.</p>
+    <div class="row"><button class="btn primary" id="cSave">Lưu cài đặt</button></div>
+    <div class="msg" id="cMsg"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toast = (t) => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (el.style.display = 'none'), 2600); };
+async function api(url, body) {
+  const r = await fetch(url, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = '/login?next=/tasks'; throw new Error('Cần đăng nhập'); }
+  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+  return j;
+}
+const VN = 7 * 3600e3;
+const ymd = (ms) => new Date(ms + VN).toISOString().slice(0, 10);
+const dm = (ms) => { const d = ymd(ms); return d.slice(8, 10) + '/' + d.slice(5, 7); };
+const ago = (h) => (h == null ? '—' : h < 24 ? h + ' giờ' : Math.round(h / 24 * 10) / 10 + ' ngày');
+let D = null, scope = '', firstLoad = true;
+const q = new URLSearchParams(location.search);
+
+async function load() {
+  const p = new URLSearchParams({ status: $('fStatus').value });
+  if (scope) p.set('scope', scope);
+  if ($('fWs').value) p.set('ws', $('fWs').value);
+  D = await api('/api/tasks?' + p);
+  if (firstLoad) setup();
+  render();
+}
+
+function setup() {
+  firstLoad = false;
+  scope = D.canManage ? 'all' : 'mine';
+  const tabs = D.canManage ? [['all', 'Tất cả'], ['mine', 'Việc của tôi'], ['unassigned', 'Chưa giao']] : [['mine', 'Việc của tôi']];
+  $('scopes').innerHTML = tabs.map(([k, l]) => `<button data-s="${k}" class="${k === scope ? 'on' : ''}">${l}</button>`).join('');
+  $('scopes').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; scope = b.dataset.s; [...$('scopes').children].forEach((x) => x.classList.toggle('on', x === b)); load(); };
+  $('fWs').innerHTML = '<option value="">Tất cả khách hàng</option>' + D.clients.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  $('nWs').innerHTML = D.clients.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  $('nWhoWrap').hidden = !D.canManage;
+  if (D.config) fillCfg();
+  // Mở từ nút "📌 Giao việc" ở trang Tối ưu
+  if (q.get('new')) {
+    const c = D.clients.find((x) => x.slug === (q.get('c') || '')) || D.clients[0];
+    openNew({ ws: c?.id, title: q.get('title') || '', detail: q.get('detail') || '', link: q.get('link') || '', pri: q.get('p') || '' });
+    history.replaceState(null, '', '/tasks');
+  }
+}
+
+function people(wsId) { return (D.clients.find((c) => c.id === Number(wsId)) || {}).people || []; }
+function whoOptions(wsId, sel) {
+  return '<option value="">— Chưa giao —</option>' + people(wsId).map((u) => `<option value="${u.id}"${u.id === sel ? ' selected' : ''}>${esc(u.name)}${u.id === D.me.id ? ' (tôi)' : ''}</option>`).join('');
+}
+
+function render() {
+  const now = Date.now(), items = D.items;
+  const late = items.filter((t) => t.overdue).length, today = items.filter((t) => !t.overdue && ['todo', 'doing'].includes(t.status) && ymd(t.due_at) === ymd(now)).length;
+  $('summary').textContent = items.length ? `${items.length} việc${late ? ` · ${late} quá hạn` : ''}${today ? ` · ${today} đến hạn hôm nay` : ''}` : '';
+  const L = D.labels;
+  $('list').innerHTML = items.length ? items.map((t) => {
+    const open = ['todo', 'doing'].includes(t.status), mineOrManage = D.canManage || t.assignee === D.me.id;
+    const pri = t.priority === 'cao' ? 'b-red' : t.priority === 'thấp' ? '' : 'b-amber';
+    const st = t.status === 'done' ? 'b-green' : t.status === 'doing' ? 'b-blue' : t.status === 'cancelled' ? '' : '';
+    const due = open ? (t.overdue ? `<span class="badge b-red">Quá hạn ${dm(t.due_at)}</span>` : `<span>Hạn <b>${dm(t.due_at)}</b></span>`)
+      : t.status === 'done' ? `<span>Xong ${dm(t.done_at)}${t.done_by ? ' · ' + esc(t.done_by) : ''}${t.late ? ' <span class="badge b-red">trễ hạn</span>' : ''}</span>` : `<span>Huỷ${t.done_by ? ' bởi ' + esc(t.done_by) : ''}</span>`;
+    const client = D.clients.find((c) => c.id === t.ws_id);
+    const link = t.link ? (client && client.slug ? '/c/' + client.slug : '') + t.link : '';
+    const acts = [];
+    if (mineOrManage) {
+      if (t.status === 'todo') acts.push(`<button class="btn sm" data-a="doing" data-id="${t.id}">▶ Bắt đầu</button>`);
+      if (open) acts.push(`<button class="btn sm primary" data-a="done" data-id="${t.id}">✓ Xong</button>`);
+      if (!open) acts.push(`<button class="btn sm" data-a="todo" data-id="${t.id}">↺ Mở lại</button>`);
+      acts.push(`<button class="btn sm" data-a="note" data-id="${t.id}">📝 Ghi chú</button>`);
+    }
+    if (D.canManage) {
+      acts.push(`<select data-a="assign" data-id="${t.id}" aria-label="Giao cho">${whoOptions(t.ws_id, t.assignee)}</select>`);
+      if (open) acts.push(`<input type="date" data-a="due" data-id="${t.id}" value="${ymd(t.due_at)}" aria-label="Hạn chót" style="width:auto;padding:4px 8px;font-size:13px">`);
+      acts.push(`<button class="btn sm danger" data-a="del" data-id="${t.id}">${t.source === 'manual' ? 'Xoá' : 'Bỏ qua'}</button>`);
+    }
+    return `<div class="task${t.overdue ? ' late' : ''}${open ? '' : ' done'}">
+      <div class="t">${esc(t.title)}</div>
+      <div class="meta"><span class="badge ${pri}">${esc(L.priority[t.priority] || t.priority)}</span><span class="badge ${st}">${esc(L.status[t.status])}</span>
+        <span>🏢 ${esc(t.client || '—')}</span><span>👤 ${t.assigneeName ? esc(t.assigneeName) : '<i>Chưa giao</i>'}</span>${due}
+        <span>${esc(L.source[t.source] || t.source)}${t.source === 'manual' && t.created_by_name ? ' · ' + esc(t.created_by_name) : ''}</span>
+        ${link ? `<a href="${esc(link)}">Mở nơi xử lý →</a>` : ''}</div>
+      ${t.detail ? `<pre>${esc(t.detail)}</pre>` : ''}
+      ${t.note ? `<div class="small">📝 ${esc(t.note)}</div>` : ''}
+      ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
+    </div>`;
+  }).join('') : `<div class="empty">${$('fStatus').value === 'open' ? '🎉 Không còn việc nào đang mở.' : 'Chưa có việc nào.'}</div>`;
+
+  $('statsBox').hidden = !D.stats;
+  if (D.stats) $('statsBody').innerHTML = D.stats.length ? D.stats.map((s) => `<tr><td>${esc(s.name)}</td><td>${s.done}</td>
+    <td>${s.onTimeRate == null ? '—' : `<span class="badge ${s.onTimeRate >= 0.8 ? 'b-green' : s.onTimeRate >= 0.5 ? 'b-amber' : 'b-red'}">${Math.round(s.onTimeRate * 100)}%</span>`}</td>
+    <td>${s.open}</td><td>${s.overdue ? `<b style="color:var(--red)">${s.overdue}</b>` : 0}</td><td>${ago(s.avgHours)}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="muted">Chưa có việc nào được giao.</td></tr>';
+}
+
+$('list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const id = b.dataset.id, a = b.dataset.a;
+  try {
+    if (a === 'del') { if (!confirm('Bỏ việc này?')) return; await api(`/api/tasks/${id}/delete`, {}); }
+    else if (a === 'note') { const t = D.items.find((x) => String(x.id) === id); const n = prompt('Ghi chú (kết quả, vướng mắc…)', t?.note || ''); if (n == null) return; await api(`/api/tasks/${id}`, { note: n }); }
+    else { b.disabled = true; await api(`/api/tasks/${id}`, { status: a }); toast(a === 'done' ? 'Đã đánh dấu xong ✓' : 'Đã cập nhật'); }
+    load();
+  } catch (err) { toast(err.message); b.disabled = false; }
+});
+$('list').addEventListener('change', async (e) => {
+  const el = e.target.closest('[data-a]'); if (!el) return;
+  try {
+    if (el.dataset.a === 'assign') { await api(`/api/tasks/${el.dataset.id}`, { assignee: el.value }); toast('Đã giao việc'); }
+    if (el.dataset.a === 'due' && el.value) { await api(`/api/tasks/${el.dataset.id}`, { due: el.value }); toast('Đã đổi hạn chót'); }
+    load();
+  } catch (err) { toast(err.message); load(); }
+});
+$('fWs').onchange = load; $('fStatus').onchange = load;
+
+function openNew(o = {}) {
+  $('newBox').hidden = false;
+  if (o.ws != null) $('nWs').value = o.ws;
+  $('nTitle').value = o.title || ''; $('nDetail').value = o.detail || ''; $('nLink').value = o.link || '';
+  if (o.pri && ['cao', 'trung bình', 'thấp'].includes(o.pri)) $('nPri').value = o.pri;
+  syncWho(); setDue();
+  $('nMsg').innerHTML = '';
+  $('newBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('nTitle').focus();
+}
+function syncWho() {
+  const ws = $('nWs').value, def = D.config?.assign?.[ws];
+  $('nWho').innerHTML = whoOptions(ws, def != null ? Number(def) : D.me.id);
+}
+function setDue() {
+  const days = (D.config?.due || { cao: 1, 'trung bình': 3, thấp: 7 })[$('nPri').value] ?? 3;
+  $('nDue').value = ymd(Date.now() + days * 86400e3);
+}
+$('newBtn').onclick = () => openNew({ ws: $('fWs').value || undefined });
+$('nWs').onchange = syncWho; $('nPri').onchange = setDue;
+$('nCancel').onclick = () => { $('newBox').hidden = true; };
+$('nSave').onclick = async () => {
+  const b = $('nSave'); b.disabled = true;
+  try {
+    await api('/api/tasks', { ws_id: Number($('nWs').value), title: $('nTitle').value, detail: $('nDetail').value, priority: $('nPri').value, due: $('nDue').value, link: $('nLink').value,
+      assignee: D.canManage ? $('nWho').value : undefined });
+    $('newBox').hidden = true; toast('Đã thêm việc'); load();
+  } catch (err) { $('nMsg').innerHTML = `<div class="bad">${esc(err.message)}</div>`; }
+  b.disabled = false;
+};
+
+function fillCfg() {
+  const c = D.config; $('cfgBox').hidden = false;
+  $('cAi').checked = c.auto.ai; $('cAnomaly').checked = c.auto.anomaly; $('cChange').checked = c.auto.change; $('cHealth').checked = c.auto.health; $('cRemind').checked = c.remind !== false;
+  $('dCao').value = c.due.cao; $('dTb').value = c.due['trung bình']; $('dThap').value = c.due.thấp;
+  $('assignBody').innerHTML = D.clients.map((cl) => `<tr><td>${esc(cl.name)}</td><td><select data-ws="${cl.id}">${whoOptions(cl.id, c.assign[cl.id] != null ? Number(c.assign[cl.id]) : null).replace('— Chưa giao —', '— Không tự giao —')}</select></td></tr>`).join('');
+}
+$('cSave').onclick = async () => {
+  const assign = {}; document.querySelectorAll('#assignBody select').forEach((s) => { assign[s.dataset.ws] = s.value; });
+  try {
+    const r = await api('/api/tasks/config', { auto: { ai: $('cAi').checked, anomaly: $('cAnomaly').checked, change: $('cChange').checked, health: $('cHealth').checked },
+      due: { cao: Number($('dCao').value), 'trung bình': Number($('dTb').value), thấp: Number($('dThap').value) }, assign, remind: $('cRemind').checked });
+    D.config = r.config; $('cMsg').innerHTML = '<div class="ok">Đã lưu. Việc mới sẽ tự giao theo cài đặt này.</div>'; load();
+  } catch (err) { $('cMsg').innerHTML = `<div class="bad">${esc(err.message)}</div>`; }
+};
+api('/api/me').then((me) => { if (me.home) $('back').href = me.home; }).catch(() => {});
+load().catch((e) => { $('list').innerHTML = `<div class="bad">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

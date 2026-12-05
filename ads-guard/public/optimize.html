@@ -509,10 +509,12 @@ function reportHtml(r, full = true) {
   return `<div class="row" style="justify-content:space-between"><span class="muted small">Tuần ${fmtPeriod(r.period)} · ${when(r.created_at)} · ${r.trigger === 'weekly' ? 'tự động' : 'bấm tay'}</span>
       <span class="muted small">~${nf.format(Math.round(r.costUsd * 26000))} ₫</span></div>
     <div class="headline">${esc(r.headline)}</div><p style="margin:0 0 6px">${esc(r.summary)}</p>
-    ${full ? r.actions.map((a, i) => `<div class="act ${esc(a.priority)}"><div class="row"><b>${i + 1}. ${esc(a.title)}</b><span class="badge ${PRI[a.priority]?.[1] || 'b-muted'}">${PRI[a.priority]?.[0] || esc(a.priority)}</span>${a.campaign ? `<span class="muted small">${esc(a.campaign)}</span>` : ''}</div>
+    ${full ? r.actions.map((a, i) => `<div class="act ${esc(a.priority)}"><div class="row"><b>${i + 1}. ${esc(a.title)}</b><span class="badge ${PRI[a.priority]?.[1] || 'b-muted'}">${PRI[a.priority]?.[0] || esc(a.priority)}</span>${a.campaign ? `<span class="muted small">${esc(a.campaign)}</span>` : ''}<a class="small" style="margin-left:auto" href="${esc(taskHref(a.title, [a.campaign && 'Chiến dịch: ' + a.campaign, a.why && 'Lý do: ' + a.why, a.how && 'Cách làm: ' + a.how].filter(Boolean).join('\n'), '/optimize#ai', a.priority))}">📌 Giao việc</a></div>
       <p><span class="muted">Vì sao:</span> ${esc(a.why)}</p><p><span class="muted">Làm gì:</span> ${esc(a.how)}</p>${a.impact ? `<p><span class="muted">Kỳ vọng:</span> ${esc(a.impact)}</p>` : ''}</div>`).join('')
       + (r.watch.length ? `<div style="margin-top:8px"><b>👀 Theo dõi thêm</b><ul style="margin:4px 0">${r.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '') : ''}`;
 }
+// Nút "📌 Giao việc": mở trang Việc cần làm với nội dung điền sẵn
+const taskHref = (title, detail, link, p) => '/tasks?' + new URLSearchParams({ new: 1, c: (window.BASE || '').replace(/^\/c\//, ''), title: String(title || '').slice(0, 200), detail: String(detail || '').slice(0, 1500), link, p: p || '' });
 function renderAi(s) {
   loaded.ai = true;
   $('#aiState').innerHTML = s.configured ? '<span class="badge b-green">Đã kết nối</span>' : '<span class="badge b-amber">Chưa có API key</span>';
@@ -654,7 +656,7 @@ function renderWatch(d) {
   const recent = d.anomalies.filter((a) => a.date >= new Date(Date.now() + 7 * 3600e3 - 3 * 864e5).toISOString().slice(0, 10));
   $('#anomBadge').innerHTML = recent.length ? `<span class="badge ${recent.some((a) => a.severity === 'high') ? 'b-red' : 'b-amber'}">${recent.length}</span>` : '';
   $('#wAnom').innerHTML = d.anomalies.length ? d.anomalies.slice(0, 60).map((a) => `<tr><td class="small">${dmy(a.date)}${a.metric === 'stopped_today' ? '<br><span class="muted">trong ngày</span>' : ''}</td>
-      <td><b>${esc(a.campaign_name)}</b></td><td>${a.severity === 'high' ? '🔴' : '🟠'} ${esc(a.text)}
+      <td><b>${esc(a.campaign_name)}</b><div><a class="small" href="${esc(taskHref('Xử lý bất thường: ' + a.campaign_name, dmy(a.date) + ': ' + a.text, '/optimize#bien-dong', a.severity === 'high' ? 'cao' : 'trung bình'))}">📌 Giao việc</a></div></td><td>${a.severity === 'high' ? '🔴' : '🟠'} ${esc(a.text)}
       ${a.suspects?.length ? `<div class="sus">↳ Có thể do: ${a.suspects.map((s) => `${dmy(s.date)} · ${esc(s.text)}${s.campaign && s.campaign !== a.campaign_name ? ` (${esc(s.campaign)})` : ''} — ${esc(s.who)}`).join('<br>')}</div>` : '<div class="sus">Không thấy thay đổi Google Ads nào trong 3 ngày trước</div>'}</td></tr>`).join('')
     : '<tr><td colspan="3" class="empty">Chưa phát hiện bất thường nào trong 30 ngày. Hệ thống cần ít nhất 10 ngày số liệu của chiến dịch để biết thế nào là "bình thường".</td></tr>';
   const ch = d.changes;
