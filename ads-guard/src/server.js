@@ -16,6 +16,8 @@ import { makeWorkspace } from './workspace.js';
 import { makeClients } from './clients.js';
 import { makeAgency } from './agency.js';
 import { makeBackup } from './backup.js';
+import { makeTeam } from './team.js';
+import { can } from './roles.js';
 import { publicBaseUrl } from './auth.js';
 import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues } from './values.js';
@@ -26,17 +28,18 @@ const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html') };
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
-  const auth = makeAuth(rootSettings);
+  const auth = makeAuth(rootSettings, db);
   onAdsVersionDetected((v) => rootSettings.set({ 'ads.apiVersion': v }));
   const opts = { monitorFetch: monitorFetch || null, aiFetch: aiFetch || null, webFetch: webFetch || null, background: background && !monitorFetch };
   const root = makeWorkspace({ id: 0, slug: '', db, settings: rootSettings, ...opts });
   const clients = makeClients({ rootDb: db, rootDbPath: db.path || ':memory:', root, rootSettings, ...opts, onCreate: (ws) => { if (autoSync) ws.startSync(); } });
   if (autoSync) root.startSync();
-  const agency = makeAgency({ rootDb: db, rootSettings, clients, auth, pages });
+  const team = makeTeam({ rootDb: db, auth, clients, pages });
+  const agency = makeAgency({ rootDb: db, rootSettings, clients, auth, pages, canSee: team.canSee, grant: (req, ws) => { if (req.user?.id) auth.grant(req.user.id, ws.id); } });
   if (background && !monitorFetch) agency.start();
   const backup = makeBackup({ rootDb: db, rootSettings, clients, auth, ...(drive ? { drive } : {}),
     dataDir: db.path && db.path !== ':memory:' ? path.dirname(path.resolve(db.path)) : null,
@@ -67,6 +70,25 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     return ok;
   }
 
+  // Sale được giới hạn "chỉ lead giao cho mình" → tên sale; còn lại → ''
+  const saleOnly = (req) => (req.user?.role === 'sale' && req.user.saleName ? req.user.saleName : '');
+
+  // Vai trò không được xem lead (Chỉ xem) → che SĐT / email / tên khách trong số liệu trang Chuyển đổi
+  const maskStr = (v) => (typeof v === 'string' && v ? v.slice(0, 3) + '•••' + (v.length > 6 ? v.slice(-2) : '') : v);
+  function maskPii(o) {
+    if (Array.isArray(o)) return o.map(maskPii);
+    if (!o || typeof o !== 'object') return o;
+    const person = 'phone' in o || 'caller' in o || 'lead_id' in o;
+    const out = {};
+    for (const [k, v] of Object.entries(o)) {
+      if (['phone', 'caller', 'email'].includes(k)) out[k] = maskStr(v);
+      else if (person && k === 'name') out[k] = typeof v === 'string' && v ? v.slice(0, 1) + '•••' : v;
+      else if (['message', 'note'].includes(k) && person) out[k] = v ? '•••' : v;
+      else out[k] = maskPii(v);
+    }
+    return out;
+  }
+  const cvJson = (req, res, code, obj) => json(res, code, req.user && !can(req.user, 'leads.view') ? maskPii(obj) : obj);
   const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
 
   async function readBody(req, limit = 16_384) {
@@ -82,13 +104,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     const others = clients.all().length > 1 || ws.id;
     const bar = `<div style="background:#1b1f24;color:#e7eaee;font:13px/1.4 system-ui,sans-serif;padding:7px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <span>Khách hàng: <b>${esc(ws.id ? ws.name : (rootSettings.get('agency.name') || 'Website chính'))}</b></span>
-      <a href="/clients" style="color:#9cc0ff">${others ? '⇄ Đổi khách hàng / Báo cáo' : '+ Quản lý nhiều khách hàng'}</a></div>`;
+      <a href="/clients" id="agClients" style="color:#9cc0ff">${others ? '⇄ Đổi khách hàng / Báo cáo' : '+ Quản lý nhiều khách hàng'}</a>
+      <span id="agMe" style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap"></span></div>`;
     const script = `<script>(function(){var B=window.BASE=${B};if(!B)return;var f=window.fetch;
-      var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency|backup)/.test(u)?B+u:u};
+      var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency|backup|me|users|audit)(\\/|\\?|$)/.test(u)?B+u:u};
       window.fetch=function(u,o){return f.call(this,fix(u),o)};
       document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a)return;var h=a.getAttribute('href');
         if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
-    return String(html).replace('<head>', () => '<head>' + script).replace('<body>', () => '<body>' + bar);
+    return String(html).replace('<head>', () => '<head>' + script).replace('<body>', () => '<body>' + bar).replace('</body>', () => ME_SCRIPT + '</body>');
   }
 
   return Object.assign(http.createServer(async (req, res) => {
@@ -105,6 +128,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && raw.pathname === '/range.js') {
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(file('range.js'));
       }
+      // Phân quyền nhân viên cho các trang cấp agency (khách hàng, sao lưu, nhân viên…)
+      if (team.gateRoot(req, res, raw.pathname)) return;
+      if (await team.handle(req, res, raw)) return;
       if (await agency.handle(req, res, raw)) return;
       if (await backup.handle(req, res, raw)) return;
 
@@ -122,7 +148,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       console.error(e);
       if (!res.headersSent) return json(res, 400, { error: 'bad request' });
     }
-  }), { clients, root, agency, backup });
+  }), { clients, root, agency, backup, team, auth });
 
   async function handleWs(ws, req, res, url) {
     const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue } = ws;
@@ -179,6 +205,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       // ----- Google Ads Script gửi số liệu / lấy IP cần chặn (xác thực bằng khóa riêng) -----
       if (await adsScript.handle(req, res, url)) return;
 
+      // ----- Phân quyền: vai trò + khách hàng được giao (chưa đăng nhập thì phần dưới tự chuyển tới trang đăng nhập) -----
+      if (team.gateWs(req, res, ws, url.pathname)) return;
+
       // ----- Đăng nhập, cài đặt, kết nối Google (tự kiểm tra quyền bên trong) -----
       if (await admin(req, res, url, pages)) return;
 
@@ -196,19 +225,32 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/leads') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.leads()); }
       if (req.method === 'GET' && url.pathname === '/api/leads') {
         const q = url.searchParams;
-        return json(res, 200, leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100) }));
+        return json(res, 200, leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100), onlySale: saleOnly(req) }));
       }
       if (req.method === 'GET' && url.pathname === '/api/leads.csv') {
         res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"` });
         return res.end(leads.csv(rangeFromQuery(url.searchParams, { def: 90 })));
       }
       if (req.method === 'POST' && url.pathname === '/api/leads') {
-        try { const r = leads.addManual(JSON.parse(await readBody(req) || '{}')); return json(res, 200, leads.get(r.id)); }
+        try {
+          const r = leads.addManual(JSON.parse(await readBody(req) || '{}'));
+          if (saleOnly(req)) leads.update(r.id, { assigned_to: saleOnly(req) }); // sale tự thêm lead → giao cho chính mình
+          return json(res, 200, leads.get(r.id));
+        }
         catch (e) { return json(res, 400, { error: e.message }); }
       }
       const lm = /^\/api\/leads\/(\d+)$/.exec(url.pathname);
       if (req.method === 'POST' && lm) {
-        try { return json(res, 200, leads.update(Number(lm[1]), JSON.parse(await readBody(req) || '{}'))); }
+        try {
+          const b = JSON.parse(await readBody(req) || '{}');
+          const own = saleOnly(req);
+          if (own) {
+            const l = leads.get(Number(lm[1]));
+            if (!l || (l.assigned_to && l.assigned_to !== own)) return json(res, 403, { error: 'Lead này đã giao cho sale khác', code: 'FORBIDDEN' });
+            delete b.assigned_to; // sale không tự chia lại lead
+          }
+          return json(res, 200, leads.update(Number(lm[1]), b));
+        }
         catch (e) { return json(res, 400, { error: e.message }); }
       }
       // ----- Tối ưu: quy tắc tự động, đối thủ, trợ lý AI -----
@@ -280,16 +322,16 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const body = async () => JSON.parse(await readBody(req) || '{}');
         try {
           if (req.method === 'GET') {
-            if (p === 'sales') return json(res, 200, sales.status(days));
-            if (p === 'values') return json(res, 200, { config: readValues(ws.settings), suggest: suggestValues(db), sync: { api: !!enabled.offlineConversions, script: ws.settings.get('offlineViaScript') === '1' } });
-            if (p === 'funnel') return json(res, 200, { funnel: cro.funnel(days, q.get('dim') || 'page'), forms: cro.forms(days) });
-            if (p === 'heat') return json(res, 200, q.get('page') ? cro.heat(q.get('page'), q.get('dev') === 'desktop' ? 'desktop' : 'mobile', days) : { pages: cro.heatPages(days) });
-            if (p === 'lp') return json(res, 200, lpaudit.status());
-            if (p === 'ab') return json(res, 200, { tests: abtest.list(), dki: cro.dki(), keywords: cro.topKeywords() });
-            if (p === 'widget') return json(res, 200, { config: cro.widget(), stats: cro.widgetStats(days), work: sales.config().work });
-            if (p === 'calls') return json(res, 200, calls.status(days));
-            if (p === 'audience') return json(res, 200, { lists: audience.summary() });
-            if (p === 'revenue') return json(res, 200, revenue.status(publicBaseUrl(req) + ws.prefix));
+            if (p === 'sales') return cvJson(req, res, 200, sales.status(days));
+            if (p === 'values') return cvJson(req, res, 200, { config: readValues(ws.settings), suggest: suggestValues(db), sync: { api: !!enabled.offlineConversions, script: ws.settings.get('offlineViaScript') === '1' } });
+            if (p === 'funnel') return cvJson(req, res, 200, { funnel: cro.funnel(days, q.get('dim') || 'page'), forms: cro.forms(days) });
+            if (p === 'heat') return cvJson(req, res, 200, q.get('page') ? cro.heat(q.get('page'), q.get('dev') === 'desktop' ? 'desktop' : 'mobile', days) : { pages: cro.heatPages(days) });
+            if (p === 'lp') return cvJson(req, res, 200, lpaudit.status());
+            if (p === 'ab') return cvJson(req, res, 200, { tests: abtest.list(), dki: cro.dki(), keywords: cro.topKeywords() });
+            if (p === 'widget') return cvJson(req, res, 200, { config: cro.widget(), stats: cro.widgetStats(days), work: sales.config().work });
+            if (p === 'calls') return cvJson(req, res, 200, calls.status(days));
+            if (p === 'audience') return cvJson(req, res, 200, { lists: audience.summary() });
+            if (p === 'revenue') return cvJson(req, res, 200, revenue.status(publicBaseUrl(req) + ws.prefix));
             if (p === 'audience.csv') {
               const r = audience.csv(q.get('list') || 'won', { hashed: q.get('hashed') !== '0' });
               res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="khach-${q.get('list') || 'won'}-${new Date().toISOString().slice(0, 10)}.csv"` });
@@ -297,8 +339,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             }
           }
           if (req.method === 'POST') {
-            if (p === 'sales') return json(res, 200, sales.saveConfig(await body(), days));
-            if (p === 'values') { ws.settings.set({ convValues: JSON.stringify(validateValues(await body(), readValues(ws.settings))) }); return json(res, 200, { config: readValues(ws.settings), suggest: suggestValues(db) }); }
+            if (p === 'sales') return cvJson(req, res, 200, sales.saveConfig(await body(), days));
+            if (p === 'values') { ws.settings.set({ convValues: JSON.stringify(validateValues(await body(), readValues(ws.settings))) }); return cvJson(req, res, 200, { config: readValues(ws.settings), suggest: suggestValues(db) }); }
             if (p === 'lp/run') {
               const b = await body();
               let urls = null;
@@ -307,24 +349,24 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
                 if (!/^https?:$/.test(u.protocol) || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[)/i.test(u.hostname) || !u.hostname.includes('.')) throw new Error('Địa chỉ trang không hợp lệ');
                 urls = [u.href];
               }
-              return json(res, 200, { audits: await lpaudit.run({ trigger: 'manual', urls }), status: lpaudit.status() });
+              return cvJson(req, res, 200, { audits: await lpaudit.run({ trigger: 'manual', urls }), status: lpaudit.status() });
             }
-            if (p === 'lp/settings') { const b = await body(); ws.settings.set({ lpWeekly: b.weekly ? '1' : '0' }); return json(res, 200, lpaudit.status()); }
-            if (p === 'ab') { abtest.create(await body()); return json(res, 200, { tests: abtest.list() }); }
+            if (p === 'lp/settings') { const b = await body(); ws.settings.set({ lpWeekly: b.weekly ? '1' : '0' }); return cvJson(req, res, 200, lpaudit.status()); }
+            if (p === 'ab') { abtest.create(await body()); return cvJson(req, res, 200, { tests: abtest.list() }); }
             const am = /^ab\/(\d+)\/(pause|resume|stop|winner|delete)$/.exec(p);
-            if (am) { abtest.update(Number(am[1]), am[2], await body()); return json(res, 200, { tests: abtest.list() }); }
-            if (p === 'dki') return json(res, 200, { dki: cro.saveDki(await body()) });
-            if (p === 'widget') return json(res, 200, { config: cro.saveWidget(await body()), stats: cro.widgetStats(days), work: sales.config().work });
-            if (p === 'calls') { calls.saveConfig(await body()); cro.invalidate(); return json(res, 200, calls.status(days)); }
-            if (p === 'calls/rotate') { calls.rotateKey(); return json(res, 200, calls.status(days)); }
+            if (am) { abtest.update(Number(am[1]), am[2], await body()); return cvJson(req, res, 200, { tests: abtest.list() }); }
+            if (p === 'dki') return cvJson(req, res, 200, { dki: cro.saveDki(await body()) });
+            if (p === 'widget') return cvJson(req, res, 200, { config: cro.saveWidget(await body()), stats: cro.widgetStats(days), work: sales.config().work });
+            if (p === 'calls') { calls.saveConfig(await body()); cro.invalidate(); return cvJson(req, res, 200, calls.status(days)); }
+            if (p === 'calls/rotate') { calls.rotateKey(); return cvJson(req, res, 200, calls.status(days)); }
             if (p.startsWith('revenue')) {
               const base = publicBaseUrl(req) + ws.prefix;
               if (p === 'revenue') revenue.saveConfig(await body());
-              else if (p === 'revenue/preview') return json(res, 200, await revenue.preview(await body()));
-              else if (p === 'revenue/sync') { const r = await revenue.syncSheet(); return json(res, 200, { result: r, ...revenue.status(base) }); }
+              else if (p === 'revenue/preview') return cvJson(req, res, 200, await revenue.preview(await body()));
+              else if (p === 'revenue/sync') { const r = await revenue.syncSheet(); return cvJson(req, res, 200, { result: r, ...revenue.status(base) }); }
               else if (p === 'revenue/rotate') revenue.rotateKey();
               else return json(res, 404, { error: 'not found' });
-              return json(res, 200, revenue.status(base));
+              return cvJson(req, res, 200, revenue.status(base));
             }
           }
           return json(res, 404, { error: 'not found' });
@@ -372,6 +414,20 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     }
   }
 }
+
+// Thanh trên cùng: tên người đăng nhập + vai trò, đổi khách hàng được giao, ẩn nút dẫn tới trang không có quyền
+const ME_SCRIPT = `<script>(function(){var B=window.BASE||'';if(/\\/login$/.test(location.pathname))return;fetch('/api/me?ws='+encodeURIComponent(B.replace(/^\\/c\\//,''))).then(function(r){return r.ok?r.json():null}).then(function(me){if(!me)return;
+  var e=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+  var box=document.getElementById('agMe'),cl=document.getElementById('agClients');if(!box)return;
+  if(!me.pages['/clients']&&cl){if(me.clients.length>1){var sel='<select id="agWs" style="font:inherit;padding:2px 6px;border-radius:6px">'+me.clients.map(function(c){return '<option value="'+e(c.prefix)+'"'+(c.prefix===B?' selected':'')+'>'+e(c.name)+'</option>'}).join('')+'</select>';cl.outerHTML=sel;
+    document.getElementById('agWs').onchange=function(){location.href=this.value+'/'}}else cl.remove();}
+  box.innerHTML='<span>👤 '+e(me.name)+' · <span style="color:#9aa5b1">'+e(me.roleLabel)+'</span></span><a href="/team" style="color:#9cc0ff">'+(me.role==='owner'?'👥 Nhân viên & phân quyền':'Tài khoản')+'</a><a href="#" id="agOut" style="color:#9cc0ff">Đăng xuất</a>';
+  document.getElementById('agOut').onclick=function(ev){ev.preventDefault();fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login'})};
+  document.querySelectorAll('a[href]').forEach(function(a){var h=a.getAttribute('href');if(B&&h.indexOf(B+'/')===0)h=h.slice(B.length)||'/';h=h.split('?')[0].split('#')[0];if(h==='/dashboard')h='/';
+    if(Object.prototype.hasOwnProperty.call(me.pages,h)&&!me.pages[h]&&!a.closest('#agMe'))a.style.display='none'});
+  if(me.perms.indexOf('leads.export')<0){var cv=document.getElementById('csv');if(cv)cv.style.display='none';document.querySelectorAll('a[href*="audience.csv"]').forEach(function(a){a.style.display='none'})}
+  if(me.perms.indexOf('ads.edit')<0&&me.perms.indexOf('convert.edit')<0&&me.perms.indexOf('leads.edit')<0){var n=document.createElement('div');n.textContent='Chế độ chỉ xem — các nút thay đổi sẽ không có tác dụng.';n.style.cssText='background:#3a3119;color:#f0b429;font:13px system-ui;padding:6px 16px';box.parentNode.after(n)}
+}).catch(function(){})})();</script>`;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

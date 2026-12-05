@@ -53,7 +53,7 @@
 <body>
 <header>
   <h1>🏢 Khách hàng</h1>
-  <div class="row"><button class="btn sm" id="logout">Đăng xuất</button></div>
+  <div class="row"><span class="muted small" id="meName"></span><a class="btn sm" href="/team" id="teamLink">👥 Nhân viên & phân quyền</a><button class="btn sm" id="logout">Đăng xuất</button></div>
 </header>
 <main>
   <section class="card">
@@ -66,7 +66,7 @@
 
   <section class="card" id="archivedCard" hidden><h2>Đã lưu trữ</h2><div id="archived"></div></section>
 
-  <section class="card">
+  <section class="card" id="agencyCard">
     <details id="agencyBox"><summary>🎨 Thương hiệu & email gửi báo cáo</summary>
       <div class="grid2">
         <div><label>Tên công ty (hiện trên báo cáo)</label><input id="bName" placeholder="MMS Group"></div>
@@ -220,7 +220,11 @@ $('#testMail').onclick = (e) => busy(e.target, async () => {
 $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
 
 load();
-api('/api/agency').then((a) => { A = a; renderAgency(); });
+api('/api/me').then((me) => {
+  $('#meName').textContent = `👤 ${me.name} · ${me.roleLabel}`;
+  if (me.role !== 'owner') { $('#agencyCard').hidden = true; $('#teamLink').textContent = 'Tài khoản'; return; }
+  api('/api/agency').then((a) => { A = a; renderAgency(); });
+}).catch(() => {});
 </script>
 </body>
 </html>

@@ -234,6 +234,24 @@ Dữ liệu từ bot/trình duyệt tự động bị bỏ, không tính vào ph
 - **Máy chủ mất sạch dữ liệu** (Railway hỏng volume): cài lại → đăng nhập Google → Cài đặt → 10 → Khôi phục "Tất cả dữ liệu". Danh sách khách hàng, lead, cài đặt quay về; nhập lại token Telegram / API key AI nếu cần (vì không nằm trong bản sao lưu). Mã Google Ads Script cũ vẫn chạy tiếp.
 - Có nút **Tải bản sao lưu về máy** (đã bỏ mã bí mật) để tự cất giữ.
 
+## 3g. Nhân viên & phân quyền
+
+Tài khoản tạo lúc cài đặt là **Chủ agency** (toàn quyền). Vào **👥 Nhân viên & phân quyền** (`/team`, nút ở thanh trên cùng hoặc trang Khách hàng) → **+ Thêm nhân viên**: nhập tên, tên đăng nhập, chọn vai trò và khách hàng được giao → Lưu → gửi cho nhân viên địa chỉ đăng nhập + mật khẩu hiện ra (chỉ hiện 1 lần). Mặc định nhân viên phải đổi mật khẩu ở lần đăng nhập đầu.
+
+| Vai trò | Làm được | Không làm được |
+|---|---|---|
+| Chủ agency | Mọi thứ | – |
+| Quản lý | Mọi việc với khách được giao: dashboard, lead, tải danh sách khách, tối ưu, chuyển đổi, cài đặt của khách, thêm khách, gửi báo cáo | Đăng nhập Google, mã dùng chung (Client secret, developer token, bot Telegram, API key AI), sao lưu, thương hiệu & email, nhân viên |
+| Nhân viên quảng cáo | Dashboard, lead, duyệt đề xuất, chặn IP, từ khóa phủ định, quy tắc, ngân sách, cài đặt Chuyển đổi | Cài đặt, tải danh sách khách, quản lý khách hàng |
+| Sale | Trang Lead: gọi khách, cập nhật trạng thái, giá trị đơn, ghi chú, thêm lead. Ghi **tên sale** (đúng tên ở Chuyển đổi → Sale) thì chỉ thấy lead giao cho mình + lead chưa giao | Mọi trang khác, tải Excel, chia lại lead |
+| Chỉ xem | Dashboard, Tối ưu, Chuyển đổi — hợp để cấp cho chủ doanh nghiệp (khách của agency) | Sửa bất cứ gì; không thấy trang Lead; SĐT / tên khách ở trang Chuyển đổi bị che |
+
+- **Khách hàng được giao**: "Tất cả" (kể cả khách thêm sau) hoặc chọn từng khách. Nhân viên chỉ thấy và chuyển được giữa các khách đó. Quản lý tạo khách mới thì tự được giao khách đó.
+- **Nghỉ việc**: bấm **Khoá** → người đó bị đăng xuất ngay trên mọi thiết bị. Đặt lại mật khẩu cũng đăng xuất mọi thiết bị.
+- **Nhật ký thao tác**: ai làm gì (duyệt đề xuất, chặn IP, sửa lead, đổi cài đặt, khôi phục dữ liệu…), lúc nào, ở khách nào — giữ 1 năm, chỉ chủ xem.
+- Đăng nhập sai 5 lần (1 tài khoản) hoặc 20 lần (1 địa chỉ IP) trong 15 phút → tạm khoá 15 phút.
+- Duyệt đề xuất qua nút Telegram không gắn với tài khoản web: ai trong nhóm Telegram cũng bấm được — chỉ thêm người được tin tưởng vào nhóm.
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),
@@ -310,6 +328,9 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET | `/api/ai` · POST `/api/ai/settings` \| `/api/ai/run` | Trạng thái / lưu key & bật tắt / phân tích ngay |
 | GET/POST | `/api/cv/revenue` · POST `revenue/preview` \| `revenue/sync` \| `revenue/rotate` | Nhập doanh thu: trạng thái / lưu link Sheet, cột / đọc thử / đọc ngay / đổi khóa webhook |
 | POST | `/hook/revenue/:key` | Apps Script (`{"rows":[[…]]}`) hoặc CRM (1 đơn, mảng, `{"orders":[…]}`) gửi doanh thu |
+| GET | `/api/me?ws=` · POST `/api/me/password` | Người đang đăng nhập, quyền, khách được giao / tự đổi mật khẩu |
+| GET/POST | `/api/users` · POST `/api/users/:id` \| `/api/users/:id/delete` | (Chủ) danh sách, thêm, sửa / khoá / đặt lại mật khẩu, xoá nhân viên |
+| GET | `/api/audit?user=` | (Chủ) nhật ký thao tác |
 | GET/POST | `/api/backup` · GET `/api/backup/list` \| `/api/backup/download?db=` | Trạng thái / bật-tắt, số ngày giữ / bản sao lưu trên Drive / tải về máy |
 | POST | `/api/backup/run` \| `/api/backup/restore` (`{at, db, confirm: true}`) | Sao lưu ngay / khôi phục |
 | GET/POST | `/api/cv/sales` \| `values` \| `widget` \| `calls` \| `dki` | Đọc / lưu cài đặt sale, giá trị chuyển đổi, nút liên hệ, cuộc gọi, tiêu đề theo từ khóa |

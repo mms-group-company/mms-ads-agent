@@ -391,6 +391,11 @@ function showErr(el, e) {
 async function busy(btn, fn) { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
 
 function render() {
+  if (S.me && !S.me.owner) {
+    // Quản lý: không thấy phần hệ thống (đăng nhập Google, mật khẩu chủ, sao lưu, mã dùng chung)
+    $('#sec-google').hidden = true; $('#sec-account').hidden = true; $('#sec-backup').hidden = true;
+    document.querySelectorAll('.owner-only').forEach((el) => el.hidden = true);
+  }
   if (S.tenant) {
     $('#sec-google').hidden = true; $('#sec-account').hidden = true; $('#sec-backup').hidden = true;
     document.title = 'Cài đặt — ' + S.tenant.name;
@@ -634,7 +639,7 @@ function renderBackup(b) {
   $('#bkWhich').value = [...$('#bkWhich').options].some((o) => o.value === cur) ? cur : 'all';
   $('#bkDl').innerHTML = b.dbs.map((d) => `<a class="btn sm" href="/api/backup/download?db=${encodeURIComponent(d.key)}">⬇ ${esc(d.label)}</a>`).join('');
 }
-async function loadBackup() { if (!S || S.tenant) return; try { renderBackup(await api('/api/backup')); } catch (e) { if (e.message !== 'login') showErr('#bkMsg', e); } }
+async function loadBackup() { if (!S || S.tenant || (S.me && !S.me.owner)) return; try { renderBackup(await api('/api/backup')); } catch (e) { if (e.message !== 'login') showErr('#bkMsg', e); } }
 $('#bkSave').onclick = (e) => busy(e.target, async () => { try { renderBackup(await api('/api/backup', { on: $('#bkOn').checked, keep: Number($('#bkKeep').value) })); toast('Đã lưu'); } catch (er) { showErr('#bkMsg', er); } });
 $('#bkRun').onclick = (e) => busy(e.target, async () => {
   msg('#bkMsg', 'info', 'Đang sao lưu… (có thể mất 1–2 phút nếu dữ liệu lớn)');

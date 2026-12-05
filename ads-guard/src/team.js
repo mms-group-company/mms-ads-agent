@@ -1,0 +1,113 @@
+// Nhân viên & phân quyền: chặn đường dẫn theo vai trò + khách hàng được giao, trang /team, nhật ký thao tác.
+import { publicBaseUrl } from './auth.js';
+import { ROLES, PERMS, can, canWs, permFor, rootPermFor, homePage, actionLabel } from './roles.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function makeTeam({ rootDb, auth, clients, pages }) {
+  rootDb.exec(`CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, user_id INTEGER, user_name TEXT, role TEXT, ws_id INTEGER, method TEXT, path TEXT, ip TEXT
+  ); CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at);`);
+  const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
+  const redirect = (res, to) => { res.writeHead(302, { location: to }); res.end(); };
+  let pruned = 0;
+
+  function audit(u, wsId, req, path) {
+    rootDb.prepare('INSERT INTO audit_log (at, user_id, user_name, role, ws_id, method, path, ip) VALUES (?,?,?,?,?,?,?,?)')
+      .run(Date.now(), u.id, u.name, u.role, wsId, req.method, path.slice(0, 300), String(req.socket?.remoteAddress || '').slice(0, 60));
+    if (Date.now() - pruned > 86400_000) { pruned = Date.now(); rootDb.prepare('DELETE FROM audit_log WHERE at < ?').run(Date.now() - 365 * 86400_000); }
+  }
+
+  // Các khách hàng (workspace) nhân viên được vào
+  const wsList = (u) => clients.all().filter((e) => e.ws && canWs(u, e.ws.id)).map((e) => ({ id: e.ws.id, slug: e.row.slug, name: e.row.name, prefix: e.ws.prefix }));
+  function home(u) {
+    const page = homePage(u);
+    const ws = wsList(u)[0];
+    if (u.mustChange) return '/team';
+    return page && ws ? ws.prefix + page : '/team';
+  }
+
+  function deny(req, res, u, path, why) {
+    if (path.startsWith('/api/')) return json(res, 403, { error: why || 'Tài khoản của bạn không có quyền làm việc này. Liên hệ chủ agency nếu cần.', code: 'FORBIDDEN' }), true;
+    const h = home(u);
+    if (req.method === 'GET' && h && h !== (req.url || '').split('?')[0]) return redirect(res, h), true;
+    res.writeHead(403, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<meta charset="utf-8"><meta name="viewport" content="width=device-width"><div style="font:15px system-ui;padding:32px;max-width:520px;margin:auto">
+      <h2>Không có quyền truy cập</h2><p>Tài khoản <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label)}) không được mở trang này.</p><p><a href="/team">Tài khoản của tôi</a> · <a href="#" onclick="fetch('/api/auth/logout',{method:'POST'}).then(()=>location.href='/login');return false">Đăng xuất</a></p></div>`);
+    return true;
+  }
+
+  // Gọi trước khi xử lý mọi đường dẫn. Trả true nếu đã chặn. Chưa đăng nhập → để phần sau tự chuyển tới trang đăng nhập.
+  function check(req, res, path, perm, wsId) {
+    if (!perm || perm === 'public') return false;
+    const u = auth.user(req);
+    if (!u) return false;
+    req.user = u;
+    if (u.mustChange && perm !== 'login' && !(path === '/api/me/password')) {
+      if (path.startsWith('/api/')) return json(res, 403, { error: 'Cần đổi mật khẩu trước khi làm việc', code: 'PW_CHANGE' }), true;
+      return redirect(res, '/team'), true;
+    }
+    if (wsId != null && !canWs(u, wsId)) return deny(req, res, u, path, 'Tài khoản của bạn không được giao khách hàng này');
+    if (!can(u, perm)) return deny(req, res, u, path);
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') audit(u, wsId ?? null, req, path);
+    return false;
+  }
+  const gateWs = (req, res, ws, path) => check(req, res, path, permFor(req.method, path, ws.id), ws.id);
+  const gateRoot = (req, res, path) => check(req, res, path, rootPermFor(req.method, path), null);
+
+  const meInfo = (u, slug = '') => {
+    const list = wsList(u);
+    const cur = list.find((w) => w.slug === slug) || null;
+    return { id: u.id, name: u.name, username: u.username, role: u.role, roleLabel: ROLES[u.role]?.label, perms: ROLES[u.role]?.perms || [],
+      mustChange: u.mustChange, saleName: u.saleName, clients: list.map(({ slug: s, name, prefix }) => ({ slug: s, name, prefix })), current: cur?.slug ?? null,
+      pages: { '/': can(u, 'dashboard.view'), '/leads': can(u, 'leads.view'), '/optimize': can(u, 'optimize.view'), '/convert': can(u, 'convert.view'), '/settings': can(u, 'settings'), '/clients': can(u, 'clients.manage') } };
+  };
+
+  function auditList({ user = '', limit = 300 } = {}) {
+    const names = new Map(clients.all({ archived: false }).concat(clients.all({ archived: true })).map((e) => [e.row.slug ? e.row.id : 0, e.row.name]));
+    const rows = user ? rootDb.prepare('SELECT * FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(Number(user), limit)
+      : rootDb.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?').all(limit);
+    return rows.map((r) => ({ at: r.at, user: r.user_name, userId: r.user_id, role: ROLES[r.role]?.label || r.role, client: r.ws_id == null ? '' : names.get(r.ws_id) || '', action: actionLabel(r.path) }));
+  }
+
+  async function readJson(req) { let s = ''; for await (const c of req) { s += c; if (s.length > 20_000) throw new Error('too large'); } return s ? JSON.parse(s) : {}; }
+
+  // /team, /api/me, /api/users, /api/audit (đã qua gateRoot)
+  async function handle(req, res, url) {
+    const p = url.pathname;
+    if (rootPermFor(req.method, p) == null || !['/team', '/api/me', '/api/users', '/api/audit'].some((x) => p === x || p.startsWith(x + '/'))) return false;
+    const u = req.user || auth.user(req);
+    if (!u) {
+      if (p === '/team') return redirect(res, '/login?next=/team'), true;
+      return json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' }), true;
+    }
+    if (req.method === 'POST' && req.headers.origin && req.headers.origin !== publicBaseUrl(req)) return json(res, 403, { error: 'origin' }), true;
+    try {
+      if (p === '/team' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(pages.team()); return true; }
+      if (p === '/api/me' && req.method === 'GET') return json(res, 200, { ...meInfo(u, url.searchParams.get('ws') || ''), home: home(u) }), true;
+      if (p === '/api/me/password' && req.method === 'POST') {
+        const b = await readJson(req);
+        const nu = auth.changeOwnPassword(u, b.current, b.password);
+        auth.issue(res, req, nu); // phiên cũ hết hạn (đổi mật khẩu) → cấp phiên mới cho thiết bị này
+        return json(res, 200, { ok: true, home: home(nu) }), true;
+      }
+      // ----- Chỉ chủ agency -----
+      if (p === '/api/users' && req.method === 'GET') {
+        return json(res, 200, { users: auth.listUsers(), roles: ROLES, perms: PERMS,
+          clients: clients.all().filter((e) => e.ws).map((e) => ({ id: e.ws.id, name: e.row.name })),
+          owner: { name: auth.adminUser() } }), true;
+      }
+      if (p === '/api/users' && req.method === 'POST') return json(res, 200, { user: auth.createUser(await readJson(req)), users: auth.listUsers() }), true;
+      const m = /^\/api\/users\/(\d+)(\/delete)?$/.exec(p);
+      if (m && req.method === 'POST') {
+        if (m[2]) auth.deleteUser(Number(m[1])); else auth.updateUser(Number(m[1]), await readJson(req));
+        return json(res, 200, { users: auth.listUsers() }), true;
+      }
+      if (p === '/api/audit' && req.method === 'GET') return json(res, 200, { items: auditList({ user: url.searchParams.get('user') || '' }) }), true;
+    } catch (e) { return json(res, 400, { error: e.message }), true; }
+    return json(res, 404, { error: 'not found' }), true;
+  }
+
+  return { gateWs, gateRoot, handle, home, meInfo, wsList, // id trong bảng clients → id khách hàng (website chính = 0)
+    canSee: (req, id) => canWs(req.user || auth.user(req), Number(id) === clients.rootRow().id ? 0 : Number(id)) };
+}

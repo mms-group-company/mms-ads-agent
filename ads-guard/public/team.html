@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nhân viên & phân quyền</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8; --accent: #2f6fdf;
+    --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831; --accent: #6b9cff;
+      --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 16px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+  input[type=checkbox], input[type=radio] { width: auto; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger { color: var(--red); }
+  .btn.sm { padding: 4px 10px; font-size: 13px; font-weight: 500; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--muted); }
+  .b-green { background: var(--green-bg); color: var(--green); } .b-red { background: var(--red-bg); color: var(--red); } .b-blue { background: var(--blue-bg); color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 14px; }
+  .chk { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; } .chk label { display: inline-flex; gap: 6px; align-items: center; margin: 0; color: var(--text); font-size: 14px; }
+  .ok { background: var(--green-bg); color: var(--green); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .bad { background: var(--red-bg); color: var(--red); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .warn { background: var(--amber-bg); color: var(--amber); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .info { background: var(--blue-bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .msg:empty { display: none; } .msg { margin-top: 10px; }
+  .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 4px; }
+  .role { border: 1px solid var(--line); border-radius: 8px; padding: 10px; cursor: pointer; display: block; margin: 0; color: var(--text); }
+  .role:has(input:checked) { border-color: var(--accent); background: var(--blue-bg); }
+  .role b { display: block; } .role span { font-size: 12px; color: var(--muted); }
+  td.c { text-align: center; } .y { color: var(--green); font-weight: 700; } .n { color: var(--muted); }
+  .pw { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; padding: 8px 12px; background: var(--soft); border-radius: 8px; user-select: all; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">👥 Nhân viên & phân quyền</h1>
+  <div class="row" style="margin:0"><a class="btn sm" id="back" href="/">← Về trang làm việc</a><a class="btn sm" id="toClients" href="/clients" hidden>🏢 Khách hàng</a><button class="btn sm" id="logout">Đăng xuất</button></div>
+</header>
+<main>
+  <section class="card" id="mustBox" hidden>
+    <div class="warn"><b>Đổi mật khẩu trước khi bắt đầu.</b> Mật khẩu hiện tại do quản lý đặt giúp — hãy đặt mật khẩu của riêng bạn.</div>
+  </section>
+
+  <!-- Tài khoản của tôi -->
+  <section class="card" id="mine">
+    <h2>Tài khoản của tôi</h2>
+    <p class="muted small" id="meLine" style="margin:0"></p>
+    <div id="meScope" class="small" style="margin-top:6px"></div>
+    <div class="grid2">
+      <div><label>Mật khẩu hiện tại</label><input id="pwCur" type="password" autocomplete="current-password"></div>
+      <div><label>Mật khẩu mới (tối thiểu 8 ký tự)</label><input id="pwNew" type="password" autocomplete="new-password"></div>
+    </div>
+    <div class="row"><button class="btn primary" id="pwSave">Đổi mật khẩu</button></div>
+    <div class="msg" id="pwMsg"></div>
+  </section>
+
+  <!-- Chỉ chủ agency -->
+  <section class="card owner" hidden>
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+      <h2 style="margin:0">Nhân viên</h2><button class="btn primary" id="addBtn">+ Thêm nhân viên</button>
+    </div>
+    <p class="muted small">Mỗi người 1 tài khoản riêng: giao đúng vai trò và đúng khách hàng. Nghỉ việc thì bấm <b>Khoá</b> — mọi thiết bị của người đó bị đăng xuất ngay.</p>
+    <div class="tbl"><table><thead><tr><th>Nhân viên</th><th>Vai trò</th><th>Khách hàng được giao</th><th>Đăng nhập gần nhất</th><th>Trạng thái</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+  </section>
+
+  <section class="card owner" id="editor" hidden>
+    <h2 id="edTitle">Thêm nhân viên</h2>
+    <div class="grid2">
+      <div><label>Họ tên</label><input id="fName" placeholder="Nguyễn Văn A"></div>
+      <div><label>Tên đăng nhập (chữ không dấu, số, . _ -)</label><input id="fUser" placeholder="nguyenvana" autocomplete="off" autocapitalize="none"></div>
+    </div>
+    <label>Vai trò</label>
+    <div class="roles" id="fRoles"></div>
+    <div id="saleBox" hidden>
+      <label>Chỉ thấy lead được giao cho sale tên <span class="muted">(đúng tên sale ở Chuyển đổi → Sale; để trống = thấy mọi lead)</span></label>
+      <input id="fSale" placeholder="VD: Lan">
+    </div>
+    <label>Khách hàng được giao</label>
+    <div class="chk"><label><input type="radio" name="scope" value="all" checked> Tất cả khách hàng (cả khách thêm sau này)</label><label><input type="radio" name="scope" value="some"> Chọn khách hàng</label></div>
+    <div class="chk" id="fClients" hidden></div>
+    <label id="pwLabel">Mật khẩu ban đầu</label>
+    <div class="row" style="margin-top:0"><input id="fPw" type="text" autocomplete="off" style="flex:1 1 220px;width:auto" placeholder="Tối thiểu 8 ký tự"><button class="btn sm" id="genPw">Tạo ngẫu nhiên</button></div>
+    <div class="chk" style="margin-top:8px"><label><input type="checkbox" id="fMust" checked> Bắt đổi mật khẩu ở lần đăng nhập đầu</label></div>
+    <label>Ghi chú <span class="muted">(không bắt buộc)</span></label><input id="fNote" placeholder="VD: nhân viên thời vụ đến 31/12">
+    <div class="row"><button class="btn primary" id="saveUser">Lưu</button><button class="btn" id="cancelEd">Huỷ</button><button class="btn danger" id="delUser" hidden>Xoá tài khoản</button></div>
+    <div class="msg" id="edMsg"></div>
+  </section>
+
+  <section class="card owner" hidden>
+    <h2>Vai trò làm được gì</h2>
+    <p class="muted small" style="margin-top:0">Mọi vai trò (trừ Chủ agency) chỉ làm việc với các khách hàng được giao.</p>
+    <div class="tbl"><table id="matrix"></table></div>
+  </section>
+
+  <section class="card owner" hidden>
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+      <h2 style="margin:0">Nhật ký thao tác</h2>
+      <select id="auUser" style="width:auto"></select>
+    </div>
+    <p class="muted small">Ai đã làm gì, lúc nào, ở khách hàng nào (giữ 1 năm). Chỉ ghi các thao tác thay đổi, không ghi lượt xem.</p>
+    <div class="tbl"><table><thead><tr><th>Lúc</th><th>Người làm</th><th>Khách hàng</th><th>Việc</th></tr></thead><tbody id="audit"></tbody></table></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = (t) => t ? new Date(t).toLocaleString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '–';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
+function msg(el, kind, text) { $(el).innerHTML = text ? `<div class="${kind}">${text}</div>` : ''; }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=/team'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Có lỗi');
+  return j;
+}
+async function busy(b, fn) { b.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { b.disabled = false; } }
+
+let ME = null, D = null, editing = null;
+const roleBadge = (r) => `<span class="badge ${r === 'manager' ? 'b-blue' : ''}">${esc(D?.roles[r]?.label || r)}</span>`;
+const scopeText = (c) => c === 'all' ? 'Tất cả' : c.map((id) => D.clients.find((x) => x.id === id)?.name || `#${id}`).map(esc).join(', ');
+
+function renderMe() {
+  $('#meLine').innerHTML = `${esc(ME.name)} · đăng nhập bằng <b>${esc(ME.username)}</b> · vai trò <b>${esc(ME.roleLabel)}</b>`;
+  $('#meScope').innerHTML = ME.role === 'owner' ? '' : `Khách hàng được giao: ${ME.clients.map((c) => `<a href="${esc(c.prefix)}/">${esc(c.name)}</a>`).join(', ') || '<i>chưa có — liên hệ chủ agency</i>'}`
+    + (ME.saleName ? `<br>Chỉ thấy lead giao cho sale <b>${esc(ME.saleName)}</b>` : '');
+  $('#mustBox').hidden = !ME.mustChange;
+  $('#back').hidden = ME.mustChange; $('#back').href = ME.home || '/';
+  $('#toClients').hidden = !ME.pages['/clients'];
+  $('#title').textContent = ME.role === 'owner' ? '👥 Nhân viên & phân quyền' : '👤 Tài khoản của tôi';
+  document.querySelectorAll('.owner').forEach((el) => { if (el.id !== 'editor') el.hidden = ME.role !== 'owner'; });
+}
+
+function renderUsers() {
+  $('#users').innerHTML = `<tr><td><b>${esc(D.owner.name)}</b><div class="muted small">tài khoản chủ</div></td><td>${roleBadge('owner')}</td><td>Tất cả</td><td>–</td><td><span class="badge b-green">Hoạt động</span></td><td></td></tr>`
+    + D.users.map((u) => `<tr><td><b>${esc(u.name)}</b><div class="muted small">${esc(u.username)}${u.note ? ' · ' + esc(u.note) : ''}</div></td>
+      <td>${roleBadge(u.role)}${u.saleName ? `<div class="muted small">lead của: ${esc(u.saleName)}</div>` : ''}</td><td class="small">${scopeText(u.clients)}</td>
+      <td class="small">${when(u.lastLogin)}${u.mustChange && u.active ? '<div class="muted">chưa đổi mật khẩu</div>' : ''}</td>
+      <td>${u.active ? '<span class="badge b-green">Hoạt động</span>' : '<span class="badge b-red">Đã khoá</span>'}</td>
+      <td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Sửa</button> <button class="btn sm" data-lock="${u.id}">${u.active ? 'Khoá' : 'Mở khoá'}</button></td></tr>`).join('');
+  // Bảng quyền
+  const roles = Object.keys(D.roles);
+  $('#matrix').innerHTML = `<thead><tr><th>Quyền</th>${roles.map((r) => `<th style="text-align:center">${esc(D.roles[r].label)}</th>`).join('')}</tr></thead><tbody>`
+    + Object.entries(D.perms).map(([k, label]) => `<tr><td class="small">${esc(label)}</td>${roles.map((r) => `<td class="c">${D.roles[r].perms.includes(k) ? '<span class="y">✓</span>' : '<span class="n">–</span>'}</td>`).join('')}</tr>`).join('') + '</tbody>';
+  $('#fRoles').innerHTML = roles.filter((r) => r !== 'owner').map((r) => `<label class="role"><input type="radio" name="role" value="${r}" hidden><b>${esc(D.roles[r].label)}</b><span>${esc(D.roles[r].desc)}</span></label>`).join('');
+  $('#fClients').innerHTML = D.clients.map((c) => `<label><input type="checkbox" value="${c.id}"> ${esc(c.name)}</label>`).join('');
+  $('#auUser').innerHTML = '<option value="">Mọi người</option>' + `<option value="0">${esc(D.owner.name)} (chủ)</option>` + D.users.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
+}
+
+async function loadAudit() {
+  const a = await api('/api/audit?user=' + encodeURIComponent($('#auUser').value));
+  $('#audit').innerHTML = a.items.length ? a.items.map((r) => `<tr><td class="small" style="white-space:nowrap">${when(r.at)}</td><td>${esc(r.user)} <span class="muted small">${esc(r.role)}</span></td><td class="small">${esc(r.client)}</td><td>${esc(r.action)}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="muted">Chưa có thao tác nào.</td></tr>';
+}
+
+function syncForm() {
+  const role = document.querySelector('input[name=role]:checked')?.value;
+  $('#saleBox').hidden = role !== 'sale';
+  $('#fClients').hidden = document.querySelector('input[name=scope]:checked').value !== 'some';
+}
+document.addEventListener('change', (e) => { if (e.target.name === 'role' || e.target.name === 'scope') syncForm(); });
+
+function openEditor(u) {
+  editing = u ? u.id : null;
+  $('#editor').hidden = false; msg('#edMsg', '', '');
+  $('#edTitle').textContent = u ? `Sửa: ${u.name}` : 'Thêm nhân viên';
+  $('#fName').value = u?.name || ''; $('#fUser').value = u?.username || ''; $('#fSale').value = u?.saleName || ''; $('#fNote').value = u?.note || ''; $('#fPw').value = '';
+  $('#pwLabel').textContent = u ? 'Đặt lại mật khẩu (để trống = giữ nguyên)' : 'Mật khẩu ban đầu';
+  $('#fMust').checked = true; $('#delUser').hidden = !u;
+  document.querySelectorAll('input[name=role]').forEach((r) => r.checked = r.value === (u?.role || 'ads'));
+  const all = !u || u.clients === 'all';
+  document.querySelector(`input[name=scope][value=${all ? 'all' : 'some'}]`).checked = true;
+  document.querySelectorAll('#fClients input').forEach((c) => c.checked = !all && u.clients.includes(Number(c.value)));
+  if (!u) genPw();
+  syncForm();
+  $('#editor').scrollIntoView({ behavior: 'smooth' });
+}
+function genPw() {
+  const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint32Array(12));
+  $('#fPw').value = Array.from(r, (x) => a[x % a.length]).join('');
+}
+$('#genPw').onclick = genPw;
+$('#addBtn').onclick = () => openEditor(null);
+$('#cancelEd').onclick = () => { $('#editor').hidden = true; };
+$('#users').onclick = (e) => {
+  const ed = e.target.closest('[data-edit]'), lk = e.target.closest('[data-lock]');
+  if (ed) openEditor(D.users.find((u) => u.id === Number(ed.dataset.edit)));
+  if (lk) {
+    const u = D.users.find((x) => x.id === Number(lk.dataset.lock));
+    if (u.active && !confirm(`Khoá tài khoản ${u.name}? Người này bị đăng xuất ngay trên mọi thiết bị.`)) return;
+    busy(lk, async () => { D.users = (await api(`/api/users/${u.id}`, { active: !u.active })).users; renderUsers(); toast(u.active ? 'Đã khoá' : 'Đã mở khoá'); });
+  }
+};
+$('#saveUser').onclick = (e) => busy(e.target, async () => {
+  const role = document.querySelector('input[name=role]:checked')?.value;
+  const scope = document.querySelector('input[name=scope]:checked').value;
+  const body = { name: $('#fName').value, username: $('#fUser').value, role, saleName: role === 'sale' ? $('#fSale').value : '', note: $('#fNote').value,
+    clients: scope === 'all' ? 'all' : [...document.querySelectorAll('#fClients input:checked')].map((c) => Number(c.value)), mustChange: $('#fMust').checked };
+  const pw = $('#fPw').value;
+  if (pw || !editing) body.password = pw;
+  try {
+    const r = editing ? await api(`/api/users/${editing}`, body) : await api('/api/users', body);
+    D.users = r.users; renderUsers();
+    if (body.password) msg('#edMsg', 'ok', `✓ Đã lưu. Gửi cho <b>${esc(body.name)}</b>:<br>Địa chỉ: <b>${esc(location.origin)}/login</b><br>Tên đăng nhập: <b>${esc(body.username.trim().toLowerCase())}</b><br>Mật khẩu: <span class="pw">${esc(pw)}</span><br><span class="small">Mật khẩu chỉ hiện 1 lần này.${body.mustChange ? ' Nhân viên sẽ phải đổi mật khẩu khi đăng nhập lần đầu.' : ''}</span>`);
+    else { $('#editor').hidden = true; toast('Đã lưu'); }
+    editing = editing || r.user?.id || null;
+    $('#fPw').value = '';
+  } catch (er) { msg('#edMsg', 'bad', esc(er.message)); }
+});
+$('#delUser').onclick = (e) => {
+  const u = D.users.find((x) => x.id === editing);
+  if (!u || !confirm(`Xoá hẳn tài khoản ${u.name}? (Muốn giữ lịch sử thì chọn Khoá thay vì xoá.)`)) return;
+  busy(e.target, async () => { D.users = (await api(`/api/users/${u.id}/delete`, {})).users; renderUsers(); $('#editor').hidden = true; toast('Đã xoá'); });
+};
+$('#auUser').onchange = () => loadAudit().catch((e) => toast(e.message));
+$('#pwSave').onclick = (e) => busy(e.target, async () => {
+  try {
+    const r = await api('/api/me/password', { current: $('#pwCur').value, password: $('#pwNew').value });
+    $('#pwCur').value = $('#pwNew').value = '';
+    msg('#pwMsg', 'ok', '✓ Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.');
+    if (ME.mustChange) setTimeout(() => location.href = r.home && r.home !== '/team' ? r.home : '/', 900);
+  } catch (er) { msg('#pwMsg', 'bad', esc(er.message)); }
+});
+$('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
+
+(async () => {
+  ME = await api('/api/me'); renderMe();
+  if (ME.role === 'owner') { D = await api('/api/users'); renderUsers(); loadAudit().catch(() => {}); }
+})();
+</script>
+</body>
+</html>

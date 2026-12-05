@@ -8,7 +8,7 @@ import { sendMail } from './mailer.js';
 const VN = 7 * 3600_000;
 const LOGO_MAX = 400_000;
 
-export function makeAgency({ rootDb, rootSettings, clients, auth, pages }) {
+export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee = () => true, grant = () => {} }) {
   const get = (k) => rootSettings.get(k) || '';
   const brand = () => ({ name: get('agency.name'), color: get('agency.color') || '#1f5fd1', phone: get('agency.phone'), website: get('agency.website'), logo: get('agency.logo') });
   const smtp = () => ({ host: get('agency.smtpHost'), port: Number(get('agency.smtpPort')) || 465, user: get('agency.smtpUser'), pass: get('agency.smtpPass'), from: get('agency.smtpFrom') || get('agency.smtpUser'), fromName: get('agency.name') });
@@ -64,7 +64,7 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages }) {
 
   function listClients(req) {
     const base = baseUrl(req);
-    return clients.all().map(({ row, ws }) => {
+    return clients.all().filter(({ row }) => canSee(req, row.id)).map(({ row, ws }) => {
       const info = ws.run(() => ({ stats: quickStats(ws.db), ads: enabled.ads, script: ws.adsScript.status().connected, ga4: enabled.ga4, gsc: enabled.gsc }));
       const err = rootDb.prepare('SELECT message, at FROM sync_log WHERE source = ? ORDER BY id DESC LIMIT 1').get(`report_${row.id}`);
       return { id: row.id, slug: row.slug, name: row.name, website: row.website, isRoot: !row.slug, dashboard: ws.prefix + '/',
@@ -135,22 +135,26 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages }) {
     if (p === '/clients' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(pages.clients()); return true; }
 
     try {
+      const owner = !req.user || req.user.role === 'owner';
+      if (p.startsWith('/api/agency') && !owner) return json(res, 403, { error: 'Chỉ chủ agency', code: 'FORBIDDEN' }), true;
       if (p === '/api/agency' && req.method === 'GET') return json(res, 200, agencyState()), true;
       if (p === '/api/agency' && req.method === 'POST') { saveAgency(await readJson(req)); return json(res, 200, agencyState()), true; }
       if (p === '/api/agency/test-email' && req.method === 'POST') {
         const b = await readJson(req);
         if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(String(b.to || ''))) throw new Error('Nhập email nhận thử');
-        const entry = clients.all()[0];
+        const entry = clients.all().find((e) => canSee(req, e.row.id)) || clients.all()[0];
         await sendReport(entry, 'week', { to: String(b.to), base: baseUrl(req) });
         return json(res, 200, { ok: true, message: `Đã gửi email thử tới ${b.to}` }), true;
       }
-      if (p === '/api/clients' && req.method === 'GET') return json(res, 200, { items: listClients(req), archived: clients.all({ archived: true }).filter((e) => e.row.slug).map((e) => ({ id: e.row.id, name: e.row.name })) }), true;
+      if (p === '/api/clients' && req.method === 'GET') return json(res, 200, { items: listClients(req), archived: clients.all({ archived: true }).filter((e) => e.row.slug && canSee(req, e.row.id)).map((e) => ({ id: e.row.id, name: e.row.name })) }), true;
       if (p === '/api/clients' && req.method === 'POST') {
         const ws = clients.create(await readJson(req));
+        grant(req, ws); // quản lý chỉ được giao vài khách → tự thêm khách vừa tạo vào danh sách của mình
         return json(res, 200, { ok: true, dashboard: ws.prefix + '/', settings: ws.prefix + '/settings' }), true;
       }
       const m = /^\/api\/clients\/(\d+)(\/send-report)?$/.exec(p);
       if (m && req.method === 'POST') {
+        if (!canSee(req, Number(m[1]))) throw new Error('Tài khoản của bạn không được giao khách hàng này');
         const b = await readJson(req);
         if (m[2]) {
           const entry = clients.all().find((e) => e.row.id === Number(m[1]));

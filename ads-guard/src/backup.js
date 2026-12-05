@@ -273,7 +273,7 @@ export function makeBackup({ rootDb, rootSettings, clients, auth = null, send = 
   async function handle(req, res, url) {
     const p = url.pathname;
     if (!p.startsWith('/api/backup')) return false;
-    if (!auth?.isAuthed(req)) return json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' }), true;
+    if (!auth?.isOwner(req)) return json(res, auth?.isAuthed(req) ? 403 : 401, { error: 'Cần đăng nhập', code: 'LOGIN' }), true;
     if (req.method === 'POST' && req.headers.origin && req.headers.origin !== publicBaseUrl(req)) return json(res, 403, { error: 'origin' }), true;
     try {
       if (p === '/api/backup' && req.method === 'GET') return json(res, 200, status()), true;

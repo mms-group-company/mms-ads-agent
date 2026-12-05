@@ -8,6 +8,12 @@ import { monitorTargets } from './monitor.js';
 const mask = (s) => (s ? `••••${String(s).slice(-4)}` : '');
 const ipRe = /^[0-9a-fA-F:.]+$/;
 
+// Đếm lần đăng nhập sai (dùng chung mọi khách hàng)
+const fails = new Map();
+const WINDOW = 15 * 60_000;
+function fail1(k) { const now = Date.now(); const f = (fails.get(k) || []).filter((t) => now - t < WINDOW); f.push(now); fails.set(k, f); if (fails.size > 5000) fails.clear(); }
+const locked = (k, max = 5) => (fails.get(k) || []).filter((t) => Date.now() - t < WINDOW).length >= max;
+
 export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, telegram, monitor, ws = { id: 0, prefix: '' } }) {
   const redirectUri = (req) => `${publicBaseUrl(req)}/oauth/callback`;
   const syncSoon = () => { if (enabled.oauth) runSync(db).catch(() => {}); };
@@ -33,6 +39,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       baseUrl: base,
       redirectUri: redirectUri(req),
       account: { user: auth.adminUser() },
+      me: req.user ? { name: req.user.name, role: req.user.role, owner: req.user.role === 'owner' } : { owner: true },
       google: { clientId: config.google.clientId, hasSecret: !!config.google.clientSecret, secretMasked: mask(config.google.clientSecret), connected: !!config.google.refreshToken, email: config.google.email || '' },
       ga4: { id: config.ga4PropertyId, name: config.ga4PropertyName || '' },
       gsc: { url: config.gscSiteUrl },
@@ -165,11 +172,19 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       if (!auth.hasAccount()) {
         if (!b.user || String(b.password || '').length < 8) { json(res, 400, { error: 'Mật khẩu tối thiểu 8 ký tự' }); return true; }
         auth.setAccount(String(b.user).trim(), String(b.password));
-      } else if (!auth.checkPassword(String(b.user || '').trim(), String(b.password || ''))) {
+        auth.issue(res, req); json(res, 200, { ok: true }); return true;
+      }
+      // Sai 5 lần trong 15 phút với 1 tên đăng nhập (hoặc 20 lần từ 1 IP) → khoá 15 phút
+      const ip = clientIp(req), name = String(b.user || '').trim().toLowerCase();
+      if (locked(ip, 20) || locked('u:' + name)) { json(res, 429, { error: 'Sai mật khẩu quá nhiều lần. Thử lại sau 15 phút.' }); return true; }
+      const u = auth.login(String(b.user || '').trim(), String(b.password || ''));
+      if (!u) {
+        fail1(ip); fail1('u:' + name);
         await new Promise((r) => setTimeout(r, 800));
         json(res, 401, { error: 'Sai tên đăng nhập hoặc mật khẩu' }); return true;
       }
-      auth.issue(res, req); json(res, 200, { ok: true }); return true;
+      fails.delete(ip); fails.delete('u:' + name);
+      auth.issue(res, req, u); json(res, 200, { ok: true, mustChange: !!u.mustChange }); return true;
     }
     if (p === '/api/auth/logout' && req.method === 'POST') { auth.clear(res); json(res, 200, { ok: true }); return true; }
 
@@ -188,7 +203,12 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     if (p === '/settings') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(pages.settings()); return true; }
     if (p === '/api/settings' && req.method === 'GET') { json(res, 200, state(req)); return true; }
     if (p === '/api/settings' && req.method === 'POST') {
-      try { saveSettings(await readJson(req)); } catch (e) { json(res, 400, { error: e.message }); return true; }
+      try {
+        const b = await readJson(req);
+        // Mã dùng chung cả agency (Google Client, developer token) chỉ chủ agency được đổi
+        if (req.user && req.user.role !== 'owner' && ['clientId', 'clientSecret', 'developerToken'].some((k) => k in b)) { json(res, 403, { error: 'Chỉ chủ agency được đổi mã Google dùng chung', code: 'FORBIDDEN' }); return true; }
+        saveSettings(b);
+      } catch (e) { json(res, 400, { error: e.message }); return true; }
       json(res, 200, state(req)); return true;
     }
     if (p === '/api/account' && req.method === 'POST') {

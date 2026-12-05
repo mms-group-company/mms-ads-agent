@@ -343,13 +343,13 @@ $('#flags').addEventListener('click', async (e) => {
   if (b.dataset.act === 'approve' && !confirm(`Chặn IP ${b.dataset.ip} trên các chiến dịch Google Ads Search/Display/Video?`)) return;
   b.disabled = true;
   const r = await fetch(`/api/flags/${encodeURIComponent(b.dataset.ip)}/${b.dataset.act}`, { method: 'POST' });
-  const j = await r.json(); toast(j.message || (j.ok ? 'Đã cập nhật' : 'Có lỗi'));
+  const j = await r.json(); toast(j.message || j.error || (j.ok ? 'Đã cập nhật' : 'Có lỗi'));
   load();
 });
 
 $('#checkNow').addEventListener('click', async (e) => {
   e.target.disabled = true; e.target.textContent = 'Đang kiểm tra…';
-  try { const r = await fetch('/api/monitor/check', { method: 'POST' }); data.health = await r.json(); renderHealth(); toast('Đã kiểm tra xong'); }
+  try { const r = await fetch('/api/monitor/check', { method: 'POST' }); const j = await r.json(); if (!r.ok) return toast(j.error || 'Có lỗi'); data.health = j; renderHealth(); toast('Đã kiểm tra xong'); }
   finally { e.target.disabled = false; e.target.textContent = 'Kiểm tra ngay'; }
 });
 $('#wasteTabs').addEventListener('click', (e) => { if (e.target.dataset.w) { wasteTab = e.target.dataset.w; renderWaste(); } });
@@ -359,12 +359,12 @@ $('#wasteBody').addEventListener('click', async (e) => {
   if (!confirm(`Thêm phủ định "${items[0].text}" vào ${items.length} chiến dịch?`)) return;
   b.disabled = true;
   const r = await fetch('/api/negatives', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
-  const j = await r.json(); toast(j.message || 'Đã cập nhật'); load();
+  const j = await r.json(); toast(j.message || j.error || 'Đã cập nhật'); load();
 });
 $('#syncBtn').addEventListener('click', async () => {
   $('#syncBtn').disabled = true; $('#syncInfo').textContent = 'Đang đồng bộ…';
   const r = await fetch('/api/sync', { method: 'POST' }); const j = await r.json();
-  $('#syncBtn').disabled = false; $('#syncInfo').textContent = ''; toast(j.message || 'Đồng bộ xong'); load();
+  $('#syncBtn').disabled = false; $('#syncInfo').textContent = ''; toast(j.message || j.error || 'Đồng bộ xong'); load();
 });
 load(); setInterval(load, 60_000);
 fetch('/api/settings').then((r) => r.ok ? r.json() : null).then((s) => {

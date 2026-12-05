@@ -1,0 +1,87 @@
+// Phân quyền: vai trò cố định → danh sách quyền; mỗi đường dẫn của hệ thống → 1 quyền cần có.
+export const PERMS = {
+  'dashboard.view': 'Xem dashboard: chi phí, click ảo, chuyển đổi',
+  'leads.view': 'Xem lead (tên, số điện thoại khách)',
+  'leads.edit': 'Cập nhật lead: trạng thái, giá trị đơn, ghi chú, thêm lead',
+  'leads.export': 'Tải danh sách khách (file CSV, danh sách remarketing)',
+  'optimize.view': 'Xem trang Tối ưu: đề xuất, ngân sách, đối thủ, báo cáo AI',
+  'ads.edit': 'Thao tác Google Ads: duyệt đề xuất, chặn IP, từ khóa phủ định, quy tắc, ngân sách',
+  'convert.view': 'Xem trang Chuyển đổi: sale, phễu, bản đồ click, A/B…',
+  'convert.edit': 'Cài đặt Chuyển đổi: chia lead, A/B, nút liên hệ, cuộc gọi, nhập doanh thu',
+  settings: 'Cài đặt của khách hàng: mã theo dõi, tài khoản Ads, Telegram, chống click ảo',
+  'clients.manage': 'Thêm / sửa khách hàng, gửi báo cáo cho khách',
+  system: 'Hệ thống: đăng nhập Google, API key AI, sao lưu, thương hiệu, nhân viên',
+};
+const ALL = Object.keys(PERMS);
+
+export const ROLES = {
+  owner: { label: 'Chủ agency', desc: 'Toàn quyền, gồm quản lý nhân viên và sao lưu.', perms: ALL },
+  manager: { label: 'Quản lý', desc: 'Làm mọi việc với các khách hàng được giao, trừ phần hệ thống.', perms: ALL.filter((p) => p !== 'system') },
+  ads: { label: 'Nhân viên quảng cáo', desc: 'Xem số liệu, duyệt đề xuất, chặn click ảo, tối ưu chuyển đổi. Không vào Cài đặt, không tải danh sách khách.',
+    perms: ['dashboard.view', 'leads.view', 'leads.edit', 'optimize.view', 'ads.edit', 'convert.view', 'convert.edit'] },
+  sale: { label: 'Sale', desc: 'Chỉ trang Lead: gọi khách, cập nhật trạng thái, giá trị đơn. Có thể giới hạn chỉ thấy lead được giao cho mình.', perms: ['leads.view', 'leads.edit'] },
+  viewer: { label: 'Chỉ xem', desc: 'Xem dashboard, Tối ưu, Chuyển đổi; không sửa gì, không thấy thông tin khách. Hợp để cấp cho chủ doanh nghiệp (khách của agency).',
+    perms: ['dashboard.view', 'optimize.view', 'convert.view'] },
+};
+
+export const can = (u, perm) => !!u && (perm === 'login' || perm === 'public' || ROLES[u.role]?.perms.includes(perm));
+export const canWs = (u, wsId) => !!u && (u.role === 'owner' || u.clients === 'all' || (Array.isArray(u.clients) && u.clients.includes(Number(wsId))));
+
+// Đường dẫn trong 1 khách hàng (đã bỏ tiền tố /c/<tên>) → quyền cần có.
+// 'public' = không cần đăng nhập (hoặc tự xác thực bằng khóa riêng); 'login' = chỉ cần đăng nhập.
+// Đường dẫn /api lạ → 'system' (mặc định chặn, chỉ chủ dùng được).
+export function permFor(method, p, wsId = 0) {
+  const GET = method === 'GET' || method === 'HEAD';
+  if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
+  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/settings': 'settings' };
+  if (page[p]) return page[p];
+  if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
+  if (!p.startsWith('/api/')) return 'public';
+  if (p.startsWith('/api/ads-script/')) return 'public';
+  if (p === '/api/summary') return 'dashboard.view';
+  if (p === '/api/leads.csv' || p === '/api/cv/audience.csv') return 'leads.export';
+  if (p === '/api/leads') return GET ? 'leads.view' : 'leads.edit';
+  if (/^\/api\/leads\/\d+$/.test(p)) return 'leads.edit';
+  if (p === '/api/ai/settings') return 'system';
+  if (p === '/api/ai/run') return 'ads.edit';
+  if (p.startsWith('/api/rules') || p.startsWith('/api/opt/') || p.startsWith('/api/competitors') || p === '/api/ai') return GET ? 'optimize.view' : 'ads.edit';
+  if (p.startsWith('/api/flags/') || p === '/api/negatives' || p === '/api/sync' || p === '/api/monitor/check') return 'ads.edit';
+  if (p.startsWith('/api/cv/')) return GET ? 'convert.view' : 'convert.edit';
+  if (p === '/api/telegram/token' || p === '/api/google/disconnect' || p === '/api/account') return 'system';
+  if (p === '/api/telegram/disconnect' && !wsId) return 'system';
+  if (p.startsWith('/api/settings') || p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p.startsWith('/api/telegram/') || p === '/api/script-key/rotate') return 'settings';
+  return 'system';
+}
+
+// Đường dẫn cấp agency (không thuộc khách hàng nào)
+export function rootPermFor(method, p) {
+  if (p === '/team' || p === '/api/me' || p.startsWith('/api/me/')) return 'login';
+  if (p === '/clients' || p.startsWith('/api/clients')) return 'clients.manage';
+  if (p.startsWith('/api/agency') || p.startsWith('/api/backup') || p.startsWith('/api/users') || p === '/api/audit') return 'system';
+  return null; // không phải đường dẫn cấp agency
+}
+
+// Trang đầu tiên được phép vào
+export function homePage(u) {
+  for (const [perm, path] of [['dashboard.view', '/'], ['leads.view', '/leads'], ['optimize.view', '/optimize'], ['convert.view', '/convert']]) if (can(u, perm)) return path;
+  return null;
+}
+
+// Nhật ký: đường dẫn → việc đã làm
+const ACTIONS = [
+  [/^\/api\/leads\/\d+$/, 'Cập nhật lead'], [/^\/api\/leads$/, 'Thêm lead'],
+  [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
+  [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
+  [/^\/api\/flags\/.+\/approve$/, 'Chặn IP'], [/^\/api\/flags\/.+\/(reject|reset)$/, 'Bỏ chặn / bỏ qua IP'],
+  [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
+  [/^\/api\/opt\/budget$/, 'Sửa ngân sách tháng'], [/^\/api\/opt\/rsa\/\d+\/push$/, 'Đẩy mẫu quảng cáo lên Google Ads'], [/^\/api\/opt\/rsa/, 'Mẫu quảng cáo AI'],
+  [/^\/api\/opt\/health/, 'Kiểm tra link quảng cáo'], [/^\/api\/competitors/, 'Dữ liệu đối thủ'], [/^\/api\/ai\/run$/, 'Chạy phân tích AI'],
+  [/^\/api\/cv\/sales/, 'Cài đặt sale'], [/^\/api\/cv\/values/, 'Giá trị chuyển đổi'], [/^\/api\/cv\/ab/, 'Thử nghiệm A/B'], [/^\/api\/cv\/widget/, 'Nút liên hệ'],
+  [/^\/api\/cv\/calls/, 'Theo dõi cuộc gọi'], [/^\/api\/cv\/revenue/, 'Nhập doanh thu'], [/^\/api\/cv\//, 'Cài đặt Chuyển đổi'],
+  [/^\/api\/settings/, 'Sửa cài đặt'], [/^\/api\/telegram\//, 'Cài đặt Telegram'], [/^\/api\/script-key/, 'Đổi khóa Ads Script'], [/^\/api\/ads\//, 'Tạo hành động chuyển đổi'],
+  [/^\/api\/clients\/\d+\/send-report$/, 'Gửi báo cáo cho khách'], [/^\/api\/clients\/\d+$/, 'Sửa khách hàng'], [/^\/api\/clients$/, 'Thêm khách hàng'],
+  [/^\/api\/agency/, 'Sửa thương hiệu / email'], [/^\/api\/backup\/restore$/, 'KHÔI PHỤC dữ liệu'], [/^\/api\/backup\/run$/, 'Sao lưu'], [/^\/api\/backup/, 'Cài đặt sao lưu'],
+  [/^\/api\/users\/\d+\/delete$/, 'Xoá nhân viên'], [/^\/api\/users/, 'Thêm / sửa nhân viên'], [/^\/api\/me\/password$/, 'Đổi mật khẩu'],
+  [/^\/api\/ai\/settings$/, 'Cài đặt AI'], [/^\/api\/google\/disconnect$/, 'Ngắt kết nối Google'], [/^\/api\/account$/, 'Đổi tài khoản chủ'],
+];
+export const actionLabel = (p) => (ACTIONS.find(([re]) => re.test(p)) || [null, p])[1];
