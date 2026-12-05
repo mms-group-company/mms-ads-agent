@@ -14,7 +14,7 @@ const dueOf = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? Date.parse(s
 
 export const PRIORITY = { cao: 'Cao', 'trung bình': 'Trung bình', thấp: 'Thấp' };
 export const STATUS = { todo: 'Cần làm', doing: 'Đang làm', done: 'Xong', cancelled: 'Huỷ' };
-export const SOURCES = { manual: 'Tự tạo', ai: 'Trợ lý AI', anomaly: 'Cảnh báo bất thường', change: 'Thay đổi xấu đi', health: 'Quảng cáo / link lỗi' };
+export const SOURCES = { manual: 'Tự tạo', ai: 'Trợ lý AI', anomaly: 'Cảnh báo bất thường', change: 'Thay đổi xấu đi', health: 'Quảng cáo / link lỗi', client: 'Khách hàng yêu cầu' };
 const DEFAULT_CFG = { auto: { ai: true, anomaly: true, change: true, health: true }, assign: {}, due: { cao: 1, 'trung bình': 3, thấp: 7 }, remind: true };
 
 export function makeTasks({ rootDb, rootSettings, clients, auth }) {
@@ -202,6 +202,16 @@ export function makeTasks({ rootDb, rootSettings, clients, auth }) {
     return shape(rootDb.prepare('SELECT * FROM tasks WHERE id = ?').get(id), now);
   }
 
+  // 54. Yêu cầu khách gửi từ cổng khách hàng → việc giao người phụ trách mặc định của khách đó
+  function fromClient(u, wsId, b, now = Date.now()) {
+    if (!str(b.title, 200)) throw new Error('Nhập nội dung yêu cầu');
+    const id = insert({ ws_id: wsId, title: `[Khách] ${str(b.title, 180)}`, detail: b.detail, source: 'client', ref: `c|${u.id}|${now}`, priority: b.urgent ? 'cao' : 'trung bình',
+      created_by: u.id, created_by_name: u.name }, now);
+    return shape(rootDb.prepare('SELECT * FROM tasks WHERE id = ?').get(id), now);
+  }
+  const clientRequests = (u, wsId) => rootDb.prepare("SELECT * FROM tasks WHERE source = 'client' AND ws_id = ? ORDER BY id DESC LIMIT 20").all(wsId)
+    .map((t) => ({ id: t.id, title: t.title.replace(/^\[Khách\] /, ''), detail: t.detail, status: t.status, statusLabel: STATUS[t.status], at: t.created_at, doneAt: t.done_at, by: t.created_by_name, mine: t.created_by === u.id }));
+
   function update(u, id, b, now = Date.now()) {
     const t = rootDb.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
     if (!t || !visible(u).has(t.ws_id)) throw new Error('Không tìm thấy việc');
@@ -275,5 +285,5 @@ export function makeTasks({ rootDb, rootSettings, clients, auth }) {
     return json(res, 404, { error: 'not found' }), true;
   }
 
-  return { handle, tick, start, collect, notify, list, stats, create, update, config, saveConfig, openCount, assignable };
+  return { handle, tick, start, collect, notify, list, stats, create, update, config, saveConfig, openCount, assignable, fromClient, clientRequests };
 }

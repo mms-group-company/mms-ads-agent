@@ -1,6 +1,7 @@
 // 1 "không gian làm việc" = 1 khách hàng (website + tài khoản quảng cáo) với CSDL & cài đặt riêng.
 // Mọi việc của khách chạy trong ngữ cảnh riêng (tenantStore) nên `config` tự trỏ đúng cấu hình của khách đó.
-import { tenantStore } from './config.js';
+import { tenantStore, enabled } from './config.js';
+import { makeZalo } from './zalo.js';
 import { makeCollector } from './collector.js';
 import { makeActions } from './actions.js';
 import { makeTelegram } from './telegram.js';
@@ -34,14 +35,17 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const adsScript = makeAdsScript({ db, settings });
     const actions = makeActions({ db, adsScript });
     let sales = null;
-    const leads = makeLeads(db, { onLead: (lid, q) => { try { sales?.assign(lid, q); } catch (e) { console.error('[sales]', e.message); } } });
+    let zalo = null;
+    const leads = makeLeads(db, { onLead: (lid, q) => { try { sales?.assign(lid, q); } catch (e) { console.error('[sales]', e.message); }
+      Promise.resolve().then(() => zalo?.onLead(lid)).catch((e) => console.error('[zalo]', e.message)); } });
     const telegram = makeTelegram({ db, settings, actions, leads, tag: id ? `${id}~` : '', prefix, label: id ? name : '' });
     const tgSend = (t, extra) => (telegram.enabled() ? telegram.send(t, extra) : null);
-    const rules = makeRules({ db, settings, adsScript });
+    const rules = makeRules({ db, settings, adsScript, onNegatives: () => { if (enabled.ads) actions.pushNegatives().catch((e) => console.error('[neg]', e.message)); } });
     adsScript.setRules(rules); telegram.setRules(rules);
     sales = makeSales({ db, settings, send: tgSend, enabledTg: () => telegram.enabled(), buttons: () => !!settings.get('_tgWebhook'), dashUrl: telegram.dashUrl,
       company: () => name() || settings.get('agency.name') || '', tag: id ? `${id}~` : '' });
     telegram.setSales(sales);
+    zalo = makeZalo({ db, settings, company: () => name() || settings.get('agency.name') || '' });
     let cro = null;
     const abtest = makeAbTest({ db, send: tgSend, dashUrl: telegram.dashUrl, onChange: () => cro?.invalidate() });
     const calls = makeCalls({ db, settings, leads });
@@ -88,7 +92,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly,
+      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

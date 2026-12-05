@@ -39,7 +39,9 @@ export function validateSales(b, cur) {
       const name = str(r.name, 60);
       if (names.has(name.toLowerCase())) throw new Error(`Trùng tên sale "${name}"`);
       names.add(name.toLowerCase());
-      return { name, tg: tg(r.tg), active: r.active !== false };
+      const phone = str(r.phone, 20).replace(/[^\d+]/g, '');
+      if (phone && !/^(0|\+?84)\d{9}$/.test(phone)) throw new Error(`Số Zalo của "${name}" không hợp lệ`);
+      return { name, tg: tg(r.tg), phone, active: r.active !== false };
     });
   }
   if (b.assign !== undefined) out.assign = b.assign === 'off' ? 'off' : 'round';

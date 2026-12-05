@@ -305,6 +305,52 @@ Trang `/billing`.
 - Chỉ đưa ra số trung vị — **không hiện tên hay số liệu riêng** của khách nào.
 - Phần này cũng có trong báo cáo tuần / tháng gửi khách (tắt được cho từng khách: bỏ chọn "Hiện phần So với mặt bằng ngành").
 
+## 3k. Kiểm tra hệ thống & nhận khách mới (🩺)
+
+Trang `/status` (nút **🩺 Kiểm tra hệ thống** ở trang Khách hàng và trên thanh trên cùng — chủ & quản lý).
+
+- Mỗi khách hàng: **mã theo dõi** (lượt truy cập gần nhất), **Google Ads** (Script chạy lần cuối / bản cũ cần dán lại, hoặc số liệu API đến ngày nào), **Telegram** (nhóm riêng hay đang gửi chung nhóm agency, có nút **Gửi tin thử**), **email báo cáo** (lần gửi gần nhất có lỗi không), lỗi **đồng bộ** 24 giờ qua, website sập / lỗi tracking. Khách có lỗi xếp lên đầu, mỗi mục có nút **sửa ngay** dẫn đúng chỗ.
+- Hệ thống chung (chỉ chủ): email gửi báo cáo (SMTP), sao lưu Google Drive, địa chỉ web, đăng nhập 2 lớp.
+- **Thêm khách mới** ở trang Khách hàng → tự chuyển sang **các bước nhận khách**: website + email báo cáo, ngành nghề, gắn mã, Google Ads, Telegram, người phụ trách, mức phí, Zalo. Bước nào xong tự đánh dấu ✅, có thanh tiến độ.
+
+## 3l. Nhắc công nợ (💵)
+
+Bật ở trang **Phí dịch vụ** → *Tự nhắc khách khi quá hạn* (mặc định bật). Từ 9h sáng mỗi ngày:
+
+- Phiếu **Đã gửi** quá hạn thanh toán → email nhắc khách (gửi tới email nhận báo cáo) sau **1, 7 và 14 ngày**, mỗi mốc 1 lần, kèm số tiền, số tài khoản, nội dung chuyển khoản và link phiếu có mã QR. Từ 14 ngày lời nhắc mạnh hơn.
+- Telegram tóm tắt cho chủ (nhóm của website chính): danh sách phiếu quá hạn, trễ bao nhiêu ngày, đã nhắc mấy lần. Bảng "Chưa thu" ở trang Phí dịch vụ hiện số ngày trễ.
+- Bấm **✓ Đã thu** là hết nhắc.
+
+## 3m. Cổng khách hàng (`/portal`)
+
+Ở trang **Nhân viên & phân quyền** thêm người với vai trò **Khách hàng (cổng riêng)**, giao đúng doanh nghiệp của họ. Chủ doanh nghiệp đăng nhập sẽ vào thẳng cổng riêng (logo, màu agency):
+
+- Kết quả 30 ngày (chi phí, lead, chi phí mỗi lead, đơn chốt, doanh thu — so với kỳ trước), 7 ngày qua, **dự báo cả tháng**, link báo cáo tuần / tháng.
+- **Duyệt / từ chối đề xuất lớn**: tăng ngân sách, tạm dừng chiến dịch (các đề xuất khác vẫn do agency xử lý). Mỗi lần duyệt có ghi nhật ký và báo Telegram cho agency.
+- **Phí dịch vụ**: các phiếu đã gửi, trạng thái, link xem & mã QR.
+- **Gửi yêu cầu** (có đánh dấu gấp) → thành việc trong 📋 Việc cần làm, giao người phụ trách khách đó, báo Telegram; khách theo dõi được trạng thái.
+- Khách **không** vào được trang làm việc, lead, số điện thoại người mua, cài đặt.
+
+## 3n. Audit tài khoản khách tiềm năng (🔍)
+
+Trang `/audits` (chủ & quản lý) — dùng để chốt khách mới. Xin khách tiềm năng tải báo cáo CSV từ Google Ads của họ: **Chiến dịch** (nên có cột *Tỷ lệ hiển thị bị mất — ngân sách / xếp hạng*), **Từ khóa** (nên có *Điểm chất lượng*), **Cụm từ tìm kiếm**. Nhận file tiếng Việt hoặc tiếng Anh.
+
+Hệ thống chấm **điểm 0–100**, ước tính **tiền lãng phí mỗi tháng** và số chuyển đổi có thể thêm, liệt kê từng vấn đề (cụm từ / từ khóa tốn tiền không ra đơn, điểm chất lượng thấp, chiến dịch chi phí gấp đôi trung bình, mất hiển thị do xếp hạng, CTR thấp, chưa đo chuyển đổi) kèm cách sửa, và **cơ hội** (chiến dịch tốt đang thiếu ngân sách). Kết quả là một trang có logo agency, link riêng gửi khách, bấm **In / lưu PDF**. Chỉ lưu kết quả phân tích, không lưu file gốc.
+
+## 3o. Zalo OA: tin xác nhận cho khách & báo sale
+
+Mỗi khách hàng (doanh nghiệp) dùng Zalo OA riêng: **Cài đặt → Zalo OA**. Cần: Zalo OA đã xác thực, tài khoản ZNS có số dư, **mẫu tin ZNS đã được Zalo duyệt**, và App ID + Secret key + Refresh token lấy ở Zalo for Developers (khóa bí mật, không sao lưu).
+
+- **Tin cho khách vừa để lại thông tin**: chọn mẫu (Template ID) và điền tham số theo dạng `ten_tham_so = {ten}` (các biến: `{ten}`, `{sdt}`, `{nhu_cau}`, `{cong_ty}`, `{ma_lead}`, `{ngay}`, `{sale}`).
+- **Báo lead mới cho sale** được chia lead: nhập số Zalo của từng sale ở **📈 Chuyển đổi → Sale**.
+- Lead rác / trùng không gửi; mỗi lead mỗi loại tin chỉ gửi 1 lần; có nút gửi thử và danh sách lỗi gần đây.
+
+## 3p. Dự báo cuối tháng & giới hạn khi tự động
+
+- Trang **Tối ưu → Ngân sách**: **dự báo cuối tháng** số lead, chi phí, chi phí mỗi lead (theo tốc độ 7 ngày), so với tháng trước, kèm 3 kịch bản cho những ngày còn lại: giảm 20%, tăng 20%, tăng 50% ngân sách. Trang Khách hàng có dòng dự báo cho từng khách.
+- **Quy tắc 9 — Cụm từ lãng phí**: cụm từ tìm kiếm tốn tiền (≥ mức tối thiểu và ≥ 1,5 lần chi phí mỗi chuyển đổi) mà không ra đơn, hoặc chứa từ rác → đề xuất thêm phủ định (mặc định *Chỉ đề xuất*).
+- **Giới hạn cho chế độ Tự làm**: tối đa số việc tự làm mỗi ngày (mặc định 5), tổng tăng ngân sách trong ngày tối đa (mặc định 30%), danh sách **chiến dịch không được tự động đụng tới**, và nút **DỪNG KHẨN CẤP** mọi việc tự làm. Việc bị chặn tự chuyển thành chờ duyệt, ghi rõ lý do.
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),

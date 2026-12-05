@@ -73,7 +73,7 @@
 
   <section class="card" id="unpaidBox" hidden>
     <h2>Chưa thu</h2>
-    <div class="tbl"><table><thead><tr><th>Khách hàng</th><th>Tháng</th><th>Số phiếu</th><th class="n">Số tiền</th><th></th></tr></thead><tbody id="unpaid"></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Khách hàng</th><th>Tháng</th><th>Số phiếu</th><th class="n">Số tiền</th><th>Hạn</th><th></th></tr></thead><tbody id="unpaid"></tbody></table></div>
   </section>
 
   <section class="card">
@@ -93,7 +93,7 @@
       <div><label>Hạn thanh toán (số ngày sau cuối tháng)</label><input id="dueDays" type="number" min="0" max="60"></div>
     </div>
     <label>Ghi chú cuối phiếu <span class="muted">(không bắt buộc — VD: thông tin xuất hoá đơn)</span></label><textarea id="footer" rows="2" maxlength="500"></textarea>
-    <div class="chk" style="margin-top:10px"><label><input type="checkbox" id="auto"> Tự lập phiếu và gửi kèm báo cáo tháng (sáng ngày 1)</label></div>
+    <div class="chk" style="margin-top:10px"><label><input type="checkbox" id="auto"> Tự lập phiếu và gửi kèm báo cáo tháng (sáng ngày 1)</label><label><input type="checkbox" id="remind"> Tự nhắc khách khi quá hạn (email sau 1, 7, 14 ngày) + Telegram tóm tắt công nợ mỗi sáng</label></div>
     <div class="row"><button class="btn primary" id="cfgSave">Lưu</button></div>
     <div class="msg" id="cfgMsg"></div>
   </section>
@@ -139,7 +139,7 @@ function render() {
       <td>${i ? `<span class="badge ${ST[i.status]}">${esc(D.status[i.status])}</span>` : ''}</td><td><div class="row" style="margin:0;gap:4px">${acts}</div></td></tr>`;
   }).join('') || '<tr><td colspan="7" class="muted">Chưa khách hàng nào được cài mức phí — cài ở phần bên dưới.</td></tr>';
   $('unpaidBox').hidden = !D.unpaid.length;
-  $('unpaid').innerHTML = D.unpaid.map((i) => `<tr><td>${esc(i.name)}</td><td>${mLabel(i.month)}</td><td class="small">${esc(i.number)}</td><td class="n"><b>${money(i.total)}</b></td><td><button class="btn sm primary" data-paid="${i.id}">✓ Đã thu</button></td></tr>`).join('');
+  $('unpaid').innerHTML = D.unpaid.map((i) => `<tr><td>${esc(i.name)}</td><td>${mLabel(i.month)}</td><td class="small">${esc(i.number)}</td><td class="n"><b>${money(i.total)}</b></td><td class="small">${i.late ? `<span class="badge b-red">Trễ ${i.late} ngày</span>` : esc(i.due.split('-').reverse().join('/'))}${i.reminders ? `<div class="muted">Đã nhắc ${i.reminders} lần</div>` : ''}</td><td><button class="btn sm primary" data-paid="${i.id}">✓ Đã thu</button></td></tr>`).join('');
   $('plans').innerHTML = D.rows.map((r) => {
     const p = r.plan || { mode: 'none', vat: 0, attach: 1 };
     return `<details class="cl" data-c="${r.clientId}"${r.plan ? '' : ''}><summary><b>${esc(r.name)}</b><span class="small">${how(r.plan)}${r.plan && r.plan.vat ? ` · VAT ${r.plan.vat}%` : ''}</span><span class="btn sm">Sửa</span></summary>
@@ -196,10 +196,10 @@ $('month').onchange = load;
 function fillCfg() {
   const c = D.config;
   $('bin').innerHTML = '<option value="">— Chọn ngân hàng —</option>' + Object.entries(D.banks).sort((a, b) => a[1].localeCompare(b[1])).map(([k, v]) => `<option value="${k}"${c.bin === k ? ' selected' : ''}>${esc(v)}</option>`).join('');
-  $('acc').value = c.account; $('holder').value = c.holder; $('prefix').value = c.prefix; $('dueDays').value = c.dueDays; $('footer').value = c.footer; $('auto').checked = c.auto;
+  $('acc').value = c.account; $('holder').value = c.holder; $('prefix').value = c.prefix; $('dueDays').value = c.dueDays; $('footer').value = c.footer; $('auto').checked = c.auto; $('remind').checked = c.remind;
 }
 $('cfgSave').onclick = async () => {
-  try { const r = await api('/api/billing/config', { bin: $('bin').value, account: $('acc').value, holder: $('holder').value, prefix: $('prefix').value, dueDays: Number($('dueDays').value), footer: $('footer').value, auto: $('auto').checked });
+  try { const r = await api('/api/billing/config', { bin: $('bin').value, account: $('acc').value, holder: $('holder').value, prefix: $('prefix').value, dueDays: Number($('dueDays').value), footer: $('footer').value, auto: $('auto').checked, remind: $('remind').checked });
     D.config = r.config; fillCfg(); $('cfgMsg').innerHTML = '<div class="ok">Đã lưu.</div>'; }
   catch (err) { $('cfgMsg').innerHTML = `<div class="bad">${esc(err.message)}</div>`; }
 };

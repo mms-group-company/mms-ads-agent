@@ -63,6 +63,13 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
         catch (e) { console.error(`[report] ${entry.row.name}: ${e.message}`); rootDb.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run(`report_${entry.row.id}`, 0, e.message, Date.now()); }
       }
     }
+    // 53. Nhắc công nợ (từ 9h sáng)
+    if (billing && vn.getUTCHours() >= 9) {
+      const rootEntry = clients.all().find((e) => !e.row.slug && e.ws);
+      await billing.remindDebts({ now, base: baseUrl(), once,
+        send: (to, mail) => sendMail(smtp(), { to, ...mail }),
+        notify: rootEntry?.ws.telegram.enabled() ? (t) => rootEntry.ws.run(() => rootEntry.ws.telegram.send(t)) : null }).catch((e) => console.error('[debt]', e.message));
+    }
     return sent;
   }
   function start() { const h = setInterval(() => tick().catch(() => {}), 10 * 60_000); h.unref(); return h; }
@@ -70,7 +77,7 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
   function listClients(req) {
     const base = baseUrl(req);
     return clients.all().filter(({ row }) => canSee(req, row.id)).map(({ row, ws }) => {
-      const info = ws.run(() => ({ stats: quickStats(ws.db), ads: enabled.ads, script: ws.adsScript.status().connected, ga4: enabled.ga4, gsc: enabled.gsc }));
+      const info = ws.run(() => ({ stats: quickStats(ws.db), forecast: (() => { try { const f = ws.budget.forecast(); return f.hasData ? { leads: f.cur.leads, cost: f.spend.forecast, cpl: f.cur.cpl, prevLeads: f.prev.leads, plan: f.spend.plan } : null; } catch { return null; } })(), ads: enabled.ads, script: ws.adsScript.status().connected, ga4: enabled.ga4, gsc: enabled.gsc }));
       const err = rootDb.prepare('SELECT message, at FROM sync_log WHERE source = ? ORDER BY id DESC LIMIT 1').get(`report_${row.id}`);
       return { id: row.id, slug: row.slug, name: row.name, website: row.website, isRoot: !row.slug, dashboard: ws.prefix + '/',
         reportLink: link(row, base), reportEmails: row.report_emails, weekly: !!row.report_weekly, monthly: !!row.report_monthly,
@@ -157,7 +164,7 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
       if (p === '/api/clients' && req.method === 'POST') {
         const ws = clients.create(await readJson(req));
         grant(req, ws); // quản lý chỉ được giao vài khách → tự thêm khách vừa tạo vào danh sách của mình
-        return json(res, 200, { ok: true, dashboard: ws.prefix + '/', settings: ws.prefix + '/settings' }), true;
+        return json(res, 200, { ok: true, id: ws.id, dashboard: ws.prefix + '/', settings: ws.prefix + '/settings', onboard: `/status?c=${ws.id}&new=1` }), true;
       }
       const m = /^\/api\/clients\/(\d+)(\/send-report)?$/.exec(p);
       if (m && req.method === 'POST') {

@@ -31,10 +31,12 @@ export function makeBilling({ rootDb, rootSettings, clients, brand = () => ({}) 
       id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER, month TEXT, number TEXT, spend REAL, fee REAL, spend_billed REAL DEFAULT 0,
       adjust REAL DEFAULT 0, adjust_note TEXT, vat_rate REAL DEFAULT 0, vat REAL DEFAULT 0, total REAL, plan TEXT, status TEXT DEFAULT 'draft',
       created_at INTEGER, sent_at INTEGER, paid_at INTEGER, paid_note TEXT, UNIQUE (client_id, month));`);
+  try { rootDb.exec('ALTER TABLE invoices ADD COLUMN reminders INTEGER DEFAULT 0'); } catch { /* đã có */ }
+  try { rootDb.exec('ALTER TABLE invoices ADD COLUMN reminded_at INTEGER'); } catch { /* đã có */ }
 
   function config() {
     let c = {}; try { c = JSON.parse(rootSettings.get('billing.config') || '{}'); } catch { /* mặc định */ }
-    return { bin: c.bin || '', account: c.account || '', holder: c.holder || '', prefix: c.prefix || 'DNTT', dueDays: c.dueDays ?? 7, footer: c.footer || '', auto: c.auto !== false };
+    return { bin: c.bin || '', account: c.account || '', holder: c.holder || '', prefix: c.prefix || 'DNTT', dueDays: c.dueDays ?? 7, footer: c.footer || '', auto: c.auto !== false, remind: c.remind !== false };
   }
   function saveConfig(b) {
     const cur = config(), s = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -46,6 +48,7 @@ export function makeBilling({ rootDb, rootSettings, clients, brand = () => ({}) 
     if (b.dueDays !== undefined) { const n = Number(b.dueDays); if (!Number.isInteger(n) || n < 0 || n > 60) throw new Error('Hạn thanh toán từ 0 đến 60 ngày'); c.dueDays = n; }
     if (b.footer !== undefined) c.footer = s(b.footer, 500);
     if (b.auto !== undefined) c.auto = !!b.auto;
+    if (b.remind !== undefined) c.remind = !!b.remind;
     rootSettings.set({ 'billing.config': JSON.stringify(c) });
     return config();
   }
@@ -203,6 +206,50 @@ ${c.account ? `<div style="margin-top:8px">Chuyển khoản: <b>${esc(BANKS[c.bi
 <a href="/r/${esc(token)}/invoice/${mk}">Xem đề nghị thanh toán${inv.status === 'paid' ? '' : ' & mã QR chuyển khoản'} →</a></div>`;
   }
 
+  // 53. Nhắc công nợ: phiếu "Đã gửi" quá hạn → email nhắc khách sau 1, 7, 14 ngày; Telegram tóm tắt cho chủ mỗi sáng
+  const REMIND_AT = [1, 7, 14];
+  const daysLate = (inv, now = Date.now()) => Math.floor((Date.parse(vnDate(now) + 'T00:00:00Z') - Date.parse(dueDate(inv) + 'T00:00:00Z')) / 86400_000);
+  function overdue(now = Date.now()) {
+    const by = new Map(clients.all().map((e) => [e.row.id, e]));
+    return rootDb.prepare("SELECT * FROM invoices WHERE status = 'sent' AND total > 0 ORDER BY month").all()
+      .map((i) => ({ inv: i, entry: by.get(i.client_id), late: daysLate(i, now) })).filter((x) => x.entry && x.late >= 1);
+  }
+  // Mốc nhắc tiếp theo cần gửi (chỉ gửi 1 email kể cả khi bỏ lỡ nhiều mốc)
+  const dueStage = (x) => { const st = [...REMIND_AT].reverse().find((d) => x.late >= d); return st && (x.inv.reminders || 0) < REMIND_AT.indexOf(st) + 1 ? REMIND_AT.indexOf(st) + 1 : 0; };
+  function reminderMail(inv, entry, link, late) {
+    const b = brand(), c = config(), name = b.name || 'Bộ phận kế toán';
+    const subject = `Nhắc thanh toán phí dịch vụ tháng ${mLabel(inv.month)} — ${entry.row.name}`;
+    const intro = late >= 14 ? `Phiếu đề nghị thanh toán dưới đây đã quá hạn <b>${late} ngày</b>. Kính mong Quý khách sắp xếp thanh toán sớm để dịch vụ không bị gián đoạn.`
+      : `Chúng tôi xin nhắc nhẹ: phiếu đề nghị thanh toán dưới đây đã đến hạn ngày ${dmy(dueDate(inv))}. Nếu Quý khách đã chuyển khoản, xin bỏ qua email này.`;
+    const blk = emailBlock(inv, entry, link);
+    const html = `<!doctype html><html><body style="margin:0;background:#f5f7fa;font:15px/1.55 Arial,sans-serif;color:#1b1f24"><div style="max-width:600px;margin:0 auto;padding:20px 14px">
+<div style="background:#fff;border-radius:12px;padding:22px;border-top:4px solid ${/^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#1f5fd1'}">
+<p style="margin:0 0 10px">Kính gửi <b>${esc(entry.row.name)}</b>,</p><p style="margin:0">${intro}</p>${blk.html}
+<p style="margin:18px 0 0;color:#5f6b7a;font-size:13px">Trân trọng,<br>${esc(name)}${b.phone ? ` · ${esc(b.phone)}` : ''}</p></div></div></body></html>`;
+    const text = `Kính gửi ${entry.row.name},\n${intro.replace(/<[^>]+>/g, '')}\n${blk.text}\n\nTrân trọng,\n${name}${b.phone ? ' · ' + b.phone : ''}`;
+    return { subject, html, text };
+  }
+  // send(to, mail) gửi email; notify(text) gửi Telegram cho chủ. Trả số email đã gửi.
+  async function remindDebts({ now = Date.now(), base = '', send, notify, once }) {
+    const c = config(), list = overdue(now), out = { emailed: [], overdue: list.length };
+    if (c.remind && base && send) {
+      for (const x of list) {
+        const stage = dueStage(x); if (!stage || !x.entry.row.report_emails) continue;
+        try {
+          await send(x.entry.row.report_emails, reminderMail(x.inv, x.entry, `${base}/r/${x.entry.row.report_token}/invoice/${x.inv.month}`, x.late));
+          rootDb.prepare('UPDATE invoices SET reminders = ?, reminded_at = ? WHERE id = ?').run(stage, now, x.inv.id);
+          out.emailed.push(x.inv.id);
+        } catch (e) { rootDb.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run(`debt_${x.entry.row.id}`, 0, e.message.slice(0, 300), now); }
+      }
+    }
+    const remindedOf = (id) => rootDb.prepare('SELECT reminders FROM invoices WHERE id = ?').get(id)?.reminders || 0;
+    if (list.length && notify && once(`debtsum|${vnDate(now)}`)) {
+      const sum = list.reduce((a, x) => a + x.inv.total, 0);
+      await notify(`💵 <b>Công nợ quá hạn: ${list.length} phiếu · ${money(sum)}</b>\n${list.slice(0, 15).map((x) => `• ${esc(x.entry.row.name)} — tháng ${mLabel(x.inv.month)}: ${money(x.inv.total)} (trễ ${x.late} ngày${remindedOf(x.inv.id) ? `, đã nhắc khách ${remindedOf(x.inv.id)} lần` : ''})`).join('\n')}${list.length > 15 ? `\n… và ${list.length - 15} phiếu khác` : ''}${base ? `\n<a href="${base}/billing">Mở trang Phí dịch vụ</a>` : ''}`).catch(() => {});
+    }
+    return out;
+  }
+
   function list(mk) {
     const names = new Map(clients.all().map((e) => [e.row.id, e]));
     const plans = rootDb.prepare('SELECT * FROM billing_plans').all();
@@ -211,7 +258,7 @@ ${c.account ? `<div style="margin-top:8px">Chuyển khoản: <b>${esc(BANKS[c.bi
       plan: plans.find((p) => p.client_id === e.row.id) || null, invoice: invs.find((i) => i.client_id === e.row.id) || null }));
     const sum = (f) => invs.reduce((a, i) => a + f(i), 0);
     const unpaid = rootDb.prepare("SELECT * FROM invoices WHERE status = 'sent' ORDER BY month").all().filter((i) => names.has(i.client_id))
-      .map((i) => ({ ...i, name: names.get(i.client_id).row.name }));
+      .map((i) => ({ ...i, name: names.get(i.client_id).row.name, due: dueDate(i), late: Math.max(0, daysLate(i)) }));
     return { month: mk, rows, totals: { invoiced: sum((i) => i.total), fees: sum((i) => i.fee + (i.adjust || 0)), paid: sum((i) => (i.status === 'paid' ? i.total : 0)), count: invs.length },
       unpaid, config: config(), banks: BANKS, modes: MODES, status: STATUS };
   }
@@ -252,5 +299,5 @@ ${c.account ? `<div style="margin-top:8px">Chuyển khoản: <b>${esc(BANKS[c.bi
     return json(res, 404, { error: 'not found' }), true;
   }
 
-  return { handle, reportBlock, config, saveConfig, planOf, savePlan, generate, generateAll, update, list, forMonthlyReport, invoicePage, calcFee };
+  return { handle, reportBlock, config, saveConfig, planOf, savePlan, generate, generateAll, update, list, forMonthlyReport, invoicePage, calcFee, overdue, remindDebts, reminderMail };
 }

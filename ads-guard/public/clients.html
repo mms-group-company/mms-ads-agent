@@ -54,7 +54,7 @@
 <body>
 <header>
   <h1>🏢 Khách hàng</h1>
-  <div class="row"><span class="muted small" id="meName"></span><a class="btn sm" href="/tasks">📋 Việc cần làm</a><a class="btn sm" href="/billing" id="billLink">💵 Phí dịch vụ</a><a class="btn sm" href="/team" id="teamLink">👥 Nhân viên & phân quyền</a><button class="btn sm" id="logout">Đăng xuất</button></div>
+  <div class="row"><span class="muted small" id="meName"></span><a class="btn sm" href="/status">🩺 Kiểm tra hệ thống</a><a class="btn sm" href="/audits">🔍 Audit khách tiềm năng</a><a class="btn sm" href="/tasks">📋 Việc cần làm</a><a class="btn sm" href="/billing" id="billLink">💵 Phí dịch vụ</a><a class="btn sm" href="/team" id="teamLink">👥 Nhân viên & phân quyền</a><button class="btn sm" id="logout">Đăng xuất</button></div>
 </header>
 <main>
   <section class="card">
@@ -167,6 +167,7 @@ function card(c) {
       ${stat('Chi phí / lead', s.cpl ? money(s.cpl) : '–')}${stat('Chuyển đổi Ads', nf.format(Math.round(s.conv * 10) / 10))}
       ${stat('Doanh thu chốt', money(s.revenue))}${stat('Click nghi ảo', pct(s.suspiciousRate))}
     </div>
+    ${c.forecast ? `<div class="small" style="margin-top:8px">📈 Dự báo cuối tháng: <b>${nf.format(c.forecast.leads)} lead</b>${c.forecast.prevLeads ? ` <span class="muted">(tháng trước ${nf.format(c.forecast.prevLeads)})</span>` : ''} · chi <b>${money(c.forecast.cost)}</b>${c.forecast.plan ? ` / ${money(c.forecast.plan)} kế hoạch` : ''}${c.forecast.cpl ? ` · ${money(c.forecast.cpl)}/lead` : ''} <a href="${esc(c.dashboard)}optimize#ngan-sach">Chi tiết</a></div>` : ''}
     <div data-bench></div>
     <details class="rep"><summary class="small">Báo cáo cho khách: ${c.reportEmails ? `gửi ${[c.weekly && 'hằng tuần', c.monthly && 'hằng tháng'].filter(Boolean).join(' + ') || '(đang tắt)'} tới ${esc(c.reportEmails)}` : 'chưa có email nhận'}</summary>
       ${c.reportError ? `<div class="err">Lần gửi gần nhất bị lỗi: ${esc(c.reportError)}</div>` : ''}
@@ -207,7 +208,7 @@ $('#list').addEventListener('click', (e) => {
 $('#archived').addEventListener('click', (e) => { const id = e.target.dataset.restore; if (id) busy(e.target, async () => { await api(`/api/clients/${id}`, { archived: false }); load(); }); });
 $('#addBtn').onclick = (e) => busy(e.target, async () => {
   const r = await api('/api/clients', { name: $('#newName').value, website: $('#newSite').value });
-  location.href = r.settings; // sang cài đặt của khách mới: gắn mã, chọn GA4, Ads…
+  location.href = r.onboard || r.settings; // sang các bước nhận khách mới: gắn mã, Ads, Telegram, ngành, phí, người phụ trách…
 });
 
 // ----- Thương hiệu & email -----

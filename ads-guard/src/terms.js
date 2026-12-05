@@ -9,7 +9,7 @@ export const JUNK_WORDS = [
 ];
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
-const junkOf = (term) => JUNK_WORDS.find((w) => new RegExp(`(^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(term));
+export const junkOf = (term) => JUNK_WORDS.find((w) => new RegExp(`(^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(term));
 
 // range: khoảng ngày (mặc định 30 ngày). Có dữ liệu theo ngày thì lọc đúng khoảng; chưa có (Script cũ) thì dùng bảng tổng 30 ngày.
 export function wastedTerms(db, range = 30) {

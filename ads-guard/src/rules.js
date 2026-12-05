@@ -3,6 +3,7 @@
 import { config, enabled } from './config.js';
 import * as g from './google.js';
 import { inventoryAt, normKw, placementCriterion } from './inventory.js';
+import { wastedTerms } from './terms.js';
 
 const DAY = 86400_000;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
@@ -14,7 +15,7 @@ const weekKey = (now) => { const d = new Date(now + 7 * 3600_000); const day = (
 
 export const MODES = { off: 'Tắt', suggest: 'Đề xuất, chờ duyệt', auto: 'Tự động làm' };
 export const KIND_LABEL = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch',
-  add_keyword: 'Thêm từ khóa đang ra đơn', add_rsa: 'Tạo mẫu quảng cáo mới (tạm dừng)', exclude_placement: 'Loại trừ vị trí đặt quảng cáo rác', exclude_location: 'Loại trừ vùng ngoài khu vực bán hàng' };
+  add_keyword: 'Thêm từ khóa đang ra đơn', add_rsa: 'Tạo mẫu quảng cáo mới (tạm dừng)', exclude_placement: 'Loại trừ vị trí đặt quảng cáo rác', exclude_location: 'Loại trừ vùng ngoài khu vực bán hàng', negative: 'Thêm từ khóa phủ định (cụm từ lãng phí)' };
 // Các việc cần Google Ads Script bản 7 trở lên
 export const SCRIPT7_KINDS = ['add_keyword', 'add_rsa', 'exclude_placement', 'exclude_location'];
 export const DEVICE_LABEL = { MOBILE: 'Điện thoại', DESKTOP: 'Máy tính', TABLET: 'Máy tính bảng' };
@@ -29,6 +30,9 @@ export const DEFAULT_RULES = {
   harvest: { mode: 'suggest', days: 30, minConv: 2, match: 'PHRASE' },        // cụm từ ra đơn chưa là từ khóa → thêm từ khóa
   placement: { mode: 'suggest', minCost: 100000, minClicks: 30, ctr: 8 },      // vị trí Display/Video/PMax rác → loại trừ
   geo: { mode: 'suggest', area: '', minCost: 100000 },                         // vùng ngoài khu vực bán hàng → loại trừ
+  waste: { mode: 'suggest', minCost: 150000, maxItems: 10 },                  // cụm từ tìm kiếm tốn tiền 0 chuyển đổi → phủ định khớp chính xác
+  // 58. Giới hạn an toàn cho chế độ "Tự động làm": vượt giới hạn thì chuyển thành đề xuất chờ duyệt
+  guard: { stop: false, maxPerDay: 5, maxBudgetUp: 30, protect: '' },
 };
 
 export function readRules(settings) {
@@ -58,6 +62,9 @@ export function validateRules(body) {
   if (body.placement) r.placement = { mode: mode(body.placement.mode), minCost: num(body.placement.minCost || 0, 10000, 1e10, 'Chi phí tối thiểu'),
     minClicks: num(body.placement.minClicks, 5, 10000, 'Số click tối thiểu'), ctr: num(body.placement.ctr, 2, 50, 'Tỷ lệ click') };
   if (body.geo) r.geo = { mode: mode(body.geo.mode), area: String(body.geo.area || '').replace(/[\r\n]+/g, ', ').slice(0, 500), minCost: num(body.geo.minCost || 0, 10000, 1e10, 'Chi phí tối thiểu') };
+  if (body.waste) r.waste = { mode: mode(body.waste.mode), minCost: num(body.waste.minCost || 0, 10000, 1e10, 'Chi phí tối thiểu'), maxItems: num(body.waste.maxItems, 1, 50, 'Số cụm từ mỗi lần') };
+  if (body.guard) r.guard = { stop: body.guard.stop === true || body.guard.stop === 'true', maxPerDay: num(body.guard.maxPerDay, 0, 100, 'Số thao tác tự động mỗi ngày'),
+    maxBudgetUp: num(body.guard.maxBudgetUp, 0, 200, 'Mức tăng ngân sách tối đa'), protect: String(body.guard.protect || '').replace(/[\r\n]+/g, ', ').slice(0, 1000) };
   return r;
 }
 
@@ -86,13 +93,35 @@ const VN = '2704';
 const JUNK_APP = /game|puzzle|casino|slot|vpn|wallpaper|flashlight|cleaner|booster|launcher|keyboard|emoji|sticker|horoscope|ringtone|coloring|kids|solitaire|sudoku|bubble|piano|tiles/i;
 const pickTerm = (t) => t.length <= 80 && t.split(' ').length <= 10 && !/\d{7,}|@/.test(t.replace(/[\s.-]/g, ''));
 
-export function makeRules({ db, settings, adsScript }) {
+export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
   const getCfg = () => readRules(settings);
   const insert = db.prepare(`INSERT OR IGNORE INTO rule_actions (rule, kind, campaign_id, campaign_name, params, reason, dedupe, status, auto, created_at, decided_at, resume_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
 
+  // 58. Kiểm tra giới hạn trước khi tự làm. Trả lý do chặn (→ chuyển thành chờ duyệt) hoặc null.
+  const dayStart = (now) => Date.parse(vnDate(now) + 'T00:00:00+07:00');
+  function guardBlock(a, now) {
+    const gc = getCfg().guard;
+    if (gc.stop) return 'đang bật "Dừng mọi thao tác tự động"';
+    const prot = String(gc.protect || '').split(/[,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const name = String(a.campaign_name || '').toLowerCase();
+    if (a.campaign_id && prot.some((x) => x === String(a.campaign_id) || (x.length >= 3 && name.includes(x)))) return `chiến dịch "${a.campaign_name}" nằm trong danh sách không cho tự động`;
+    const n = db.prepare('SELECT COUNT(*) n FROM rule_actions WHERE auto = 1 AND created_at >= ?').get(dayStart(now)).n;
+    if (n >= gc.maxPerDay) return `hôm nay đã tự làm đủ ${gc.maxPerDay} thao tác (giới hạn mỗi ngày)`;
+    if (a.kind === 'budget') {
+      const latest = db.prepare('SELECT MAX(date) d FROM ads_daily').get().d;
+      const total = latest ? db.prepare("SELECT COALESCE(SUM(budget),0) b FROM ads_daily WHERE date = ? AND status = 'ENABLED'").get(latest).b : 0;
+      const done = db.prepare("SELECT params FROM rule_actions WHERE auto = 1 AND kind = 'budget' AND created_at >= ? AND status IN ('approved','done')").all(dayStart(now))
+        .reduce((x, r) => { const p = JSON.parse(r.params || '{}'); return x + Math.max(0, (p.amount || 0) - (p.from || 0)); }, 0);
+      const add = Math.max(0, (a.params?.amount || 0) - (a.params?.from || 0));
+      if (total > 0 && done + add > total * gc.maxBudgetUp / 100) return `tổng ngân sách tăng tự động hôm nay sẽ vượt ${gc.maxBudgetUp}% ngân sách ngày của tài khoản`;
+    }
+    return null;
+  }
+
   function propose(mode, a, now) {
-    const auto = mode === 'auto';
+    let auto = mode === 'auto';
+    if (auto) { const why = guardBlock(a, now); if (why) { auto = false; a = { ...a, reason: `${a.reason} ⚠️ Không tự làm vì ${why} — chờ Sếp duyệt.` }; } }
     const r = insert.run(a.rule, a.kind, a.campaign_id || '', a.campaign_name || '', JSON.stringify(a.params || {}), a.reason, a.dedupe,
       auto ? 'approved' : 'pending', auto ? 1 : 0, now, auto ? now : null, a.resume_at || null);
     return r.changes ? Number(r.lastInsertRowid) : null;
@@ -452,7 +481,7 @@ export function makeRules({ db, settings, adsScript }) {
 
   async function runApproved() {
     if (!viaApi()) return;
-    const rows = db.prepare("SELECT * FROM rule_actions WHERE status = 'approved' ORDER BY id LIMIT 20").all();
+    const rows = db.prepare("SELECT * FROM rule_actions WHERE status = 'approved' AND kind != 'negative' ORDER BY id LIMIT 20").all();
     for (const a of rows) {
       try { const r = await execute(a); markResult(a.id, r.ok, r.message, Date.now(), r.campaigns); } catch (e) { markResult(a.id, false, e.message); }
     }
@@ -480,6 +509,7 @@ export function makeRules({ db, settings, adsScript }) {
       return { ok: false, status: 'expired', message: 'Đề xuất đã hết hạn (sang ngày mới)' };
     }
     db.prepare("UPDATE rule_actions SET status = 'approved', decided_at = ? WHERE id = ?").run(now, id);
+    if (a.kind === 'negative') { flushNegatives(now); onNegatives(); const r = db.prepare('SELECT result FROM rule_actions WHERE id = ?').get(id); return { ok: true, status: 'done', message: r.result }; }
     if (viaApi()) {
       await runApproved();
       const r = db.prepare('SELECT status, result FROM rule_actions WHERE id = ?').get(id);
@@ -500,20 +530,50 @@ export function makeRules({ db, settings, adsScript }) {
     }
   }
 
+  // ---------- 9. Cụm từ tìm kiếm lãng phí → phủ định khớp chính xác ----------
+  function checkWaste(rc, now) {
+    if (rc.mode === 'off') return [];
+    const wt = wastedTerms(db, 30);
+    const by = new Map();
+    for (const t of wt.terms.filter((x) => x.cost >= rc.minCost || x.junk).slice(0, rc.maxItems)) {
+      if (db.prepare("SELECT 1 FROM rule_actions WHERE kind = 'negative' AND status IN ('pending','approved') AND params LIKE ?").get(`%${JSON.stringify(t.term).slice(1, -1)}%`)) continue;
+      const g = by.get(t.campaign_id) || { name: t.campaign_name, items: [] }; g.items.push({ text: t.term, cost: Math.round(t.cost), clicks: t.clicks, reason: t.reason }); by.set(t.campaign_id, g);
+    }
+    const ids = [];
+    for (const [cid, g] of by) {
+      const total = g.items.reduce((a, x) => a + x.cost, 0);
+      const id = propose(rc.mode, { rule: 'waste', kind: 'negative', campaign_id: cid, campaign_name: g.name, params: { items: g.items },
+        reason: `${g.items.length} cụm từ khách gõ tìm tốn ${money(total)} trong 30 ngày mà 0 chuyển đổi. Thêm làm từ khóa phủ định (khớp chính xác) để không tốn tiền tiếp.`,
+        dedupe: `waste|${cid}|${g.items.map((x) => x.text).sort().join('|').slice(0, 300)}` }, now);
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+  // Phủ định đã duyệt → đưa vào hàng chờ phủ định (API / Script đẩy lên như phủ định thêm tay)
+  function flushNegatives(now = Date.now()) {
+    for (const a of db.prepare("SELECT * FROM rule_actions WHERE kind = 'negative' AND status = 'approved'").all()) {
+      const items = JSON.parse(a.params || '{}').items || [];
+      const ins = db.prepare("INSERT OR IGNORE INTO neg_queue (campaign_id, campaign_name, text, match_type, status, created_at) VALUES (?,?,?,'EXACT','approved',?)");
+      let n = 0; for (const x of items) n += ins.run(a.campaign_id, a.campaign_name, x.text, now).changes;
+      finish.run('done', `Đã đưa ${n} từ phủ định vào hàng chờ — ${viaApi() ? 'đẩy lên Google Ads ngay' : 'Google Ads Script đẩy lên trong lần chạy tới'}`, now, a.id);
+    }
+  }
+
   async function tick(now = Date.now()) {
     housekeeping(now);
     const rc = getCfg();
     const goldenOn = rc.golden.mode !== 'off';
     const ids = [...checkCpa(rc.cpa, now), ...checkOverspend(rc.overspend, now), ...checkFraud(rc.fraud, now, goldenOn),
       ...checkScale(rc.scale, rc.cpa, now), ...checkGolden(rc.golden, rc.fraud, now),
-      ...checkHarvest(rc.harvest, now), ...checkPlacements(rc.placement, now), ...checkGeo(rc.geo, now)];
+      ...checkHarvest(rc.harvest, now), ...checkPlacements(rc.placement, now), ...checkGeo(rc.geo, now), ...checkWaste(rc.waste, now)];
+    flushNegatives(now); onNegatives();
     await runApproved();
     return ids;
   }
 
   // ---------- Cho Google Ads Script ----------
   function scriptQueue() {
-    return db.prepare("SELECT id, kind, campaign_id, params FROM rule_actions WHERE status = 'approved' ORDER BY id LIMIT 50").all()
+    return db.prepare("SELECT id, kind, campaign_id, params FROM rule_actions WHERE status = 'approved' AND kind != 'negative' ORDER BY id LIMIT 50").all()
       .map((a) => { const p = JSON.parse(a.params || '{}'); return { ...a, params: a.kind === 'schedule_bid' ? { ...p, owned: owned() } : p }; });
   }
 
@@ -523,6 +583,7 @@ export function makeRules({ db, settings, adsScript }) {
       config: getCfg(), modes: MODES, note: waitingNote(), viaApi: viaApi(), scriptReady: scriptReady(),
       pending: db.prepare("SELECT * FROM rule_actions WHERE status IN ('pending','approved') ORDER BY id DESC").all().map(parse),
       history: db.prepare("SELECT * FROM rule_actions WHERE status NOT IN ('pending','approved') ORDER BY COALESCE(done_at, decided_at, created_at) DESC LIMIT 50").all().map(parse),
+      autoToday: db.prepare('SELECT COUNT(*) n FROM rule_actions WHERE auto = 1 AND created_at >= ?').get(dayStart(Date.now())).n,
       fraud: (() => { const s = fraudStats(getCfg().fraud.days, Date.now()); return { n: s.n, bad: s.bad, rate: s.rate }; })(),
       inventory: Object.fromEntries(db.prepare('SELECT kind, at FROM inventory_meta').all().map((r) => [r.kind, r.at])),
       scriptVersion: adsScript.status().version,

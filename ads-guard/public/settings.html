@@ -316,6 +316,29 @@
     <div class="msg" id="tgMsg"></div>
   </section>
 
+  <!-- 56. ZALO -->
+  <section class="card" id="sec-zalo">
+    <h2>💬 Zalo OA — nhắn khách & báo sale qua Zalo</h2>
+    <p class="desc">Dùng <b>tin ZNS</b> của Zalo OA doanh nghiệp: tin mẫu được Zalo duyệt, gửi thẳng tới số điện thoại (khách không cần quan tâm OA). Phí do Zalo tính theo từng tin (khoảng 200–300 ₫/tin).</p>
+    <details id="zHelp"><summary class="small">Cách lấy thông tin (làm 1 lần)</summary>
+      <ol class="steps small">
+        <li>Có <b>Zalo OA</b> đã xác thực của doanh nghiệp, nạp tiền ZNS tại <a href="https://account.zalo.cloud" target="_blank" rel="noopener">account.zalo.cloud</a>.</li>
+        <li>Tạo mẫu tin tại <b>ZNS → Quản lý mẫu</b>, ví dụ mẫu xác nhận: <i>"Chào &lt;customer_name&gt;, &lt;company&gt; đã nhận yêu cầu của anh/chị và sẽ gọi lại trong ít phút."</i>. Chờ Zalo duyệt → ghi lại <b>Template ID</b> và tên các tham số.</li>
+        <li>Vào <a href="https://developers.zalo.me" target="_blank" rel="noopener">developers.zalo.me</a> → tạo ứng dụng, liên kết OA → lấy <b>App ID</b>, <b>Secret key</b>; mục <i>Official Account → Tạo mã truy cập</i> → lấy <b>Refresh token</b>.</li>
+        <li>Dán vào ô bên dưới (hệ thống tự gia hạn token, không cần làm lại).</li>
+      </ol></details>
+    <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
+      <div><label>App ID</label><input id="zApp" inputmode="numeric" autocomplete="off"></div>
+      <div><label>Secret key <span class="muted small" id="zSecState"></span></label><input id="zSecret" type="password" autocomplete="off" placeholder="Để trống nếu không đổi"></div>
+      <div><label>Refresh token <span class="muted small" id="zTokState"></span></label><input id="zToken" type="password" autocomplete="off" placeholder="Để trống nếu không đổi"></div>
+    </div>
+    <div id="zKinds"></div>
+    <p class="small muted">Tham số: mỗi dòng <code>ten_tham_so = nội dung</code>, dùng được: <span id="zVars"></span>. Tên tham số phải đúng như trong mẫu Zalo.</p>
+    <div class="row"><button class="btn primary" id="zSave">Lưu</button><button class="btn sm" id="zOff" hidden>Ngắt kết nối Zalo</button></div>
+    <div class="msg" id="zMsg"></div>
+    <div id="zRecent" class="small"></div>
+  </section>
+
   <!-- 8. MONITOR -->
   <section class="card" id="sec-monitor">
     <h2><span class="num">8</span> Giám sát website & tracking</h2>
@@ -695,6 +718,33 @@ $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: '
   loaders.ga4(); loaders.gsc(); loaders.ads(); loadBackup();
   if (S.tracking.sites.length) $('#checkTracking').click();
 })();
+
+// ----- 56. Zalo -----
+const ZK = { lead: ['Nhắn xác nhận cho khách vừa để lại thông tin', 'customer_name = {ten}\ncompany = {cong_ty}'], sale: ['Báo lead mới cho sale được chia (cần số Zalo của sale ở Chuyển đổi → Sale)', 'customer_name = {ten}\nphone = {sdt}\nnote = {nhu_cau}'] };
+function renderZalo(z) {
+  $('#zApp').value = z.appId; $('#zSecState').textContent = z.hasSecret ? '(đã lưu)' : ''; $('#zTokState').textContent = z.hasToken ? '(đã lưu)' : '';
+  $('#zOff').hidden = !z.connected;
+  $('#zVars').innerHTML = Object.entries(z.vars).map(([k, v]) => `<code title="${esc(v)}">{${k}}</code>`).join(' ');
+  $('#zKinds').innerHTML = Object.entries(ZK).map(([k, [label, ph]]) => `<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px" data-z="${k}">
+    <label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--text);font-weight:600"><input type="checkbox" class="zOn" ${z[k].on ? 'checked' : ''}> ${label}</label>
+    <div style="display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:8px;margin-top:8px"><input class="zTpl" placeholder="Template ID" inputmode="numeric" value="${esc(z[k].template)}"><textarea class="zPar" rows="3" placeholder="${esc(ph)}">${esc(z[k].params)}</textarea></div>
+    <div class="row" style="margin-top:6px"><input class="zPhone" placeholder="Số nhận tin thử" inputmode="tel" style="max-width:200px"><button class="btn sm zTest">Gửi tin thử</button>
+    ${z.stats[k] ? `<span class="muted small">30 ngày: ${z.stats[k].sent} tin đã gửi${z.stats[k].failed ? `, <b style="color:var(--red)">${z.stats[k].failed} lỗi</b>` : ''}</span>` : ''}</div></div>`).join('');
+  const bad = z.recent.filter((r) => !r.ok && r.error);
+  $('#zRecent').innerHTML = bad.length ? `<div class="bad" style="margin-top:8px">Lỗi gần nhất: ${esc(bad[0].error)}</div>` : '';
+}
+const zBody = () => Object.fromEntries(Object.keys(ZK).map((k) => { const b = document.querySelector(`[data-z=${k}]`); return [k, { on: b.querySelector('.zOn').checked, template: b.querySelector('.zTpl').value, params: b.querySelector('.zPar').value }]; }));
+$('#zSave').onclick = (e) => busy(e.target, async () => {
+  try { renderZalo(await api('/api/zalo', { appId: $('#zApp').value, secretKey: $('#zSecret').value, refreshToken: $('#zToken').value, ...zBody() }));
+    $('#zSecret').value = ''; $('#zToken').value = ''; msg('#zMsg', 'ok', 'Đã lưu cài đặt Zalo'); } catch (err) { msg('#zMsg', 'bad', err.message); }
+});
+$('#zOff').onclick = (e) => { if (confirm('Ngắt kết nối Zalo OA? Sẽ ngừng gửi tin Zalo.')) busy(e.target, async () => renderZalo(await api('/api/zalo/disconnect', {}))); };
+$('#zKinds').addEventListener('click', (e) => {
+  const b = e.target.closest('.zTest'); if (!b) return;
+  const box = b.closest('[data-z]');
+  busy(b, async () => { try { await api('/api/zalo', zBody()); const r = await api('/api/zalo/test', { kind: box.dataset.z, phone: box.querySelector('.zPhone').value }); msg('#zMsg', 'ok', r.message); } catch (err) { msg('#zMsg', 'bad', err.message); } });
+});
+api('/api/zalo').then(renderZalo).catch(() => { $('#sec-zalo').hidden = true; });
 </script>
 </body>
 </html>

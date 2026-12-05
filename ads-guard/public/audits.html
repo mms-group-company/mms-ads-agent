@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit khách tiềm năng</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8; --accent: #2f6fdf;
+    --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831; --accent: #6b9cff;
+      --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 16px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+  input[type=checkbox], input[type=radio] { width: auto; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger { color: var(--red); }
+  .btn.sm { padding: 4px 10px; font-size: 13px; font-weight: 500; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--muted); }
+  .b-green { background: var(--green-bg); color: var(--green); } .b-red { background: var(--red-bg); color: var(--red); } .b-blue { background: var(--blue-bg); color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 14px; }
+  .chk { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; } .chk label { display: inline-flex; gap: 6px; align-items: center; margin: 0; color: var(--text); font-size: 14px; }
+  .ok { background: var(--green-bg); color: var(--green); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .warn { background: var(--amber-bg); color: var(--amber); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .info { background: var(--blue-bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .msg:empty { display: none; } .msg { margin-top: 10px; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
+  .b-amber { background: var(--amber-bg); color: var(--amber); }
+  .n { text-align: right; white-space: nowrap; }
+  ol.guide { margin: 6px 0 0; padding-left: 20px; font-size: 14px; } ol.guide li { margin: 3px 0; }
+  .files { margin-top: 6px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔍 Audit tài khoản khách tiềm năng</h1>
+  <div class="row" style="margin:0"><a class="btn sm" href="/clients">← Danh sách khách hàng</a></div>
+</header>
+<main>
+  <section class="card">
+    <h2>Tạo báo cáo audit mới</h2>
+    <div class="muted small">Xin khách tiềm năng tải 1–3 báo cáo từ Google Ads của họ (hoặc họ cấp quyền xem để Sếp tự tải), tải lên đây → hệ thống chấm điểm, tính tiền lãng phí và cách sửa, tạo trang báo cáo có logo agency để gửi khách hoặc in PDF.</div>
+    <div class="info" style="margin-top:10px"><b>Cách tải báo cáo từ Google Ads</b> (chọn khoảng thời gian, ví dụ 30 ngày qua, rồi bấm biểu tượng ⬇ Tải xuống → CSV):
+      <ol class="guide">
+        <li><b>Chiến dịch</b>: menu Chiến dịch → bảng chiến dịch. Nên thêm cột "Tỷ lệ hiển thị bị mất (ngân sách)" và "(xếp hạng)".</li>
+        <li><b>Từ khóa</b>: Từ khóa → Từ khóa tìm kiếm. Nên thêm cột "Điểm chất lượng".</li>
+        <li><b>Cụm từ tìm kiếm</b>: Từ khóa → Cụm từ tìm kiếm (quan trọng nhất để tìm tiền lãng phí).</li>
+      </ol>
+      <div class="small muted" style="margin-top:4px">Nhận cả file tiếng Việt và tiếng Anh. Hệ thống chỉ lưu kết quả phân tích, không lưu file gốc.</div></div>
+    <div class="grid2">
+      <div><label>Tên doanh nghiệp *</label><input id="aName" maxlength="100" placeholder="vd: Nha khoa Ánh Dương"></div>
+      <div><label>Website</label><input id="aSite" maxlength="200" placeholder="nhakhoaanhduong.vn"></div>
+      <div><label>Số ngày của báo cáo</label><input id="aDays" type="number" min="7" max="365" value="30"></div>
+      <div><label>File báo cáo CSV (chọn nhiều file) *</label><input id="aFiles" type="file" accept=".csv,.tsv,.txt" multiple></div>
+    </div>
+    <label>Nhận xét của chuyên viên (hiện trên báo cáo, không bắt buộc)</label><textarea id="aNote" rows="3" maxlength="1000"></textarea>
+    <div class="row"><button class="btn primary" id="aGo">Phân tích & tạo báo cáo</button><span class="msg small" id="aMsg"></span></div>
+  </section>
+  <section class="card">
+    <h2>Báo cáo đã tạo</h2>
+    <div class="tbl"><table><thead><tr><th>Doanh nghiệp</th><th class="n">Điểm</th><th class="n">Chi phí</th><th class="n">Lãng phí/tháng</th><th>Ngày</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(v || 0)) + ' ₫';
+const toast = (t) => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (e.style.display = 'none'), 3500); };
+async function api(u, b) {
+  const r = await fetch(u, b ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) } : {});
+  if (r.status === 401) { location.href = '/login?next=/audits'; throw new Error('Cần đăng nhập'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+  return j;
+}
+const b64 = (buf) => { let s = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
+async function load() {
+  const d = await api('/api/audits');
+  $('#list').innerHTML = d.items.map((a) => `<tr><td><b>${esc(a.name)}</b>${a.website ? `<div class="small muted">${esc(a.website)}</div>` : ''}</td>
+    <td class="n"><span class="badge ${a.score >= 80 ? 'b-green' : a.score >= 60 ? 'b-amber' : 'b-red'}">${a.score}/100</span></td><td class="n">${money(a.cost)}</td><td class="n"><b>${money(a.waste)}</b></td>
+    <td class="small">${new Date(a.createdAt).toLocaleDateString('vi-VN')}<div class="muted">${esc(a.createdBy)}</div></td>
+    <td><div class="row" style="margin:0"><a class="btn sm primary" href="${esc(a.link)}" target="_blank">Xem / in PDF</a><button class="btn sm" data-copy="${esc(a.link)}">Copy link</button><button class="btn sm danger" data-del="${a.id}">Xoá</button></div></td></tr>`).join('')
+    || '<tr><td colspan="6" class="muted">Chưa có báo cáo nào.</td></tr>';
+}
+$('#aGo').onclick = async (e) => {
+  const fs = [...$('#aFiles').files];
+  if (!fs.length) return toast('Chọn file báo cáo CSV');
+  e.target.disabled = true; $('#aMsg').textContent = 'Đang phân tích…';
+  try {
+    const files = await Promise.all(fs.slice(0, 6).map(async (f) => ({ name: f.name, data: b64(await f.arrayBuffer()) })));
+    const r = await api('/api/audits', { name: $('#aName').value, website: $('#aSite').value, days: Number($('#aDays').value), note: $('#aNote').value, files });
+    $('#aMsg').textContent = '';
+    toast(`Xong: ${r.audit.result.score}/100 điểm`);
+    ['#aName', '#aSite', '#aNote', '#aFiles'].forEach((s) => ($(s).value = ''));
+    window.open(r.audit.link, '_blank');
+    load();
+  } catch (err) { $('#aMsg').textContent = ''; toast(err.message); } finally { e.target.disabled = false; }
+};
+document.addEventListener('click', async (e) => {
+  const c = e.target.closest('[data-copy]');
+  if (c) { const u = location.origin + c.dataset.copy; try { await navigator.clipboard.writeText(u); toast('Đã copy link'); } catch { prompt('Link báo cáo', u); } return; }
+  const d = e.target.closest('[data-del]');
+  if (d && confirm('Xoá báo cáo này? Link đã gửi khách sẽ không mở được nữa.')) { try { await api(`/api/audits/${d.dataset.del}/delete`, {}); load(); } catch (err) { toast(err.message); } }
+});
+load().catch((err) => toast(err.message));
+</script>
+</body>
+</html>

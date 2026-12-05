@@ -24,6 +24,7 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
     const page = homePage(u);
     const ws = wsList(u)[0];
     if (u.mustChange || u.needs2fa) return '/team';
+    if (page === '/portal') return page;
     return page && ws ? ws.prefix + page : '/team';
   }
 
@@ -52,6 +53,8 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
       if (path.startsWith('/api/')) return json(res, 403, { error: 'Cần bật đăng nhập 2 lớp trước khi làm việc (vào Tài khoản của tôi)', code: '2FA_SETUP' }), true;
       return redirect(res, '/team#2fa'), true;
     }
+    const only = ROLES[u.role]?.only; // vai trò chỉ được vào vài đường dẫn (khách hàng)
+    if (only && !only.some((x) => path === x || path.startsWith(x + '/'))) return deny(req, res, u, path);
     if (wsId != null && !canWs(u, wsId)) return deny(req, res, u, path, 'Tài khoản của bạn không được giao khách hàng này');
     if (!can(u, perm)) return deny(req, res, u, path);
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') audit(u, wsId ?? null, req, path);

@@ -172,6 +172,20 @@
           <p class="muted small" style="margin:6px 0 0">Tính theo nơi người xem <b>đang ở</b>. Để trống khu vực: chỉ chặn click từ nước ngoài. Không bao giờ loại trừ cả nước Việt Nam; nếu phần lớn chi phí của chiến dịch nằm "ngoài vùng" thì không đề xuất (nhiều khả năng nhập sai khu vực). <span class="needs7"></span></p>
           <details class="small" style="margin-top:6px"><summary>Xem trước vùng ngoài khu vực</summary><div id="geoPreview" style="margin-top:6px"></div></details>
         </div>
+        <div class="rule">
+          <div class="head"><h3>9. Cụm từ tìm kiếm lãng phí → thêm từ khóa phủ định</h3><select data-r="waste.mode"></select></div>
+          <label>Cụm từ tốn ≥ <input class="money" type="text" inputmode="numeric" data-r="waste.minCost"> ₫ (và ≥ 1,5 lần chi phí/chuyển đổi trung bình) mà 0 chuyển đổi trong 30 ngày</label>
+          <label>Tối đa <input type="number" data-r="waste.maxItems" min="1" max="50" style="width:70px"> cụm từ mỗi lần</label>
+          <p class="muted small" style="margin:6px 0 0">Cụm từ chứa chữ thường không có ý định mua (miễn phí, tuyển dụng, là gì…) cũng được đề xuất dù tốn ít. Thêm phủ định <b>khớp chính xác</b> vào đúng chiến dịch — không chặn nhầm từ khóa khác.</p>
+        </div>
+      </div>
+      <div class="rule" style="margin-top:12px;border-color:var(--amber)">
+        <div class="head"><h3>🛡️ Giới hạn cho chế độ "Tự động làm"</h3><span class="muted small" id="autoToday"></span></div>
+        <label class="row" style="gap:6px"><input type="checkbox" data-r="guard.stop"> <b>Dừng mọi thao tác tự động</b> (khẩn cấp — mọi việc chuyển thành đề xuất chờ duyệt)</label>
+        <label>Tối đa <input type="number" data-r="guard.maxPerDay" min="0" max="100" style="width:70px"> thao tác tự động mỗi ngày</label>
+        <label>Tổng ngân sách tăng tự động mỗi ngày không quá <input type="number" data-r="guard.maxBudgetUp" min="0" max="200" style="width:70px"> % ngân sách ngày của tài khoản</label>
+        <label style="display:flex;flex-wrap:wrap">Chiến dịch không cho tự động <input class="text" type="text" data-r="guard.protect" placeholder="Tên (hoặc 1 phần tên) chiến dịch, cách nhau dấu phẩy — ví dụ: Thương hiệu, Black Friday"></label>
+        <p class="muted small" style="margin:6px 0 0">Việc vượt giới hạn vẫn được tạo nhưng ở dạng <b>đề xuất chờ duyệt</b>, kèm lý do. Mọi thao tác tự động đều ghi ở Lịch sử (🤖) và báo Telegram; thay đổi trên Google Ads hoàn tác được ở tab Bất thường & thay đổi.</p>
       </div>
       <div class="row" style="margin-top:12px"><button class="primary" id="saveRules">Lưu cài đặt</button></div>
     </div>
@@ -196,6 +210,13 @@
       <div class="note" id="paceAdvice" hidden></div>
       <div class="chart" style="margin-top:12px"><canvas id="cPace"></canvas></div>
       <p class="muted small">Dự báo = đã tiêu đến hôm qua + tốc độ chi tiêu trung bình 7 ngày gần nhất × số ngày còn lại. Chi phí cập nhật mỗi giờ từ Google Ads.</p>
+    </div>
+    <div class="card" style="margin-top:16px" id="fcCard" hidden>
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Dự báo kết quả cuối tháng</h2><span class="muted small" id="fcConf"></span></div>
+      <div class="kpis" id="fcKpis"></div>
+      <div class="note" id="fcNotes" hidden></div>
+      <div class="tbl" id="fcScen" style="margin-top:10px"></div>
+      <p class="muted small">Lead dự báo = lead hợp lệ đến hôm qua + tốc độ ra lead 7 ngày gần nhất × số ngày còn lại. Đơn chốt / doanh thu dùng tỉ lệ chốt và giá trị đơn trung bình 60 ngày. Đây là ước lượng, không phải cam kết.</p>
     </div>
     <div class="card" style="margin-top:16px">
       <h2>Mô phỏng: thêm / bớt ngân sách thì được bao nhiêu lead?</h2>
@@ -377,13 +398,14 @@ const loaded = {};
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
 // ---------- Quy tắc ----------
-const KIND = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch',
+const KIND = { negative: 'Thêm từ khóa phủ định (cụm từ lãng phí)', pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch',
   add_keyword: 'Thêm từ khóa đang ra đơn', add_rsa: 'Tạo mẫu quảng cáo mới (tạm dừng)', exclude_placement: 'Loại trừ vị trí đặt quảng cáo rác', exclude_location: 'Loại trừ vùng ngoài khu vực bán hàng' };
 const fmtD = (s) => String(s || '').split('-').reverse().join('/');
 // Danh sách chi tiết trong đề xuất (vị trí / vùng sẽ loại trừ)
 function itemsHtml(a) {
   const it = a.params?.items;
   if (!Array.isArray(it) || !it.length) return '';
+  if (a.kind === 'negative') return `<details><summary class="small">Xem ${it.length} cụm từ</summary><ul class="items">${it.map((x) => `<li><b>${esc(x.text)}</b> — ${esc(x.reason)}</li>`).join('')}</ul></details>`;
   const li = it.slice(0, 15).map((x) => a.kind === 'exclude_location'
     ? `<li>${esc(x.full || x.name)} — ${money(x.cost)}, ${x.clicks} click${x.conv ? `, ${Math.round(x.conv * 10) / 10} chuyển đổi` : ''}</li>`
     : `<li><b>${esc(x.name)}</b> <span class="muted">${esc(x.placement)}</span> — ${esc(x.why)}</li>`).join('');
@@ -418,8 +440,10 @@ function renderRules(d) {
   }
   for (const el of document.querySelectorAll('[data-r]')) {
     const [r, k] = el.dataset.r.split('.'); const v = d.config[r][k];
+    if (el.type === 'checkbox') { el.checked = !!v; continue; }
     el.value = el.classList.contains('money') ? moneyIn(v) : v;
   }
+  $('#autoToday').textContent = `Hôm nay đã tự làm ${d.autoToday || 0}/${d.config.guard.maxPerDay}`;
   const inv = d.inventory || {};
   const need7 = !d.viaApi && (d.scriptVersion || 0) < 7;
   document.querySelectorAll('.needs7').forEach((el, i) => {
@@ -440,7 +464,7 @@ $('#saveRules').onclick = (e) => busy(e.target, async () => {
   const body = {};
   for (const el of document.querySelectorAll('[data-r]')) {
     const [r, k] = el.dataset.r.split('.'); body[r] ??= {};
-    body[r][k] = el.tagName === 'SELECT' || el.classList.contains('text') ? el.value : el.classList.contains('money') ? parseMoney(el.value) : Number(el.value);
+    body[r][k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' || el.classList.contains('text') ? el.value : el.classList.contains('money') ? parseMoney(el.value) : Number(el.value);
   }
   renderRules(await api('/api/rules/config', body)); toast('Đã lưu cài đặt quy tắc');
 });
@@ -558,8 +582,27 @@ document.querySelectorAll('#plPreview, #geoPreview').forEach((el) => el.parentEl
 let paceChart;
 const PACE = { over: ['Tiêu nhanh hơn kế hoạch', 'b-red'], under: ['Tiêu chậm hơn kế hoạch', 'b-amber'], ok: ['Đúng tiến độ', 'b-green'], unset: ['Chưa đặt ngân sách tháng', 'b-muted'] };
 const tr = (v) => v >= 1e6 ? (Math.round(v / 1e5) / 10).toLocaleString('vi-VN') + ' tr' : nf.format(Math.round(v));
+function renderForecast(f) {
+  $('#fcCard').hidden = !f || !f.hasData;
+  if (!f || !f.hasData) return;
+  const c = f.cur, p = f.prev, mm = Number(p.month.slice(5));
+  const vs = (a, b, up = true) => { if (a == null || !b) return ''; const x = (a - b) / b; if (Math.abs(x) < 0.005) return ''; const good = up ? x > 0 : x < 0; return ` <span style="color:var(--${good ? 'green' : 'red'})">${x > 0 ? '▲' : '▼'}${Math.abs(Math.round(x * 100))}%</span>`; };
+  const k = (l, v, sub = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div>`;
+  $('#fcConf').textContent = `Độ tin cậy: ${f.confidence} · còn ${f.remaining} ngày`;
+  $('#fcKpis').innerHTML = [
+    k('Lead cuối tháng (dự báo)', nf.format(c.leads) + vs(c.leads, p.leads), `đã có ${nf.format(c.leadsMtd)} · ~${String(c.leadRate).replace('.', ',')}/ngày · tháng ${mm}: ${nf.format(p.leads)}`),
+    k('Chi phí / lead', c.cpl ? money(c.cpl) + vs(c.cpl, p.cpl, false) : '–', p.cpl ? `tháng ${mm}: ${money(p.cpl)}` : ''),
+    k('Chi phí cuối tháng', money(f.spend.forecast) + vs(f.spend.forecast, p.cost, false), `tháng ${mm}: ${money(p.cost)}`),
+    c.won != null ? k('Đơn chốt / doanh thu (dự báo)', `${nf.format(c.won)}${c.revenue ? ' · ' + money(c.revenue) : ''}`, `tỉ lệ chốt ${Math.round(c.closeRate * 100)}% · tháng ${mm}: ${nf.format(p.won)} đơn`) : '',
+  ].join('');
+  $('#fcNotes').hidden = !f.notes.length; $('#fcNotes').innerHTML = f.notes.map(esc).join('<br>');
+  $('#fcScen').innerHTML = f.scenarios.length ? `<table><thead><tr><th>Nếu những ngày còn lại</th><th class="num">Chi phí cả tháng</th><th class="num">Lead cả tháng</th><th class="num">Chi phí / lead</th></tr></thead><tbody>
+    <tr><td>Giữ nguyên</td><td class="num">${money(f.spend.forecast)}</td><td class="num"><b>${nf.format(c.leads)}</b></td><td class="num">${c.cpl ? money(c.cpl) : '–'}</td></tr>
+    ${f.scenarios.map((x) => `<tr><td>${x.pct > 0 ? 'Tăng' : 'Giảm'} ngân sách ${Math.abs(x.pct)}% <span class="muted small">(${x.extra > 0 ? '+' : '−'}${money(Math.abs(x.extra))})</span></td><td class="num">${money(x.cost)}</td><td class="num"><b>${nf.format(x.leads)}</b> <span class="muted small">(${x.leads - c.leads >= 0 ? '+' : ''}${x.leads - c.leads})</span></td><td class="num">${x.cpl ? money(x.cpl) : '–'}</td></tr>`).join('')}</tbody></table>` : '';
+}
 function renderBudget(d) {
   loaded.budget = true;
+  renderForecast(d.forecast);
   const p = d.pacing, pl = p.plan;
   $('#paceMonth').textContent = `· tháng ${p.month.slice(5)}/${p.month.slice(0, 4)}, ngày ${p.day}/${p.daysInMonth}`;
   $('#paceState').innerHTML = `<span class="badge ${PACE[p.status][1]}">${PACE[p.status][0]}</span>`;

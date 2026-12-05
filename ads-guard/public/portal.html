@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cổng khách hàng</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8; --accent: #2f6fdf;
+    --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831; --accent: #6b9cff;
+      --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 16px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+  input[type=checkbox], input[type=radio] { width: auto; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger { color: var(--red); }
+  .btn.sm { padding: 4px 10px; font-size: 13px; font-weight: 500; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--muted); }
+  .b-green { background: var(--green-bg); color: var(--green); } .b-red { background: var(--red-bg); color: var(--red); } .b-blue { background: var(--blue-bg); color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 14px; }
+  .chk { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; } .chk label { display: inline-flex; gap: 6px; align-items: center; margin: 0; color: var(--text); font-size: 14px; }
+  .ok { background: var(--green-bg); color: var(--green); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .warn { background: var(--amber-bg); color: var(--amber); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .info { background: var(--blue-bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .msg:empty { display: none; } .msg { margin-top: 10px; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
+  header .brand { display: flex; gap: 10px; align-items: center; min-width: 0; }
+  header .brand img { max-height: 34px; max-width: 140px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+  .kpi { background: var(--soft); border-radius: 10px; padding: 12px; min-width: 0; }
+  .kpi .l { font-size: 12px; color: var(--muted); } .kpi .v { font-size: 20px; font-weight: 700; margin-top: 2px; overflow-wrap: anywhere; }
+  .kpi .c { font-size: 12px; margin-top: 2px; } .up { color: var(--green); } .down { color: var(--red); }
+  .prop { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; }
+  .prop .t { font-weight: 600; } .prop .d { color: var(--muted); font-size: 13px; margin-top: 4px; overflow-wrap: anywhere; }
+  .req { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; } .req:first-child { border-top: 0; }
+  .b-amber { background: var(--amber-bg); color: var(--amber); }
+  .n { text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span id="logo"></span><h1 id="title">Cổng khách hàng</h1></div>
+  <div class="row" style="margin:0"><select id="pick" hidden style="width:auto"></select><span class="muted small" id="meName"></span><a class="btn sm" href="/team">Tài khoản</a><button class="btn sm" id="logout">Đăng xuất</button></div>
+</header>
+<main id="main"><section class="card"><div class="muted">Đang tải…</div></section></main>
+<div id="toast"></div>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = (v, d = 0) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: d }).format(v || 0);
+const money = (v) => v == null ? '–' : nf(Math.round(v)) + ' ₫';
+const dmy = (ms) => new Date(ms).toLocaleDateString('vi-VN');
+const mLabel = (m) => `${Number(m.slice(5))}/${m.slice(0, 4)}`;
+const toast = (t) => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (e.style.display = 'none'), 3500); };
+async function api(u, b) {
+  const r = await fetch(u, b ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) } : {});
+  if (r.status === 401) { location.href = '/login?next=/portal'; throw new Error('Cần đăng nhập'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+  return j;
+}
+let cur = Number(new URLSearchParams(location.search).get('c') || 0);
+
+// lower = số nhỏ là tốt
+function kpi(label, v, p, fmt, lower) {
+  let c = '';
+  if (p != null && p > 0 && v != null) { const ch = (v - p) / p; if (Math.abs(ch) >= 0.01) c = `<div class="c ${(ch < 0) === !!lower ? 'up' : 'down'}">${ch > 0 ? '▲' : '▼'} ${nf(Math.abs(ch) * 100)}% so với kỳ trước</div>`; }
+  return `<div class="kpi"><div class="l">${label}</div><div class="v">${fmt(v)}</div>${c}</div>`;
+}
+
+function render(d) {
+  const b = d.brand, x = d.current;
+  if (b.color) document.documentElement.style.setProperty('--accent', b.color);
+  $('#logo').innerHTML = b.logo ? `<img src="/brand/logo" alt="">` : '';
+  $('#title').textContent = x ? x.name : 'Cổng khách hàng';
+  $('#meName').textContent = d.me.name;
+  const pick = $('#pick');
+  pick.hidden = d.clients.length < 2;
+  pick.innerHTML = d.clients.map((c) => `<option value="${c.id}" ${x && c.id === x.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  if (!x) { $('#main').innerHTML = '<section class="card"><div class="warn">Tài khoản chưa được gắn với doanh nghiệp nào. Vui lòng liên hệ agency.</div></section>'; return; }
+  const k = x.k30.cur, p = x.k30.prev, k7 = x.k7.cur;
+  const f = x.forecast;
+  let h = `<section class="card"><h2>Kết quả 30 ngày qua</h2><div class="muted small">${x.k30.from.split('-').reverse().join('/')} – ${x.k30.to.split('-').reverse().join('/')}</div>
+    <div class="kpis">${kpi('Chi phí quảng cáo', k.cost, p.cost, money, null)}${kpi('Khách tiềm năng (lead)', k.leads, p.leads, (v) => nf(v), false)}${kpi('Chi phí mỗi lead', k.cpl, p.cpl, money, true)}
+    ${k.won ? kpi('Đơn chốt', k.won, p.won, (v) => nf(v), false) : ''}${k.revenue ? kpi('Doanh thu ghi nhận', k.revenue, p.revenue, money, false) : ''}${k.invalid ? kpi('Click không hợp lệ (Google không tính tiền)', k.invalid, null, (v) => nf(v), true) : ''}</div>
+    <div class="muted small" style="margin-top:10px">7 ngày qua: ${money(k7.cost)} · ${nf(k7.leads)} lead${k7.cpl ? ` · ${money(k7.cpl)}/lead` : ''}</div>
+    ${f ? `<div class="info" style="margin-top:10px">📈 Dự báo cả tháng này: khoảng <b>${nf(f.leads)} lead</b>, chi phí <b>${money(f.cost)}</b>${f.cpl ? ` (${money(f.cpl)}/lead)` : ''}${f.prevLeads != null ? ` — tháng trước ${nf(f.prevLeads)} lead` : ''}.</div>` : ''}
+    <div class="row"><a class="btn sm" href="${esc(x.reports.week)}" target="_blank">📑 Báo cáo tuần</a><a class="btn sm" href="${esc(x.reports.month)}" target="_blank">📑 Báo cáo tháng</a><a class="btn sm" href="${esc(x.reports.last30)}" target="_blank">30 ngày qua</a></div></section>`;
+  h += `<section class="card"><h2>Đề xuất cần anh/chị quyết định</h2>${x.proposals.length ? x.proposals.map((a) => `<div class="prop"><div class="t">${esc(a.label)}: ${esc(a.campaign_name)}</div>
+      ${a.kind === 'budget' && a.params.amount ? `<div class="d">Ngân sách/ngày: ${money(a.params.from)} → <b>${money(a.params.amount)}</b></div>` : ''}<div class="d">${esc(a.reason)}</div>
+      <div class="row"><button class="btn primary sm" data-act="approve" data-id="${a.id}">✓ Đồng ý</button><button class="btn sm" data-act="reject" data-id="${a.id}">Không đồng ý</button><span class="muted small">${dmy(a.created_at)}</span></div></div>`).join('')
+    : '<div class="muted">Hiện không có đề xuất nào cần duyệt.</div>'}</section>`;
+  h += `<section class="card"><h2>Phí dịch vụ</h2>${x.invoices.length ? `<div class="tbl"><table><thead><tr><th>Tháng</th><th>Số phiếu</th><th class="n">Số tiền</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+    ${x.invoices.map((i) => `<tr><td>${mLabel(i.month)}</td><td class="small">${esc(i.number)}</td><td class="n"><b>${money(i.total)}</b></td><td><span class="badge ${i.status === 'paid' ? 'b-green' : 'b-amber'}">${esc(i.statusLabel)}</span></td><td><a class="btn sm" href="${esc(i.link)}" target="_blank">${i.status === 'paid' ? 'Xem' : 'Xem & mã QR'}</a></td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="muted">Chưa có đề nghị thanh toán.</div>'}</section>`;
+  h += `<section class="card"><h2>Gửi yêu cầu cho agency</h2>
+    <label>Nội dung</label><input id="rq" maxlength="180" placeholder="vd: Tháng sau chạy thêm chương trình khuyến mãi niềng răng">
+    <label>Chi tiết (không bắt buộc)</label><textarea id="rqd" rows="3" maxlength="2000"></textarea>
+    <div class="row"><label style="margin:0;display:inline-flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="rqu"> Gấp</label><button class="btn primary" id="rqSend">Gửi yêu cầu</button></div>
+    ${x.requests.length ? `<h2 style="margin-top:16px">Yêu cầu gần đây</h2>${x.requests.map((r) => `<div class="req"><span class="badge ${r.status === 'done' ? 'b-green' : r.status === 'doing' ? 'b-blue' : ''}">${esc(r.statusLabel)}</span> ${esc(r.title)} <span class="muted small">· ${dmy(r.at)} · ${esc(r.by)}</span></div>`).join('')}` : ''}</section>`;
+  $('#main').innerHTML = h;
+  $('#rqSend').onclick = async (e) => {
+    e.target.disabled = true;
+    try { toast((await api(`/api/portal/${x.id}/request`, { title: $('#rq').value, detail: $('#rqd').value, urgent: $('#rqu').checked })).message); load(); }
+    catch (err) { toast(err.message); } finally { e.target.disabled = false; }
+  };
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.dataset.act === 'approve' && !confirm('Đồng ý thực hiện đề xuất này trên Google Ads?')) return;
+  b.disabled = true;
+  try { const r = await api(`/api/portal/${cur}/${b.dataset.act}/${b.dataset.id}`, {}); toast(r.message || 'Đã ghi nhận'); load(); } catch (err) { toast(err.message); b.disabled = false; }
+});
+$('#pick').onchange = () => { cur = Number($('#pick').value); history.replaceState(null, '', '/portal?c=' + cur); load(); };
+$('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
+async function load() {
+  try { const d = await api('/api/portal' + (cur ? `?c=${cur}` : '')); if (d.current) cur = d.current.id; render(d); }
+  catch (err) { $('#main').innerHTML = `<section class="card"><div class="warn">${esc(err.message)}</div></section>`; }
+}
+load();
+</script>
+</body>
+</html>

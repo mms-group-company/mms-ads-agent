@@ -11,9 +11,10 @@ export const PERMS = {
   settings: 'Cài đặt của khách hàng: mã theo dõi, tài khoản Ads, Telegram, chống click ảo',
   'clients.manage': 'Thêm / sửa khách hàng, gửi báo cáo cho khách',
   'tasks.manage': 'Giao việc cho người khác, xem năng suất nhân viên',
+  portal: 'Cổng khách hàng: xem kết quả, phí dịch vụ, duyệt đề xuất lớn, gửi yêu cầu',
   system: 'Hệ thống: đăng nhập Google, API key AI, sao lưu, thương hiệu, nhân viên',
 };
-const ALL = Object.keys(PERMS);
+const ALL = Object.keys(PERMS).filter((p) => p !== 'portal');
 
 export const ROLES = {
   owner: { label: 'Chủ agency', desc: 'Toàn quyền, gồm quản lý nhân viên và sao lưu.', perms: ALL },
@@ -23,6 +24,8 @@ export const ROLES = {
   sale: { label: 'Sale', desc: 'Chỉ trang Lead: gọi khách, cập nhật trạng thái, giá trị đơn. Có thể giới hạn chỉ thấy lead được giao cho mình.', perms: ['leads.view', 'leads.edit'] },
   viewer: { label: 'Chỉ xem', desc: 'Xem dashboard, Tối ưu, Chuyển đổi; không sửa gì, không thấy thông tin khách. Hợp để cấp cho chủ doanh nghiệp (khách của agency).',
     perms: ['dashboard.view', 'optimize.view', 'convert.view'] },
+  client: { label: 'Khách hàng (cổng riêng)', desc: 'Chủ doanh nghiệp đăng nhập cổng riêng: xem kết quả, báo cáo, phí dịch vụ, duyệt đề xuất tăng ngân sách / tạm dừng, gửi yêu cầu. Không thấy số điện thoại khách, không vào trang làm việc.',
+    perms: ['portal'], only: ['/portal', '/api/portal', '/team', '/api/me'] },
 };
 
 export const can = (u, perm) => !!u && (perm === 'login' || perm === 'public' || ROLES[u.role]?.perms.includes(perm));
@@ -50,6 +53,7 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/cv/')) return GET ? 'convert.view' : 'convert.edit';
   if (p === '/api/telegram/token' || p === '/api/google/disconnect' || p === '/api/account') return 'system';
   if (p === '/api/telegram/disconnect' && !wsId) return 'system';
+  if (p.startsWith('/api/zalo')) return 'settings';
   if (p.startsWith('/api/settings') || p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p.startsWith('/api/telegram/') || p === '/api/script-key/rotate') return 'settings';
   return 'system';
 }
@@ -57,15 +61,17 @@ export function permFor(method, p, wsId = 0) {
 // Đường dẫn cấp agency (không thuộc khách hàng nào)
 export function rootPermFor(method, p) {
   if (p === '/team' || p === '/api/me' || p.startsWith('/api/me/')) return 'login';
+  if (p === '/portal' || p.startsWith('/api/portal')) return 'portal';
   if (p === '/tasks' || p === '/api/tasks' || p.startsWith('/api/tasks/')) return 'login'; // tự lọc theo người
   if (p === '/billing' || p.startsWith('/api/billing')) return 'system';
-  if (p === '/clients' || p.startsWith('/api/clients')) return 'clients.manage';
+  if (p === '/clients' || p.startsWith('/api/clients') || p === '/status' || p.startsWith('/api/status') || p === '/audits' || p.startsWith('/api/audits')) return 'clients.manage';
   if (p.startsWith('/api/agency') || p.startsWith('/api/backup') || p.startsWith('/api/users') || p === '/api/audit') return 'system';
   return null; // không phải đường dẫn cấp agency
 }
 
 // Trang đầu tiên được phép vào
 export function homePage(u) {
+  if (u?.role === 'client') return '/portal';
   for (const [perm, path] of [['dashboard.view', '/'], ['leads.view', '/leads'], ['optimize.view', '/optimize'], ['convert.view', '/convert']]) if (can(u, perm)) return path;
   return null;
 }
@@ -81,9 +87,11 @@ const ACTIONS = [
   [/^\/api\/opt\/health/, 'Kiểm tra link quảng cáo'], [/^\/api\/opt\/changes\/.+\/revert$/, 'Hoàn tác thay đổi Google Ads'], [/^\/api\/opt\/watch\/check$/, 'Kiểm tra bất thường'], [/^\/api\/opt\/watch$/, 'Cài đặt cảnh báo bất thường'], [/^\/api\/competitors/, 'Dữ liệu đối thủ'], [/^\/api\/ai\/run$/, 'Chạy phân tích AI'],
   [/^\/api\/cv\/sales/, 'Cài đặt sale'], [/^\/api\/cv\/values/, 'Giá trị chuyển đổi'], [/^\/api\/cv\/ab/, 'Thử nghiệm A/B'], [/^\/api\/cv\/widget/, 'Nút liên hệ'],
   [/^\/api\/cv\/calls/, 'Theo dõi cuộc gọi'], [/^\/api\/cv\/revenue/, 'Nhập doanh thu'], [/^\/api\/cv\//, 'Cài đặt Chuyển đổi'],
-  [/^\/api\/settings/, 'Sửa cài đặt'], [/^\/api\/telegram\//, 'Cài đặt Telegram'], [/^\/api\/script-key/, 'Đổi khóa Ads Script'], [/^\/api\/ads\//, 'Tạo hành động chuyển đổi'],
-  [/^\/api\/clients\/\d+\/send-report$/, 'Gửi báo cáo cho khách'], [/^\/api\/clients\/\d+$/, 'Sửa khách hàng'], [/^\/api\/clients$/, 'Thêm khách hàng'],
+  [/^\/api\/zalo/, 'Cài đặt Zalo'], [/^\/api\/settings/, 'Sửa cài đặt'], [/^\/api\/telegram\//, 'Cài đặt Telegram'], [/^\/api\/script-key/, 'Đổi khóa Ads Script'], [/^\/api\/ads\//, 'Tạo hành động chuyển đổi'],
+  [/^\/api\/status\/\d+\/tg-test$/, 'Gửi Telegram thử'], [/^\/api\/status\/\d+\/owner$/, 'Chọn người phụ trách khách'], [/^\/api\/clients\/\d+\/send-report$/, 'Gửi báo cáo cho khách'], [/^\/api\/clients\/\d+$/, 'Sửa khách hàng'], [/^\/api\/clients$/, 'Thêm khách hàng'],
   [/^\/api\/agency/, 'Sửa thương hiệu / email'], [/^\/api\/backup\/restore$/, 'KHÔI PHỤC dữ liệu'], [/^\/api\/backup\/run$/, 'Sao lưu'], [/^\/api\/backup/, 'Cài đặt sao lưu'],
+  [/^\/api\/portal\/\d+\/approve\/\d+$/, 'Khách duyệt đề xuất'], [/^\/api\/portal\/\d+\/reject\/\d+$/, 'Khách từ chối đề xuất'], [/^\/api\/portal\/\d+\/request$/, 'Khách gửi yêu cầu'],
+  [/^\/api\/audits\/\d+\/delete$/, 'Xoá báo cáo audit'], [/^\/api\/audits$/, 'Tạo báo cáo audit khách tiềm năng'],
   [/^\/api\/tasks\/config$/, 'Cài đặt giao việc'], [/^\/api\/tasks\/\d+\/delete$/, 'Xoá / huỷ việc'], [/^\/api\/tasks\/\d+$/, 'Cập nhật việc'], [/^\/api\/tasks$/, 'Giao việc'],
   [/^\/api\/billing\/.*paid/, 'Đánh dấu đã thu phí'], [/^\/api\/billing/, 'Cài đặt phí dịch vụ'],
   [/^\/api\/users\/\d+\/delete$/, 'Xoá nhân viên'], [/^\/api\/users/, 'Thêm / sửa nhân viên'], [/^\/api\/me\/password$/, 'Đổi mật khẩu'],

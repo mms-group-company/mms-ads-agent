@@ -182,5 +182,50 @@ export function makeBudget({ db, settings, send = null, dashUrl = () => '' }) {
     });
   }
 
-  return { plan, saveConfig, pacing, tick, simulate, curve, status: (now) => ({ pacing: pacing(now), sim: simulate(0, now) }) };
+  // ---------- 57. Dự báo cuối tháng: lead, chi phí/lead, đơn chốt, doanh thu + so tháng trước + kịch bản ngân sách những ngày còn lại ----------
+  function forecast(now = Date.now()) {
+    const pc = pacing(now);
+    const today = vnDate(now), ym = today.slice(0, 7), dim = pc.daysInMonth, d = pc.day;
+    const t0 = Date.parse(`${ym}-01T00:00:00+07:00`), tToday = Date.parse(`${today}T00:00:00+07:00`);
+    const valid = "quality IN ('ok','suspect') AND status != 'junk'";
+    const cnt = (a, b) => db.prepare(`SELECT COUNT(*) n FROM leads WHERE ${valid} AND created_at >= ? AND created_at < ?`).get(a, b).n;
+    const wonQ = (a, b) => db.prepare("SELECT COUNT(*) n, COALESCE(SUM(value),0) v FROM leads WHERE status = 'won' AND won_at >= ? AND won_at < ?").get(a, b);
+    const leadsMtd = cnt(t0, now), leadsToY = cnt(t0, tToday);
+    const last7 = cnt(tToday - 7 * DAY, tToday);
+    const rate = last7 ? last7 / 7 : d > 1 ? leadsToY / (d - 1) : 0;
+    const remaining = dim - d + 1;
+    const fLeads = leadsToY + rate * remaining;
+    const wonMtd = wonQ(t0, now);
+    // Tỉ lệ chốt & giá trị đơn: 60 ngày gần nhất (ổn định hơn tháng đang chạy)
+    const l60 = cnt(now - 60 * DAY, now), w60 = wonQ(now - 60 * DAY, now);
+    const close = l60 >= 10 && w60.n ? w60.n / l60 : null, aov = w60.n ? w60.v / w60.n : null;
+    const fWon = close != null ? Math.max(wonMtd.n, Math.round(fLeads * close)) : null;
+    // Tháng trước
+    const [y, m] = ym.split('-').map(Number), pym = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+    const p0 = Date.parse(`${pym}-01T00:00:00+07:00`);
+    const prevCost = db.prepare('SELECT COALESCE(SUM(cost),0) c FROM ads_daily WHERE date BETWEEN ? AND ?').get(`${pym}-01`, `${pym}-31`).c;
+    const prevLeads = cnt(p0, t0), prevWon = wonQ(p0, t0);
+    const prev = { month: pym, cost: Math.round(prevCost), leads: prevLeads, cpl: prevLeads ? Math.round(prevCost / prevLeads) : null, won: prevWon.n, revenue: Math.round(prevWon.v) };
+    const cur = { leadsMtd, wonMtd: wonMtd.n, revenueMtd: Math.round(wonMtd.v), leadRate: Math.round(rate * 10) / 10,
+      leads: Math.round(fLeads), cost: pc.forecast, cpl: fLeads >= 1 ? Math.round(pc.forecast / fLeads) : null,
+      won: fWon, revenue: fWon != null && aov ? Math.round(fWon * aov) : null, closeRate: close, aov: aov ? Math.round(aov) : null };
+    // Kịch bản: những ngày còn lại tăng / giảm 20%, 50% ngân sách (dựa trên mô phỏng 30 ngày, quy về số ngày còn lại)
+    const restCost = pc.runRate * remaining;
+    const scenarios = remaining >= 3 && rate > 0 ? [-0.2, 0.2, 0.5].map((f) => {
+      const extra = Math.round(restCost * f);
+      const sim = simulate(Math.round(extra * 30 / remaining), now);
+      const gain = sim.ok ? sim.gain * remaining / 30 : (extra / (pc.runRate || 1)) * rate * (f > 0 ? 0.7 : 1.2);
+      const leads = Math.max(0, Math.round(fLeads + gain));
+      return { pct: Math.round(f * 100), extra, cost: Math.round(pc.forecast + extra), leads, cpl: leads ? Math.round((pc.forecast + extra) / leads) : null };
+    }) : [];
+    const vs = (a, b) => (a != null && b ? (a - b) / b : null);
+    const notes = [];
+    if (prev.leads && cur.leads) notes.push(`Dự kiến ${cur.leads} lead, ${vs(cur.leads, prev.leads) >= 0 ? 'tăng' : 'giảm'} ${Math.abs(Math.round(vs(cur.leads, prev.leads) * 100))}% so với tháng ${Number(pym.slice(5))} (${prev.leads} lead).`);
+    if (prev.cpl && cur.cpl) notes.push(`Chi phí/lead ${money(cur.cpl)} — ${cur.cpl <= prev.cpl ? 'rẻ hơn' : 'đắt hơn'} tháng trước (${money(prev.cpl)}).`);
+    if (pc.plan.monthly && pc.status && pc.status !== 'ok') notes.push(pc.advice);
+    return { month: ym, day: d, daysInMonth: dim, remaining, hasData: pc.hasData || leadsMtd > 0, spend: { spent: pc.spent, forecast: pc.forecast, plan: pc.plan.monthly, runRate: pc.runRate },
+      cur, prev, scenarios, notes, confidence: leadsToY + last7 >= 20 ? 'khá' : leadsToY + last7 >= 7 ? 'trung bình' : 'thấp' };
+  }
+
+  return { plan, saveConfig, pacing, tick, simulate, curve, forecast, status: (now) => ({ pacing: pacing(now), sim: simulate(0, now), forecast: forecast(now) }) };
 }
