@@ -7,7 +7,7 @@ import { makeTelegram } from './telegram.js';
 import { makeAdsScript } from './adsScript.js';
 import { makeLeads } from './leads.js';
 import { makeMonitor } from './monitor.js';
-import { startSyncLoop } from './sync.js';
+import { startSyncLoop, syncHooks } from './sync.js';
 import { makeRules } from './rules.js';
 import { makeCompetitors } from './competitors.js';
 import { makeAi } from './ai.js';
@@ -21,6 +21,8 @@ import { makeBudget } from './budget.js';
 import { makeAdHealth } from './adHealth.js';
 import { makeRsa } from './rsa.js';
 import { makeRevenue } from './revenue.js';
+import { makeChanges } from './changes.js';
+import { makeAnomaly } from './anomaly.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
   const prefix = slug ? `/c/${slug}` : '';
@@ -50,6 +52,12 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const adHealth = makeAdHealth({ db, send: tgSend, dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     const rsa = makeRsa({ db, rules, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
     const revenue = makeRevenue({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
+    let anomaly = null;
+    const changes = makeChanges({ db, settings, send: tgSend, dashUrl: telegram.dashUrl, config: () => anomaly.config() });
+    anomaly = makeAnomaly({ db, settings, changes, send: tgSend, dashUrl: telegram.dashUrl });
+    const saveChanges = (list, o) => { const n = changes.save(list, o); try { changes.updateImpacts(); } catch (e) { console.error('[changes]', e.message); } return n; };
+    adsScript.onChanges(saveChanges);
+    syncHooks.set(db, { onChanges: saveChanges });
     // Có danh sách quảng cáo mới → kiểm tra link mới + báo quảng cáo bị từ chối ngay
     adsScript.onInventory(() => { adHealth.tick().catch((e) => console.error('[adHealth]', e.message));
         Promise.resolve().then(() => revenue.tick()).catch((e) => console.error('[revenue]', e.message)); });
@@ -68,7 +76,9 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(10 * 60_000, () => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); });
       every(10 * 60_000, () => rules.tick().catch((e) => console.error('[rules]', e.message)));
       every(10 * 60_000, () => { budget.tick().catch((e) => console.error('[budget]', e.message)); adHealth.tick().catch((e) => console.error('[adHealth]', e.message));
-        Promise.resolve().then(() => revenue.tick()).catch((e) => console.error('[revenue]', e.message)); });
+        Promise.resolve().then(() => revenue.tick()).catch((e) => console.error('[revenue]', e.message));
+        Promise.resolve().then(() => anomaly.tick()).catch((e) => console.error('[anomaly]', e.message));
+        Promise.resolve().then(() => changes.tick()).catch((e) => console.error('[changes]', e.message)); });
       every(30 * 60_000, () => { competitors.tick().catch((e) => console.error('[competitors]', e.message)); ai.tick().catch((e) => console.error('[ai]', e.message));
         lpaudit.tick().catch((e) => console.error('[lpaudit]', e.message)); });
       every(60 * 60_000, () => abtest.tick().catch((e) => console.error('[abtest]', e.message)));
@@ -78,7 +88,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue,
+      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

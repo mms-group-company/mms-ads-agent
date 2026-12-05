@@ -7,13 +7,14 @@ import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShar
 import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
 
-export const SCRIPT_VERSION = 7;
+export const SCRIPT_VERSION = 8;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
 export function makeAdsScript({ db, settings }) {
   let rules = null; // gắn sau (quy tắc tự động cần trạng thái script)
   let onInventory = null; // gắn sau: kiểm tra quảng cáo bị từ chối / link hỏng ngay khi có dữ liệu mới
+  let onChanges = null; // gắn sau: lưu nhật ký thay đổi Google Ads (bản 8)
   function key() {
     let k = settings.get('_scriptKey');
     if (!k) { k = crypto.randomBytes(24).toString('base64url'); settings.set({ _scriptKey: k }); }
@@ -77,6 +78,12 @@ export function makeAdsScript({ db, settings }) {
       const r = saveInventory(db, b, { source: 'script' });
       if (onInventory) try { onInventory(r); } catch (e) { console.error('[inventory]', e.message); }
       json(res, 200, { ok: true, saved: r }); return true;
+    }
+    // Bản 8: lịch sử thay đổi trong tài khoản (ai đổi gì, lúc nào) — để đánh giá tác động
+    if (url.pathname === '/api/ads-script/changes' && req.method === 'POST') {
+      let saved = 0;
+      if (onChanges) saved = onChanges(Array.isArray(b.changes) ? b.changes : [], { tzOffsetMin: b.tz_offset != null && Number.isFinite(Number(b.tz_offset)) ? Number(b.tz_offset) : 420 });
+      json(res, 200, { ok: true, saved }); return true;
     }
     if (url.pathname === '/api/ads-script/ips' && req.method === 'GET') {
       const ips = db.prepare("SELECT ip FROM ip_flags WHERE status = 'approved' ORDER BY decided_at LIMIT 200").all().map((r) => r.ip);
@@ -156,7 +163,7 @@ export function makeAdsScript({ db, settings }) {
     return SCRIPT.replace('__SERVER__', baseUrl).replace('__KEY__', key());
   }
 
-  return { handle, status, code, rotateKey, setRules: (r) => { rules = r; }, onInventory: (fn) => { onInventory = fn; } };
+  return { handle, status, code, rotateKey, setRules: (r) => { rules = r; }, onInventory: (fn) => { onInventory = fn; }, onChanges: (fn) => { onChanges = fn; } };
 }
 
 // ===== Mã dán vào Google Ads → Công cụ → Hành động hàng loạt → Tập lệnh =====
@@ -172,6 +179,7 @@ const SCRIPT = `/**
  * - Thực hiện quy tắc tự động đã duyệt: tạm dừng / bật chiến dịch, giá thầu theo thiết bị / khung giờ, ngân sách,
  *   thêm từ khóa đang ra đơn, tạo mẫu quảng cáo (ở trạng thái tạm dừng), loại trừ vị trí đặt quảng cáo rác / vùng ngoài khu vực bán
  * - Gửi danh sách quảng cáo bị từ chối, link đích, từ khóa đang có, vị trí đặt quảng cáo, chi phí theo tỉnh/thành
+ * - Gửi lịch sử thay đổi trong tài khoản (ai đổi gì, lúc nào) để đánh giá thay đổi nào làm tốt lên / xấu đi
  * KHÔNG chia sẻ đoạn mã này: nó chứa khóa riêng của hệ thống.
  */
 var SERVER = '__SERVER__';
@@ -180,7 +188,7 @@ var VERSION = ${SCRIPT_VERSION};
 var IP_CAMPAIGN_TYPES = ['SEARCH', 'DISPLAY', 'VIDEO']; // Google chỉ cho chặn IP ở các loại này
 
 function main() {
-  var steps = [sendReport, sendInventory, blockApprovedIps, addNegatives, uploadConversions, runRuleActions];
+  var steps = [sendReport, sendInventory, sendChanges, blockApprovedIps, addNegatives, uploadConversions, runRuleActions];
   for (var i = 0; i < steps.length; i++) {
     try { steps[i](); } catch (e) { Logger.log('LỖI ở bước ' + steps[i].name + ': ' + e); }
   }
@@ -337,6 +345,41 @@ function sendInventory() {
   var out = call('/api/ads-script/inventory', 'post', body);
   if (props && daily) { try { props.setProperty(dayKey, today); } catch (e) { /* bỏ qua */ } }
   Logger.log('Đã gửi danh mục: ' + JSON.stringify(out.saved));
+}
+
+// Lịch sử thay đổi (Google giữ 30 ngày): lần đầu mỗi ngày lấy 28 ngày, các lần sau chỉ lấy 2 ngày gần nhất
+function sendChanges() {
+  var tz = AdsApp.currentAccount().getTimeZone();
+  var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var props = null, dayKey = 'ag_chg_day';
+  try { props = PropertiesService.getScriptProperties(); } catch (e) { props = null; }
+  var full = !props || props.getProperty(dayKey) !== today;
+  var from = Utilities.formatDate(new Date(Date.now() - (full ? 28 : 2) * 86400000), tz, 'yyyy-MM-dd');
+  var off = NaN;
+  try { var z = Utilities.formatDate(new Date(), tz, 'Z'); off = (z.charAt(0) === '-' ? -1 : 1) * (Number(z.substr(1, 2)) * 60 + Number(z.substr(3, 2))); } catch (e) { off = NaN; }
+  // Ngân sách → chiến dịch (thay đổi ngân sách không ghi kèm chiến dịch)
+  var budgets = {};
+  var bi = AdsApp.search("SELECT campaign.id, campaign.campaign_budget FROM campaign WHERE campaign.status != 'REMOVED'");
+  while (bi.hasNext()) { var b = bi.next(); if (b.campaign && b.campaign.campaignBudget && !budgets[b.campaign.campaignBudget]) budgets[b.campaign.campaignBudget] = String(b.campaign.id); }
+  var it = AdsApp.search("SELECT change_event.change_date_time, change_event.change_resource_type, change_event.change_resource_name, change_event.changed_fields, " +
+    "change_event.old_resource, change_event.new_resource, change_event.user_email, change_event.client_type, change_event.resource_change_operation, " +
+    "change_event.campaign, change_event.ad_group FROM change_event WHERE change_event.change_date_time >= '" + from + "' " +
+    "AND change_event.change_date_time <= '" + today + " 23:59:59' ORDER BY change_event.change_date_time DESC LIMIT 10000");
+  var changes = [];
+  var small = function (o) { if (!o) return null; var t = JSON.stringify(o); return t.length > 3500 ? null : o; };
+  while (it.hasNext() && changes.length < 8000) {
+    var c = it.next().changeEvent;
+    if (!c) continue;
+    var f = c.changedFields;
+    if (f && typeof f === 'object') f = (f.paths || []).join(',');
+    var cid = c.campaign ? String(c.campaign).split('/').pop() : '';
+    if (!cid && c.changeResourceType === 'CAMPAIGN_BUDGET') cid = budgets[c.changeResourceName] || '';
+    changes.push({ at: c.changeDateTime, type: c.changeResourceType, resource: c.changeResourceName, fields: f || '', old: small(c.oldResource), 'new': small(c.newResource),
+      user: c.userEmail || '', client: c.clientType || '', op: c.resourceChangeOperation || '', campaign_id: cid, ad_group_id: c.adGroup ? String(c.adGroup).split('/').pop() : '' });
+  }
+  var out = call('/api/ads-script/changes', 'post', { version: VERSION, tz_offset: off, changes: changes });
+  if (props && full) { try { props.setProperty(dayKey, today); } catch (e) { /* bỏ qua */ } }
+  Logger.log('Đã gửi ' + changes.length + ' thay đổi trong tài khoản (' + out.saved + ' thay đổi mới)');
 }
 
 function geoRows(range) {

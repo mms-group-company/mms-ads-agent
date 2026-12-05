@@ -44,6 +44,10 @@ function makeSandbox(mutations) {
     AdsApp: {
       currentAccount: () => ({ getTimeZone: () => 'Asia/Ho_Chi_Minh', getCustomerId: () => '123-456-7890', getName: () => 'Shop A' }),
       search(q) {
+        if (q.includes('FROM change_event')) return iter([{ changeEvent: { changeDateTime: '2026-12-02 09:15:00.000000', changeResourceType: 'CAMPAIGN_BUDGET',
+          changeResourceName: 'customers/1/campaignBudgets/77', changedFields: 'amount_micros', oldResource: { campaignBudget: { amountMicros: '300000000000' } },
+          newResource: { campaignBudget: { amountMicros: '500000000000' } }, userEmail: 'nv@shop.vn', clientType: 'GOOGLE_ADS_WEB_CLIENT', resourceChangeOperation: 'UPDATE' } }]);
+        if (q.includes('campaign.campaign_budget')) return iter([{ campaign: { id: '11', campaignBudget: 'customers/1/campaignBudgets/77' } }]);
         if (q.includes('search_term_view')) return iter([
           { segments: { date: '2026-12-03' }, searchTermView: { searchTerm: 'dịch vụ seo miễn phí' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { id: '5', name: 'SEO' }, metrics: { impressions: '50', clicks: '6', costMicros: '90000000000', conversions: 0 } },
           { segments: { date: '2026-12-03' }, searchTermView: { searchTerm: 'dịch vụ seo' }, campaign: { id: '11', name: 'Search chính' }, adGroup: { id: '5', name: 'SEO' }, metrics: { impressions: '400', clicks: '40', costMicros: '300000000000', conversions: 4 } },
@@ -118,6 +122,9 @@ test('Google Ads Script: gửi số liệu + chặn IP đã duyệt', async () =
   assert.equal(rows[0].cost, 480000);
   assert.equal(rows[0].budget, 500000);
 
+  const chg = db.prepare('SELECT * FROM ads_changes').get();
+  assert.equal(chg.campaign_id, '11', 'thay đổi ngân sách gắn đúng chiến dịch');
+  assert.match(chg.text, /Ngân sách 300\.000 ₫ → 500\.000 ₫/);
   const st2 = await (await fetch(base + '/api/settings', { headers: { cookie } })).json();
   assert.equal(st2.adsScript.connected, true);
   assert.equal(st2.adsScript.outdated, false);

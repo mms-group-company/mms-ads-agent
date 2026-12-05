@@ -567,6 +567,27 @@ async function fetchGeo() {
   return list.map((g) => ({ ...g, geo_name: names.get(g.geo_id)?.canonicalName || g.geo_id, geo_type: names.get(g.geo_id)?.targetType || '' }));
 }
 
+// Lịch sử thay đổi trong tài khoản (Google giữ 30 ngày; bắt buộc có khoảng ngày + LIMIT ≤ 10000)
+export async function fetchChanges(days = 28) {
+  const d = (n) => new Date(Date.now() + 7 * 3600_000 - n * 86400_000).toISOString().slice(0, 10);
+  const budgets = new Map();
+  for (const r of await adsQuery("SELECT campaign.id, campaign.campaign_budget FROM campaign WHERE campaign.status != 'REMOVED'")) {
+    if (r.campaign.campaignBudget && !budgets.has(r.campaign.campaignBudget)) budgets.set(r.campaign.campaignBudget, String(r.campaign.id));
+  }
+  const rows = await adsQuery(`SELECT change_event.change_date_time, change_event.change_resource_type, change_event.change_resource_name, change_event.changed_fields,
+      change_event.old_resource, change_event.new_resource, change_event.user_email, change_event.client_type, change_event.resource_change_operation,
+      change_event.campaign, change_event.ad_group FROM change_event
+    WHERE change_event.change_date_time >= '${d(Math.min(28, days))}' AND change_event.change_date_time <= '${d(0)} 23:59:59'
+    ORDER BY change_event.change_date_time DESC LIMIT 10000`);
+  return rows.map((r) => {
+    const c = r.changeEvent || {};
+    let cid = c.campaign ? String(c.campaign).split('/').pop() : '';
+    if (!cid && c.changeResourceType === 'CAMPAIGN_BUDGET') cid = budgets.get(c.changeResourceName) || '';
+    return { at: c.changeDateTime, type: c.changeResourceType, resource: c.changeResourceName, fields: c.changedFields || '', old: c.oldResource || null, new: c.newResource || null,
+      user: c.userEmail || '', client: c.clientType || '', op: c.resourceChangeOperation || '', campaign_id: cid, ad_group_id: c.adGroup ? String(c.adGroup).split('/').pop() : '' };
+  });
+}
+
 // Thêm từ khóa (đang ra đơn) vào nhóm quảng cáo
 export async function addKeyword(adGroupId, text, matchType = 'PHRASE') {
   await gfetch(`${adsBase()}/adGroupCriteria:mutate`, { operations: [{ create: {

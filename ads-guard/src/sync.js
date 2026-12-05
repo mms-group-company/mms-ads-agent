@@ -90,6 +90,8 @@ export function saveImpressionShare(db, rows) {
 }
 
 const running = new Map(); // mỗi khách hàng (DB) 1 khóa
+// Việc thêm của từng khách hàng sau khi lấy dữ liệu (ví dụ lưu nhật ký thay đổi) — workspace gắn vào
+export const syncHooks = new WeakMap();
 // Không chạy chồng 2 lượt đồng bộ cùng lúc
 export function runSync(db) {
   if (!running.has(db)) running.set(db, doSync(db).finally(() => running.delete(db)));
@@ -98,6 +100,7 @@ export function runSync(db) {
 
 async function doSync(db) {
   const from = daysAgo(30), to = daysAgo(0);
+  const hooks = syncHooks.get(db) || {}, onChanges = hooks.onChanges;
 
   await step(db, 'google_ads', enabled.ads, async () => {
     const rows = await g.fetchAdsDaily(from, to);
@@ -124,6 +127,14 @@ async function doSync(db) {
     const daily = !last || daysAgo(0) !== new Date(last + 7 * 3600_000).toISOString().slice(0, 10);
     const r = saveInventory(db, await g.fetchInventory({ daily }), { source: 'api' });
     return Object.entries(r).map(([k, v]) => `${v} ${k}`).join(', ');
+  });
+
+  // Lịch sử thay đổi: lần đầu mỗi ngày lấy 28 ngày, các lần sau 2 ngày
+  await step(db, 'changes', enabled.ads && !!onChanges, async () => {
+    const day = daysAgo(0), full = hooks.changesDay !== day;
+    const n = onChanges(await g.fetchChanges(full ? 28 : 2), { source: 'api' });
+    hooks.changesDay = day;
+    return `${n} thay đổi mới trong tài khoản`;
   });
 
   await step(db, 'click_view', enabled.ads, async () => {

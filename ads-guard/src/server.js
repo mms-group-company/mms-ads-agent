@@ -22,6 +22,7 @@ import { publicBaseUrl } from './auth.js';
 import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues } from './values.js';
 import { rangeFromQuery, compareRange } from './range.js';
+import { maskEmail } from './revenue.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
@@ -151,7 +152,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   }), { clients, root, agency, backup, team, auth });
 
   async function handleWs(ws, req, res, url) {
-    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue } = ws;
+    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly } = ws;
     const db = ws.db, admin = adminOf(ws), pages = wsPages(ws);
     {
       // ----- Công khai: script + thu sự kiện -----
@@ -280,10 +281,27 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === 'health') return json(res, 200, { ...adHealth.status(), scriptVersion: adsScript.status().version, viaApi: rules.viaApi() });
             if (p === 'rsa') return json(res, 200, rsa.status());
             if (p === 'exclusions') return json(res, 200, { placements: rules.placementCandidates().slice(0, 100), geo: rules.geoCandidates(), inventory: rules.list().inventory });
+            if (p === 'watch') return json(res, 200, watchState(req, url.searchParams));
           }
           if (req.method === 'POST') {
             if (p === 'budget') { budget.saveConfig(await body()); return json(res, 200, { pacing: budget.pacing(), sim: budget.simulate(0), curve: budget.curve() }); }
             if (p === 'health/check') { await adHealth.checkUrls(Date.now(), { force: true, limit: 50 }); await adHealth.notify(); return json(res, 200, { ...adHealth.status(), scriptVersion: adsScript.status().version, viaApi: rules.viaApi() }); }
+            if (p === 'watch') { anomaly.saveConfig(await body()); changes.updateImpacts(); return json(res, 200, watchState(req, url.searchParams)); }
+            if (p === 'watch/check') {
+              const date = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('date') || '') ? url.searchParams.get('date') : undefined;
+              changes.updateImpacts(); const found = anomaly.detect(date);
+              return json(res, 200, { ...watchState(req, url.searchParams), found: found.length });
+            }
+            const rv = /^changes\/([a-f0-9]{8,40})\/revert$/.exec(p);
+            if (rv) {
+              const c = changes.get(rv[1]);
+              const r = c?.revert ? JSON.parse(c.revert) : null;
+              if (!c || !r || !c.campaign_id) throw new Error('Thay đổi này không hoàn tác tự động được — hãy sửa trực tiếp trong Google Ads');
+              const name = changes.names().get(c.campaign_id) || c.campaign_id;
+              const out = await rules.enqueue({ rule: 'revert', kind: r.kind, campaign_id: c.campaign_id, campaign_name: name, params: r.kind === 'budget' ? { amount: r.amount } : {},
+                reason: `Hoàn tác thay đổi ngày ${c.date.slice(8, 10)}/${c.date.slice(5, 7)}: ${c.text}`, dedupe: `revert|${c.id}|${Date.now()}` });
+              return json(res, 200, { ...out, ...watchState(req, url.searchParams) });
+            }
             if (p === 'rsa/generate') { const b = await body(); return json(res, 200, { draft: await rsa.generate(b), status: rsa.status() }); }
             const rm2 = /^rsa\/(\d+)\/(save|push|delete)$/.exec(p);
             if (rm2) {
@@ -295,6 +313,12 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           }
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      function watchState(rq, q) {
+        const mask = rq.user && !can(rq.user, 'ads.edit') ? maskEmail : null;
+        return { config: anomaly.config(), levels: Object.fromEntries(Object.entries(anomaly.levels).map(([k, v]) => [k, v.label])), anomalies: anomaly.list(30),
+          changes: changes.status({ maskUser: mask, days: Math.min(60, Number(q.get('days')) || 28), campaign: q.get('campaign') || '', who: q.get('who') || '' }),
+          scriptVersion: adsScript.status().version, scriptConnected: adsScript.status().connected, viaApi: rules.viaApi(), canEdit: !mask };
       }
       if (req.method === 'GET' && url.pathname === '/api/competitors') {
         return json(res, 200, competitors.analysis(url.searchParams.has('scope') ? url.searchParams.get('scope') : null));

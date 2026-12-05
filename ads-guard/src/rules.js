@@ -463,7 +463,7 @@ export function makeRules({ db, settings, adsScript }) {
     const v = adsScript.status().version;
     if (scriptReady()) return v >= 7 ? 'Google Ads Script sẽ thực hiện trong lần chạy tới (tối đa 1 giờ).'
       : `Google Ads Script sẽ thực hiện trong lần chạy tới. Riêng ${v < 5 ? 'tăng ngân sách, lịch giờ vàng, ' : ''}thêm từ khóa, mẫu quảng cáo, loại trừ vị trí / vùng cần dán lại Script bản 7.`;
-    if (adsScript.status().connected) return 'Cần dán lại Google Ads Script bản mới (phiên bản 7) để tự thực hiện.';
+    if (adsScript.status().connected) return 'Cần dán lại Google Ads Script bản mới nhất (Cài đặt → Google Ads Script) để tự thực hiện.';
     return 'Chưa kết nối Google Ads để tự thực hiện.';
   }
 

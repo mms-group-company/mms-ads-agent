@@ -77,6 +77,9 @@
   [hidden] { display: none !important; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .wbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .imp { display: block; font-size: 12px; margin-top: 3px; } .sus { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .chg td:first-child { white-space: nowrap; } .gtag { font-size: 11px; }
 </style>
 </head>
 <body>
@@ -92,6 +95,7 @@
     <button data-t="quy-tac" class="active">⚙️ Quy tắc tự động <span id="pendBadge"></span></button>
     <button data-t="ngan-sach">💰 Ngân sách <span id="paceBadge"></span></button>
     <button data-t="suc-khoe">🩺 Sức khỏe quảng cáo <span id="healthBadge"></span></button>
+    <button data-t="bien-dong">📈 Bất thường & thay đổi <span id="anomBadge"></span></button>
     <button data-t="mau-qc">✍️ AI viết quảng cáo</button>
     <button data-t="doi-thu">🥊 Đối thủ</button>
     <button data-t="ai">🤖 Trợ lý AI</button>
@@ -227,6 +231,36 @@
     </div>
   </section>
 
+  <!-- ===== Bất thường & nhật ký thay đổi ===== -->
+  <section id="tab-bien-dong" class="tab" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Cảnh báo bất thường</h2><button id="wCheck">Kiểm tra hôm qua ngay</button></div>
+      <p class="muted small" style="margin:6px 0 10px">Hệ thống tự học mức bình thường của từng chiến dịch (14 ngày gần nhất + cùng thứ trong 4 tuần trước) rồi so với hôm qua. Lệch mạnh về chi phí, click, CPC, tỷ lệ click, chuyển đổi, CPA → báo Telegram lúc ~9h sáng, kèm các thay đổi Google Ads có thể là nguyên nhân.</p>
+      <div class="wbar">
+        <label class="row" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" id="wOn" style="flex:none"> Báo bất thường qua Telegram</label>
+        <label class="row" style="gap:6px">Độ nhạy <select id="wSens"></select></label>
+        <label class="row" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" id="wIntra" style="flex:none"> Báo ngay trong ngày khi chiến dịch ngừng hiển thị</label>
+        <label class="row" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" id="wChg" style="flex:none"> Báo khi một thay đổi làm kết quả xấu đi</label>
+        <button class="primary" id="wSave">Lưu</button>
+      </div>
+      <div class="tbl" style="margin-top:12px"><table><thead><tr><th>Ngày</th><th>Chiến dịch</th><th>Điều bất thường · có thể do</th></tr></thead><tbody id="wAnom"></tbody></table></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Thay đổi đáng chú ý</h2>
+      <p class="muted small" style="margin-top:-4px">So 7 ngày trước với tối đa 7 ngày sau ngày thay đổi (cần ít nhất 3 ngày). Đánh giá theo CPA nếu đủ chuyển đổi, nếu không theo CPC và số click.</p>
+      <div id="wNotable"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Nhật ký thay đổi Google Ads</h2>
+        <span class="row"><select id="wCamp"><option value="">Tất cả chiến dịch</option></select>
+        <select id="wWho"><option value="">Mọi người / công cụ</option><option value="people">Người sửa trực tiếp</option><option value="google">Google tự áp dụng</option><option value="tools">Script / API / quy tắc</option></select>
+        <select id="wDays"><option value="7">7 ngày</option><option value="14">14 ngày</option><option value="28" selected>28 ngày</option></select></span></div>
+      <p class="muted small" style="margin:6px 0 0" id="wNote"></p>
+      <div class="tbl"><table class="chg"><thead><tr><th>Thời gian</th><th>Ai thay đổi</th><th>Chiến dịch › Nhóm</th><th>Thay đổi</th><th>Tác động</th><th></th></tr></thead><tbody id="wChanges"></tbody></table></div>
+      <p class="muted small">Google chỉ lưu lịch sử thay đổi 30 ngày; Ads Guard giữ lại lâu hơn kể từ khi bắt đầu thu thập. "Google tự áp dụng" = đề xuất Google tự bật (nên xem kỹ, có thể tắt trong Google Ads → Đề xuất → Tự động áp dụng).</p>
+    </div>
+  </section>
+
   <!-- ===== AI viết mẫu quảng cáo ===== -->
   <section id="tab-mau-qc" class="tab" hidden>
     <div class="card">
@@ -336,6 +370,7 @@ function showTab(t) {
   if (t === 'ai' && !loaded.ai) loadAi();
   if (t === 'ngan-sach' && !loaded.budget) loadBudget();
   if (t === 'suc-khoe' && !loaded.health) loadHealth();
+  if (t === 'bien-dong' && !loaded.watch) loadWatch();
   if (t === 'mau-qc' && !loaded.rsa) loadRsa();
 }
 const loaded = {};
@@ -594,6 +629,66 @@ function renderHealth(d) {
 }
 async function loadHealth() { renderHealth(await api('/api/opt/health')); }
 $('#hCheck').onclick = (e) => busy(e.target, async () => { renderHealth(await api('/api/opt/health/check', {})); toast('Đã kiểm tra lại các link'); });
+
+// ---------- Bất thường & nhật ký thay đổi ----------
+const VERDICT = { worse: ['Xấu đi', 'b-red'], better: ['Tốt lên', 'b-green'], neutral: ['Không đổi rõ', 'b-muted'], pending: ['Đang theo dõi', 'b-blue'], nodata: ['Chưa đủ dữ liệu', 'b-muted'], new: ['Mới chạy', 'b-blue'], stopped: ['Ngừng chi tiêu', 'b-amber'] };
+const vbadge = (i) => i ? `<span class="badge ${VERDICT[i.verdict]?.[1] || 'b-muted'}">${VERDICT[i.verdict]?.[0] || esc(i.verdict)}</span>` : '';
+const dmy = (d) => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+let WATCH = null;
+function impHtml(i) {
+  if (!i) return '<span class="muted small">—</span>';
+  return `${vbadge(i)}<span class="imp muted">${esc(i.reason || '')}${i.overlap?.length ? `<br>⚠️ Cùng lúc có thay đổi khác ngày ${i.overlap.map(dmy).join(', ')}` : ''}</span>`;
+}
+function whoHtml(g) { return g.google ? `<span class="badge b-amber gtag">🤖 ${esc(g.who)}</span>` : esc(g.who || '—'); }
+function chgText(g) {
+  const items = g.items.length > 1 ? `<details><summary class="small">Xem ${g.count}</summary><div class="small muted">${g.items.map(esc).join(', ')}${g.count > g.items.length ? '…' : ''}</div></details>` : '';
+  return `${esc(g.text)} <span class="badge b-muted gtag">${esc(g.kindLabel)}</span>${items}`;
+}
+function renderWatch(d) {
+  loaded.watch = true; WATCH = d;
+  const c = d.config;
+  $('#wOn').checked = c.anomaly; $('#wIntra').checked = c.intraday; $('#wChg').checked = c.changeAlert;
+  if (!$('#wSens').options.length) $('#wSens').innerHTML = Object.entries(d.levels).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  $('#wSens').value = c.sensitivity;
+  for (const el of document.querySelectorAll('#tab-bien-dong input, #wSens, #wSave, #wCheck')) el.disabled = !d.canEdit;
+  const recent = d.anomalies.filter((a) => a.date >= new Date(Date.now() + 7 * 3600e3 - 3 * 864e5).toISOString().slice(0, 10));
+  $('#anomBadge').innerHTML = recent.length ? `<span class="badge ${recent.some((a) => a.severity === 'high') ? 'b-red' : 'b-amber'}">${recent.length}</span>` : '';
+  $('#wAnom').innerHTML = d.anomalies.length ? d.anomalies.slice(0, 60).map((a) => `<tr><td class="small">${dmy(a.date)}${a.metric === 'stopped_today' ? '<br><span class="muted">trong ngày</span>' : ''}</td>
+      <td><b>${esc(a.campaign_name)}</b></td><td>${a.severity === 'high' ? '🔴' : '🟠'} ${esc(a.text)}
+      ${a.suspects?.length ? `<div class="sus">↳ Có thể do: ${a.suspects.map((s) => `${dmy(s.date)} · ${esc(s.text)}${s.campaign && s.campaign !== a.campaign_name ? ` (${esc(s.campaign)})` : ''} — ${esc(s.who)}`).join('<br>')}</div>` : '<div class="sus">Không thấy thay đổi Google Ads nào trong 3 ngày trước</div>'}</td></tr>`).join('')
+    : '<tr><td colspan="3" class="empty">Chưa phát hiện bất thường nào trong 30 ngày. Hệ thống cần ít nhất 10 ngày số liệu của chiến dịch để biết thế nào là "bình thường".</td></tr>';
+  const ch = d.changes;
+  $('#wNotable').innerHTML = ch.notable.length ? ch.notable.map((g) => `<div class="act ${g.impact.verdict === 'worse' ? 'cao' : 'thấp'}">
+      <div class="row" style="justify-content:space-between"><b>${dmy(g.date)} · ${esc(g.campaign)}</b>${vbadge(g.impact)}</div>
+      <div>${esc(g.text)} <span class="muted small">— ${esc(g.who)}</span></div>
+      <div class="small muted">Sau ${g.impact.daysAfter} ngày: ${esc(g.impact.reason)}${g.impact.overlap?.length ? ` · ⚠️ cùng lúc có thay đổi khác (${g.impact.overlap.map(dmy).join(', ')})` : ''}</div>
+      ${g.revert && g.impact.verdict === 'worse' && d.canEdit ? `<div style="margin-top:6px"><button class="sm" data-revert="${esc(g.id)}">↩️ ${esc(g.revert.label)}</button></div>` : ''}</div>`).join('')
+    : '<div class="empty">Chưa có thay đổi nào làm kết quả tốt lên / xấu đi rõ rệt.</div>';
+  const cur = $('#wCamp').value;
+  $('#wCamp').innerHTML = '<option value="">Tất cả chiến dịch</option>' + ch.campaigns.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+  $('#wCamp').value = cur;
+  const need = !d.viaApi && (d.scriptVersion || 0) < 8;
+  $('#wNote').innerHTML = need ? '<b style="color:var(--amber)">Cần dán lại Google Ads Script bản 8 (Cài đặt → Google Ads Script) hoặc dùng Google Ads API để lấy lịch sử thay đổi.</b>'
+    : ch.lastAt ? `Cập nhật ${when(ch.lastAt)} · ${nf.format(ch.total)} thay đổi đã lưu.` : 'Chưa có dữ liệu — Script/API sẽ gửi trong lần chạy tới.';
+  $('#wChanges').innerHTML = ch.items.length ? ch.items.map((g) => `<tr><td class="small">${when(g.at)}</td><td class="small">${whoHtml(g)}</td>
+      <td>${esc(g.campaign)}${g.ad_group ? `<div class="muted small">› ${esc(g.ad_group)}</div>` : ''}</td><td>${chgText(g)}</td><td>${impHtml(g.impact)}</td>
+      <td>${g.revert && d.canEdit ? `<button class="sm" data-revert="${esc(g.id)}" title="${esc(g.revert.label)}">↩️ Hoàn tác</button>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="empty">Không có thay đổi nào trong khoảng này.</td></tr>';
+}
+const watchQs = () => `?campaign=${encodeURIComponent($('#wCamp').value)}&who=${$('#wWho').value}&days=${$('#wDays').value}`;
+async function loadWatch() { renderWatch(await api('/api/opt/watch' + watchQs())); }
+['#wCamp', '#wWho', '#wDays'].forEach((s) => { $(s).onchange = () => loadWatch().catch((e) => toast(e.message)); });
+$('#wSave').onclick = (e) => busy(e.target, async () => {
+  renderWatch(await api('/api/opt/watch' + watchQs(), { anomaly: $('#wOn').checked, sensitivity: $('#wSens').value, intraday: $('#wIntra').checked, changeAlert: $('#wChg').checked }));
+  toast('Đã lưu');
+});
+$('#wCheck').onclick = (e) => busy(e.target, async () => { const r = await api('/api/opt/watch/check' + watchQs(), {}); renderWatch(r); toast(r.found ? `Phát hiện ${r.found} điểm bất thường hôm qua` : 'Hôm qua không có gì bất thường'); });
+$('#tab-bien-dong').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-revert]'); if (!b) return;
+  const g = [...WATCH.changes.items, ...WATCH.changes.notable].find((x) => x.id === b.dataset.revert);
+  if (!confirm(`${g?.revert?.label || 'Hoàn tác'} cho "${g?.campaign || ''}"?`)) return;
+  busy(b, async () => { const r = await api(`/api/opt/changes/${b.dataset.revert}/revert` + watchQs(), {}); renderWatch(r); toast(r.message || 'Đã hoàn tác'); });
+});
 
 // ---------- AI viết mẫu quảng cáo ----------
 let RSA = null;

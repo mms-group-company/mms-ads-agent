@@ -42,7 +42,7 @@ for (let d = 30; d >= 1; d--) {
   for (const [id, name, ch, budget] of camps) {
     const clicks = Math.round(budget / 6000 * (0.7 + r() * 0.5) * (id === '111' && d === 1 ? 1.4 : 1));
     const cost = clicks * (4500 + r() * 3000) * (id === '111' && d === 1 ? 1.6 : 1);
-    const conv = Math.max(0, Math.round(clicks * (0.04 + r() * 0.03) * (id === '111' && d === 1 ? 0.3 : 1)));
+    const conv = Math.max(0, Math.round(clicks * (0.04 + r() * 0.03) * (id === '111' && d === 1 ? 0.3 : 1) * (id === '333' && d < 10 ? 0.55 : 1)));
     db.prepare('INSERT OR REPLACE INTO ads_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(date, id, name, ch, 'ENABLED', clicks * 18, clicks, cost, conv, conv * 2500000, Math.round(clicks * r() * 0.08), budget);
   }
   for (const [ch, s] of [['Paid Search', 300], ['Organic Search', 420], ['Direct', 150], ['Organic Social', 90], ['Referral', 25]]) {
@@ -132,7 +132,7 @@ ra.run('overspend', 'pause', '111', 'Search - Dịch vụ chính', '{}', 'Tiêu 
 ra.run('resume', 'enable', '111', 'Search - Dịch vụ chính', '{}', 'Bật lại sau khi tạm dừng vì vượt ngân sách', 'demo-resume', 'done', 1, now - 86400_000, now - 86400_000, now - 86400_000, 'Đã bật lại chiến dịch (Google Ads Script)');
 
 // Ngân sách tháng, danh mục tài khoản (Script bản 7), đề xuất thêm từ khóa / loại trừ vị trí & vùng, mẫu quảng cáo AI viết
-settings.set({ budgetPlan: JSON.stringify({ monthly: 45_000_000, tolerance: 10, alert: true }), _scriptVersion: '7', _scriptLastAt: String(now) });
+settings.set({ budgetPlan: JSON.stringify({ monthly: 45_000_000, tolerance: 10, alert: true }), _scriptVersion: '8', _scriptLastAt: String(now) });
 saveInventory(db, {
   keywords: [{ ad_group_id: '1', campaign_id: '111', text: 'dịch vụ seo', match_type: 'PHRASE' }],
   ad_groups: [{ ad_group_id: '1', ad_group_name: 'SEO', campaign_id: '111', campaign_name: 'Search - Dịch vụ chính', final_url: 'https://example.vn/dich-vu', rsa: 1 },
@@ -205,4 +205,30 @@ db.prepare('INSERT INTO ai_reports (created_at, period, trigger, headline, summa
 }
 settings.set({ backup: JSON.stringify({ on: true, keep: 30, folderId: 'demo', lastAt: now - 5 * 3600_000, lastOk: true, lastDay: ymd(now), lastTrigger: 'auto',
   files: [{ db: 'main', name: 'adsguard-main.db.gz', size: 3_400_000 }] }), _googleScopes: 'openid email https://www.googleapis.com/auth/drive.file' });
+// Nhật ký thay đổi Google Ads + cảnh báo bất thường
+{
+  const { makeChanges } = await import('../src/changes.js');
+  const { makeAnomaly } = await import('../src/anomaly.js');
+  let an = null;
+  const ch = makeChanges({ db, settings, config: () => an.config() });
+  an = makeAnomaly({ db, settings, changes: ch });
+  const at = (d, hm) => `${ymd(now - d * 86400_000)} ${hm}:00.000000`;
+  const B = (v) => ({ campaignBudget: { amountMicros: String(v * 1e6) } });
+  ch.save([
+    { at: at(10, '09:12'), type: 'CAMPAIGN', resource: 'customers/1/campaigns/333', fields: 'target_cpa.target_cpa_micros', op: 'UPDATE', campaign_id: '333',
+      old: { campaign: { maximizeConversions: { targetCpaMicros: '250000000000' } } }, new: { campaign: { maximizeConversions: { targetCpaMicros: '160000000000' } } }, user: 'minh@agency-demo.vn', client: 'GOOGLE_ADS_WEB_CLIENT' },
+    { at: at(9, '14:40'), type: 'CAMPAIGN_BUDGET', resource: 'customers/1/campaignBudgets/9', fields: 'amount_micros', op: 'UPDATE', campaign_id: '111', old: B(800000), new: B(900000), user: 'minh@agency-demo.vn', client: 'GOOGLE_ADS_WEB_CLIENT' },
+    { at: at(5, '03:05'), type: 'AD_GROUP_AD', resource: 'customers/1/adGroupAds/5~61', op: 'CREATE', campaign_id: '222', new: { adGroupAd: { ad: { type: 'RESPONSIVE_SEARCH_AD' } } }, client: 'GOOGLE_ADS_RECOMMENDATIONS' },
+    { at: at(3, '10:20'), type: 'CAMPAIGN', resource: 'customers/1/campaigns/111', fields: 'bidding_strategy_type', op: 'UPDATE', campaign_id: '111',
+      old: { campaign: { biddingStrategyType: 'TARGET_SPEND' } }, new: { campaign: { biddingStrategyType: 'MAXIMIZE_CONVERSIONS' } }, user: 'lan@agency-demo.vn', client: 'GOOGLE_ADS_WEB_CLIENT' },
+    { at: at(2, '16:02'), type: 'CAMPAIGN_CRITERION', resource: 'customers/1/campaignCriteria/111~88', fields: 'bid_modifier', op: 'UPDATE', campaign_id: '111',
+      old: { campaignCriterion: { device: { type: 'MOBILE' }, bidModifier: 1 } }, new: { campaignCriterion: { device: { type: 'MOBILE' }, bidModifier: 1.2 } }, user: 'lan@agency-demo.vn', client: 'GOOGLE_ADS_WEB_CLIENT' },
+    ...['miễn phí', 'tuyển dụng', 'học seo', 'tự làm'].map((t, i) => ({ at: at(4, `11:0${i}`), type: 'CAMPAIGN_CRITERION', resource: `customers/1/campaignCriteria/111~${200 + i}`, op: 'CREATE', campaign_id: '111',
+      new: { campaignCriterion: { negative: true, keyword: { text: t, matchType: 'PHRASE' } } }, user: 'minh@agency-demo.vn', client: 'GOOGLE_ADS_SCRIPTS' })),
+    ...[1, 2, 3, 4, 5, 6].map((i) => ({ at: at(1, `0${i}:15`), type: 'CAMPAIGN_CRITERION', resource: `customers/1/campaignCriteria/111~${300 + i}`, op: 'CREATE', campaign_id: '111',
+      new: { campaignCriterion: { negative: true, ipBlock: { ipAddress: `113.161.${20 + i}.${7 * i}` } } }, user: 'minh@agency-demo.vn', client: 'GOOGLE_ADS_SCRIPTS' })),
+  ], { now });
+  ch.updateImpacts(now);
+  an.detect(ymd(now - 86400_000), now);
+}
 console.log('Đã tạo dữ liệu demo:', db.prepare('SELECT COUNT(*) n FROM sessions').get().n, 'sessions,', db.prepare('SELECT COUNT(*) n FROM ip_flags').get().n, 'IP bị đánh dấu');

@@ -129,7 +129,7 @@ Cài đặt cũ (1 website) vẫn chạy như trước: website chính chính l�
 
 ## 3d. Tối ưu tự động: quy tắc, đối thủ, trợ lý AI
 
-Mở **🎯 Tối ưu** (`/optimize`) trên dashboard. Trang này cần **Google Ads Script bản 7**: nếu đang dùng bản cũ, vào
+Mở **🎯 Tối ưu** (`/optimize`) trên dashboard. Trang này cần **Google Ads Script bản 8**: nếu đang dùng bản cũ, vào
 Cài đặt → mục 5, sao chép mã mới và dán đè vào tập lệnh trong Google Ads (mỗi tài khoản / mỗi khách 1 lần).
 
 **Quy tắc tự động** (tab ⚙️). Mỗi quy tắc có 3 chế độ: *Tắt*, *Đề xuất, chờ duyệt* (mặc định) hoặc *Tự động*. Ở chế độ
@@ -176,6 +176,23 @@ Có Google Ads API thì hành động chạy ngay. Nếu chỉ có Script, hành
 **Sức khỏe quảng cáo** (tab 🩺). Script bản 7 / API gửi mỗi giờ danh sách quảng cáo **bị từ chối / hạn chế** (kèm lý do) và các link đích
 đang chạy. Hệ thống tự mở từng link 6 giờ/lần; link lỗi được kiểm tra lại sau 30 phút, **lỗi 2 lần liên tiếp** mới báo Telegram.
 Quảng cáo mới bị từ chối được báo ngay. Chỉ mở link công khai (không gọi vào địa chỉ nội bộ).
+
+**Bất thường & thay đổi** (tab 📈). Không cần cài gì, chỉ cần Script bản 8 hoặc Google Ads API.
+- *Cảnh báo bất thường*: hệ thống tự học mức bình thường của từng chiến dịch (trung vị 14 ngày gần nhất + cùng thứ trong 4 tuần trước)
+  rồi so với hôm qua. Chi phí, click, CPC, tỷ lệ click, chuyển đổi, CPA lệch mạnh thì ~9h sáng báo Telegram **1 tin**, kèm
+  *"Có thể do"*: các thay đổi Google Ads trong 3 ngày trước đó. Click bình thường mà 0 chuyển đổi được báo là *nghi lỗi thẻ chuyển đổi*.
+  Website vẫn nhận lead từ quảng cáo thì báo rõ lỗi nằm ở thẻ Google Ads. Chiến dịch đang bật mà từ 0h tới 14h chưa có lượt hiển thị
+  nào thì báo ngay trong ngày (thường do thanh toán, ngân sách hoặc quảng cáo bị từ chối).
+  Chiến dịch cần ít nhất 10 ngày số liệu, và đủ lớn (≥15 click/ngày ở độ nhạy *Vừa*). Độ nhạy có 3 mức: Thấp / Vừa / Cao.
+- *Nhật ký thay đổi*: Script / API lấy lịch sử thay đổi của tài khoản. Google chỉ giữ 30 ngày; Ads Guard lưu lâu hơn.
+  Mỗi thay đổi được dịch sang tiếng Việt (ví dụ: "Ngân sách 500.000 ₫ → 800.000 ₫/ngày", "CPA mục tiêu 250.000 ₫ → 160.000 ₫",
+  "Thêm 4 từ khóa phủ định", "Chặn 6 IP"). Mỗi dòng ghi rõ ai làm: email người sửa, Script/API, hay **🤖 Google tự áp dụng đề xuất**.
+  Có thể lọc theo chiến dịch và theo người / Google / công cụ.
+- *Tác động*: so 7 ngày trước với tối đa 7 ngày sau ngày thay đổi (cần ít nhất 3 ngày). Đánh giá theo CPA nếu đủ chuyển đổi,
+  nếu không thì theo CPC và số click. Kết quả là **Tốt lên / Xấu đi / Không đổi rõ / Chưa đủ dữ liệu**. Có thay đổi khác trong cùng
+  khoảng thì hệ thống ghi chú "kết quả có thể do nhiều thay đổi cộng lại". Thay đổi làm **xấu đi** (sau ≥4 ngày) được báo Telegram 1 lần.
+  Với ngân sách và bật/tắt chiến dịch còn có nút **↩️ Hoàn tác**: bấm là đưa vào hàng chờ, Script / API thực hiện như các quy tắc đã duyệt.
+- Người có vai trò *Chỉ xem* thấy email người sửa ở dạng che bớt và không bấm hoàn tác được.
 
 **AI viết quảng cáo** (tab ✍️). Chọn nhóm quảng cáo → AI đọc các cụm từ khách đã tìm và ra đơn + nội dung công khai của trang đích,
 viết 15 tiêu đề (≤30 ký tự) và 4 mô tả (≤90 ký tự). Sếp sửa tùy ý (có bộ đếm ký tự) rồi bấm **Đẩy lên Google Ads**: quảng cáo luôn
@@ -322,6 +339,10 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET | `/api/opt/rsa` · POST `/api/opt/rsa/generate` | Nhóm quảng cáo & bản nháp / AI viết mẫu |
 | POST | `/api/opt/rsa/:id/save` \| `push` \| `delete` | Lưu nháp / đẩy lên Google Ads (tạm dừng) / xóa |
 | GET | `/api/opt/exclusions` | Xem trước vị trí rác & vùng ngoài khu vực |
+| GET/POST | `/api/opt/watch?campaign=&who=people\|google\|tools&days=28` | Bất thường 30 ngày + nhật ký thay đổi kèm tác động / lưu cài đặt cảnh báo |
+| POST | `/api/opt/watch/check` | Kiểm tra bất thường của hôm qua ngay |
+| POST | `/api/opt/changes/:id/revert` | Hoàn tác thay đổi ngân sách / bật-tắt chiến dịch (vào hàng chờ thực hiện) |
+| POST | `/api/ads-script/changes` | (Script bản 8) gửi lịch sử thay đổi trong tài khoản |
 | GET | `/api/ads-script/actions?key=` · POST `/api/ads-script/action-result` | Script v5+ lấy hành động đã duyệt & báo kết quả |
 | GET | `/api/competitors?scope=` | Phân tích đối thủ + mức cạnh tranh |
 | POST | `/api/competitors/upload` \| `delete` | Tải file phiên đấu giá (`{file: base64, from?, to?}`) / xóa 1 kỳ |
