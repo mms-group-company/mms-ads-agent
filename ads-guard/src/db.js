@@ -244,6 +244,18 @@ export function openDb(file = config.dbPath) {
       final_url TEXT, headlines TEXT, descriptions TEXT, path1 TEXT, path2 TEXT, keywords TEXT, note TEXT,
       status TEXT DEFAULT 'draft', action_id INTEGER, created_at INTEGER, input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0
     );
+    -- 59–68: dữ liệu ghép Google Ads × Search Console × GA4
+    CREATE TABLE IF NOT EXISTS gsc_query_daily (date TEXT, query TEXT, clicks INTEGER, impressions INTEGER, position REAL, PRIMARY KEY (date, query));
+    CREATE INDEX IF NOT EXISTS idx_gsc_qd_query ON gsc_query_daily(query);
+    CREATE TABLE IF NOT EXISTS ads_device_daily (date TEXT, campaign_id TEXT, campaign_name TEXT, device TEXT, impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL,
+      PRIMARY KEY (date, campaign_id, device));
+    CREATE TABLE IF NOT EXISTS ads_conv_actions (id TEXT PRIMARY KEY, name TEXT, status TEXT, type TEXT, category TEXT, primary_goal INTEGER, counting TEXT,
+      lookback INTEGER, in_conv INTEGER, origin TEXT, all_conv REAL, conv REAL, updated_at INTEGER);
+    CREATE TABLE IF NOT EXISTS ga4_landing (campaign TEXT, page TEXT, device TEXT, sessions INTEGER, engaged INTEGER, avg_duration REAL, key_events REAL, pages_per REAL,
+      from_date TEXT, to_date TEXT, PRIMARY KEY (campaign, page, device));
+    -- Cơ hội đã bỏ qua / đã làm, và từ khóa đang theo dõi sau khi giảm thầu
+    CREATE TABLE IF NOT EXISTS insight_state (key TEXT PRIMARY KEY, status TEXT, note TEXT, at INTEGER);
+    CREATE TABLE IF NOT EXISTS seo_watch (query TEXT PRIMARY KEY, action TEXT, started TEXT, base_paid REAL, base_org REAL, base_cost REAL, base_days INTEGER, at INTEGER, by_name TEXT);
   `);
   return db;
 }

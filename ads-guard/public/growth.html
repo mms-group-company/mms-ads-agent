@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cơ hội tối ưu</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔎 Cơ hội tối ưu</h1>
+  <div class="row">
+    <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
+    <a href="/optimize" style="text-decoration:none"><button>🎯 Tối ưu</button></a>
+    <a href="/convert" style="text-decoration:none"><button>📈 Chuyển đổi</button></a>
+  </div>
+</header>
+<main>
+  <div class="row"><span class="muted small">Khoảng thời gian:</span><div id="range"></div></div>
+  <div id="srcNote"></div>
+  <div class="tabs" id="tabs">
+    <button data-t="co-hoi" class="active">💡 Cơ hội tuần này <span id="oppBadge"></span></button>
+    <button data-t="pheu">🔻 Phễu & thiết bị</button>
+    <button data-t="seo">🔍 Quảng cáo × SEO</button>
+    <button data-t="trang-dich">📄 Trang đích</button>
+    <button data-t="do-luong">📏 Đo lường chuyển đổi</button>
+    <button data-t="hanh-trinh">🧭 Hành trình khách</button>
+  </div>
+
+  <section class="tab card" id="tab-co-hoi">
+    <h2>Việc nên làm, xếp theo tiền tiết kiệm được / khách có thể thêm</h2>
+    <p class="muted small">Ghép số liệu Google Ads, Search Console, GA4 và dữ liệu website. <b>Làm ngay</b> = hệ thống tự làm (hoặc bắt đầu đo trước/sau); <b>Giao việc</b> = tạo việc cho nhân viên; <b>Bỏ qua</b> = ẩn 30 ngày. Thứ Hai 9h hệ thống gửi 5 việc lớn nhất qua Telegram.</p>
+    <div id="oppSum" class="kpis"></div>
+    <div id="oppList"></div>
+  </section>
+
+  <section class="tab card" id="tab-pheu" hidden>
+    <h2>Phễu một màn hình: Hiển thị → Click → Vào trang → Khách tiềm năng → Chốt đơn</h2>
+    <div class="row small muted" style="margin-bottom:8px">Thanh xanh = từ quảng cáo · cột phải = chi phí mỗi bước và so với kỳ trước · dòng "Tự nhiên" = từ Google không trả tiền (Search Console)</div>
+    <div id="funnel" class="fun"></div>
+    <div id="funNotes" style="margin-top:10px"></div>
+    <h2 style="margin-top:18px">📱 Điện thoại hay máy tính — từng bước</h2>
+    <div id="devNotes"></div>
+    <div class="tbl" id="devTbl"></div>
+    <h2 style="margin-top:18px">Theo chiến dịch</h2>
+    <div class="tbl" id="campTbl"></div>
+  </section>
+
+  <section class="tab card" id="tab-seo" hidden>
+    <h2>① Đang trả tiền cho từ khóa đã đứng top 1–3 tự nhiên</h2>
+    <p class="muted small">Người tìm vẫn thấy bạn ở kết quả miễn phí → có thể hạ giá thầu. Bấm <b>Hạ thầu & đo</b>: hệ thống ghi lại số click 14 ngày trước, sau 10–14 ngày so tổng click (quảng cáo + tự nhiên) để biết có nên giữ.</p>
+    <div id="ovList"></div>
+    <h3 style="margin-top:14px">Đang đo trước / sau</h3>
+    <div id="watchList"></div>
+    <h2 style="margin-top:18px">② Từ khóa có nhiều người tìm (vị trí 8–30 tự nhiên) mà quảng cáo chưa phủ</h2>
+    <div id="gapList"></div>
+    <h2 style="margin-top:18px">③ Cụm từ quảng cáo ra khách nhưng chưa lên top tự nhiên → nên viết nội dung SEO</h2>
+    <div id="ideaList"></div>
+  </section>
+
+  <section class="tab card" id="tab-trang-dich" hidden>
+    <div class="row" style="justify-content:space-between"><h2>Chất lượng trang đích (khách từ quảng cáo)</h2>
+      <select id="lpBy"><option value="page">Theo trang</option><option value="campaign">Theo chiến dịch</option><option value="keyword">Theo từ khóa</option></select></div>
+    <p class="muted small">"Bỏ ngay" = ở dưới 10 giây, không cuộn, không xem trang khác. "Đọc kỹ" = cuộn quá nửa trang hoặc ở trên 30 giây. Cột GA4 hiện khi đã kết nối Google Analytics.</p>
+    <div id="lpAvg" class="kpis"></div>
+    <div class="tbl" id="lpTbl"></div>
+  </section>
+
+  <section class="tab card" id="tab-do-luong" hidden>
+    <h2>Đối chiếu số chuyển đổi: Google Ads · GA4 · Website · Lead thật</h2>
+    <div id="srcBox" class="src"></div>
+    <div id="msIssues" style="margin-top:10px"></div>
+    <h2 style="margin-top:18px">Kiểm tra cài đặt chuyển đổi trong Google Ads</h2>
+    <div id="convBox"></div>
+  </section>
+
+  <section class="tab card" id="tab-hanh-trinh" hidden>
+    <h2>Khách đi qua những trang nào trước khi để lại thông tin?</h2>
+    <div id="jKpi" class="kpis"></div>
+    <div class="grid2">
+      <div><h3>Đường đi phổ biến của khách đã liên hệ</h3><div id="jPaths"></div></div>
+      <div><h3>Trang khách rời đi nhiều nhất (chưa liên hệ)</h3><div id="jExits"></div></div>
+    </div>
+    <h3 style="margin-top:14px">Theo thiết bị</h3>
+    <div class="tbl" id="jDev"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="/range.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const num = (v) => v == null ? '–' : nf.format(Math.round(v));
+const money = (v) => v == null ? '–' : nf.format(Math.round(v || 0)) + ' ₫';
+const pct = (x) => (x === null || x === undefined ? '–' : Math.round(x * 100) + '%');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const secs = (s) => s == null ? '–' : s >= 60 ? Math.floor(s / 60) + ' phút ' + Math.round(s % 60) + 's' : Math.round(s) + 's';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/growth'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền làm việc này' : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
+const delta = (cur, prev, lowerBetter) => {
+  if (cur == null || !prev) return '';
+  const d = (cur - prev) / prev; if (Math.abs(d) < 0.005) return '<span class="muted">=</span>';
+  const good = lowerBetter ? d < 0 : d > 0;
+  return `<span class="${good ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}%</span>`;
+};
+const lv = (items) => (items || []).map((n) => `<div class="lvl ${esc(n.level)}">${esc(n.text)}</div>`).join('');
+
+let RP;
+const q = () => RP.query();
+const loaded = {};
+function showTab(t) {
+  if (!document.getElementById('tab-' + t)) t = 'co-hoi';
+  document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+  if (!loaded[t]) { loaded[t] = true; ({ 'co-hoi': loadOpp, pheu: loadFunnel, seo: loadSeo, 'trang-dich': loadLanding, 'do-luong': loadMeasure, 'hanh-trinh': loadJourney })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+}
+$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
+
+function sources(s) {
+  const miss = [];
+  if (!s.gsc) miss.push('<b>Google Search Console</b> (để so sánh từ khóa quảng cáo với kết quả tự nhiên)');
+  if (!s.ga4) miss.push('<b>Google Analytics 4</b> (thêm cột tương tác, sự kiện chính)');
+  if (!s.ads) miss.push('<b>Google Ads</b> (API hoặc Google Ads Script)');
+  $('#srcNote').innerHTML = miss.length ? `<div class="note">Chưa kết nối: ${miss.join(', ')}. Vào <a href="/settings">⚙️ Cài đặt</a> để kết nối — các phần còn lại vẫn chạy bằng dữ liệu website.</div>` : '';
+}
+
+// ---------- 66. Cơ hội ----------
+const ACT = { watch: ['ok', 'Làm ngay: hạ thầu & đo'], add_kw: ['ok', 'Làm ngay: thêm từ khóa'], task: ['', 'Giao việc'], dismiss: ['sm', 'Bỏ qua'] };
+let OPP = [];
+async function loadOpp() {
+  const d = await api('/api/growth/opportunities?' + q());
+  sources(d.connected); OPP = d.items;
+  const open = d.items.filter((x) => x.state !== 'done');
+  $('#oppBadge').innerHTML = open.length ? `<span class="badge b-amber">${open.length}</span>` : '';
+  $('#oppSum').innerHTML = `<div class="kpi"><div class="l">Việc cần xem</div><div class="v">${open.length}</div></div>
+    <div class="kpi"><div class="l">Có thể tiết kiệm / tháng</div><div class="v">${money(d.total)}</div></div>
+    <div class="kpi"><div class="l">Lỗi đo lường</div><div class="v">${d.counts.measure}</div></div>
+    <div class="kpi"><div class="l">Đang đo giảm thầu</div><div class="v">${d.watch.length}</div></div>`;
+  $('#oppList').innerHTML = d.items.length ? d.items.map((x, i) => `<div class="opp k-${esc(x.kind)} ${x.state === 'done' ? 'done' : ''}">
+      <div class="row" style="justify-content:space-between"><span class="t">${esc(x.title)}</span>${x.state ? `<span class="badge ${x.state === 'done' ? 'b-green' : 'b-blue'}">${x.state === 'done' ? 'Đã làm' : 'Đang xử lý'}</span>` : ''}</div>
+      <div class="small">${esc(x.detail)}</div>
+      ${x.impact ? `<div class="imp2">${esc(x.impact)}</div>` : ''}
+      <div class="row">${x.state === 'done' ? '' : x.actions.map((a) => `<button class="${ACT[a][0]} ${a === 'dismiss' ? '' : 'sm'}" data-i="${i}" data-a="${a}">${ACT[a][1]}</button>`).join('')}
+        <a href="#${({ seo: 'seo', landing: 'trang-dich', measure: 'do-luong', funnel: 'pheu' })[x.tab] || 'co-hoi'}" class="small" data-go="${x.tab}">Xem chi tiết →</a></div>
+    </div>`).join('') : '<div class="empty">Chưa thấy cơ hội nào trong khoảng thời gian này. Cần thêm dữ liệu (kết nối Search Console, Google Ads) hoặc chọn khoảng dài hơn.</div>';
+}
+$('#oppList').onclick = (e) => {
+  const go = e.target.closest('[data-go]');
+  if (go) { e.preventDefault(); const t = go.getAttribute('href').slice(1); history.replaceState(null, '', '#' + t); return showTab(t); }
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const x = OPP[b.dataset.i], a = b.dataset.a;
+  busy(b, async () => {
+    if (a === 'watch') { await api('/api/growth/watch', { query: x.query }); toast('Đã ghi mốc 14 ngày trước. Hãy hạ giá thầu từ khóa này trong Google Ads — sau 10–14 ngày hệ thống báo kết quả.'); }
+    if (a === 'add_kw') { const r = await api('/api/growth/add-keyword', { query: x.query, ad_group_id: x.adGroup.id, match: 'PHRASE' }); toast(r.message || 'Đã thêm'); }
+    if (a === 'task') { const r = await api('/api/growth/task', { key: x.key, title: x.title, detail: `${x.detail}\n${x.impact || ''}`, tab: ({ seo: 'seo', landing: 'trang-dich', measure: 'do-luong', funnel: 'pheu' })[x.tab] || 'co-hoi', priority: x.kind === 'measure' || x.kind === 'conv' ? 'cao' : 'trung bình' }); toast('Đã tạo việc' + (r.task?.assigneeName ? ' — giao cho ' + r.task.assigneeName : '')); }
+    if (a === 'dismiss') { await api('/api/growth/state', { key: x.key, status: 'dismissed' }); toast('Đã ẩn 30 ngày'); }
+    loaded.seo = false; await loadOpp();
+  });
+};
+
+// ---------- 67/68. Phễu ----------
+async function loadFunnel() {
+  const d = await api('/api/growth/funnel?' + q());
+  sources(d.connected);
+  const max = Math.max(1, ...d.steps.map((s) => s.ads || 0));
+  const scale = (v) => v ? Math.max(3, Math.log10(v + 1) / Math.log10(max + 1) * 100) : 0;
+  $('#funnel').innerHTML = d.steps.map((s, i) => `<div class="fstep">
+      <div><b>${esc(s.label)}</b>${i ? `<div class="small muted">${pct(s.rate)} từ bước trước ${s.prevRate != null ? delta(s.rate, s.prevRate) : ''}</div>` : ''}</div>
+      <div><div class="fbar"><i style="width:${scale(s.ads)}%"></i><b>${num(s.ads)} quảng cáo ${delta(s.ads, s.prevAds)}</b></div>
+        ${s.org != null ? `<div class="small muted">Tự nhiên: ${num(s.org)} ${delta(s.org, s.prevOrg)}${s.ga4 ? ` · GA4: ${num(s.ga4.ads)} QC / ${num(s.ga4.org)} tự nhiên` : ''}</div>` : s.key === 'won' ? `<div class="small muted">Tất cả nguồn: ${num(s.total)} · doanh thu ${money(s.revenue)}</div>` : ''}</div>
+      <div class="fside">${s.costPer != null ? `${s.key === 'impr' ? 'Mỗi 1.000 lượt' : 'Mỗi ' + esc(s.label.toLowerCase())}: <b>${money(s.costPer)}</b><br>${s.prevCostPer != null ? 'kỳ trước ' + money(s.prevCostPer) + ' ' + delta(s.costPer, s.prevCostPer, true) : ''}` : ''}</div>
+    </div>`).join('') + `<div class="small muted">Chi phí quảng cáo: <b>${money(d.cost)}</b>${d.prevCost != null ? ` · kỳ trước ${money(d.prevCost)} (${esc(d.compare.from)} → ${esc(d.compare.to)})` : ''}</div>`;
+  $('#funNotes').innerHTML = lv(d.notes);
+  $('#devNotes').innerHTML = lv(d.devices.notes);
+  const tbl = (items, first) => items.length ? `<table><tr><th>${first}</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CPC</th><th class="num">Vào trang</th><th class="num">Bỏ ngay</th><th class="num">Khách</th><th class="num">Tỉ lệ ra khách</th><th class="num">Chi phí/khách</th><th class="num">Chốt</th></tr>
+    ${items.map((x) => `<tr><td class="wrap">${esc(x.label)}</td><td class="num">${money(x.cost)}</td><td class="num">${num(x.clicks)}</td><td class="num">${x.cpc != null ? money(x.cpc) : '–'}</td><td class="num">${num(x.visits)} <span class="muted small">${x.visitRate != null ? pct(x.visitRate) : ''}</span></td>
+      <td class="num">${pct(x.quickRate)}</td><td class="num">${num(x.leads)}</td><td class="num">${pct(x.leadRate)}</td><td class="num">${x.cpl != null ? money(x.cpl) : '–'}</td><td class="num">${num(x.won)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có dữ liệu.</div>';
+  $('#devTbl').innerHTML = tbl(d.devices.items, 'Thiết bị');
+  $('#campTbl').innerHTML = tbl(d.campaigns.items, 'Chiến dịch');
+}
+
+// ---------- 59/60/61. Quảng cáo × SEO ----------
+let SEO;
+async function loadSeo() {
+  const d = SEO = await api('/api/growth/seo?' + q());
+  sources(d.connected);
+  const needGsc = !d.overlap.ready.gsc ? '<div class="note">Cần kết nối Google Search Console trong <a href="/settings">⚙️ Cài đặt</a> (dữ liệu được lấy theo ngày, tối đa 16 tháng).</div>' : '';
+  $('#ovList').innerHTML = needGsc || (d.overlap.items.length ? `<div class="muted small" style="margin-bottom:6px">Tổng có thể tiết kiệm ≈ <b>${money(d.overlap.total)}</b>/tháng</div><div class="tbl"><table>
+    <tr><th>Từ khóa</th><th class="num">Vị trí tự nhiên</th><th class="num">Click tự nhiên</th><th class="num">Click QC</th><th class="num">Chi phí QC</th><th class="num">Chuyển đổi</th><th class="num">Tiết kiệm/tháng</th><th>Gợi ý</th><th></th></tr>
+    ${d.overlap.items.map((x, i) => `<tr><td class="wrap"><b>${esc(x.query)}</b><div class="small muted">${esc(x.campaigns.join(', '))}</div></td><td class="num">${x.pos}</td><td class="num">${num(x.orgClicks)}</td><td class="num">${num(x.paidClicks)}</td><td class="num">${money(x.cost)}</td><td class="num">${num(x.conv)}</td><td class="num"><b>${money(x.saveMonthly)}</b></td><td class="small">${esc(x.advice)}</td>
+      <td>${x.watching ? '<span class="badge b-blue">Đang đo</span>' : `<button class="ok sm" data-w="${i}">Hạ thầu & đo</button>`}</td></tr>`).join('')}</table></div>` : '<div class="empty">Không có từ khóa nào vừa trả tiền vừa đứng top 3 tự nhiên.</div>');
+  $('#watchList').innerHTML = d.watch.length ? `<div class="tbl"><table><tr><th>Từ khóa</th><th>Bắt đầu</th><th class="num">Trước (click/ngày)</th><th class="num">Sau (click/ngày)</th><th class="num">Chi phí/ngày trước → sau</th><th>Kết quả</th><th></th></tr>
+    ${d.watch.map((w) => `<tr><td class="wrap"><b>${esc(w.query)}</b>${w.by ? `<div class="small muted">${esc(w.by)}</div>` : ''}</td><td>${esc(w.started)}</td>
+      <td class="num">${(w.before.paid + w.before.org).toFixed(1)} <span class="small muted">(QC ${w.before.paid.toFixed(1)} · TN ${w.before.org.toFixed(1)})</span></td>
+      <td class="num">${w.after ? `${(w.after.paid + w.after.org).toFixed(1)} <span class="small muted">(QC ${w.after.paid.toFixed(1)} · TN ${w.after.org.toFixed(1)})</span>` : '–'}</td>
+      <td class="num">${money(w.before.cost)} → ${w.after ? money(w.after.cost) : '–'}</td>
+      <td><span class="badge ${w.verdict === 'good' ? 'b-green' : w.verdict === 'bad' ? 'b-red' : 'b-muted'}">${esc(w.text)}</span></td><td><button class="sm" data-uw="${esc(w.query)}">Dừng đo</button></td></tr>`).join('')}</table></div>` : '<div class="empty">Chưa đo từ khóa nào.</div>';
+  $('#gapList').innerHTML = needGsc || (d.gaps.items.length ? `<div class="tbl"><table><tr><th>Từ khóa</th><th class="num">Hiển thị tự nhiên</th><th class="num">Vị trí</th><th>Thêm vào nhóm quảng cáo</th><th>Kiểu khớp</th><th></th></tr>
+    ${d.gaps.items.map((x, i) => `<tr><td class="wrap"><b>${esc(x.query)}</b></td><td class="num">${num(x.impr)}</td><td class="num">${x.pos}</td>
+      <td class="wrap">${x.adGroup ? `${esc(x.adGroup.name)}<div class="small muted">${esc(x.adGroup.campaign)}</div>` : '<span class="muted small">Chưa có nhóm phù hợp — nên tạo nhóm mới</span>'}</td>
+      <td>${x.adGroup ? `<select data-m="${i}"><option value="PHRASE">Cụm từ</option><option value="EXACT">Chính xác</option><option value="BROAD">Rộng</option></select>` : ''}</td>
+      <td>${x.adGroup ? `<button class="ok sm" data-g="${i}">Thêm từ khóa</button>` : ''}</td></tr>`).join('')}</table></div>${d.gaps.ready.inventory ? '' : '<div class="note small" style="margin-top:6px">Chưa có danh mục nhóm quảng cáo — cần kết nối Google Ads để gợi ý nhóm.</div>'}` : '<div class="empty">Không thấy từ khóa nào đáng thêm.</div>');
+  $('#ideaList').innerHTML = d.ideas.items.length ? `<div class="tbl"><table><tr><th>Cụm từ</th><th class="num">Chuyển đổi QC</th><th class="num">Chi phí/chuyển đổi</th><th class="num">Vị trí tự nhiên</th><th class="num">Tiền QC/tháng</th><th>Gợi ý nội dung</th></tr>
+    ${d.ideas.items.map((x) => `<tr><td class="wrap"><b>${esc(x.query)}</b></td><td class="num">${num(x.conv)}</td><td class="num">${money(x.cpa)}</td><td class="num">${x.pos ?? 'Chưa có'}</td><td class="num">${money(x.costMonthly)}</td><td class="small">${esc(x.idea)}</td></tr>`).join('')}</table></div>` : '<div class="empty">Chưa có cụm từ nào (cần ít nhất 2 chuyển đổi từ quảng cáo trong kỳ).</div>';
+}
+$('#tab-seo').onclick = (e) => {
+  const w = e.target.closest('[data-w]'), uw = e.target.closest('[data-uw]'), g = e.target.closest('[data-g]');
+  if (w) busy(w, async () => { await api('/api/growth/watch', { query: SEO.overlap.items[w.dataset.w].query }); toast('Đã ghi mốc. Hãy hạ giá thầu trong Google Ads — sau 10–14 ngày có kết quả.'); loaded['co-hoi'] = false; await loadSeo(); });
+  if (uw) busy(uw, async () => { await api('/api/growth/unwatch', { query: uw.dataset.uw }); await loadSeo(); });
+  if (g) busy(g, async () => { const x = SEO.gaps.items[g.dataset.g]; const r = await api('/api/growth/add-keyword', { query: x.query, ad_group_id: x.adGroup.id, match: $(`[data-m="${g.dataset.g}"]`).value }); toast(r.message || 'Đã thêm'); loaded['co-hoi'] = false; });
+};
+
+// ---------- 62. Trang đích ----------
+async function loadLanding() {
+  const d = await api('/api/growth/landing?' + q() + '&by=' + $('#lpBy').value);
+  sources(d.connected);
+  $('#lpAvg').innerHTML = `<div class="kpi"><div class="l">Lượt từ quảng cáo</div><div class="v">${num(d.avg.sessions)}</div></div>
+    <div class="kpi"><div class="l">Bỏ ngay (trung bình)</div><div class="v">${pct(d.avg.quickRate)}</div></div>
+    <div class="kpi"><div class="l">Tỉ lệ ra khách (trung bình)</div><div class="v">${pct(d.avg.leadRate)}</div></div>`;
+  const first = { page: 'Trang', campaign: 'Chiến dịch', keyword: 'Từ khóa' }[d.by];
+  $('#lpTbl').innerHTML = d.items.length ? `<table><tr><th>${first}</th><th class="num">Lượt</th><th class="num">Bỏ ngay</th><th class="num">Đọc kỹ</th><th class="num">Thời gian TB</th><th class="num">Điện thoại</th><th class="num">Khách</th><th class="num">Tỉ lệ ra khách</th><th class="num">Chi phí/khách</th>${d.by === 'page' ? '<th class="num">Tốc độ</th>' : ''}${d.hasGa4 && d.by !== 'keyword' ? '<th class="num">GA4 tương tác</th><th class="num">GA4 sự kiện chính</th>' : ''}</tr>
+    ${d.items.map((x) => `<tr><td class="wrap"><b>${esc(x.key)}</b>${x.flags.map((f) => `<div class="small ${f.level === 'bad' ? 'down' : ''}" style="${f.level === 'warn' ? 'color:var(--amber)' : ''}">⚠ ${esc(f.text)}</div>`).join('')}</td>
+      <td class="num">${num(x.sessions)}</td><td class="num">${pct(x.quickRate)}</td><td class="num">${pct(x.deepRate)}</td><td class="num">${secs(x.avgDuration)}</td><td class="num">${pct(x.mobileShare)}</td><td class="num">${num(x.leads)}</td><td class="num">${pct(x.leadRate)}</td><td class="num">${x.cpl != null ? money(x.cpl) : '–'}</td>
+      ${d.by === 'page' ? `<td class="num">${x.speed != null ? x.speed + '/100' : '–'}</td>` : ''}${d.hasGa4 && d.by !== 'keyword' ? `<td class="num">${x.ga4 ? pct(x.ga4.engagedRate) : '–'}</td><td class="num">${x.ga4 ? num(x.ga4.keyEvents) : '–'}</td>` : ''}</tr>`).join('')}</table>` : '<div class="empty">Chưa đủ dữ liệu (mỗi dòng cần ít nhất 5 lượt từ quảng cáo). Kiểm tra mã theo dõi đã gắn trên website chưa.</div>';
+}
+$('#lpBy').onchange = () => loadLanding().catch((e) => toast(e.message));
+
+// ---------- 63/64. Đo lường ----------
+async function loadMeasure() {
+  const d = await api('/api/growth/measure?' + q());
+  sources(d.connected);
+  $('#srcBox').innerHTML = d.sources.map((s) => `<div class="kpi"><div class="l">${esc(s.label)}</div><div class="v">${s.value == null ? '–' : num(s.value)}</div><div class="small muted">${esc(s.note)}</div></div>`).join('')
+    + `<div class="kpi"><div class="l">Đã gửi về Google Ads</div><div class="v">${num(d.uploaded)}</div><div class="small muted">${d.uploadErrors ? `<span class="down">${d.uploadErrors} lỗi</span>` : 'Không lỗi'}</div></div>`;
+  $('#msIssues').innerHTML = d.issues.length ? d.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${i.fix ? `<div class="small">👉 ${esc(i.fix)}</div>` : ''}</div>`).join('') : '<div class="lvl ok">Số liệu các nguồn khớp nhau.</div>';
+  const c = d.conv;
+  $('#convBox').innerHTML = !c.ready ? `<div class="note">${c.can ? 'Đang chờ lần đồng bộ tiếp theo để lấy danh sách hành động chuyển đổi.' : 'Cần kết nối Google Ads API trong <a href="/settings">⚙️ Cài đặt</a>, <b>hoặc dán lại Google Ads Script bản 9</b> (Cài đặt → Google Ads Script) để hệ thống đọc cài đặt chuyển đổi.'}</div>`
+    : c.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${(i.fix || []).length ? `<ol class="fix">${i.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}</div>`).join('')
+      + `<div class="tbl" style="margin-top:10px"><table><tr><th>Hành động chuyển đổi</th><th>Loại</th><th>Mục tiêu</th><th>Đếm</th><th class="num">Thời gian tính</th><th class="num">Chuyển đổi 30 ngày</th><th>Trạng thái</th></tr>
+      ${c.actions.map((a) => `<tr><td class="wrap"><b>${esc(a.name)}</b><div class="small muted">${esc(a.type)}</div></td><td>${esc(a.category)}</td><td>${a.primary ? '<span class="badge b-blue">Chính</span>' : '<span class="badge b-muted">Phụ</span>'}</td><td>${esc(a.counting)}</td><td class="num">${a.lookback ? a.lookback + ' ngày' : '–'}</td><td class="num">${num(a.allConv)}</td><td>${a.status === 'ENABLED' ? 'Đang bật' : esc(a.status)}</td></tr>`).join('')}</table></div>`;
+}
+
+// ---------- 65. Hành trình ----------
+async function loadJourney() {
+  const d = await api('/api/growth/journey?' + q());
+  sources(d.connected);
+  $('#jKpi').innerHTML = `<div class="kpi"><div class="l">Lượt từ quảng cáo</div><div class="v">${num(d.sessions)}</div></div>
+    <div class="kpi"><div class="l">Đã liên hệ</div><div class="v">${num(d.converted)}</div></div>
+    <div class="kpi"><div class="l">Số trang xem trước khi liên hệ</div><div class="v">${d.avgPagesBefore != null ? d.avgPagesBefore.toFixed(1) : '–'}</div></div>
+    <div class="kpi"><div class="l">Thời gian trước khi liên hệ</div><div class="v">${secs(d.avgSecondsBefore)}</div></div>`;
+  $('#jPaths').innerHTML = d.paths.length ? `<table>${d.paths.map((p) => `<tr><td class="wrap small">${esc(p.path)}</td><td class="num">${num(p.n)}</td><td class="num muted">${pct(p.share)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có khách liên hệ trong kỳ.</div>';
+  $('#jExits').innerHTML = d.exits.length ? `<table><tr><th>Trang</th><th class="num">Rời đi</th><th class="num">Tỉ lệ rời</th></tr>${d.exits.map((x) => `<tr><td class="wrap small">${esc(x.page)}</td><td class="num">${num(x.exits)}</td><td class="num ${x.exitRate >= 0.7 ? 'down' : ''}">${pct(x.exitRate)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa đủ dữ liệu.</div>';
+  $('#jDev').innerHTML = d.devices.length ? `<table><tr><th>Thiết bị</th><th class="num">Lượt</th><th class="num">Khách</th><th class="num">Tỉ lệ</th><th class="num">Trang/lượt</th><th class="num">Thời gian TB</th></tr>${d.devices.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">${num(x.sessions)}</td><td class="num">${num(x.leads)}</td><td class="num">${pct(x.rate)}</td><td class="num">${x.pages != null ? x.pages.toFixed(1) : '–'}</td><td class="num">${secs(x.seconds)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có dữ liệu.</div>';
+}
+
+RP = AGRange.mount($('#range'), { compare: true, onChange: () => { for (const k in loaded) loaded[k] = false; showTab(location.hash.slice(1) || 'co-hoi'); } });
+showTab(location.hash.slice(1) || 'co-hoi');
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'co-hoi'));
+</script>
+</body>
+</html>

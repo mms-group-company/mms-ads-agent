@@ -37,7 +37,7 @@ export const canWs = (u, wsId) => !!u && (u.role === 'owner' || u.clients === 'a
 export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
-  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/settings': 'settings' };
+  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
@@ -51,6 +51,7 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/rules') || p.startsWith('/api/opt/') || p.startsWith('/api/competitors') || p === '/api/ai') return GET ? 'optimize.view' : 'ads.edit';
   if (p.startsWith('/api/flags/') || p === '/api/negatives' || p === '/api/sync' || p === '/api/monitor/check') return 'ads.edit';
   if (p.startsWith('/api/cv/')) return GET ? 'convert.view' : 'convert.edit';
+  if (p.startsWith('/api/growth/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/telegram/token' || p === '/api/google/disconnect' || p === '/api/account') return 'system';
   if (p === '/api/telegram/disconnect' && !wsId) return 'system';
   if (p.startsWith('/api/zalo')) return 'settings';
@@ -85,6 +86,7 @@ const ACTIONS = [
   [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
   [/^\/api\/opt\/budget$/, 'Sửa ngân sách tháng'], [/^\/api\/opt\/rsa\/\d+\/push$/, 'Đẩy mẫu quảng cáo lên Google Ads'], [/^\/api\/opt\/rsa/, 'Mẫu quảng cáo AI'],
   [/^\/api\/opt\/health/, 'Kiểm tra link quảng cáo'], [/^\/api\/opt\/changes\/.+\/revert$/, 'Hoàn tác thay đổi Google Ads'], [/^\/api\/opt\/watch\/check$/, 'Kiểm tra bất thường'], [/^\/api\/opt\/watch$/, 'Cài đặt cảnh báo bất thường'], [/^\/api\/competitors/, 'Dữ liệu đối thủ'], [/^\/api\/ai\/run$/, 'Chạy phân tích AI'],
+  [/^\/api\/growth\/add-keyword$/, 'Thêm từ khóa (Cơ hội)'], [/^\/api\/growth\/watch$/, 'Theo dõi giảm thầu từ khóa'], [/^\/api\/growth\/task$/, 'Giao việc từ Cơ hội'], [/^\/api\/growth\//, 'Cập nhật Cơ hội'],
   [/^\/api\/cv\/sales/, 'Cài đặt sale'], [/^\/api\/cv\/values/, 'Giá trị chuyển đổi'], [/^\/api\/cv\/ab/, 'Thử nghiệm A/B'], [/^\/api\/cv\/widget/, 'Nút liên hệ'],
   [/^\/api\/cv\/calls/, 'Theo dõi cuộc gọi'], [/^\/api\/cv\/revenue/, 'Nhập doanh thu'], [/^\/api\/cv\//, 'Cài đặt Chuyển đổi'],
   [/^\/api\/zalo/, 'Cài đặt Zalo'], [/^\/api\/settings/, 'Sửa cài đặt'], [/^\/api\/telegram\//, 'Cài đặt Telegram'], [/^\/api\/script-key/, 'Đổi khóa Ads Script'], [/^\/api\/ads\//, 'Tạo hành động chuyển đổi'],

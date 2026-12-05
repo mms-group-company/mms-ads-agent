@@ -14,6 +14,7 @@ import { makeCompetitors } from './competitors.js';
 import { makeAi } from './ai.js';
 import { makeSales } from './sales.js';
 import { makeCro } from './cro.js';
+import { makeInsights } from './insights.js';
 import { makeAbTest } from './abtest.js';
 import { makeCalls } from './calls.js';
 import { makeLpAudit } from './lpaudit.js';
@@ -50,6 +51,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const abtest = makeAbTest({ db, send: tgSend, dashUrl: telegram.dashUrl, onChange: () => cro?.invalidate() });
     const calls = makeCalls({ db, settings, leads });
     cro = makeCro({ db, settings, workHours: () => sales.config().work, abtest, calls });
+    const insights = makeInsights({ db, settings, rules, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, scriptVersion: () => Number(settings.get('_scriptVersion') || 0) });
     const lpaudit = makeLpAudit({ db, settings, send: tgSend, dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
     const audience = makeAudience({ db });
     const budget = makeBudget({ db, settings, send: tgSend, dashUrl: telegram.dashUrl });
@@ -85,14 +87,14 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
         Promise.resolve().then(() => changes.tick()).catch((e) => console.error('[changes]', e.message)); });
       every(30 * 60_000, () => { competitors.tick().catch((e) => console.error('[competitors]', e.message)); ai.tick().catch((e) => console.error('[ai]', e.message));
         lpaudit.tick().catch((e) => console.error('[lpaudit]', e.message)); });
-      every(60 * 60_000, () => abtest.tick().catch((e) => console.error('[abtest]', e.message)));
+      every(60 * 60_000, () => { abtest.tick().catch((e) => console.error('[abtest]', e.message)); insights.weekly(Date.now(), telegram.dashUrl() ? telegram.dashUrl() + '/growth' : '').catch((e) => console.error('[insights]', e.message)); });
       timers.push(...telegram.start());
       if (!monitorFetch) timers.push(...monitor.start());
     }
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo,
+      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

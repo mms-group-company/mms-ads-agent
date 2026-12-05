@@ -163,6 +163,33 @@ export async function fetchAdsDaily(from, to) {
   }));
 }
 
+// 68. Chi phí / click / chuyển đổi theo thiết bị (máy tính, điện thoại, máy tính bảng) mỗi chiến dịch mỗi ngày
+export async function fetchAdsDevice(from, to) {
+  const rows = await adsQuery(`
+    SELECT segments.date, segments.device, campaign.id, campaign.name,
+           metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
+    FROM campaign
+    WHERE segments.date BETWEEN '${from}' AND '${to}' AND campaign.status != 'REMOVED' AND metrics.impressions > 0`);
+  return rows.map((r) => ({ date: r.segments.date, device: r.segments.device, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
+    impressions: Number(r.metrics.impressions || 0), clicks: Number(r.metrics.clicks || 0), cost: Number(r.metrics.costMicros || 0) / 1e6, conversions: Number(r.metrics.conversions || 0) }));
+}
+
+// 64. Các hành động chuyển đổi + số chuyển đổi 30 ngày của từng hành động
+export async function fetchConversionActions() {
+  const acts = await adsQuery(`
+    SELECT conversion_action.id, conversion_action.name, conversion_action.status, conversion_action.type, conversion_action.category,
+           conversion_action.primary_for_goal, conversion_action.counting_type, conversion_action.click_through_lookback_window_days,
+           conversion_action.include_in_conversions_metric, conversion_action.origin
+    FROM conversion_action WHERE conversion_action.status != 'REMOVED'`);
+  const stats = await adsQuery(`
+    SELECT segments.conversion_action, metrics.all_conversions, metrics.conversions
+    FROM customer WHERE segments.date DURING LAST_30_DAYS`).catch(() => []);
+  const by = new Map(stats.map((r) => [String(r.segments.conversionAction || '').split('/').pop(), r.metrics]));
+  return acts.map((r) => { const c = r.conversionAction, m = by.get(String(c.id)) || {}; return { id: String(c.id), name: c.name, status: c.status, type: c.type, category: c.category,
+    primary: c.primaryForGoal ? 1 : 0, counting: c.countingType, lookback: Number(c.clickThroughLookbackWindowDays || 0), in_conv: c.includeInConversionsMetric ? 1 : 0, origin: c.origin || '',
+    all_conv: Number(m.allConversions || 0), conv: Number(m.conversions || 0) }; });
+}
+
 // Loại trừ IP chỉ áp dụng cho campaign Search / Display / Video (Google giới hạn 500 IP mỗi campaign).
 const IP_EXCLUDABLE = ['SEARCH', 'DISPLAY', 'VIDEO'];
 
@@ -234,6 +261,25 @@ export async function fetchGa4Daily(from, to) {
   });
 }
 
+// 62. GA4: lượt truy cập từ Google Ads theo chiến dịch × trang đích × thiết bị (tổng cả khoảng)
+export async function fetchGa4Landing(from, to) {
+  const j = await gfetch(`https://analyticsdata.googleapis.com/v1beta/properties/${config.ga4PropertyId}:runReport`, {
+    dateRanges: [{ startDate: from, endDate: to }],
+    dimensions: [{ name: 'sessionGoogleAdsCampaignName' }, { name: 'landingPage' }, { name: 'deviceCategory' }],
+    metrics: [{ name: 'sessions' }, { name: 'engagedSessions' }, { name: 'averageSessionDuration' }, { name: 'keyEvents' }, { name: 'screenPageViewsPerSession' }],
+    dimensionFilter: { andGroup: { expressions: [
+      { filter: { fieldName: 'sessionSource', stringFilter: { matchType: 'EXACT', value: 'google' } } },
+      { filter: { fieldName: 'sessionMedium', stringFilter: { matchType: 'EXACT', value: 'cpc' } } }] } },
+    orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+    limit: 2000,
+  });
+  return (j.rows || []).map((r) => {
+    const m = r.metricValues.map((x) => Number(x.value || 0));
+    return { campaign: r.dimensionValues[0].value, page: r.dimensionValues[1].value, device: r.dimensionValues[2].value,
+      sessions: m[0], engaged: m[1], avg_duration: m[2], key_events: m[3], pages_per: m[4] };
+  });
+}
+
 // ---------------- Search Console ----------------
 const gscUrl = () => `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(config.gscSiteUrl)}/searchAnalytics/query`;
 
@@ -242,8 +288,20 @@ export async function fetchGscDaily(from, to) {
   return (j.rows || []).map((r) => ({ date: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
 }
 
+// 59–61. Từ khóa tự nhiên theo ngày (để so với quảng cáo và đo trước / sau khi giảm thầu)
+export async function fetchGscQueryDaily(from, to) {
+  const out = [];
+  for (let start = 0; start < 50000; start += 25000) {
+    const j = await gfetch(gscUrl(), { startDate: from, endDate: to, dimensions: ['date', 'query'], rowLimit: 25000, startRow: start });
+    const rows = j.rows || [];
+    out.push(...rows.map((r) => ({ date: r.keys[0], query: r.keys[1], clicks: r.clicks, impressions: r.impressions, position: r.position })));
+    if (rows.length < 25000) break;
+  }
+  return out;
+}
+
 export async function fetchGscQueries(from, to) {
-  const j = await gfetch(gscUrl(), { startDate: from, endDate: to, dimensions: ['query'], rowLimit: 200 });
+  const j = await gfetch(gscUrl(), { startDate: from, endDate: to, dimensions: ['query'], rowLimit: 1000 });
   return (j.rows || []).map((r) => ({ query: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
 }
 

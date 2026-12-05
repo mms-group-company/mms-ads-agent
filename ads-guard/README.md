@@ -351,6 +351,19 @@ Mỗi khách hàng (doanh nghiệp) dùng Zalo OA riêng: **Cài đặt → Zalo
 - **Quy tắc 9 — Cụm từ lãng phí**: cụm từ tìm kiếm tốn tiền (≥ mức tối thiểu và ≥ 1,5 lần chi phí mỗi chuyển đổi) mà không ra đơn, hoặc chứa từ rác → đề xuất thêm phủ định (mặc định *Chỉ đề xuất*).
 - **Giới hạn cho chế độ Tự làm**: tối đa số việc tự làm mỗi ngày (mặc định 5), tổng tăng ngân sách trong ngày tối đa (mặc định 30%), danh sách **chiến dịch không được tự động đụng tới**, và nút **DỪNG KHẨN CẤP** mọi việc tự làm. Việc bị chặn tự chuyển thành chờ duyệt, ghi rõ lý do.
 
+## 3q. 🔎 Cơ hội tối ưu (Google Ads × Search Console × GA4)
+
+Trang **🔎 Cơ hội** (nút trên Dashboard / Tối ưu / Chuyển đổi / Lead) ghép số liệu Google Ads, Search Console, GA4 và dữ liệu website. Chọn khoảng ngày và kỳ so sánh như Google Ads.
+
+- **💡 Cơ hội tuần này**: gom mọi phát hiện, xếp theo tiền tiết kiệm được / khách có thể thêm; lỗi đo lường luôn đứng đầu. Nút **Làm ngay** (thêm từ khóa, hoặc bắt đầu đo trước/sau khi hạ thầu), **Giao việc** (tạo việc cho nhân viên, có link quay lại), **Bỏ qua** (ẩn 30 ngày). **Thứ Hai 9h** gửi 5 cơ hội lớn nhất qua Telegram.
+- **🔻 Phễu & thiết bị**: Hiển thị → Click (quảng cáo + tự nhiên) → Vào trang → Khách tiềm năng → Chốt đơn, chi phí mỗi bước, so với kỳ trước; bảng điện thoại / máy tính và theo chiến dịch.
+- **🔍 Quảng cáo × SEO**: ① từ khóa đang trả tiền dù đứng top 1–3 tự nhiên (gợi ý hạ thầu, đo tổng click trước/sau 10–14 ngày); ② từ khóa có nhiều người tìm (vị trí 8–30) mà quảng cáo chưa phủ — gợi ý nhóm quảng cáo, kiểu khớp, bấm thêm; ③ cụm từ quảng cáo ra khách nhưng chưa lên top tự nhiên → nên viết nội dung SEO.
+- **📄 Trang đích**: theo trang / chiến dịch / từ khóa — tỉ lệ bỏ ngay, đọc kỹ, thời gian, tỉ lệ ra khách, chi phí mỗi khách, điện thoại, tốc độ, cột GA4.
+- **📏 Đo lường chuyển đổi**: đối chiếu Google Ads · GA4 · website · lead thật (đếm trùng, thiếu thẻ, lỗi gửi về Ads) + **kiểm tra cài đặt hành động chuyển đổi** (Chính/Phụ, Một lượt/Mọi lượt, thời gian tính, hành động rác như xem trang) kèm từng bước sửa.
+- **🧭 Hành trình khách**: đường đi phổ biến trước khi liên hệ, trang khách rời đi nhiều nhất, theo thiết bị.
+
+Cần: kết nối **Search Console** (cho mục Quảng cáo × SEO) và **GA4** (cột thêm) trong Cài đặt. Chi phí theo thiết bị và cài đặt chuyển đổi lấy qua Google Ads API, hoặc **dán lại Google Ads Script bản 9**.
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),

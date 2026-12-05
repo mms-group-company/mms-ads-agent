@@ -35,7 +35,7 @@ const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html') };
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
@@ -174,7 +174,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   }), { clients, root, agency, backup, team, auth, tasks, billing, benchmark, checkup, portal, audits });
 
   async function handleWs(ws, req, res, url) {
-    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo } = ws;
+    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights } = ws;
     const db = ws.db, admin = adminOf(ws), pages = wsPages(ws);
     {
       // ----- Công khai: script + thu sự kiện -----
@@ -369,6 +369,38 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const b = JSON.parse(await readBody(req) || '{}');
         competitors.remove(String(b.period_start || ''), String(b.period_end || ''), String(b.scope || ''));
         return json(res, 200, competitors.analysis(null));
+      }
+      // ----- 59–68. Cơ hội: Google Ads × Search Console × GA4 × website -----
+      if (req.method === 'GET' && url.pathname === '/growth') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.growth()); }
+      if (url.pathname.startsWith('/api/growth/')) {
+        const p = url.pathname.slice(12), q = url.searchParams, R = rangeFromQuery(q, { def: 28 }), has = (t) => !!ws.db.prepare(`SELECT 1 FROM ${t} LIMIT 1`).get();
+        try {
+          if (req.method === 'GET') {
+            const out = {
+              opportunities: () => ({ ...insights.opportunities(R), watch: insights.watchList() }),
+              funnel: () => ({ ...insights.funnel(R, q.get('cmp') || 'prev'), devices: insights.breakdown(R, 'device'), campaigns: insights.breakdown(R, 'campaign') }),
+              seo: () => ({ overlap: insights.overlap(R), watch: insights.watchList(), gaps: insights.gaps(R), ideas: insights.seoIdeas(R) }),
+              landing: () => insights.landing(R, q.get('by') || 'page'),
+              measure: () => ({ ...insights.measure(R), conv: insights.convAudit() }),
+              journey: () => insights.journey(R),
+            }[p];
+            if (!out) return json(res, 404, { error: 'not found' });
+            return json(res, 200, { range: { from: R.from, to: R.to, days: R.days }, connected: { ads: enabled.ads || !!adsScript.status().lastAt || has('ads_daily'), ga4: enabled.ga4 || has('ga4_daily') || has('ga4_landing'), gsc: enabled.gsc || has('gsc_query_daily') }, ...out() });
+          }
+          const b = JSON.parse(await readBody(req) || '{}');
+          if (p === 'watch') return json(res, 200, { watch: insights.watch(b.query, req.user?.name || '') });
+          if (p === 'unwatch') { insights.unwatch(b.query); return json(res, 200, { ok: true }); }
+          if (p === 'add-keyword') return json(res, 200, await insights.addKeyword(b));
+          if (p === 'state') { insights.setState(b.key, b.status); return json(res, 200, { ok: true }); }
+          if (p === 'task') {
+            const u = req.user || auth.user(req);
+            if (!u) throw new Error('Cần đăng nhập');
+            const t = tasks.create(u, { ws_id: ws.id, title: String(b.title || '').slice(0, 200), detail: String(b.detail || '').slice(0, 2000), priority: b.priority || 'trung bình', link: `/growth#${String(b.tab || 'co-hoi').replace(/[^\w-]/g, '')}`, assignee: b.assignee ?? '' });
+            if (b.key) insights.setState(b.key, 'doing', `Đã giao việc #${t.id}`);
+            return json(res, 200, { ok: true, task: t });
+          }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
       }
       // ----- Chuyển đổi: sale, giá trị, phễu, bản đồ click, trang đích, A/B, nút liên hệ, cuộc gọi, remarketing -----
       if (req.method === 'GET' && url.pathname === '/convert') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.convert()); }

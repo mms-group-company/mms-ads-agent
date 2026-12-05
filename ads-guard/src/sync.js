@@ -60,6 +60,57 @@ export function saveSearchTermsDaily(db, rows) {
   return ok.length;
 }
 
+// 59–68: lưu dữ liệu Search Console theo ngày, Google Ads theo thiết bị, hành động chuyển đổi, GA4 trang đích
+const VN_DAY = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+export function saveGscQueryDaily(db, rows) {
+  const ok = rows.filter((r) => r && r.query && /^\d{4}-\d{2}-\d{2}$/.test(r.date));
+  const dates = [...new Set(ok.map((r) => r.date))];
+  const st = db.prepare('INSERT OR REPLACE INTO gsc_query_daily VALUES (?,?,?,?,?)'), del = db.prepare('DELETE FROM gsc_query_daily WHERE date = ?');
+  db.exec('BEGIN');
+  try {
+    for (const d of dates) del.run(d);
+    for (const r of ok) st.run(r.date, String(r.query).toLowerCase().slice(0, 300), Number(r.clicks) || 0, Number(r.impressions) || 0, Number(r.position) || 0);
+    db.prepare('DELETE FROM gsc_query_daily WHERE date < ?').run(VN_DAY(Date.now() - 430 * 86400_000));
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return ok.length;
+}
+export function saveAdsDevice(db, rows) {
+  const dev = (d) => { const s = String(d || '').toUpperCase(); return s === 'MOBILE' ? 'mobile' : s === 'DESKTOP' ? 'desktop' : s === 'TABLET' ? 'tablet' : 'other'; };
+  const st = db.prepare(`INSERT INTO ads_device_daily VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (date, campaign_id, device) DO UPDATE SET
+    impressions = impressions + excluded.impressions, clicks = clicks + excluded.clicks, cost = cost + excluded.cost, conversions = conversions + excluded.conversions`);
+  const ok = rows.filter((r) => r && r.campaign_id && /^\d{4}-\d{2}-\d{2}$/.test(r.date));
+  db.exec('BEGIN');
+  try {
+    for (const d of new Set(ok.map((r) => r.date))) db.prepare('DELETE FROM ads_device_daily WHERE date = ?').run(d);
+    for (const r of ok) st.run(r.date, String(r.campaign_id), String(r.campaign_name || '').slice(0, 300), dev(r.device), Number(r.impressions) || 0, Number(r.clicks) || 0, Number(r.cost) || 0, Number(r.conversions) || 0);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return ok.length;
+}
+export function saveConvActions(db, rows) {
+  const st = db.prepare('INSERT INTO ads_conv_actions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM ads_conv_actions');
+    for (const r of rows) if (r && r.id) st.run(String(r.id), String(r.name || '').slice(0, 300), String(r.status || ''), String(r.type || ''), String(r.category || ''), r.primary ? 1 : 0,
+      String(r.counting || ''), Number(r.lookback) || 0, r.in_conv ? 1 : 0, String(r.origin || ''), Number(r.all_conv) || 0, Number(r.conv) || 0, Date.now());
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return rows.length;
+}
+export function saveGa4Landing(db, rows, from, to) {
+  const st = db.prepare('INSERT OR REPLACE INTO ga4_landing VALUES (?,?,?,?,?,?,?,?,?,?)');
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM ga4_landing');
+    for (const r of rows) st.run(String(r.campaign || '(không rõ)').slice(0, 300), String(r.page || '').slice(0, 500), String(r.device || ''), Number(r.sessions) || 0, Number(r.engaged) || 0,
+      Number(r.avg_duration) || 0, Number(r.key_events) || 0, Number(r.pages_per) || 0, from, to);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return rows.length;
+}
+
 // GCLID → chiến dịch / nhóm QC / từ khóa (để biết lead đến từ từ khóa nào)
 export function saveGclidMap(db, rows) {
   const st = db.prepare('INSERT OR REPLACE INTO gclid_map VALUES (?,?,?,?,?,?,?)');
@@ -137,6 +188,9 @@ async function doSync(db) {
     return `${n} thay đổi mới trong tài khoản`;
   });
 
+  await step(db, 'ads_device', enabled.ads, async () => `${saveAdsDevice(db, await g.fetchAdsDevice(from, to))} dòng theo thiết bị`);
+  await step(db, 'conversion_actions', enabled.ads, async () => `${saveConvActions(db, await g.fetchConversionActions())} hành động chuyển đổi`);
+
   await step(db, 'click_view', enabled.ads, async () => {
     const rows = [...await g.fetchClickView(daysAgo(0)), ...await g.fetchClickView(daysAgo(1))];
     saveGclidMap(db, rows);
@@ -147,7 +201,9 @@ async function doSync(db) {
     const rows = await g.fetchGa4Daily(from, to);
     const st = db.prepare(`INSERT OR REPLACE INTO ga4_daily VALUES (:date,:channel,:sessions,:users,:engaged_sessions,:conversions,:revenue)`);
     for (const r of rows) st.run(r);
-    return `${rows.length} dòng`;
+    const land = await g.fetchGa4Landing(daysAgo(30), daysAgo(1)).catch(() => null);
+    if (land) saveGa4Landing(db, land, daysAgo(30), daysAgo(1));
+    return `${rows.length} dòng${land ? `, ${land.length} dòng trang đích từ quảng cáo` : ''}`;
   });
 
   // Search Console trễ ~2-3 ngày
@@ -159,7 +215,8 @@ async function doSync(db) {
     db.exec('DELETE FROM gsc_queries');
     const sq = db.prepare(`INSERT INTO gsc_queries VALUES (:query,:clicks,:impressions,:ctr,:position,:updated_at)`);
     for (const q of qs) sq.run({ ...q, updated_at: Date.now() });
-    return `${days.length} ngày, ${qs.length} từ khóa`;
+    const qd = saveGscQueryDaily(db, await g.fetchGscQueryDaily(daysAgo(33), daysAgo(1)));
+    return `${days.length} ngày, ${qs.length} từ khóa, ${qd} dòng từ khóa/ngày`;
   });
 
   await step(db, 'offline_conversions', enabled.offlineConversions, async () => {

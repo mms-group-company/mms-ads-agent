@@ -3,11 +3,11 @@
 import crypto from 'node:crypto';
 import { readValues, valueFor } from './values.js';
 import { config } from './config.js';
-import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare } from './sync.js';
+import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare, saveAdsDevice, saveConvActions } from './sync.js';
 import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
 
-export const SCRIPT_VERSION = 8;
+export const SCRIPT_VERSION = 9;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -69,6 +69,8 @@ export function makeAdsScript({ db, settings }) {
       else if (Array.isArray(b.terms)) saveSearchTerms(db, b.terms.slice(0, 50000));
       if (Array.isArray(b.clicks)) saveGclidMap(db, b.clicks.slice(0, 50000));
       if (Array.isArray(b.is_rows)) saveImpressionShare(db, b.is_rows.slice(0, 50000));
+      if (Array.isArray(b.device_rows)) saveAdsDevice(db, b.device_rows.slice(0, 50000));
+      if (Array.isArray(b.conv_actions)) saveConvActions(db, b.conv_actions.slice(0, 500));
       settings.set({ _scriptVersion: String(Number(b.version) || 1), _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
       db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms_daily) ? `, ${b.terms_daily.length} dòng cụm từ tìm kiếm/ngày` : Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
       json(res, 200, { ok: true, received: rows.length }); return true;
@@ -180,6 +182,7 @@ const SCRIPT = `/**
  *   thêm từ khóa đang ra đơn, tạo mẫu quảng cáo (ở trạng thái tạm dừng), loại trừ vị trí đặt quảng cáo rác / vùng ngoài khu vực bán
  * - Gửi danh sách quảng cáo bị từ chối, link đích, từ khóa đang có, vị trí đặt quảng cáo, chi phí theo tỉnh/thành
  * - Gửi lịch sử thay đổi trong tài khoản (ai đổi gì, lúc nào) để đánh giá thay đổi nào làm tốt lên / xấu đi
+ * - Gửi chi phí theo thiết bị (điện thoại / máy tính) và cài đặt các hành động chuyển đổi để kiểm tra đếm trùng, đếm nhầm
  * KHÔNG chia sẻ đoạn mã này: nó chứa khóa riêng của hệ thống.
  */
 var SERVER = '__SERVER__';
@@ -272,7 +275,38 @@ function sendReport() {
         top_is: m.searchTopImpressionShare, abs_top_is: m.searchAbsoluteTopImpressionShare });
     }
   } catch (e) { Logger.log('Không lấy được tỷ lệ hiển thị: ' + e); }
-  var out = call('/api/ads-script/report', 'post', { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms_daily: terms, clicks: clicks, is_rows: isRows });
+  // Bản 9: chi phí theo thiết bị + các hành động chuyển đổi (kiểm tra cài đặt đo lường)
+  var devRows = [], convActs = null;
+  try {
+    var dv = AdsApp.search(
+      "SELECT segments.date, segments.device, campaign.id, campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions " +
+      "FROM campaign WHERE segments.date BETWEEN '" + from + "' AND '" + to + "' AND campaign.status != 'REMOVED' AND metrics.impressions > 0");
+    while (dv.hasNext()) {
+      var y = dv.next();
+      devRows.push({ date: y.segments.date, device: y.segments.device, campaign_id: y.campaign.id, campaign_name: y.campaign.name,
+        impressions: Number(y.metrics.impressions || 0), clicks: Number(y.metrics.clicks || 0), cost: Number(y.metrics.costMicros || 0) / 1e6, conversions: Number(y.metrics.conversions || 0) });
+    }
+  } catch (e) { Logger.log('Không lấy được số liệu theo thiết bị: ' + e); }
+  if (full) {
+    try {
+      var stat = {};
+      var cs = AdsApp.search("SELECT segments.conversion_action, metrics.all_conversions, metrics.conversions FROM customer WHERE segments.date DURING LAST_30_DAYS");
+      while (cs.hasNext()) { var q = cs.next(); stat[String(q.segments.conversionAction).split('/').pop()] = q.metrics; }
+      var ca = AdsApp.search("SELECT conversion_action.id, conversion_action.name, conversion_action.status, conversion_action.type, conversion_action.category, " +
+        "conversion_action.primary_for_goal, conversion_action.counting_type, conversion_action.click_through_lookback_window_days, " +
+        "conversion_action.include_in_conversions_metric, conversion_action.origin FROM conversion_action WHERE conversion_action.status != 'REMOVED'");
+      convActs = [];
+      while (ca.hasNext()) {
+        var a = ca.next().conversionAction, mm = stat[String(a.id)] || {};
+        convActs.push({ id: a.id, name: a.name, status: a.status, type: a.type, category: a.category, primary: a.primaryForGoal ? 1 : 0, counting: a.countingType,
+          lookback: Number(a.clickThroughLookbackWindowDays || 0), in_conv: a.includeInConversionsMetric ? 1 : 0, origin: a.origin || '',
+          all_conv: Number(mm.allConversions || 0), conv: Number(mm.conversions || 0) });
+      }
+    } catch (e) { Logger.log('Không lấy được hành động chuyển đổi: ' + e); convActs = null; }
+  }
+  var body = { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms_daily: terms, clicks: clicks, is_rows: isRows, device_rows: devRows };
+  if (convActs) body.conv_actions = convActs;
+  var out = call('/api/ads-script/report', 'post', body);
   if (props && full) { try { props.setProperty(fullKey, to); } catch (e) { /* bỏ qua */ } }
   Logger.log('Đã gửi ' + out.received + ' dòng số liệu, ' + terms.length + ' cụm từ tìm kiếm, ' + clicks.length + ' click về Ads Guard');
 }
