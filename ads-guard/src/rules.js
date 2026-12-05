@@ -2,6 +2,7 @@
 // khung giờ / thiết bị nhiều click ảo → giảm giá thầu. Mặc định chỉ ĐỀ XUẤT, Sếp duyệt mới làm (giống chặn IP).
 import { config, enabled } from './config.js';
 import * as g from './google.js';
+import { inventoryAt, normKw, placementCriterion } from './inventory.js';
 
 const DAY = 86400_000;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
@@ -12,7 +13,10 @@ const nextVnMidnight = (now) => Date.parse(vnDate(now + DAY) + 'T00:05:00+07:00'
 const weekKey = (now) => { const d = new Date(now + 7 * 3600_000); const day = (d.getUTCDay() + 6) % 7; return vnDate(now - day * DAY); };
 
 export const MODES = { off: 'Tắt', suggest: 'Đề xuất, chờ duyệt', auto: 'Tự động làm' };
-export const KIND_LABEL = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch' };
+export const KIND_LABEL = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch',
+  add_keyword: 'Thêm từ khóa đang ra đơn', add_rsa: 'Tạo mẫu quảng cáo mới (tạm dừng)', exclude_placement: 'Loại trừ vị trí đặt quảng cáo rác', exclude_location: 'Loại trừ vùng ngoài khu vực bán hàng' };
+// Các việc cần Google Ads Script bản 7 trở lên
+export const SCRIPT7_KINDS = ['add_keyword', 'add_rsa', 'exclude_placement', 'exclude_location'];
 export const DEVICE_LABEL = { MOBILE: 'Điện thoại', DESKTOP: 'Máy tính', TABLET: 'Máy tính bảng' };
 const DEVICE_OF = { mobile: 'MOBILE', desktop: 'DESKTOP', tablet: 'TABLET' };
 
@@ -22,6 +26,9 @@ export const DEFAULT_RULES = {
   fraud: { mode: 'suggest', days: 14, rate: 40, minClicks: 20, cut: 30 },
   scale: { mode: 'suggest', days: 30, minRoas: 3, step: 20, maxBudget: 0 },    // chiến dịch lãi + hết ngân sách → tăng ngân sách
   golden: { mode: 'suggest', days: 30, lift: 150, minLeads: 5, boost: 20 },   // giờ ra lead tốt → tăng giá thầu
+  harvest: { mode: 'suggest', days: 30, minConv: 2, match: 'PHRASE' },        // cụm từ ra đơn chưa là từ khóa → thêm từ khóa
+  placement: { mode: 'suggest', minCost: 100000, minClicks: 30, ctr: 8 },      // vị trí Display/Video/PMax rác → loại trừ
+  geo: { mode: 'suggest', area: '', minCost: 100000 },                         // vùng ngoài khu vực bán hàng → loại trừ
 };
 
 export function readRules(settings) {
@@ -44,6 +51,13 @@ export function validateRules(body) {
     step: num(body.scale.step, 5, 50, 'Mức tăng'), maxBudget: num(body.scale.maxBudget || 0, 0, 1e11, 'Ngân sách tối đa') };
   if (body.golden) r.golden = { mode: mode(body.golden.mode), days: num(body.golden.days, 14, 90, 'Số ngày'), lift: num(body.golden.lift, 120, 500, 'Mức vượt trung bình'),
     minLeads: num(body.golden.minLeads, 3, 1000, 'Số lead tối thiểu'), boost: num(body.golden.boost, 5, 50, 'Mức tăng giá thầu') };
+  if (body.harvest) {
+    if (!['PHRASE', 'EXACT'].includes(body.harvest.match)) throw new Error('Kiểu khớp từ khóa không hợp lệ');
+    r.harvest = { mode: mode(body.harvest.mode), days: num(body.harvest.days, 7, 90, 'Số ngày'), minConv: num(body.harvest.minConv, 1, 100, 'Số chuyển đổi tối thiểu'), match: body.harvest.match };
+  }
+  if (body.placement) r.placement = { mode: mode(body.placement.mode), minCost: num(body.placement.minCost || 0, 10000, 1e10, 'Chi phí tối thiểu'),
+    minClicks: num(body.placement.minClicks, 5, 10000, 'Số click tối thiểu'), ctr: num(body.placement.ctr, 2, 50, 'Tỷ lệ click') };
+  if (body.geo) r.geo = { mode: mode(body.geo.mode), area: String(body.geo.area || '').replace(/[\r\n]+/g, ', ').slice(0, 500), minCost: num(body.geo.minCost || 0, 10000, 1e10, 'Chi phí tối thiểu') };
   return r;
 }
 
@@ -59,6 +73,18 @@ export function hourRanges(hours, score = () => 0) {
     .sort((a, b) => b.s - a.s).slice(0, 2).map((x) => x.r).sort((a, b) => a[0] - b[0]);
 }
 const fmtRanges = (ranges) => ranges.map(([s, e]) => `${s}h–${e}h`).join(', ');
+
+// So khớp tên vùng: bỏ dấu, bỏ "tỉnh / thành phố / city / province", bỏ khoảng trắng ("Hà Nội" = "Hanoi")
+export const geoKey = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+  .replace(/\b(thanh pho|tinh|tp\.?|city|province|municipality)\b/g, '').replace(/[^a-z0-9,]/g, '');
+export const areaTerms = (area) => String(area || '').split(/[,;\n]+/).map(geoKey).map((x) => x.replace(/,/g, '')).filter((x) => x.length >= 2);
+export function inArea(geoName, terms) {
+  const k = geoKey(geoName).split(',');
+  return terms.some((t) => k.some((part) => part && (part.includes(t) || t.includes(part))));
+}
+const VN = '2704';
+const JUNK_APP = /game|puzzle|casino|slot|vpn|wallpaper|flashlight|cleaner|booster|launcher|keyboard|emoji|sticker|horoscope|ringtone|coloring|kids|solitaire|sudoku|bubble|piano|tiles/i;
+const pickTerm = (t) => t.length <= 80 && t.split(' ').length <= 10 && !/\d{7,}|@/.test(t.replace(/[\s.-]/g, ''));
 
 export function makeRules({ db, settings, adsScript }) {
   const getCfg = () => readRules(settings);
@@ -268,6 +294,123 @@ export function makeRules({ db, settings, adsScript }) {
     return id ? [id] : [];
   }
 
+  // Đánh dấu đã đề xuất (không đề xuất lại dù Sếp bỏ qua)
+  const seen = (key) => !!db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key);
+  const markSeen = (key, now) => db.prepare('INSERT OR IGNORE INTO alerts_sent (key, at) VALUES (?,?)').run(key, now);
+  const openKind = (kind) => db.prepare("SELECT 1 FROM rule_actions WHERE kind = ? AND status IN ('pending','approved')").get(kind);
+
+  // ---------- 6. Cụm từ tìm kiếm ra đơn nhưng chưa là từ khóa → thêm từ khóa ----------
+  function checkHarvest(rc, now) {
+    if (rc.mode === 'off' || !inventoryAt(db, 'keywords')) return [];
+    const from = vnDate(now - rc.days * DAY), to = vnDate(now);
+    const daily = db.prepare('SELECT 1 FROM search_terms_daily LIMIT 1').get();
+    const rows = daily
+      ? db.prepare(`SELECT term, ad_group_id, MAX(ad_group_name) ag, campaign_id, MAX(campaign_name) camp, SUM(clicks) clicks, SUM(cost) cost, SUM(conversions) conv
+          FROM search_terms_daily WHERE date BETWEEN ? AND ? GROUP BY term, ad_group_id, campaign_id`).all(from, to)
+      : db.prepare('SELECT term, ad_group_id, ad_group_name ag, campaign_id, campaign_name camp, clicks, cost, conversions conv FROM search_terms').all();
+    const tot = db.prepare('SELECT COALESCE(SUM(cost),0) c, COALESCE(SUM(conversions),0) v FROM ads_daily WHERE date BETWEEN ? AND ?').get(from, to);
+    const avgCpa = tot.v ? tot.c / tot.v : null;
+    const have = new Set(db.prepare('SELECT DISTINCT text FROM ads_keywords').all().map((r) => r.text));
+    const negs = new Set(db.prepare("SELECT text FROM neg_queue WHERE status != 'rejected'").all().map((r) => normKw(r.text)));
+    const groups = inventoryAt(db, 'ad_groups') ? new Set(db.prepare('SELECT ad_group_id FROM ads_ad_groups').all().map((r) => r.ad_group_id)) : null;
+    const byTerm = new Map();
+    for (const r of rows) {
+      const t = normKw(r.term);
+      const x = byTerm.get(t) || { term: t, conv: 0, cost: 0, clicks: 0, best: null };
+      x.conv += r.conv; x.cost += r.cost; x.clicks += r.clicks;
+      if (r.ad_group_id && (!groups || groups.has(String(r.ad_group_id))) && (!x.best || r.conv > x.best.conv)) x.best = r;
+      byTerm.set(t, x);
+    }
+    const cands = [...byTerm.values()].filter((x) => x.best && x.conv >= rc.minConv && pickTerm(x.term) && !have.has(x.term) && !negs.has(x.term)
+      && (!avgCpa || x.cost / x.conv <= avgCpa * 1.5) && !seen(`kw|${x.term}`)).sort((a, b) => b.conv - a.conv).slice(0, 10);
+    const MATCH = { PHRASE: 'khớp cụm từ', EXACT: 'khớp chính xác' };
+    const ids = [];
+    for (const x of cands) {
+      const b = x.best, cpa = x.cost / x.conv;
+      const id = propose(rc.mode, { rule: 'harvest', kind: 'add_keyword', campaign_id: String(b.campaign_id), campaign_name: `${b.camp} › ${b.ag}`,
+        params: { ad_group_id: String(b.ad_group_id), ad_group_name: b.ag, text: x.term, match_type: rc.match },
+        reason: `Khách tìm "${x.term}" ra ${Math.round(x.conv * 10) / 10} chuyển đổi (${x.clicks} click, CPA ${money(cpa)}${avgCpa ? `, trung bình tài khoản ${money(avgCpa)}` : ''}, ${rc.days} ngày) nhưng chưa là từ khóa. Thêm vào nhóm "${b.ag}" (${MATCH[rc.match]}) để chủ động đấu giá cụm này.`,
+        dedupe: `kw|${x.term}` }, now);
+      markSeen(`kw|${x.term}`, now);
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+
+  // ---------- 7. Vị trí đặt quảng cáo rác (ứng dụng, web lạ trên Display / Video / PMax) → loại trừ ----------
+  function placementCandidates(rc) {
+    const rows = db.prepare(`SELECT placement, MAX(type) type, MAX(name) name, GROUP_CONCAT(DISTINCT channel) channels, SUM(impressions) imp, SUM(clicks) clicks,
+      SUM(cost) cost, SUM(conversions) conv FROM ads_placements GROUP BY placement`).all();
+    const out = [];
+    for (const r of rows) {
+      if (r.conv > 0) continue;
+      const crit = placementCriterion(r.placement, r.type);
+      if (!crit) continue;
+      const ctr = r.imp ? r.clicks / r.imp : 0, isApp = r.type === 'MOBILE_APPLICATION' || /^mobileapp::/.test(r.placement);
+      let why = null;
+      if (r.cost >= rc.minCost) why = `tốn ${money(r.cost)}, ${r.clicks} click, 0 chuyển đổi`;
+      else if (isApp && r.clicks >= rc.minClicks && ctr >= rc.ctr / 100) why = `ứng dụng có tỷ lệ click ${pct(ctr)} bất thường (thường do bấm nhầm), ${r.clicks} click, 0 chuyển đổi`;
+      else if (isApp && JUNK_APP.test(`${r.name} ${r.placement}`) && (r.clicks >= 5 || r.imp >= 1000)) why = `ứng dụng trò chơi/tiện ích ít khả năng ra khách, ${r.imp.toLocaleString('vi-VN')} lượt hiển thị${r.clicks ? `, ${r.clicks} click` : ''}`;
+      if (why) out.push({ placement: r.placement, type: r.type, name: r.name || r.placement, channels: r.channels, cost: Math.round(r.cost), clicks: r.clicks, imp: r.imp, crit, why });
+    }
+    return out.sort((a, b) => b.cost - a.cost || b.imp - a.imp);
+  }
+  function checkPlacements(rc, now) {
+    if (rc.mode === 'off' || !inventoryAt(db, 'placements') || openKind('exclude_placement')) return [];
+    const items = placementCandidates(rc).filter((x) => !seen(`pl|${x.placement}`)).slice(0, 50);
+    if (!items.length) return [];
+    const total = items.reduce((a, x) => a + x.cost, 0);
+    const id = propose(rc.mode, { rule: 'placement', kind: 'exclude_placement', campaign_name: 'Cả tài khoản (Display, Video, Performance Max)', params: { items },
+      reason: `${items.length} vị trí đặt quảng cáo 30 ngày qua không ra chuyển đổi${total ? `, tổng ${money(total)}` : ''}: ${items.slice(0, 3).map((x) => `"${x.name}"`).join(', ')}${items.length > 3 ? '…' : ''}. Loại trừ ở cấp tài khoản để không chạy vào đó nữa.`,
+      dedupe: `pl|${now}` }, now);
+    for (const x of items) markSeen(`pl|${x.placement}`, now);
+    return id ? [id] : [];
+  }
+
+  // ---------- 8. Vùng địa lý ngoài khu vực bán hàng → loại trừ khỏi chiến dịch ----------
+  function geoCandidates(rc) {
+    const terms = areaTerms(rc.area);
+    const active = new Map(activeCampaigns().list.map((c) => [c.campaign_id, c]));
+    const rows = db.prepare('SELECT * FROM ads_geo').all();
+    const spend = new Map();
+    for (const r of rows) spend.set(r.campaign_id, (spend.get(r.campaign_id) || 0) + r.cost);
+    const byCamp = new Map();
+    for (const r of rows) {
+      if (!active.has(r.campaign_id) || r.cost < rc.minCost) continue;
+      // Không bao giờ loại trừ cả nước Việt Nam (dữ liệu chỉ có cấp quốc gia)
+      if (r.country_id === VN && (r.geo_type === 'Country' || r.geo_id === `geoTargetConstants/${VN}`)) continue;
+      const outside = terms.length ? !inArea(r.geo_name, terms) : r.country_id !== VN;
+      if (!outside) continue;
+      const l = byCamp.get(r.campaign_id) || [];
+      l.push({ geo_id: r.geo_id, name: r.geo_name.split(',')[0], full: r.geo_name, cost: Math.round(r.cost), clicks: r.clicks, conv: r.conversions });
+      byCamp.set(r.campaign_id, l);
+    }
+    const out = [];
+    for (const [cid, items] of byCamp) {
+      const out$ = items.reduce((a, x) => a + x.cost, 0);
+      // Phần lớn chi phí "ngoài vùng" → nhiều khả năng Sếp nhập sai khu vực, không đề xuất
+      if (out$ > (spend.get(cid) || 0) * 0.6) continue;
+      out.push({ campaign_id: cid, campaign_name: active.get(cid).campaign_name, items: items.sort((a, b) => b.cost - a.cost) });
+    }
+    return out;
+  }
+  function checkGeo(rc, now) {
+    if (rc.mode === 'off' || !inventoryAt(db, 'geo')) return [];
+    const ids = [];
+    for (const c of geoCandidates(rc)) {
+      if (openFor(c.campaign_id, 'exclude_location')) continue;
+      const items = c.items.filter((x) => !seen(`geo|${c.campaign_id}|${x.geo_id}`)).slice(0, 20);
+      if (!items.length) continue;
+      const total = items.reduce((a, x) => a + x.cost, 0), conv = items.reduce((a, x) => a + x.conv, 0);
+      const id = propose(rc.mode, { rule: 'geo', kind: 'exclude_location', campaign_id: c.campaign_id, campaign_name: c.campaign_name, params: { items },
+        reason: `30 ngày qua tiêu ${money(total)} ở ${items.length} vùng ngoài khu vực bán hàng (${items.slice(0, 4).map((x) => x.name).join(', ')}${items.length > 4 ? '…' : ''})${conv ? `, có ${Math.round(conv * 10) / 10} chuyển đổi` : ', 0 chuyển đổi'}. Loại trừ các vùng này khỏi chiến dịch.`,
+        dedupe: `geo|${c.campaign_id}|${now}` }, now);
+      for (const x of items) markSeen(`geo|${c.campaign_id}|${x.geo_id}`, now);
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+
   // ---------- Thực hiện ----------
   const viaApi = () => enabled.ads;
   const scriptReady = () => adsScript.status().connected && adsScript.status().version >= 4;
@@ -279,6 +422,10 @@ export function makeRules({ db, settings, adsScript }) {
     if (a.kind === 'device_bid') return g.setDeviceBidModifier(p.device, p.modifier);
     if (a.kind === 'schedule_bid') return g.setAdScheduleBids(p.ranges, p.modifier, owned());
     if (a.kind === 'budget') return g.setCampaignBudget(a.campaign_id, p.amount);
+    if (a.kind === 'add_keyword') return g.addKeyword(p.ad_group_id, p.text, p.match_type);
+    if (a.kind === 'add_rsa') return g.addResponsiveSearchAd(p.ad_group_id, p);
+    if (a.kind === 'exclude_placement') return g.excludePlacements(p.items);
+    if (a.kind === 'exclude_location') return g.excludeLocations(a.campaign_id, p.items);
     return { ok: false, message: 'Không rõ hành động' };
   }
 
@@ -288,6 +435,19 @@ export function makeRules({ db, settings, adsScript }) {
     finish.run(ok ? 'done' : 'failed', String(message || '').slice(0, 500), now, id);
     // Ghi nhớ chiến dịch Ads Guard đã đặt lịch → lần sau được thay lịch đó
     if (ok && Array.isArray(campaigns)) for (const c of campaigns.slice(0, 500)) db.prepare('INSERT OR REPLACE INTO ads_schedule_owned VALUES (?,?)').run(String(c).slice(0, 30), now);
+    const a = db.prepare('SELECT kind, params FROM rule_actions WHERE id = ?').get(id);
+    if (a?.kind === 'add_rsa') db.prepare('UPDATE rsa_drafts SET status = ? WHERE action_id = ?').run(ok ? 'done' : 'failed', id);
+    if (a?.kind === 'add_keyword' && ok) { const p = JSON.parse(a.params || '{}'); db.prepare('INSERT OR IGNORE INTO ads_keywords VALUES (?,?,?,?)').run(p.ad_group_id, '', normKw(p.text), p.match_type); }
+  }
+
+  // Việc Sếp đã tự duyệt trên giao diện (ví dụ đẩy mẫu quảng cáo AI viết) → vào hàng chờ thực hiện ngay
+  async function enqueue(a, now = Date.now()) {
+    const r = db.prepare(`INSERT INTO rule_actions (rule, kind, campaign_id, campaign_name, params, reason, dedupe, status, auto, notified, created_at, decided_at)
+      VALUES (?,?,?,?,?,?,?,'approved',0,1,?,?)`).run(a.rule, a.kind, a.campaign_id || '', a.campaign_name || '', JSON.stringify(a.params || {}), a.reason, a.dedupe, now, now);
+    const id = Number(r.lastInsertRowid);
+    if (viaApi()) await runApproved();
+    const row = db.prepare('SELECT status, result FROM rule_actions WHERE id = ?').get(id);
+    return { id, status: row.status, message: row.status === 'approved' ? waitingNote() : row.result || '' };
   }
 
   async function runApproved() {
@@ -300,9 +460,10 @@ export function makeRules({ db, settings, adsScript }) {
 
   function waitingNote() {
     if (viaApi()) return '';
-    if (scriptReady()) return adsScript.status().version >= 5 ? 'Google Ads Script sẽ thực hiện trong lần chạy tới (tối đa 1 giờ).'
-      : 'Google Ads Script sẽ thực hiện trong lần chạy tới. Riêng tăng ngân sách / lịch giờ vàng cần dán lại Script bản 5.';
-    if (adsScript.status().connected) return 'Cần dán lại Google Ads Script bản mới (phiên bản 6) để tự thực hiện.';
+    const v = adsScript.status().version;
+    if (scriptReady()) return v >= 7 ? 'Google Ads Script sẽ thực hiện trong lần chạy tới (tối đa 1 giờ).'
+      : `Google Ads Script sẽ thực hiện trong lần chạy tới. Riêng ${v < 5 ? 'tăng ngân sách, lịch giờ vàng, ' : ''}thêm từ khóa, mẫu quảng cáo, loại trừ vị trí / vùng cần dán lại Script bản 7.`;
+    if (adsScript.status().connected) return 'Cần dán lại Google Ads Script bản mới (phiên bản 7) để tự thực hiện.';
     return 'Chưa kết nối Google Ads để tự thực hiện.';
   }
 
@@ -344,7 +505,8 @@ export function makeRules({ db, settings, adsScript }) {
     const rc = getCfg();
     const goldenOn = rc.golden.mode !== 'off';
     const ids = [...checkCpa(rc.cpa, now), ...checkOverspend(rc.overspend, now), ...checkFraud(rc.fraud, now, goldenOn),
-      ...checkScale(rc.scale, rc.cpa, now), ...checkGolden(rc.golden, rc.fraud, now)];
+      ...checkScale(rc.scale, rc.cpa, now), ...checkGolden(rc.golden, rc.fraud, now),
+      ...checkHarvest(rc.harvest, now), ...checkPlacements(rc.placement, now), ...checkGeo(rc.geo, now)];
     await runApproved();
     return ids;
   }
@@ -362,6 +524,8 @@ export function makeRules({ db, settings, adsScript }) {
       pending: db.prepare("SELECT * FROM rule_actions WHERE status IN ('pending','approved') ORDER BY id DESC").all().map(parse),
       history: db.prepare("SELECT * FROM rule_actions WHERE status NOT IN ('pending','approved') ORDER BY COALESCE(done_at, decided_at, created_at) DESC LIMIT 50").all().map(parse),
       fraud: (() => { const s = fraudStats(getCfg().fraud.days, Date.now()); return { n: s.n, bad: s.bad, rate: s.rate }; })(),
+      inventory: Object.fromEntries(db.prepare('SELECT kind, at FROM inventory_meta').all().map((r) => [r.kind, r.at])),
+      scriptVersion: adsScript.status().version,
     };
   }
 
@@ -371,5 +535,6 @@ export function makeRules({ db, settings, adsScript }) {
     return getCfg();
   }
 
-  return { tick, decide, list, saveConfig, scriptQueue, markResult, runApproved, config: getCfg };
+  return { tick, decide, list, saveConfig, scriptQueue, markResult, runApproved, enqueue, waitingNote, viaApi, config: getCfg,
+    placementCandidates: () => placementCandidates(getCfg().placement), geoCandidates: () => geoCandidates(getCfg().geo) };
 }

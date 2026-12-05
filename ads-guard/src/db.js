@@ -214,6 +214,36 @@ export function openDb(file = config.dbPath) {
     CREATE INDEX IF NOT EXISTS idx_search_terms_daily ON search_terms_daily(date);
     -- Chiến dịch mà Ads Guard đã đặt lịch giá thầu (được phép thay lịch đó, không đụng lịch Sếp tự đặt)
     CREATE TABLE IF NOT EXISTS ads_schedule_owned (campaign_id TEXT PRIMARY KEY, at INTEGER);
+    -- Danh mục tài khoản quảng cáo (Script bản 7 / Google Ads API): từ khóa đang có, nhóm quảng cáo,
+    -- vị trí đặt quảng cáo (Display / Video / PMax), vùng địa lý, quảng cáo bị từ chối, đường link đích
+    CREATE TABLE IF NOT EXISTS ads_keywords (ad_group_id TEXT, campaign_id TEXT, text TEXT, match_type TEXT, PRIMARY KEY (ad_group_id, text, match_type));
+    CREATE INDEX IF NOT EXISTS idx_ads_keywords_text ON ads_keywords(text);
+    CREATE TABLE IF NOT EXISTS ads_ad_groups (
+      ad_group_id TEXT PRIMARY KEY, ad_group_name TEXT, campaign_id TEXT, campaign_name TEXT, final_url TEXT, rsa INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS ads_placements (
+      placement TEXT, type TEXT, name TEXT, target_url TEXT, campaign_id TEXT, campaign_name TEXT, channel TEXT,
+      impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL, PRIMARY KEY (placement, campaign_id)
+    );
+    CREATE TABLE IF NOT EXISTS ads_geo (
+      campaign_id TEXT, campaign_name TEXT, geo_id TEXT, geo_name TEXT, geo_type TEXT, country_id TEXT,
+      impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL, PRIMARY KEY (campaign_id, geo_id)
+    );
+    CREATE TABLE IF NOT EXISTS ads_ad_issues (
+      ad_id TEXT PRIMARY KEY, ad_group_id TEXT, ad_group_name TEXT, campaign_id TEXT, campaign_name TEXT, type TEXT,
+      approval TEXT, review TEXT, topics TEXT DEFAULT '[]', final_url TEXT, first_seen INTEGER, notified INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS ads_urls (
+      url TEXT PRIMARY KEY, ads INTEGER, campaigns TEXT DEFAULT '[]', status INTEGER, ok INTEGER, error TEXT,
+      checked_at INTEGER, fails INTEGER DEFAULT 0, bad_since INTEGER, notified INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS inventory_meta (kind TEXT PRIMARY KEY, at INTEGER, source TEXT);
+    -- Mẫu quảng cáo AI viết (chờ Sếp xem, sửa rồi đẩy lên Google Ads ở trạng thái tạm dừng)
+    CREATE TABLE IF NOT EXISTS rsa_drafts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ad_group_id TEXT, ad_group_name TEXT, campaign_id TEXT, campaign_name TEXT,
+      final_url TEXT, headlines TEXT, descriptions TEXT, path1 TEXT, path2 TEXT, keywords TEXT, note TEXT,
+      status TEXT DEFAULT 'draft', action_id INTEGER, created_at INTEGER, input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0
+    );
   `);
   return db;
 }

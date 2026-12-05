@@ -4,13 +4,16 @@ import crypto from 'node:crypto';
 import { readValues, valueFor } from './values.js';
 import { config } from './config.js';
 import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare } from './sync.js';
+import { saveInventory } from './inventory.js';
+import { SCRIPT7_KINDS } from './rules.js';
 
-export const SCRIPT_VERSION = 6;
+export const SCRIPT_VERSION = 7;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
 export function makeAdsScript({ db, settings }) {
   let rules = null; // gắn sau (quy tắc tự động cần trạng thái script)
+  let onInventory = null; // gắn sau: kiểm tra quảng cáo bị từ chối / link hỏng ngay khi có dữ liệu mới
   function key() {
     let k = settings.get('_scriptKey');
     if (!k) { k = crypto.randomBytes(24).toString('base64url'); settings.set({ _scriptKey: k }); }
@@ -68,6 +71,12 @@ export function makeAdsScript({ db, settings }) {
       settings.set({ _scriptVersion: String(Number(b.version) || 1), _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
       db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms_daily) ? `, ${b.terms_daily.length} dòng cụm từ tìm kiếm/ngày` : Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
       json(res, 200, { ok: true, received: rows.length }); return true;
+    }
+    // Bản 7: quảng cáo bị từ chối, link đích, nhóm quảng cáo (mỗi giờ) + từ khóa, vị trí đặt QC, vùng địa lý (mỗi ngày)
+    if (url.pathname === '/api/ads-script/inventory' && req.method === 'POST') {
+      const r = saveInventory(db, b, { source: 'script' });
+      if (onInventory) try { onInventory(r); } catch (e) { console.error('[inventory]', e.message); }
+      json(res, 200, { ok: true, saved: r }); return true;
     }
     if (url.pathname === '/api/ads-script/ips' && req.method === 'GET') {
       const ips = db.prepare("SELECT ip FROM ip_flags WHERE status = 'approved' ORDER BY decided_at LIMIT 200").all().map((r) => r.ip);
@@ -129,7 +138,8 @@ export function makeAdsScript({ db, settings }) {
     if (url.pathname === '/api/ads-script/actions' && req.method === 'GET') {
       // Script bản cũ (<5) chưa biết đổi ngân sách / lịch giờ vàng → để lại chờ Sếp dán bản mới
       const v = Number(settings.get('_scriptVersion') || 1);
-      const items = (rules ? rules.scriptQueue() : []).filter((a) => v >= 5 || (a.kind !== 'budget' && !(a.kind === 'schedule_bid' && a.params.replaceOwned)));
+      const items = (rules ? rules.scriptQueue() : []).filter((a) => (v >= 5 || (a.kind !== 'budget' && !(a.kind === 'schedule_bid' && a.params.replaceOwned)))
+        && (v >= 7 || !SCRIPT7_KINDS.includes(a.kind)));
       json(res, 200, { items }); return true;
     }
     if (url.pathname === '/api/ads-script/action-result' && req.method === 'POST') {
@@ -146,7 +156,7 @@ export function makeAdsScript({ db, settings }) {
     return SCRIPT.replace('__SERVER__', baseUrl).replace('__KEY__', key());
   }
 
-  return { handle, status, code, rotateKey, setRules: (r) => { rules = r; } };
+  return { handle, status, code, rotateKey, setRules: (r) => { rules = r; }, onInventory: (fn) => { onInventory = fn; } };
 }
 
 // ===== Mã dán vào Google Ads → Công cụ → Hành động hàng loạt → Tập lệnh =====
@@ -159,7 +169,9 @@ const SCRIPT = `/**
  * - Tải chuyển đổi website và đơn chốt kèm doanh thu (theo GCLID) về Google Ads nếu đã bật trong Ads Guard
  * - Gửi GCLID → chiến dịch / từ khóa để biết lead đến từ từ khóa nào
  * - Gửi tỷ lệ hiển thị (mức cạnh tranh) của chiến dịch Search
- * - Thực hiện quy tắc tự động đã duyệt: tạm dừng / bật chiến dịch, giảm giá thầu theo thiết bị / khung giờ
+ * - Thực hiện quy tắc tự động đã duyệt: tạm dừng / bật chiến dịch, giá thầu theo thiết bị / khung giờ, ngân sách,
+ *   thêm từ khóa đang ra đơn, tạo mẫu quảng cáo (ở trạng thái tạm dừng), loại trừ vị trí đặt quảng cáo rác / vùng ngoài khu vực bán
+ * - Gửi danh sách quảng cáo bị từ chối, link đích, từ khóa đang có, vị trí đặt quảng cáo, chi phí theo tỉnh/thành
  * KHÔNG chia sẻ đoạn mã này: nó chứa khóa riêng của hệ thống.
  */
 var SERVER = '__SERVER__';
@@ -168,7 +180,7 @@ var VERSION = ${SCRIPT_VERSION};
 var IP_CAMPAIGN_TYPES = ['SEARCH', 'DISPLAY', 'VIDEO']; // Google chỉ cho chặn IP ở các loại này
 
 function main() {
-  var steps = [sendReport, blockApprovedIps, addNegatives, uploadConversions, runRuleActions];
+  var steps = [sendReport, sendInventory, blockApprovedIps, addNegatives, uploadConversions, runRuleActions];
   for (var i = 0; i < steps.length; i++) {
     try { steps[i](); } catch (e) { Logger.log('LỖI ở bước ' + steps[i].name + ': ' + e); }
   }
@@ -255,6 +267,106 @@ function sendReport() {
   var out = call('/api/ads-script/report', 'post', { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms_daily: terms, clicks: clicks, is_rows: isRows });
   if (props && full) { try { props.setProperty(fullKey, to); } catch (e) { /* bỏ qua */ } }
   Logger.log('Đã gửi ' + out.received + ' dòng số liệu, ' + terms.length + ' cụm từ tìm kiếm, ' + clicks.length + ' click về Ads Guard');
+}
+
+function sendInventory() {
+  var tz = AdsApp.currentAccount().getTimeZone();
+  var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var from = Utilities.formatDate(new Date(Date.now() - 30 * 86400000), tz, 'yyyy-MM-dd');
+  var range = "segments.date BETWEEN '" + from + "' AND '" + today + "'";
+  var props = null, dayKey = 'ag_inv_day';
+  try { props = PropertiesService.getScriptProperties(); } catch (e) { props = null; }
+  var daily = !props || props.getProperty(dayKey) !== today;
+  var body = { version: VERSION, ads: [], urls: [], ad_groups: [] };
+  // Quảng cáo đang chạy: trạng thái duyệt + link đích (mỗi lần chạy, để báo ngay khi bị từ chối / link hỏng)
+  var urls = {}, groups = {};
+  var it = AdsApp.search("SELECT ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad.final_urls, ad_group_ad.policy_summary.approval_status, " +
+    "ad_group_ad.policy_summary.review_status, ad_group_ad.policy_summary.policy_topic_entries, ad_group.id, ad_group.name, campaign.id, campaign.name " +
+    "FROM ad_group_ad WHERE ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'");
+  while (it.hasNext()) {
+    var r = it.next(), a = r.adGroupAd, ps = a.policySummary || {}, fu = (a.ad.finalUrls || [])[0] || '';
+    if (fu) { var u = urls[fu] || (urls[fu] = { url: fu, ads: 0, campaigns: [] }); u.ads++; if (u.campaigns.indexOf(r.campaign.name) < 0 && u.campaigns.length < 10) u.campaigns.push(r.campaign.name); }
+    var g = groups[r.adGroup.id] || (groups[r.adGroup.id] = { ad_group_id: r.adGroup.id, ad_group_name: r.adGroup.name, campaign_id: r.campaign.id, campaign_name: r.campaign.name, final_url: fu, rsa: 0 });
+    if (a.ad.type === 'RESPONSIVE_SEARCH_AD') g.rsa++;
+    if (!g.final_url && fu) g.final_url = fu;
+    if (ps.approvalStatus && ps.approvalStatus !== 'APPROVED' && body.ads.length < 3000) {
+      var topics = [], te = ps.policyTopicEntries || [];
+      for (var t = 0; t < te.length; t++) if (te[t].topic) topics.push(te[t].topic);
+      body.ads.push({ ad_id: a.ad.id, ad_group_id: r.adGroup.id, ad_group_name: r.adGroup.name, campaign_id: r.campaign.id, campaign_name: r.campaign.name,
+        type: a.ad.type, approval: ps.approvalStatus, review: ps.reviewStatus, final_url: fu, topics: topics });
+    }
+  }
+  for (var k in urls) body.urls.push(urls[k]);
+  for (var gk in groups) body.ad_groups.push(groups[gk]);
+  if (daily) {
+    // Từ khóa đang có (để đề xuất thêm từ khóa không bị trùng)
+    body.keywords = [];
+    var kw = AdsApp.search("SELECT ad_group.id, campaign.id, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type FROM ad_group_criterion " +
+      "WHERE ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.status != 'REMOVED' AND ad_group_criterion.negative = FALSE AND campaign.status != 'REMOVED'");
+    while (kw.hasNext() && body.keywords.length < 100000) {
+      var x = kw.next();
+      body.keywords.push({ ad_group_id: x.adGroup.id, campaign_id: x.campaign.id, text: x.adGroupCriterion.keyword.text, match_type: x.adGroupCriterion.keyword.matchType });
+    }
+    // Vị trí đặt quảng cáo 30 ngày (Display / Video; Performance Max chỉ có lượt hiển thị)
+    body.placements = [];
+    try {
+      var pl = AdsApp.search("SELECT group_placement_view.placement, group_placement_view.placement_type, group_placement_view.display_name, group_placement_view.target_url, " +
+        "campaign.id, campaign.name, campaign.advertising_channel_type, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions " +
+        "FROM group_placement_view WHERE " + range + " AND metrics.impressions > 0 ORDER BY metrics.cost_micros DESC LIMIT 5000");
+      while (pl.hasNext()) {
+        var p = pl.next(), v = p.groupPlacementView;
+        body.placements.push({ placement: v.placement, type: v.placementType, name: v.displayName, target_url: v.targetUrl, campaign_id: p.campaign.id, campaign_name: p.campaign.name,
+          channel: p.campaign.advertisingChannelType, impressions: Number(p.metrics.impressions || 0), clicks: Number(p.metrics.clicks || 0),
+          cost: Number(p.metrics.costMicros || 0) / 1e6, conversions: Number(p.metrics.conversions || 0) });
+      }
+    } catch (e) { Logger.log('Không lấy được vị trí đặt quảng cáo: ' + e); }
+    try {
+      var pm = AdsApp.search("SELECT performance_max_placement_view.placement, performance_max_placement_view.placement_type, performance_max_placement_view.display_name, " +
+        "performance_max_placement_view.target_url, campaign.id, campaign.name, metrics.impressions FROM performance_max_placement_view " +
+        "WHERE " + range + " AND metrics.impressions > 0 ORDER BY metrics.impressions DESC LIMIT 3000");
+      while (pm.hasNext()) {
+        var q = pm.next(), w = q.performanceMaxPlacementView;
+        body.placements.push({ placement: w.placement, type: w.placementType, name: w.displayName, target_url: w.targetUrl, campaign_id: q.campaign.id, campaign_name: q.campaign.name,
+          channel: 'PERFORMANCE_MAX', impressions: Number(q.metrics.impressions || 0), clicks: 0, cost: 0, conversions: 0 });
+      }
+    } catch (e) { Logger.log('Không lấy được vị trí Performance Max: ' + e); }
+    // Chi phí theo tỉnh/thành nơi người xem đang ở
+    body.geo = [];
+    try { body.geo = geoRows(range); } catch (e) { Logger.log('Không lấy được số liệu theo vùng: ' + e); delete body.geo; }
+  }
+  var out = call('/api/ads-script/inventory', 'post', body);
+  if (props && daily) { try { props.setProperty(dayKey, today); } catch (e) { /* bỏ qua */ } }
+  Logger.log('Đã gửi danh mục: ' + JSON.stringify(out.saved));
+}
+
+function geoRows(range) {
+  var rows = [], byProvince = true, it;
+  var q = function (seg) {
+    return AdsApp.search("SELECT campaign.id, campaign.name, geographic_view.country_criterion_id" + (seg ? ", segments.geo_target_province" : "") +
+      ", metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM geographic_view WHERE " + range +
+      " AND geographic_view.location_type = 'LOCATION_OF_PRESENCE' AND metrics.impressions > 0");
+  };
+  try { it = q(true); } catch (e) { it = q(false); byProvince = false; }
+  var ids = {};
+  while (it.hasNext()) {
+    var r = it.next(), country = String(r.geographicView.countryCriterionId || '');
+    var geo = (byProvince && r.segments && r.segments.geoTargetProvince) || ('geoTargetConstants/' + country);
+    ids[geo] = 1;
+    rows.push({ campaign_id: r.campaign.id, campaign_name: r.campaign.name, geo_id: geo, country_id: country, impressions: Number(r.metrics.impressions || 0),
+      clicks: Number(r.metrics.clicks || 0), cost: Number(r.metrics.costMicros || 0) / 1e6, conversions: Number(r.metrics.conversions || 0) });
+  }
+  var list = Object.keys(ids).slice(0, 1000), names = {};
+  for (var i = 0; i < list.length; i += 200) {
+    var part = list.slice(i, i + 200).map(function (x) { return "'" + x.replace(/'/g, '') + "'"; }).join(',');
+    var g = AdsApp.search("SELECT geo_target_constant.resource_name, geo_target_constant.canonical_name, geo_target_constant.target_type FROM geo_target_constant " +
+      "WHERE geo_target_constant.resource_name IN (" + part + ")");
+    while (g.hasNext()) { var c = g.next().geoTargetConstant; names[c.resourceName] = c; }
+  }
+  for (var j = 0; j < rows.length; j++) {
+    var n = names[rows[j].geo_id];
+    rows[j].geo_name = n ? n.canonicalName : rows[j].geo_id; rows[j].geo_type = n ? n.targetType : '';
+  }
+  return rows;
 }
 
 function blockApprovedIps() {
@@ -383,6 +495,42 @@ function doRuleAction(a) {
     }
     if (!done) throw new Error('Không có chiến dịch Search nào đặt được lịch' + (skipped.length ? ' (đã có lịch quảng cáo riêng: ' + skipped.join(', ') + ')' : ''));
     return { campaigns: touched, message: 'Đã đặt lịch giá thầu theo giờ trên ' + done + ' chiến dịch (Google Ads Script)' + (skipped.length ? '; bỏ qua vì đã có lịch riêng: ' + skipped.join(', ') : '') };
+  }
+  if (a.kind === 'add_keyword') {
+    var m = AdsApp.mutate({ adGroupCriterionOperation: { create: { adGroup: 'customers/' + customerId() + '/adGroups/' + p.ad_group_id, status: 'ENABLED',
+      keyword: { text: p.text, matchType: p.match_type } } } });
+    if (!m.isSuccessful()) throw new Error(m.getErrorMessages().join('; '));
+    return 'Đã thêm từ khóa "' + p.text + '" vào nhóm "' + p.ad_group_name + '" (Google Ads Script)';
+  }
+  if (a.kind === 'add_rsa') {
+    var hs = [], ds = [];
+    for (var hi = 0; hi < p.headlines.length; hi++) hs.push({ text: p.headlines[hi] });
+    for (var di = 0; di < p.descriptions.length; di++) ds.push({ text: p.descriptions[di] });
+    var rsa = { headlines: hs, descriptions: ds };
+    if (p.path1) { rsa.path1 = p.path1; if (p.path2) rsa.path2 = p.path2; }
+    var ma = AdsApp.mutate({ adGroupAdOperation: { create: { adGroup: 'customers/' + customerId() + '/adGroups/' + p.ad_group_id, status: 'PAUSED',
+      ad: { finalUrls: [p.final_url], responsiveSearchAd: rsa } } } });
+    if (!ma.isSuccessful()) throw new Error(ma.getErrorMessages().join('; '));
+    return 'Đã tạo mẫu quảng cáo ở trạng thái TẠM DỪNG trong nhóm "' + p.ad_group_name + '" (Google Ads Script) — Sếp xem lại rồi bật trong Google Ads';
+  }
+  if (a.kind === 'exclude_placement') {
+    var okP = 0, errP = [];
+    for (var pi = 0; pi < p.items.length; pi++) {
+      var mp = AdsApp.mutate({ customerNegativeCriterionOperation: { create: p.items[pi].crit } });
+      if (mp.isSuccessful()) okP++; else errP.push(p.items[pi].name + ': ' + mp.getErrorMessages().join('; '));
+    }
+    if (!okP) throw new Error('Không loại trừ được vị trí nào. ' + errP.slice(0, 3).join(' | '));
+    return 'Đã loại trừ ' + okP + '/' + p.items.length + ' vị trí đặt quảng cáo ở cấp tài khoản (Google Ads Script)' + (errP.length ? '. Lỗi: ' + errP.slice(0, 3).join(' | ') : '');
+  }
+  if (a.kind === 'exclude_location') {
+    var okL = 0, errL = [];
+    for (var li = 0; li < p.items.length; li++) {
+      var ml = AdsApp.mutate({ campaignCriterionOperation: { create: { campaign: 'customers/' + customerId() + '/campaigns/' + a.campaign_id, negative: true,
+        location: { geoTargetConstant: p.items[li].geo_id } } } });
+      if (ml.isSuccessful()) okL++; else errL.push(p.items[li].name + ': ' + ml.getErrorMessages().join('; '));
+    }
+    if (!okL) throw new Error('Không loại trừ được vùng nào. ' + errL.slice(0, 3).join(' | '));
+    return 'Đã loại trừ ' + okL + '/' + p.items.length + ' vùng khỏi chiến dịch (Google Ads Script)' + (errL.length ? '. Lỗi: ' + errL.slice(0, 3).join(' | ') : '');
   }
   throw new Error('Không rõ hành động ' + a.kind);
 }

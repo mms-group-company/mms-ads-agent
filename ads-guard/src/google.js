@@ -489,3 +489,105 @@ export async function setCampaignBudget(campaignId, amount) {
   }, adsHeaders());
   return { ok: true, message: `Đã đổi ngân sách "${r.campaign.name}" ${Math.round(Number(r.campaignBudget.amountMicros) / 1e6).toLocaleString('vi-VN')} ₫ → ${Math.round(amount).toLocaleString('vi-VN')} ₫/ngày (Google Ads API)` };
 }
+
+// ================= Danh mục tài khoản: từ khóa, nhóm QC, vị trí, vùng địa lý, quảng cáo bị từ chối =================
+const RANGE30 = () => { const d = (n) => new Date(Date.now() + 7 * 3600_000 - n * 86400_000).toISOString().slice(0, 10); return `segments.date BETWEEN '${d(30)}' AND '${d(0)}'`; };
+
+// daily = true: lấy thêm phần nặng (từ khóa, vị trí, vùng) — chỉ cần 1 lần/ngày
+export async function fetchInventory({ daily = true } = {}) {
+  const out = { ads: [], urls: [], ad_groups: [] };
+  const ads = await adsQuery(`SELECT ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad.final_urls, ad_group_ad.policy_summary.approval_status,
+      ad_group_ad.policy_summary.review_status, ad_group_ad.policy_summary.policy_topic_entries, ad_group.id, ad_group.name, campaign.id, campaign.name
+    FROM ad_group_ad WHERE ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`);
+  const urls = new Map(), groups = new Map();
+  for (const r of ads) {
+    const a = r.adGroupAd, fu = (a.ad.finalUrls || [])[0] || '', ps = a.policySummary || {};
+    if (fu) { const u = urls.get(fu) || { url: fu, ads: 0, campaigns: new Set() }; u.ads++; u.campaigns.add(r.campaign.name); urls.set(fu, u); }
+    const gid = String(r.adGroup.id);
+    const g = groups.get(gid) || { ad_group_id: gid, ad_group_name: r.adGroup.name, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, final_url: fu, rsa: 0 };
+    if (a.ad.type === 'RESPONSIVE_SEARCH_AD') g.rsa++;
+    if (!g.final_url && fu) g.final_url = fu;
+    groups.set(gid, g);
+    if (ps.approvalStatus && ps.approvalStatus !== 'APPROVED') {
+      out.ads.push({ ad_id: String(a.ad.id), ad_group_id: gid, ad_group_name: r.adGroup.name, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
+        type: a.ad.type, approval: ps.approvalStatus, review: ps.reviewStatus, final_url: fu, topics: (ps.policyTopicEntries || []).map((t) => t.topic).filter(Boolean) });
+    }
+  }
+  out.urls = [...urls.values()].map((u) => ({ ...u, campaigns: [...u.campaigns] }));
+  out.ad_groups = [...groups.values()];
+  if (!daily) return out;
+  out.keywords = (await adsQuery(`SELECT ad_group.id, campaign.id, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type FROM ad_group_criterion
+    WHERE ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.status != 'REMOVED' AND ad_group_criterion.negative = FALSE AND campaign.status != 'REMOVED' LIMIT 100000`))
+    .map((r) => ({ ad_group_id: String(r.adGroup.id), campaign_id: String(r.campaign.id), text: r.adGroupCriterion.keyword.text, match_type: r.adGroupCriterion.keyword.matchType }));
+  out.placements = (await adsQuery(`SELECT group_placement_view.placement, group_placement_view.placement_type, group_placement_view.display_name, group_placement_view.target_url,
+      campaign.id, campaign.name, campaign.advertising_channel_type, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
+    FROM group_placement_view WHERE ${RANGE30()} AND metrics.impressions > 0 ORDER BY metrics.cost_micros DESC LIMIT 5000`))
+    .map((r) => ({ placement: r.groupPlacementView.placement, type: r.groupPlacementView.placementType, name: r.groupPlacementView.displayName, target_url: r.groupPlacementView.targetUrl,
+      campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, channel: r.campaign.advertisingChannelType,
+      impressions: Number(r.metrics.impressions || 0), clicks: Number(r.metrics.clicks || 0), cost: Number(r.metrics.costMicros || 0) / 1e6, conversions: Number(r.metrics.conversions || 0) }));
+  try {
+    for (const r of await adsQuery(`SELECT performance_max_placement_view.placement, performance_max_placement_view.placement_type, performance_max_placement_view.display_name,
+        performance_max_placement_view.target_url, campaign.id, campaign.name, metrics.impressions FROM performance_max_placement_view
+        WHERE ${RANGE30()} AND metrics.impressions > 0 ORDER BY metrics.impressions DESC LIMIT 3000`)) {
+      const v = r.performanceMaxPlacementView;
+      out.placements.push({ placement: v.placement, type: v.placementType, name: v.displayName, target_url: v.targetUrl, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
+        channel: 'PERFORMANCE_MAX', impressions: Number(r.metrics.impressions || 0), clicks: 0, cost: 0, conversions: 0 });
+    }
+  } catch { /* tài khoản không có PMax */ }
+  out.geo = await fetchGeo();
+  return out;
+}
+
+// Chi phí theo tỉnh/thành nơi người xem đang ở (30 ngày) + tên địa điểm
+async function fetchGeo() {
+  let rows, byProvince = true;
+  const q = (seg) => adsQuery(`SELECT campaign.id, campaign.name, geographic_view.country_criterion_id${seg ? ', segments.geo_target_province' : ''},
+      metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
+    FROM geographic_view WHERE ${RANGE30()} AND geographic_view.location_type = 'LOCATION_OF_PRESENCE' AND metrics.impressions > 0`);
+  try { rows = await q(true); } catch { rows = await q(false); byProvince = false; }
+  const list = rows.map((r) => {
+    const country = String(r.geographicView.countryCriterionId || '');
+    const geo = (byProvince && r.segments?.geoTargetProvince) || `geoTargetConstants/${country}`;
+    return { campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, geo_id: geo, country_id: country,
+      impressions: Number(r.metrics.impressions || 0), clicks: Number(r.metrics.clicks || 0), cost: Number(r.metrics.costMicros || 0) / 1e6, conversions: Number(r.metrics.conversions || 0) };
+  });
+  const ids = [...new Set(list.map((g) => g.geo_id))].slice(0, 1000);
+  const names = new Map();
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200).map((x) => `'${x.replace(/'/g, '')}'`).join(',');
+    for (const r of await adsQuery(`SELECT geo_target_constant.resource_name, geo_target_constant.canonical_name, geo_target_constant.target_type FROM geo_target_constant
+      WHERE geo_target_constant.resource_name IN (${part})`)) names.set(r.geoTargetConstant.resourceName, r.geoTargetConstant);
+  }
+  return list.map((g) => ({ ...g, geo_name: names.get(g.geo_id)?.canonicalName || g.geo_id, geo_type: names.get(g.geo_id)?.targetType || '' }));
+}
+
+// Thêm từ khóa (đang ra đơn) vào nhóm quảng cáo
+export async function addKeyword(adGroupId, text, matchType = 'PHRASE') {
+  await gfetch(`${adsBase()}/adGroupCriteria:mutate`, { operations: [{ create: {
+    adGroup: `customers/${config.ads.customerId}/adGroups/${adGroupId}`, status: 'ENABLED', keyword: { text, matchType } } }] }, adsHeaders());
+  return { ok: true, message: `Đã thêm từ khóa "${text}" (Google Ads API)` };
+}
+
+// Mẫu quảng cáo tìm kiếm thích ứng — luôn tạo ở trạng thái TẠM DỪNG để Sếp xem lại rồi tự bật
+export async function addResponsiveSearchAd(adGroupId, p) {
+  const ad = { finalUrls: [p.final_url], responsiveSearchAd: { headlines: p.headlines.map((text) => ({ text })), descriptions: p.descriptions.map((text) => ({ text })),
+    ...(p.path1 ? { path1: p.path1 } : {}), ...(p.path1 && p.path2 ? { path2: p.path2 } : {}) } };
+  await gfetch(`${adsBase()}/adGroupAds:mutate`, { operations: [{ create: { adGroup: `customers/${config.ads.customerId}/adGroups/${adGroupId}`, status: 'PAUSED', ad } }] }, adsHeaders());
+  return { ok: true, message: 'Đã tạo mẫu quảng cáo ở trạng thái TẠM DỪNG (Google Ads API) — Sếp xem lại rồi bật trong Google Ads' };
+}
+
+// Loại trừ vị trí đặt quảng cáo ở cấp tài khoản (áp dụng cho Display, Video, Performance Max)
+export async function excludePlacements(items) {
+  const ops = items.map((i) => ({ create: i.crit }));
+  const j = await gfetch(`${adsBase()}/customerNegativeCriteria:mutate`, { operations: ops, partialFailure: true }, adsHeaders());
+  const failed = (j.partialFailureError?.details || []).flatMap((d) => d.errors || []).length;
+  return { ok: failed < ops.length, message: `Đã loại trừ ${ops.length - failed}/${ops.length} vị trí đặt quảng cáo (Google Ads API)${failed ? ` — ${failed} vị trí lỗi (có thể đã loại trừ trước đó)` : ''}` };
+}
+
+// Loại trừ vùng địa lý (tỉnh/thành, quốc gia) khỏi 1 chiến dịch
+export async function excludeLocations(campaignId, items) {
+  const ops = items.map((i) => ({ create: { campaign: `customers/${config.ads.customerId}/campaigns/${campaignId}`, negative: true, location: { geoTargetConstant: i.geo_id } } }));
+  const j = await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: ops, partialFailure: true }, adsHeaders());
+  const failed = (j.partialFailureError?.details || []).flatMap((d) => d.errors || []).length;
+  return { ok: failed < ops.length, message: `Đã loại trừ ${ops.length - failed}/${ops.length} vùng (Google Ads API)` };
+}

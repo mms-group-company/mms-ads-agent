@@ -267,7 +267,7 @@ function renderWaste() {
   document.querySelectorAll('#wasteTabs button').forEach((b) => b.classList.toggle('active', b.dataset.w === wasteTab));
   const P = w.period || {};
   $('#wasteSum').textContent = w.terms.length ? `— ${money(w.totalWasted)} ${P.daily ? 'trong khoảng đã chọn' : 'trong 30 ngày gần nhất'}${w.cpa ? ` · CPA TB ${money(w.cpa)}` : ''}` : '';
-  $('#wasteNote').innerHTML = !w.updatedAt ? '' : !P.daily ? '⚠️ Đang dùng số liệu tổng 30 ngày gần nhất (không đổi theo khoảng ngày). Dán lại <b>Google Ads Script bản 6</b> (Cài đặt → mục 5) để xem theo khoảng ngày bất kỳ.'
+  $('#wasteNote').innerHTML = !w.updatedAt ? '' : !P.daily ? '⚠️ Đang dùng số liệu tổng 30 ngày gần nhất (không đổi theo khoảng ngày). Dán lại <b>Google Ads Script bản mới nhất</b> (Cài đặt → mục 5) để xem theo khoảng ngày bất kỳ.'
     : P.since && P.since > P.from ? `ℹ️ Số liệu cụm từ theo ngày mới có từ ${fmtD(P.since)}, phần trước ngày đó chưa có.` : '';
   const body = $('#wasteBody');
   if (!w.updatedAt && wasteTab !== 'queue') { body.innerHTML = '<div class="empty">Chưa có dữ liệu cụm từ tìm kiếm. Kết nối Google Ads (API hoặc Script bản mới) để phân tích.</div>'; return; }

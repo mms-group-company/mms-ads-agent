@@ -118,7 +118,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   }), { clients, root, agency });
 
   async function handleWs(ws, req, res, url) {
-    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience } = ws;
+    const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa } = ws;
     const db = ws.db, admin = adminOf(ws), pages = wsPages(ws);
     {
       // ----- Công khai: script + thu sự kiện -----
@@ -209,6 +209,33 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'POST' && rm) {
         const r = await rules.decide(Number(rm[1]), rm[2]);
         return json(res, r.status ? 200 : 404, { ...r, state: rules.list() });
+      }
+      // ----- Ngân sách tháng + mô phỏng, sức khỏe quảng cáo, mẫu quảng cáo AI, danh sách loại trừ đề xuất -----
+      if (url.pathname.startsWith('/api/opt/')) {
+        const p = url.pathname.slice(9);
+        const body = async () => JSON.parse(await readBody(req, 200_000) || '{}');
+        try {
+          if (req.method === 'GET') {
+            if (p === 'budget') return json(res, 200, { pacing: budget.pacing(), sim: budget.simulate(Number(url.searchParams.get('extra')) || 0), curve: budget.curve() });
+            if (p === 'simulate') return json(res, 200, budget.simulate(Number(url.searchParams.get('extra')) || 0));
+            if (p === 'health') return json(res, 200, { ...adHealth.status(), scriptVersion: adsScript.status().version, viaApi: rules.viaApi() });
+            if (p === 'rsa') return json(res, 200, rsa.status());
+            if (p === 'exclusions') return json(res, 200, { placements: rules.placementCandidates().slice(0, 100), geo: rules.geoCandidates(), inventory: rules.list().inventory });
+          }
+          if (req.method === 'POST') {
+            if (p === 'budget') { budget.saveConfig(await body()); return json(res, 200, { pacing: budget.pacing(), sim: budget.simulate(0), curve: budget.curve() }); }
+            if (p === 'health/check') { await adHealth.checkUrls(Date.now(), { force: true, limit: 50 }); await adHealth.notify(); return json(res, 200, { ...adHealth.status(), scriptVersion: adsScript.status().version, viaApi: rules.viaApi() }); }
+            if (p === 'rsa/generate') { const b = await body(); return json(res, 200, { draft: await rsa.generate(b), status: rsa.status() }); }
+            const rm2 = /^rsa\/(\d+)\/(save|push|delete)$/.exec(p);
+            if (rm2) {
+              const id = Number(rm2[1]);
+              if (rm2[2] === 'save') return json(res, 200, { draft: rsa.save(id, await body()), status: rsa.status() });
+              if (rm2[2] === 'push') { const r = await rsa.push(id, await body()); return json(res, 200, { ...r, status: rsa.status() }); }
+              rsa.remove(id); return json(res, 200, { status: rsa.status() });
+            }
+          }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
       }
       if (req.method === 'GET' && url.pathname === '/api/competitors') {
         return json(res, 200, competitors.analysis(url.searchParams.has('scope') ? url.searchParams.get('scope') : null));

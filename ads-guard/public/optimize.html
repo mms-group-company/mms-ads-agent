@@ -23,7 +23,8 @@
   h2 { font-size: 15px; margin: 0 0 10px; }
   h3 { font-size: 14px; margin: 0 0 6px; }
   a { color: var(--accent); }
-  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
   input[type=number] { width: 110px; }
@@ -58,6 +59,15 @@
   .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
   .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
   .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
   ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
   .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
   .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
@@ -80,6 +90,9 @@
 <main>
   <div class="tabs" id="tabs">
     <button data-t="quy-tac" class="active">⚙️ Quy tắc tự động <span id="pendBadge"></span></button>
+    <button data-t="ngan-sach">💰 Ngân sách <span id="paceBadge"></span></button>
+    <button data-t="suc-khoe">🩺 Sức khỏe quảng cáo <span id="healthBadge"></span></button>
+    <button data-t="mau-qc">✍️ AI viết quảng cáo</button>
     <button data-t="doi-thu">🥊 Đối thủ</button>
     <button data-t="ai">🤖 Trợ lý AI</button>
   </div>
@@ -134,6 +147,27 @@
           <label>Tăng giá thầu <input type="number" data-r="golden.boost" min="5" max="50"> %</label>
           <p class="muted small" style="margin:6px 0 0">Gộp chung 1 lịch với quy tắc 3: giờ vàng tăng giá thầu, giờ nhiều click ảo giảm giá thầu, các giờ khác giữ nguyên. Lịch được cập nhật tối đa 1 lần/tuần khi giờ vàng thay đổi; chỉ thay lịch do Ads Guard đặt, không đụng lịch Sếp tự đặt. Cần Google Ads Script bản 5 hoặc Google Ads API.</p>
         </div>
+        <div class="rule">
+          <div class="head"><h3>6. Cụm từ đang ra đơn nhưng chưa là từ khóa → thêm từ khóa</h3><select data-r="harvest.mode"></select></div>
+          <label>Xét <input type="number" data-r="harvest.days" min="7" max="90"> ngày</label>
+          <label>Ra ≥ <input type="number" step="0.5" data-r="harvest.minConv" min="1" max="100" style="width:80px"> chuyển đổi</label>
+          <label>Kiểu khớp <select data-r="harvest.match"><option value="PHRASE">Khớp cụm từ</option><option value="EXACT">Khớp chính xác</option></select></label>
+          <p class="muted small" style="margin:6px 0 0">Cụm từ khách gõ tìm đã ra chuyển đổi (CPA không quá 1,5× trung bình) nhưng chưa có trong danh sách từ khóa → đề xuất thêm vào đúng nhóm quảng cáo đã ra đơn. Không đề xuất cụm từ có số điện thoại / email, cụm từ đã là từ khóa phủ định. <span class="needs7"></span></p>
+        </div>
+        <div class="rule">
+          <div class="head"><h3>7. Vị trí đặt quảng cáo rác (Display, Video, Performance Max) → loại trừ</h3><select data-r="placement.mode"></select></div>
+          <label>Tốn ≥ <input class="money" type="text" inputmode="numeric" data-r="placement.minCost"> ₫ mà 0 chuyển đổi (30 ngày)</label>
+          <label>Ứng dụng có tỷ lệ click ≥ <input type="number" data-r="placement.ctr" min="2" max="50" style="width:70px"> % và ≥ <input type="number" data-r="placement.minClicks" min="5" max="10000" style="width:80px"> click</label>
+          <p class="muted small" style="margin:6px 0 0">Ứng dụng trò chơi / tiện ích (đèn pin, dọn rác, hình nền…) và trang web lạ hay bị bấm nhầm. Loại trừ ở <b>cấp tài khoản</b> nên áp dụng cho mọi chiến dịch Display, Video và Performance Max. Vị trí đã đề xuất 1 lần sẽ không đề xuất lại. <span class="needs7"></span></p>
+          <details class="small" style="margin-top:6px"><summary>Xem trước vị trí rác hiện có</summary><div id="plPreview" style="margin-top:6px"></div></details>
+        </div>
+        <div class="rule">
+          <div class="head"><h3>8. Vùng ngoài khu vực bán hàng → loại trừ khỏi chiến dịch</h3><select data-r="geo.mode"></select></div>
+          <label style="display:flex;flex-wrap:wrap">Khu vực bán hàng <input class="text" type="text" data-r="geo.area" placeholder="Ví dụ: Hồ Chí Minh, Bình Dương, Đồng Nai — để trống = cả Việt Nam"></label>
+          <label>Chỉ đề xuất vùng tốn ≥ <input class="money" type="text" inputmode="numeric" data-r="geo.minCost"> ₫ (30 ngày)</label>
+          <p class="muted small" style="margin:6px 0 0">Tính theo nơi người xem <b>đang ở</b>. Để trống khu vực: chỉ chặn click từ nước ngoài. Không bao giờ loại trừ cả nước Việt Nam; nếu phần lớn chi phí của chiến dịch nằm "ngoài vùng" thì không đề xuất (nhiều khả năng nhập sai khu vực). <span class="needs7"></span></p>
+          <details class="small" style="margin-top:6px"><summary>Xem trước vùng ngoài khu vực</summary><div id="geoPreview" style="margin-top:6px"></div></details>
+        </div>
       </div>
       <div class="row" style="margin-top:12px"><button class="primary" id="saveRules">Lưu cài đặt</button></div>
     </div>
@@ -142,6 +176,74 @@
       <h2>Lịch sử</h2>
       <div class="tbl"><table><thead><tr><th>Thời gian</th><th>Hành động</th><th>Chiến dịch</th><th>Trạng thái</th><th>Kết quả</th></tr></thead><tbody id="history"></tbody></table></div>
     </div>
+  </section>
+
+  <!-- ===== Ngân sách tháng + mô phỏng ===== -->
+  <section id="tab-ngan-sach" class="tab" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kiểm soát ngân sách tháng <span class="muted small" id="paceMonth"></span></h2><span id="paceState"></span></div>
+      <div class="row" style="margin-top:10px">
+        <label class="row" style="gap:6px">Ngân sách tháng <input class="money" type="text" inputmode="numeric" id="pMonthly" placeholder="Ví dụ 30.000.000"> ₫</label>
+        <label class="row" style="gap:6px">Lệch cho phép <input type="number" id="pTol" min="3" max="50" style="width:70px"> %</label>
+        <label class="row" style="gap:6px"><input type="checkbox" id="pAlert"> Báo Telegram khi lệch (1 lần/ngày)</label>
+        <button class="primary" id="pSave">Lưu</button>
+      </div>
+      <div class="kpis" id="paceKpis"></div>
+      <div class="note" id="paceAdvice" hidden></div>
+      <div class="chart" style="margin-top:12px"><canvas id="cPace"></canvas></div>
+      <p class="muted small">Dự báo = đã tiêu đến hôm qua + tốc độ chi tiêu trung bình 7 ngày gần nhất × số ngày còn lại. Chi phí cập nhật mỗi giờ từ Google Ads.</p>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Mô phỏng: thêm / bớt ngân sách thì được bao nhiêu lead?</h2>
+      <p class="muted small" style="margin-top:-4px" id="simBase"></p>
+      <div class="row">
+        <label class="row" style="gap:6px">Thay đổi mỗi tháng <input class="money" type="text" inputmode="numeric" id="simExtra" value="5.000.000"> ₫</label>
+        <select id="simSign"><option value="1">Tăng thêm</option><option value="-1">Cắt bớt</option></select>
+        <button class="primary" id="simRun">Tính</button>
+        <span class="row small" id="simQuick"></span>
+      </div>
+      <div id="simOut" style="margin-top:12px"></div>
+      <details style="margin-top:10px"><summary class="small">Nhiều mức ngân sách (đường cong lợi nhuận giảm dần)</summary><div class="tbl"><table><thead><tr><th>Thay đổi/tháng</th><th class="num">Kết quả thêm</th><th class="num">Tổng/tháng</th><th class="num">Chi phí cho mỗi kết quả thêm</th></tr></thead><tbody id="simCurve"></tbody></table></div></details>
+      <p class="note small" style="margin-top:10px">Cách tính: tiền thêm được rót vào chỗ rẻ nhất trước — (1) chiến dịch đang <b>mất hiển thị do hết ngân sách</b> (CPA gần như hiện tại), (2) phần mất do xếp hạng (phải trả giá cao hơn, CPA ~1,6×), (3) vượt nữa thì bão hòa (CPA ~2,5×). Đây là <b>ước lượng</b> từ số liệu 30 ngày, không phải cam kết; nên tăng từng bước 15–20%/tuần rồi xem lại.</p>
+    </div>
+  </section>
+
+  <!-- ===== Sức khỏe quảng cáo ===== -->
+  <section id="tab-suc-khoe" class="tab" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Quảng cáo bị từ chối & link hỏng</h2><button id="hCheck">Kiểm tra link ngay</button></div>
+      <p class="muted small" style="margin:6px 0 0" id="hNote"></p>
+      <div class="kpis" id="hKpis"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Quảng cáo chưa được duyệt đầy đủ</h2>
+      <div class="tbl"><table><thead><tr><th>Chiến dịch › Nhóm</th><th>Trạng thái</th><th>Lý do của Google</th><th>Link</th><th>Phát hiện</th></tr></thead><tbody id="hAds"></tbody></table></div>
+      <p class="muted small">"Bị từ chối" = quảng cáo không chạy. "Hạn chế" = vẫn chạy nhưng ít hiển thị hơn. Sửa trong Google Ads → Quảng cáo → di chuột vào trạng thái → Sửa / Kháng nghị.</p>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Link đích của quảng cáo đang chạy</h2>
+      <div class="tbl"><table><thead><tr><th>Link</th><th>Tình trạng</th><th class="num">Số quảng cáo</th><th>Chiến dịch</th><th>Kiểm tra lúc</th></tr></thead><tbody id="hUrls"></tbody></table></div>
+      <p class="muted small">Hệ thống tự mở từng link 6 giờ/lần; link lỗi được kiểm tra lại sau 30 phút, lỗi 2 lần liên tiếp mới báo Telegram (tránh báo nhầm khi web chập chờn).</p>
+    </div>
+  </section>
+
+  <!-- ===== AI viết mẫu quảng cáo ===== -->
+  <section id="tab-mau-qc" class="tab" hidden>
+    <div class="card">
+      <h2>AI viết mẫu quảng cáo từ từ khóa đang ra đơn</h2>
+      <p class="muted small" style="margin-top:-4px">AI đọc các cụm từ khách <b>thật sự đã tìm và ra đơn</b> trong nhóm quảng cáo + nội dung trang đích, viết 15 tiêu đề và 4 mô tả. Sếp sửa tùy ý rồi bấm đẩy lên: quảng cáo được tạo ở trạng thái <b>TẠM DỪNG</b>, Sếp xem lại trong Google Ads rồi bật.</p>
+      <p class="note warn small" id="rsaWarn" hidden></p>
+      <div class="row" style="margin-top:8px">
+        <label class="row" style="gap:6px;flex:1 1 100%;min-width:0;flex-wrap:nowrap">Nhóm quảng cáo <select id="rsaGroup" style="flex:1;min-width:0;width:100%"></select></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="row" style="gap:6px;flex:1 1 100%;min-width:0;flex-wrap:nowrap">Trang đích <input type="url" id="rsaUrl" placeholder="https://…" style="flex:1;min-width:0"></label>
+      </div>
+      <div style="margin-top:8px"><textarea id="rsaNote" rows="2" placeholder="Ghi chú cho AI (không bắt buộc): ưu đãi đang chạy, điểm mạnh, điều không được nói…" maxlength="500"></textarea></div>
+      <div class="row" style="margin-top:8px"><button class="primary" id="rsaGen">✨ AI viết mẫu</button><span class="muted small" id="rsaInfo"></span></div>
+      <div id="rsaKw" class="small muted" style="margin-top:6px"></div>
+    </div>
+    <div id="rsaDrafts"></div>
   </section>
 
   <!-- ===== Đối thủ ===== -->
@@ -232,12 +334,31 @@ function showTab(t) {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   if (t === 'doi-thu' && !loaded.comp) loadComp();
   if (t === 'ai' && !loaded.ai) loadAi();
+  if (t === 'ngan-sach' && !loaded.budget) loadBudget();
+  if (t === 'suc-khoe' && !loaded.health) loadHealth();
+  if (t === 'mau-qc' && !loaded.rsa) loadRsa();
 }
 const loaded = {};
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
 // ---------- Quy tắc ----------
-const KIND = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch' };
+const KIND = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch',
+  add_keyword: 'Thêm từ khóa đang ra đơn', add_rsa: 'Tạo mẫu quảng cáo mới (tạm dừng)', exclude_placement: 'Loại trừ vị trí đặt quảng cáo rác', exclude_location: 'Loại trừ vùng ngoài khu vực bán hàng' };
+const fmtD = (s) => String(s || '').split('-').reverse().join('/');
+// Danh sách chi tiết trong đề xuất (vị trí / vùng sẽ loại trừ)
+function itemsHtml(a) {
+  const it = a.params?.items;
+  if (!Array.isArray(it) || !it.length) return '';
+  const li = it.slice(0, 15).map((x) => a.kind === 'exclude_location'
+    ? `<li>${esc(x.full || x.name)} — ${money(x.cost)}, ${x.clicks} click${x.conv ? `, ${Math.round(x.conv * 10) / 10} chuyển đổi` : ''}</li>`
+    : `<li><b>${esc(x.name)}</b> <span class="muted">${esc(x.placement)}</span> — ${esc(x.why)}</li>`).join('');
+  return `<details><summary class="small">Xem ${it.length} ${a.kind === 'exclude_location' ? 'vùng' : 'vị trí'}</summary><ul class="items">${li}${it.length > 15 ? `<li class="muted">… và ${it.length - 15} mục khác</li>` : ''}</ul></details>`;
+}
+function adHtml(a) {
+  if (a.kind !== 'add_rsa') return '';
+  const p = a.params || {};
+  return `<details><summary class="small">Xem mẫu quảng cáo</summary><div class="small" style="margin-top:4px"><b>Tiêu đề:</b> ${(p.headlines || []).map(esc).join(' · ')}<br><b>Mô tả:</b> ${(p.descriptions || []).map(esc).join(' · ')}<br><b>Link:</b> ${esc(p.final_url)}</div></details>`;
+}
 const ST = { pending: ['Chờ duyệt', 'b-amber'], approved: ['Đã duyệt, chờ thực hiện', 'b-blue'], done: ['Đã làm', 'b-green'], failed: ['Lỗi', 'b-red'], rejected: ['Bỏ qua', 'b-muted'], expired: ['Hết hạn', 'b-muted'] };
 const badge = (s) => `<span class="badge ${ST[s]?.[1] || 'b-muted'}">${ST[s]?.[0] || s}</span>`;
 const moneyIn = (v) => (v ? nf.format(v) : '');
@@ -251,11 +372,11 @@ function renderRules(d) {
   $('#pending').innerHTML = pend.length ? pend.map((a) => `<div class="prop">
       <div class="row" style="justify-content:space-between"><b>${esc(KIND[a.kind] || a.kind)}${a.auto ? ' · 🤖 tự động' : ''}</b>${badge(a.status)}</div>
       <div><b>${esc(a.campaign_name)}</b></div>
-      <div class="muted">${esc(a.reason)}</div>
+      <div class="muted">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}
       <div class="row small muted">${when(a.created_at)}${a.status === 'pending' ? `<span style="flex:1"></span><button class="ok sm" data-a="approve" data-id="${a.id}">✅ Áp dụng</button><button class="sm" data-a="reject" data-id="${a.id}">Bỏ qua</button>` : ''}</div>
     </div>`).join('') : '<div class="empty">Không có đề xuất nào. Hệ thống sẽ báo Telegram khi có việc cần Sếp duyệt.</div>';
   $('#history').innerHTML = d.history.length ? d.history.map((a) => `<tr><td class="small">${when(a.done_at || a.decided_at || a.created_at)}</td><td>${esc(KIND[a.kind] || a.kind)}${a.auto ? ' 🤖' : ''}</td>
-      <td>${esc(a.campaign_name)}<div class="muted small">${esc(a.reason)}</div></td><td>${badge(a.status)}</td><td class="small">${esc(a.result || '')}</td></tr>`).join('')
+      <td>${esc(a.campaign_name)}<div class="muted small">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}</td><td>${badge(a.status)}</td><td class="small">${esc(a.result || '')}</td></tr>`).join('')
     : '<tr><td colspan="5" class="empty">Chưa có</td></tr>';
   for (const sel of document.querySelectorAll('select[data-r]')) {
     if (!sel.options.length) sel.innerHTML = Object.entries(d.modes).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
@@ -264,6 +385,13 @@ function renderRules(d) {
     const [r, k] = el.dataset.r.split('.'); const v = d.config[r][k];
     el.value = el.classList.contains('money') ? moneyIn(v) : v;
   }
+  const inv = d.inventory || {};
+  const need7 = !d.viaApi && (d.scriptVersion || 0) < 7;
+  document.querySelectorAll('.needs7').forEach((el, i) => {
+    const kind = ['keywords', 'placements', 'geo'][i];
+    el.innerHTML = need7 ? '<b style="color:var(--amber)">Cần dán lại Google Ads Script bản 7 (Cài đặt → Google Ads Script) hoặc dùng Google Ads API.</b>'
+      : inv[kind] ? `Dữ liệu cập nhật ${when(inv[kind])}.` : '<span style="color:var(--amber)">Chưa có dữ liệu — Script/API sẽ gửi trong lần chạy tới.</span>';
+  });
   const f = d.fraud;
   $('#fraudNow').textContent = f.n ? `Hiện tại: ${nf.format(f.bad)}/${nf.format(f.n)} click quảng cáo nghi ảo (${pct(f.rate)}) trong ${d.config.fraud.days} ngày.` : 'Chưa có dữ liệu click quảng cáo trên web.';
 }
@@ -277,7 +405,7 @@ $('#saveRules').onclick = (e) => busy(e.target, async () => {
   const body = {};
   for (const el of document.querySelectorAll('[data-r]')) {
     const [r, k] = el.dataset.r.split('.'); body[r] ??= {};
-    body[r][k] = el.tagName === 'SELECT' ? el.value : el.classList.contains('money') ? parseMoney(el.value) : Number(el.value);
+    body[r][k] = el.tagName === 'SELECT' || el.classList.contains('text') ? el.value : el.classList.contains('money') ? parseMoney(el.value) : Number(el.value);
   }
   renderRules(await api('/api/rules/config', body)); toast('Đã lưu cài đặt quy tắc');
 });
@@ -375,6 +503,160 @@ $('#aiRun').onclick = (e) => busy(e.target, async () => {
     toast(r.error ? r.error : 'Xong — xem kết quả bên dưới');
   } finally { $('#aiRunInfo').textContent = ''; }
 });
+
+
+// ---------- Xem trước loại trừ ----------
+async function loadExclusions() {
+  const d = await api('/api/opt/exclusions');
+  $('#plPreview').innerHTML = !d.inventory.placements ? '<span class="muted">Chưa có dữ liệu vị trí đặt quảng cáo.</span>' : d.placements.length
+    ? `<ul class="items">${d.placements.slice(0, 30).map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">${esc(x.placement)} · ${esc(x.channels || '')}</span> — ${esc(x.why)}</li>`).join('')}</ul>`
+    : '<span class="muted">Không thấy vị trí rác theo ngưỡng hiện tại 👍</span>';
+  $('#geoPreview').innerHTML = !d.inventory.geo ? '<span class="muted">Chưa có dữ liệu theo vùng.</span>' : d.geo.length
+    ? d.geo.map((c) => `<div style="margin-bottom:6px"><b>${esc(c.campaign_name)}</b><ul class="items">${c.items.slice(0, 10).map((x) => `<li>${esc(x.full)} — ${money(x.cost)}, ${x.clicks} click, ${Math.round(x.conv * 10) / 10} chuyển đổi</li>`).join('')}</ul></div>`).join('')
+    : '<span class="muted">Không có vùng ngoài khu vực tốn tiền đáng kể 👍</span>';
+}
+document.querySelectorAll('#plPreview, #geoPreview').forEach((el) => el.parentElement.addEventListener('toggle', (e) => { if (e.target.open) loadExclusions().catch((x) => toast(x.message)); }));
+
+// ---------- Ngân sách tháng + mô phỏng ----------
+let paceChart;
+const PACE = { over: ['Tiêu nhanh hơn kế hoạch', 'b-red'], under: ['Tiêu chậm hơn kế hoạch', 'b-amber'], ok: ['Đúng tiến độ', 'b-green'], unset: ['Chưa đặt ngân sách tháng', 'b-muted'] };
+const tr = (v) => v >= 1e6 ? (Math.round(v / 1e5) / 10).toLocaleString('vi-VN') + ' tr' : nf.format(Math.round(v));
+function renderBudget(d) {
+  loaded.budget = true;
+  const p = d.pacing, pl = p.plan;
+  $('#paceMonth').textContent = `· tháng ${p.month.slice(5)}/${p.month.slice(0, 4)}, ngày ${p.day}/${p.daysInMonth}`;
+  $('#paceState').innerHTML = `<span class="badge ${PACE[p.status][1]}">${PACE[p.status][0]}</span>`;
+  $('#paceBadge').innerHTML = p.status === 'over' || p.status === 'under' ? `<span class="badge ${PACE[p.status][1]}">!</span>` : '';
+  if (document.activeElement !== $('#pMonthly')) $('#pMonthly').value = moneyIn(pl.monthly);
+  $('#pTol').value = pl.tolerance; $('#pAlert').checked = pl.alert;
+  const k = (l, v, sub = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div>`;
+  $('#paceKpis').innerHTML = [
+    k('Đã tiêu tháng này', money(p.spent), pl.monthly ? `${Math.round(p.spentPct * 100)}% ngân sách · kế hoạch đến nay ${money(p.ideal)}` : `hôm nay ${money(p.today)}`),
+    k('Dự báo cuối tháng', money(p.forecast), pl.monthly ? `<span style="color:var(--${p.status === 'ok' ? 'green' : p.status === 'over' ? 'red' : 'amber'})">${p.diff > 0 ? 'vượt' : 'thiếu'} ${money(Math.abs(p.diff))}</span>` : ''),
+    k('Tốc độ chi tiêu', money(p.runRate) + '/ngày', 'trung bình 7 ngày gần nhất'),
+    pl.monthly ? k('Nên tiêu mỗi ngày còn lại', money(p.needDaily), `tổng ngân sách ngày đang đặt: ${money(p.dailyBudgets)}`) : k('Tổng ngân sách ngày đang đặt', money(p.dailyBudgets), `${p.campaigns} chiến dịch đang chạy`),
+  ].join('');
+  $('#paceAdvice').hidden = !p.advice; $('#paceAdvice').className = 'note' + (p.status === 'over' || p.status === 'under' ? ' warn' : ''); $('#paceAdvice').textContent = p.advice || '';
+  if (window.Chart) {
+    paceChart?.destroy();
+    const ds = [{ label: 'Đã tiêu (lũy kế)', data: p.series.map((x) => x.actual), borderColor: '#2f6fdf', backgroundColor: '#2f6fdf', borderWidth: 3, pointRadius: 0 },
+      { label: 'Dự báo', data: p.series.map((x) => x.forecast), borderColor: '#c98a00', borderDash: [6, 4], borderWidth: 2, pointRadius: 0 }];
+    if (pl.monthly) ds.push({ label: 'Kế hoạch', data: p.series.map((x) => x.ideal), borderColor: '#9aa5b1', borderWidth: 1.5, pointRadius: 0 });
+    paceChart = new Chart($('#cPace'), { type: 'line', data: { labels: p.series.map((x) => Number(x.date.slice(8))), datasets: ds },
+      options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true, ticks: { callback: (v) => tr(v) } } },
+        plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { title: (i) => `Ngày ${i[0].label}`, label: (c) => `${c.dataset.label}: ${money(c.raw)}` } } } } });
+  }
+  renderSim(d.sim);
+  $('#simCurve').innerHTML = d.curve.length ? d.curve.map((c) => `<tr><td>${c.extra > 0 ? '+' : '−'}${money(Math.abs(c.extra))}</td><td class="num">${c.gain > 0 ? '+' : ''}${nf.format(c.gain)}</td><td class="num">${nf.format(c.total)}</td><td class="num">${c.marginalCpa ? money(c.marginalCpa) : '–'}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="empty">Chưa đủ số liệu</td></tr>';
+  $('#simQuick').innerHTML = [2e6, 5e6, 10e6, 20e6].map((v) => `<button class="sm" data-q="${v}">+${tr(v)}</button>`).join('') + `<button class="sm" data-q="-5000000">−5 tr</button>`;
+}
+function renderSim(s) {
+  const c = s.current;
+  $('#simBase').innerHTML = c.cost ? `30 ngày qua (chiến dịch đang chạy): chi ${money(c.cost)}, được <b>${nf.format(c.results)} ${s.unit}</b>${c.cpa ? ` — ${money(c.cpa)}/${s.unit}` : ''}. ${s.basis === 'leads' ? 'Tính theo lead thật trên web (đã lọc rác).' : 'Tính theo chuyển đổi Google Ads báo (chưa đủ lead thật để tính).'}` : '';
+  if (!s.ok) { $('#simOut').innerHTML = `<div class="empty">${esc(s.message)}</div>`; return; }
+  if (!s.extra) { $('#simOut').innerHTML = ''; return; }
+  const up = s.extra > 0, word = up ? 'thêm' : 'mất';
+  $('#simOut').innerHTML = `<div class="grid2"><div>
+      <div class="muted small">${up ? 'Tăng thêm' : 'Cắt bớt'} ${money(Math.abs(s.extra))}/tháng → ${word} khoảng</div>
+      <div class="big" style="color:var(--${up ? 'green' : 'red'})">${nf.format(Math.abs(s.low))} – ${nf.format(Math.abs(s.high))} ${s.unit}</div>
+      <div class="small">Mỗi ${s.unit} ${up ? 'thêm' : 'mất'} tốn khoảng <b>${s.marginalCpa ? money(s.marginalCpa) : '–'}</b> (hiện tại ${money(s.current.cpa)}). CPA chung sau thay đổi: ~${money(s.newCpa)}.</div>
+      ${s.revenuePerResult && up ? `<div class="small">Doanh thu trung bình mỗi lead (theo đơn đã chốt): ${money(s.revenuePerResult)}</div>` : ''}
+      <div class="small muted">Độ tin cậy: <b>${s.confidence}</b> (dựa trên ${nf.format(s.current.results)} ${s.unit}/30 ngày)</div>
+    </div><div><div class="tbl"><table><thead><tr><th>Chiến dịch</th><th class="num">${up ? 'Rót thêm' : 'Cắt'}</th><th class="num">${s.unit}</th></tr></thead><tbody>
+      ${s.allocation.slice(0, 8).map((a) => `<tr><td>${esc(a.name)}<div class="muted small">${esc(a.why.join('; '))}</div></td><td class="num">${money(Math.abs(a.add))}</td><td class="num">${a.results > 0 ? '+' : ''}${nf.format(a.results)}</td></tr>`).join('')}
+    </tbody></table></div></div></div>`;
+}
+async function loadBudget() { renderBudget(await api('/api/opt/budget')); }
+$('#pSave').onclick = (e) => busy(e.target, async () => { renderBudget(await api('/api/opt/budget', { monthly: parseMoney($('#pMonthly').value), tolerance: Number($('#pTol').value), alert: $('#pAlert').checked })); toast('Đã lưu ngân sách tháng'); });
+const runSim = (btn) => busy(btn, async () => renderSim(await api('/api/opt/simulate?extra=' + parseMoney($('#simExtra').value) * Number($('#simSign').value))));
+$('#simRun').onclick = (e) => runSim(e.target);
+$('#simQuick').onclick = (e) => { const b = e.target.closest('button[data-q]'); if (!b) return; const v = Number(b.dataset.q); $('#simExtra').value = nf.format(Math.abs(v)); $('#simSign').value = v < 0 ? '-1' : '1'; runSim(b); };
+
+// ---------- Sức khỏe quảng cáo ----------
+const APPROVAL = { DISAPPROVED: ['Bị từ chối', 'b-red'], APPROVED_LIMITED: ['Hạn chế', 'b-amber'], AREA_OF_INTEREST_ONLY: ['Chỉ vùng quan tâm', 'b-amber'], UNDER_REVIEW: ['Đang xét duyệt', 'b-blue'] };
+const short = (u) => esc(String(u).replace(/^https?:\/\//, '').slice(0, 70));
+function renderHealth(d) {
+  loaded.health = true;
+  const c = d.counts;
+  $('#healthBadge').innerHTML = c.disapproved + c.broken ? `<span class="badge b-red">${c.disapproved + c.broken}</span>` : '';
+  $('#hNote').innerHTML = !d.viaApi && d.scriptVersion < 7 ? '<b style="color:var(--amber)">Cần dán lại Google Ads Script bản 7 (Cài đặt → Google Ads Script) hoặc dùng Google Ads API để lấy trạng thái quảng cáo.</b>'
+    : d.updatedAt ? `Trạng thái quảng cáo cập nhật ${when(d.updatedAt)} (mỗi giờ). Có quảng cáo bị từ chối hoặc link hỏng → báo Telegram ngay.` : 'Chưa nhận được dữ liệu — Script/API sẽ gửi trong lần chạy tới.';
+  const k = (l, v, color) => `<div class="kpi"><div class="l">${l}</div><div class="v" style="color:var(--${v ? color : 'green'})">${v}</div></div>`;
+  $('#hKpis').innerHTML = k('Quảng cáo bị từ chối', c.disapproved, 'red') + k('Quảng cáo bị hạn chế', c.limited, 'amber') + k('Link hỏng', c.broken, 'red') + `<div class="kpi"><div class="l">Link đang theo dõi</div><div class="v">${c.urls}</div></div>`;
+  $('#hAds').innerHTML = d.ads.length ? d.ads.map((a) => `<tr><td>${esc(a.campaign_name)}<div class="muted small">${esc(a.ad_group_name)}</div></td>
+      <td><span class="badge ${APPROVAL[a.approval]?.[1] || 'b-muted'}">${APPROVAL[a.approval]?.[0] || esc(a.approval)}</span></td>
+      <td class="small">${a.topics.length ? a.topics.map(esc).join(', ') : '<span class="muted">–</span>'}</td><td class="small">${a.final_url ? `<a href="${esc(a.final_url)}" target="_blank" rel="noopener">${short(a.final_url)}</a>` : ''}</td>
+      <td class="small">${when(a.first_seen)}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">Không có quảng cáo bị từ chối / hạn chế 👍</td></tr>';
+  $('#hUrls').innerHTML = d.urls.length ? d.urls.map((u) => `<tr><td class="small"><a href="${esc(u.url)}" target="_blank" rel="noopener">${short(u.url)}</a></td>
+      <td>${u.checked_at == null ? '<span class="badge b-muted">Chờ kiểm tra</span>' : u.ok ? `<span class="badge b-green">Hoạt động${u.status ? ' · ' + u.status : ''}</span>` : `<span class="badge ${u.fails >= 2 ? 'b-red' : 'b-amber'}">${u.fails >= 2 ? 'Hỏng' : 'Lỗi, đang kiểm tra lại'}</span><div class="small" style="color:var(--red)">${esc(u.error)}</div>`}</td>
+      <td class="num">${u.ads}</td><td class="small">${u.campaigns.map(esc).join(', ')}</td><td class="small">${when(u.checked_at)}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">Chưa có link nào</td></tr>';
+}
+async function loadHealth() { renderHealth(await api('/api/opt/health')); }
+$('#hCheck').onclick = (e) => busy(e.target, async () => { renderHealth(await api('/api/opt/health/check', {})); toast('Đã kiểm tra lại các link'); });
+
+// ---------- AI viết mẫu quảng cáo ----------
+let RSA = null;
+const cnt = (v, max) => { const n = [...String(v || '')].length; return `<span class="cnt${n > max ? ' bad' : ''}">${n}/${max}</span>`; };
+const DSTATUS = { draft: ['Bản nháp', 'b-muted'], queued: ['Đã gửi, chờ tạo', 'b-blue'], done: ['Đã tạo (tạm dừng)', 'b-green'], failed: ['Lỗi', 'b-red'] };
+function draftHtml(d) {
+  const L = RSA.limits, edit = d.status === 'draft' || d.status === 'failed';
+  const line = (v, max, cls, i) => `<div class="line"><input class="${cls}" value="${esc(v)}" data-i="${i}" ${edit ? '' : 'disabled'}>${cnt(v, max)}</div>`;
+  const hs = [...d.headlines]; while (edit && hs.length < L.maxH) hs.push('');
+  const ds = [...d.descriptions]; while (edit && ds.length < L.maxD) ds.push('');
+  return `<div class="card" style="margin-top:16px" data-draft="${d.id}">
+    <div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(d.campaign_name)} › ${esc(d.ad_group_name)}</h3>
+      <span><span class="badge ${DSTATUS[d.status]?.[1] || 'b-muted'}">${DSTATUS[d.status]?.[0] || esc(d.status)}</span> <span class="muted small">${when(d.created_at)} · ~${nf.format(Math.round(d.costUsd * 26000))} ₫</span></span></div>
+    ${d.note ? `<p class="small" style="margin:6px 0">💡 ${esc(d.note)}</p>` : ''}
+    ${d.keywords.length ? `<p class="small muted" style="margin:0 0 6px">Dựa trên: ${d.keywords.map(esc).join(', ')}</p>` : ''}
+    ${d.action?.result ? `<p class="small" style="margin:0 0 6px;color:var(--${d.status === 'failed' ? 'red' : 'muted'})">${esc(d.action.result)}</p>` : ''}
+    <div class="grid2"><div class="ed"><b class="small">Tiêu đề (${L.minH}–${L.maxH}, tối đa ${L.headline} ký tự)</b>${hs.map((h, i) => line(h, L.headline, 'h', i)).join('')}</div>
+      <div class="ed"><b class="small">Mô tả (${L.minD}–${L.maxD}, tối đa ${L.description} ký tự)</b>${ds.map((x, i) => line(x, L.description, 'd', i)).join('')}
+        <b class="small" style="margin-top:8px">Link trang đích</b><div class="line"><input class="u" value="${esc(d.final_url)}" ${edit ? '' : 'disabled'}></div>
+        <b class="small">Đường dẫn hiển thị</b><div class="line"><input class="p1" value="${esc(d.path1 || '')}" placeholder="dich-vu" ${edit ? '' : 'disabled'}>${cnt(d.path1, L.path)}<input class="p2" value="${esc(d.path2 || '')}" ${edit ? '' : 'disabled'}>${cnt(d.path2, L.path)}</div>
+        <div class="small muted" style="margin-top:6px">Xem trước: <b style="color:var(--accent)">${esc(d.headlines.slice(0, 3).join(' | '))}</b><br>${esc(d.descriptions[0] || '')}</div>
+      </div></div>
+    ${edit ? `<div class="row" style="margin-top:10px"><button class="ok" data-act="push">🚀 Đẩy lên Google Ads (tạm dừng)</button><button data-act="save">Lưu nháp</button><button data-act="delete">Xóa</button></div>` : ''}
+  </div>`;
+}
+function collect(card) {
+  const vals = (c) => [...card.querySelectorAll('input.' + c)].map((x) => x.value.trim()).filter(Boolean);
+  return { headlines: vals('h'), descriptions: vals('d'), final_url: card.querySelector('input.u').value.trim(), path1: card.querySelector('input.p1').value.trim(), path2: card.querySelector('input.p2').value.trim() };
+}
+function renderRsa(s) {
+  loaded.rsa = true; RSA = s;
+  const warn = [];
+  if (!s.ai) warn.push('Chưa nhập API key Claude — vào tab <b>Trợ lý AI</b> để nhập.');
+  if (!s.viaApi && !s.hasGroups) warn.push('Cần dán lại <b>Google Ads Script bản 7</b> (hoặc dùng Google Ads API) để lấy danh sách nhóm quảng cáo và đẩy mẫu lên.');
+  $('#rsaWarn').hidden = !warn.length; $('#rsaWarn').innerHTML = warn.join('<br>');
+  const cur = $('#rsaGroup').value;
+  $('#rsaGroup').innerHTML = s.groups.length ? s.groups.map((g) => `<option value="${esc(g.ad_group_id)}" data-url="${esc(g.final_url || '')}">${esc(g.campaign_name)} › ${esc(g.ad_group_name)} — ${g.conv ? nf.format(g.conv) + ' chuyển đổi' : nf.format(g.clicks) + ' click'}${g.rsa != null ? `, ${g.rsa} mẫu RSA` : ''}</option>`).join('')
+    : '<option value="">Chưa có nhóm quảng cáo nào</option>';
+  if (cur && s.groups.some((g) => g.ad_group_id === cur)) $('#rsaGroup').value = cur;
+  syncUrl();
+  $('#rsaGen').disabled = !s.ai || !s.groups.length;
+  $('#rsaDrafts').innerHTML = s.drafts.map(draftHtml).join('');
+}
+function syncUrl() { const o = $('#rsaGroup').selectedOptions[0]; if (o && (!$('#rsaUrl').value || $('#rsaUrl').dataset.auto === '1')) { $('#rsaUrl').value = o.dataset.url || ''; $('#rsaUrl').dataset.auto = '1'; } }
+$('#rsaGroup').onchange = () => { $('#rsaUrl').dataset.auto = '1'; $('#rsaUrl').value = ''; syncUrl(); };
+$('#rsaUrl').oninput = () => { $('#rsaUrl').dataset.auto = '0'; };
+async function loadRsa() { renderRsa(await api('/api/opt/rsa')); }
+$('#rsaGen').onclick = (e) => busy(e.target, async () => {
+  $('#rsaInfo').textContent = 'AI đang đọc trang đích và viết, thường mất 30 giây – 2 phút…';
+  try { const r = await api('/api/opt/rsa/generate', { ad_group_id: $('#rsaGroup').value, final_url: $('#rsaUrl').value.trim(), note: $('#rsaNote').value }); renderRsa(r.status); toast('Xong — xem và sửa bên dưới'); }
+  finally { $('#rsaInfo').textContent = ''; }
+});
+$('#rsaDrafts').addEventListener('input', (e) => { const c = e.target.nextElementSibling; if (c?.classList.contains('cnt')) c.outerHTML = cnt(e.target.value, Number(c.textContent.split('/')[1])); });
+$('#rsaDrafts').onclick = (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const card = b.closest('[data-draft]'), id = card.dataset.draft;
+  if (b.dataset.act === 'delete' && !confirm('Xóa bản nháp này?')) return;
+  if (b.dataset.act === 'push' && !confirm('Đẩy mẫu này lên Google Ads? Quảng cáo sẽ được tạo ở trạng thái TẠM DỪNG — Sếp xem lại trong Google Ads rồi bật.')) return;
+  busy(b, async () => {
+    const r = await api(`/api/opt/rsa/${id}/${b.dataset.act}`, b.dataset.act === 'delete' ? {} : collect(card));
+    renderRsa(r.status); toast(r.message || (b.dataset.act === 'save' ? 'Đã lưu nháp' : 'Đã xóa'));
+  });
+};
 
 showTab(location.hash.slice(1) || 'quy-tac');
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'quy-tac'));

@@ -1,6 +1,7 @@
 // Đồng bộ dữ liệu từ Google Ads / GA4 / Search Console + đẩy chuyển đổi offline.
 import { pathToFileURL } from 'node:url';
 import { config, enabled } from './config.js';
+import { saveInventory, inventoryAt } from './inventory.js';
 import { openDb } from './db.js';
 import * as g from './google.js';
 import { readValues, valueFor } from './values.js';
@@ -115,6 +116,14 @@ async function doSync(db) {
     const rows = await g.fetchImpressionShare(from, to);
     saveImpressionShare(db, rows);
     return `${rows.length} dòng tỷ lệ hiển thị`;
+  });
+
+  // Danh mục tài khoản: quảng cáo bị từ chối + link đích mỗi lần; từ khóa / vị trí / vùng 1 lần mỗi ngày
+  await step(db, 'inventory', enabled.ads, async () => {
+    const last = inventoryAt(db, 'keywords');
+    const daily = !last || daysAgo(0) !== new Date(last + 7 * 3600_000).toISOString().slice(0, 10);
+    const r = saveInventory(db, await g.fetchInventory({ daily }), { source: 'api' });
+    return Object.entries(r).map(([k, v]) => `${v} ${k}`).join(', ');
   });
 
   await step(db, 'click_view', enabled.ads, async () => {

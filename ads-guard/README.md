@@ -72,7 +72,7 @@ Nút **📅** trên Dashboard, trang Lead và trang Chuyển đổi chọn kho�
 - **So sánh** (Dashboard): với kỳ trước cùng số ngày hoặc cùng kỳ năm trước. Mỗi ô số liệu hiện % tăng/giảm: xanh là tốt hơn, đỏ là kém hơn.
 
 Bảng xếp hạng sale, nhật ký chăm sóc và danh sách cuộc gọi cũng lọc theo khoảng đã chọn. Riêng danh sách "Lead đang chờ gọi" luôn hiện lead đang chờ lúc này.
-**Từ khóa lãng phí** theo khoảng ngày cần **Google Ads Script bản 6** (hoặc Google Ads API): lần chạy đầu mỗi ngày Script gửi cụm từ tìm kiếm
+**Từ khóa lãng phí** theo khoảng ngày cần **Google Ads Script bản 6 trở lên** (hoặc Google Ads API): lần chạy đầu mỗi ngày Script gửi cụm từ tìm kiếm
 chia theo ngày của 30 ngày gần nhất, các lần sau gửi 3 ngày gần nhất. Hệ thống tự lưu dần lịch sử (tối đa ~2 năm), nên
 xem được khoảng dài hơn 30 ngày kể từ lúc dán Script bản 6. Script cũ vẫn chạy, nhưng bảng này chỉ hiện tổng 30 ngày gần nhất.
 "7 ngày qua" không tính hôm nay, giống Google Ads. Mọi ngày tính theo giờ Việt Nam. Khoảng đã chọn được nhớ và dùng chung giữa các trang.
@@ -129,7 +129,7 @@ Cài đặt cũ (1 website) vẫn chạy như trước: website chính chính l�
 
 ## 3d. Tối ưu tự động: quy tắc, đối thủ, trợ lý AI
 
-Mở **🎯 Tối ưu** (`/optimize`) trên dashboard. Trang này cần **Google Ads Script bản 6**: nếu đang dùng bản cũ, vào
+Mở **🎯 Tối ưu** (`/optimize`) trên dashboard. Trang này cần **Google Ads Script bản 7**: nếu đang dùng bản cũ, vào
 Cài đặt → mục 5, sao chép mã mới và dán đè vào tập lệnh trong Google Ads (mỗi tài khoản / mỗi khách 1 lần).
 
 **Quy tắc tự động** (tab ⚙️). Mỗi quy tắc có 3 chế độ: *Tắt*, *Đề xuất, chờ duyệt* (mặc định) hoặc *Tự động*. Ở chế độ
@@ -150,8 +150,37 @@ Hệ thống kiểm tra mỗi 10 phút.
 5. **Giờ vàng → tăng giá thầu** (mặc định +20%) cho các khung giờ có tỷ lệ ra lead ≥1,5 lần mức trung bình (cần ≥5 lead mỗi khung).
    Quy tắc này gộp chung với quy tắc 3 thành 1 lịch giá thầu (Google cho tối đa 6 khung/ngày). Hệ thống chỉ thay lịch do chính
    nó đặt, không đụng lịch Sếp tự cài.
+6. **Cụm từ đang ra đơn → thêm từ khóa**. Cụm từ khách tìm đã ra ≥2 chuyển đổi trong 30 ngày (CPA không quá 1,5× trung bình) mà
+   chưa là từ khóa thì được đề xuất thêm vào đúng nhóm quảng cáo đã ra đơn (mặc định khớp cụm từ). Bỏ qua cụm có số điện thoại / email
+   và cụm đã là từ khóa phủ định.
+7. **Vị trí đặt quảng cáo rác → loại trừ** (Display, Video, Performance Max): vị trí tốn ≥100.000 ₫ mà 0 chuyển đổi, ứng dụng có tỷ lệ
+   click bất thường (thường do bấm nhầm), ứng dụng trò chơi / tiện ích. Loại trừ ở cấp tài khoản. Mỗi vị trí chỉ đề xuất 1 lần.
+8. **Vùng ngoài khu vực bán hàng → loại trừ**. Sếp nhập khu vực bán (ví dụ "Hồ Chí Minh, Bình Dương"); để trống thì chỉ chặn nước ngoài.
+   Tính theo nơi người xem đang ở. Không bao giờ loại trừ cả nước Việt Nam, và không đề xuất nếu phần lớn chi phí nằm "ngoài vùng"
+   (nhiều khả năng nhập sai khu vực).
+
+Quy tắc 6–8 cần **Script bản 7** (hoặc Google Ads API): Script gửi thêm danh sách từ khóa, vị trí đặt quảng cáo và chi phí theo tỉnh/thành
+mỗi ngày 1 lần.
 
 Có Google Ads API thì hành động chạy ngay. Nếu chỉ có Script, hành động chạy ở lần Script chạy tiếp theo (tối đa ~1 giờ).
+
+**Ngân sách** (tab 💰).
+- **Kiểm soát ngân sách tháng**: nhập ngân sách tháng → hệ thống dự báo chi cuối tháng (đã tiêu + tốc độ 7 ngày gần nhất × số ngày còn lại),
+  vẽ đường đã tiêu / dự báo / kế hoạch, và gợi ý mỗi ngày còn lại nên tiêu bao nhiêu. Lệch quá mức cho phép (mặc định 10%) thì báo
+  Telegram 1 lần/ngày sau 10h, từ ngày 3 của tháng.
+- **Mô phỏng**: "tăng thêm 5 triệu/tháng thì thêm bao nhiêu lead". Tính từ số liệu 30 ngày: tiền thêm rót vào chỗ rẻ nhất trước —
+  chiến dịch mất hiển thị do hết ngân sách (CPA gần như cũ), rồi phần mất do xếp hạng (CPA ~1,6×), sau đó bão hòa (CPA ~2,5×).
+  Kết quả là khoảng ước lượng kèm độ tin cậy. Có ≥10 lead thật gắn được với chiến dịch thì tính theo lead, chưa đủ thì theo chuyển đổi Google Ads.
+  Cắt bớt ngân sách thì cắt chiến dịch CPA cao trước.
+
+**Sức khỏe quảng cáo** (tab 🩺). Script bản 7 / API gửi mỗi giờ danh sách quảng cáo **bị từ chối / hạn chế** (kèm lý do) và các link đích
+đang chạy. Hệ thống tự mở từng link 6 giờ/lần; link lỗi được kiểm tra lại sau 30 phút, **lỗi 2 lần liên tiếp** mới báo Telegram.
+Quảng cáo mới bị từ chối được báo ngay. Chỉ mở link công khai (không gọi vào địa chỉ nội bộ).
+
+**AI viết quảng cáo** (tab ✍️). Chọn nhóm quảng cáo → AI đọc các cụm từ khách đã tìm và ra đơn + nội dung công khai của trang đích,
+viết 15 tiêu đề (≤30 ký tự) và 4 mô tả (≤90 ký tự). Sếp sửa tùy ý (có bộ đếm ký tự) rồi bấm **Đẩy lên Google Ads**: quảng cáo luôn
+được tạo ở trạng thái **TẠM DỪNG**, Sếp xem lại trong Google Ads rồi tự bật. Dùng chung API key với Trợ lý AI, ~1.000–3.000 ₫ mỗi lần viết.
+Không gửi cho AI cụm từ có số điện thoại / email của khách.
 
 **Đối thủ** (tab 🥊). Google không cho lấy dữ liệu *Thông tin chi tiết về phiên đấu giá* tự động, nên **mỗi tháng Sếp tải
 file lên 1 lần**: Google Ads → Chiến dịch → Thông tin chi tiết và báo cáo → Thông tin chi tiết về phiên đấu giá → chọn
@@ -258,6 +287,12 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET | `/api/rules` | Đề xuất chờ duyệt, lịch sử, cài đặt quy tắc |
 | POST | `/api/rules/config` \| `/api/rules/check` | Lưu cài đặt quy tắc / kiểm tra ngay |
 | POST | `/api/rules/:id/approve` \| `reject` | Áp dụng / bỏ qua đề xuất |
+| GET/POST | `/api/opt/budget` | Tiến độ ngân sách tháng + mô phỏng / lưu ngân sách tháng |
+| GET | `/api/opt/simulate?extra=5000000` | Mô phỏng thêm (số âm: bớt) ngân sách tháng |
+| GET | `/api/opt/health` · POST `/api/opt/health/check` | Quảng cáo bị từ chối, link đích / kiểm tra link ngay |
+| GET | `/api/opt/rsa` · POST `/api/opt/rsa/generate` | Nhóm quảng cáo & bản nháp / AI viết mẫu |
+| POST | `/api/opt/rsa/:id/save` \| `push` \| `delete` | Lưu nháp / đẩy lên Google Ads (tạm dừng) / xóa |
+| GET | `/api/opt/exclusions` | Xem trước vị trí rác & vùng ngoài khu vực |
 | GET | `/api/ads-script/actions?key=` · POST `/api/ads-script/action-result` | Script v5+ lấy hành động đã duyệt & báo kết quả |
 | GET | `/api/competitors?scope=` | Phân tích đối thủ + mức cạnh tranh |
 | POST | `/api/competitors/upload` \| `delete` | Tải file phiên đấu giá (`{file: base64, from?, to?}`) / xóa 1 kỳ |

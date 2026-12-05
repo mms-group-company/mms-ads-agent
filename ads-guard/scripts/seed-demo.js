@@ -10,6 +10,7 @@ import { makeAbTest } from '../src/abtest.js';
 import { makeCalls } from '../src/calls.js';
 import { makeCro } from '../src/cro.js';
 import { saveSearchTermsDaily } from '../src/sync.js';
+import { saveInventory, placementCriterion } from '../src/inventory.js';
 
 if (!process.argv.includes('--yes') && !config.dbPath.includes('demo')) {
   console.error('Để an toàn, chỉ seed vào DB có tên chứa "demo": DB_PATH=./data/demo.db npm run seed-demo');
@@ -129,6 +130,45 @@ ra.run('cpa', 'pause', '333', 'PMax - Toàn bộ', '{}', 'CPA 7 ngày 480.000 �
 ra.run('fraud', 'schedule_bid', '', 'Tất cả chiến dịch Search', JSON.stringify({ ranges: [[1, 5]], modifier: 0.7 }), '1h–5h: 46% click nghi ảo (38/83 click, 14 ngày)', 'demo-sched', 'pending', 0, now - 7200_000, null, null, null);
 ra.run('overspend', 'pause', '111', 'Search - Dịch vụ chính', '{}', 'Tiêu 1,45 triệu = 161% ngân sách ngày', 'demo-over', 'done', 1, now - 2 * 86400_000, now - 2 * 86400_000, now - 2 * 86400_000, 'Đã tạm dừng chiến dịch (Google Ads Script)');
 ra.run('resume', 'enable', '111', 'Search - Dịch vụ chính', '{}', 'Bật lại sau khi tạm dừng vì vượt ngân sách', 'demo-resume', 'done', 1, now - 86400_000, now - 86400_000, now - 86400_000, 'Đã bật lại chiến dịch (Google Ads Script)');
+
+// Ngân sách tháng, danh mục tài khoản (Script bản 7), đề xuất thêm từ khóa / loại trừ vị trí & vùng, mẫu quảng cáo AI viết
+settings.set({ budgetPlan: JSON.stringify({ monthly: 45_000_000, tolerance: 10, alert: true }), _scriptVersion: '7', _scriptLastAt: String(now) });
+saveInventory(db, {
+  keywords: [{ ad_group_id: '1', campaign_id: '111', text: 'dịch vụ seo', match_type: 'PHRASE' }],
+  ad_groups: [{ ad_group_id: '1', ad_group_name: 'SEO', campaign_id: '111', campaign_name: 'Search - Dịch vụ chính', final_url: 'https://example.vn/dich-vu', rsa: 1 },
+    { ad_group_id: '2', ad_group_name: 'Thương hiệu', campaign_id: '222', campaign_name: 'Search - Thương hiệu', final_url: 'https://example.vn/', rsa: 2 }],
+  placements: [
+    { placement: 'mobileapp::2-com.puzzle.block.game', type: 'MOBILE_APPLICATION', name: 'Block Puzzle - Free Game', campaign_id: '333', channel: 'PERFORMANCE_MAX', impressions: 18400, clicks: 0, cost: 0, conversions: 0 },
+    { placement: 'mobileapp::1-1234567890', type: 'MOBILE_APPLICATION', name: 'Flashlight LED Pro', campaign_id: '333', channel: 'PERFORMANCE_MAX', impressions: 9300, clicks: 0, cost: 0, conversions: 0 },
+    { placement: 'docbao24h-online.xyz', type: 'WEBSITE', name: 'docbao24h-online.xyz', campaign_id: '333', channel: 'PERFORMANCE_MAX', impressions: 5200, clicks: 0, cost: 0, conversions: 0 },
+  ],
+  geo: [
+    { campaign_id: '111', campaign_name: 'Search - Dịch vụ chính', geo_id: 'geoTargetConstants/1028581', geo_name: 'Ho Chi Minh City,Vietnam', geo_type: 'City', country_id: '2704', clicks: 2100, cost: 21_500_000, conversions: 96 },
+    { campaign_id: '111', campaign_name: 'Search - Dịch vụ chính', geo_id: 'geoTargetConstants/1028580', geo_name: 'Hanoi,Vietnam', geo_type: 'City', country_id: '2704', clicks: 140, cost: 1_350_000, conversions: 1 },
+    { campaign_id: '111', campaign_name: 'Search - Dịch vụ chính', geo_id: 'geoTargetConstants/2840', geo_name: 'United States', geo_type: 'Country', country_id: '2840', clicks: 35, cost: 420_000, conversions: 0 },
+  ],
+  ads: [{ ad_id: '7001', ad_group_id: '2', ad_group_name: 'Thương hiệu', campaign_id: '222', campaign_name: 'Search - Thương hiệu', type: 'RESPONSIVE_SEARCH_AD', approval: 'DISAPPROVED', review: 'REVIEWED', topics: ['DESTINATION_NOT_WORKING'], final_url: 'https://example.vn/khuyen-mai-cu' },
+    { ad_id: '7002', ad_group_id: '1', ad_group_name: 'SEO', campaign_id: '111', campaign_name: 'Search - Dịch vụ chính', type: 'RESPONSIVE_SEARCH_AD', approval: 'APPROVED_LIMITED', review: 'REVIEWED', topics: ['TRADEMARKS_IN_AD_TEXT'], final_url: 'https://example.vn/dich-vu' }],
+  urls: [{ url: 'https://example.vn/dich-vu', ads: 6, campaigns: ['Search - Dịch vụ chính'] }, { url: 'https://example.vn/', ads: 3, campaigns: ['Search - Thương hiệu'] },
+    { url: 'https://example.vn/khuyen-mai-cu', ads: 1, campaigns: ['Search - Thương hiệu'] }],
+}, { now });
+db.prepare("UPDATE ads_urls SET ok = 1, status = 200, checked_at = ? WHERE url != 'https://example.vn/khuyen-mai-cu'").run(now - 2 * 3600_000);
+db.prepare("UPDATE ads_urls SET ok = 0, status = 404, error = 'Không tìm thấy trang (404)', fails = 2, checked_at = ?, bad_since = ? WHERE url = 'https://example.vn/khuyen-mai-cu'").run(now - 1800_000, now - 3 * 3600_000);
+const plItems = [['mobileapp::2-com.puzzle.block.game', 'MOBILE_APPLICATION', 'Block Puzzle - Free Game', 'ứng dụng trò chơi/tiện ích ít khả năng ra khách, 18.400 lượt hiển thị'],
+  ['mobileapp::1-1234567890', 'MOBILE_APPLICATION', 'Flashlight LED Pro', 'ứng dụng trò chơi/tiện ích ít khả năng ra khách, 9.300 lượt hiển thị']]
+  .map(([placement, type, name, why]) => ({ placement, type, name, why, cost: 0, clicks: 0, imp: 0, crit: placementCriterion(placement, type) }));
+ra.run('harvest', 'add_keyword', '111', 'Search - Dịch vụ chính › SEO', JSON.stringify({ ad_group_id: '1', ad_group_name: 'SEO', text: 'dịch vụ seo tổng thể', match_type: 'PHRASE' }),
+  'Khách tìm "dịch vụ seo tổng thể" ra 6 chuyển đổi (41 click, CPA 182.000 ₫, trung bình tài khoản 310.000 ₫, 30 ngày) nhưng chưa là từ khóa. Thêm vào nhóm "SEO" (khớp cụm từ) để chủ động đấu giá cụm này.', 'demo-kw', 'pending', 0, now - 1800_000, null, null, null);
+ra.run('placement', 'exclude_placement', '', 'Cả tài khoản (Display, Video, Performance Max)', JSON.stringify({ items: plItems }),
+  '2 vị trí đặt quảng cáo 30 ngày qua không ra chuyển đổi: "Block Puzzle - Free Game", "Flashlight LED Pro". Loại trừ ở cấp tài khoản để không chạy vào đó nữa.', 'demo-pl', 'pending', 0, now - 2400_000, null, null, null);
+ra.run('geo', 'exclude_location', '111', 'Search - Dịch vụ chính', JSON.stringify({ items: [{ geo_id: 'geoTargetConstants/1028580', name: 'Hanoi', full: 'Hanoi,Vietnam', cost: 1350000, clicks: 140, conv: 1 }, { geo_id: 'geoTargetConstants/2840', name: 'United States', full: 'United States', cost: 420000, clicks: 35, conv: 0 }] }),
+  '30 ngày qua tiêu 1.770.000 ₫ ở 2 vùng ngoài khu vực bán hàng (Hanoi, United States), có 1 chuyển đổi. Loại trừ các vùng này khỏi chiến dịch.', 'demo-geo', 'pending', 0, now - 3000_000, null, null, null);
+settings.set({ rules: JSON.stringify({ geo: { mode: 'suggest', area: 'Hồ Chí Minh, Bình Dương, Đồng Nai', minCost: 100000 } }) });
+db.prepare(`INSERT INTO rsa_drafts (ad_group_id, ad_group_name, campaign_id, campaign_name, final_url, headlines, descriptions, path1, path2, keywords, note, status, created_at, input_tokens, output_tokens)
+  VALUES ('1','SEO','111','Search - Dịch vụ chính','https://example.vn/dich-vu',?,?,'dich-vu','seo',?,?,'draft',?,3800,900)`).run(
+  JSON.stringify(['Dịch Vụ SEO Tổng Thể', 'Lên Top Google Bền Vững', 'Cam Kết Bằng Hợp Đồng', 'Báo Giá Trong 24 Giờ', '10 Năm Kinh Nghiệm SEO', 'Báo Cáo Minh Bạch Hằng Tháng', 'SEO Website Cho Doanh Nghiệp', 'Nhận Tư Vấn Miễn Phí', 'Tăng Khách Từ Google', 'Chuẩn SEO Mới Nhất 2026']),
+  JSON.stringify(['Dịch vụ SEO tổng thể, lên top bền vững. Cam kết bằng hợp đồng, báo giá trong 24 giờ.', 'Đội ngũ 10 năm kinh nghiệm, báo cáo từ khóa minh bạch hằng tháng. Gọi ngay để được tư vấn.', 'Tăng khách hàng từ Google mà không phụ thuộc quảng cáo. Nhận phân tích website miễn phí.']),
+  JSON.stringify(['dịch vụ seo tổng thể', 'dịch vụ seo', 'công ty seo uy tín', 'báo giá seo']), 'Nhấn mạnh "tổng thể" và cam kết hợp đồng — 2 cụm khách tìm nhiều nhất và ra đơn tốt nhất.', now - 600_000);
 // Trang Chuyển đổi: sale đã gọi, cuộc gọi, chấm điểm trang đích
 db.prepare("UPDATE leads SET contacted_at = created_at + (id % 7) * 240000 WHERE status != 'new'").run();
 db.prepare("UPDATE leads SET created_at = ? WHERE id IN (SELECT id FROM leads WHERE status = 'new' ORDER BY id DESC LIMIT 2)").run(now - 22 * 60_000);
