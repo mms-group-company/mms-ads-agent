@@ -152,6 +152,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && raw.pathname === '/range.js') {
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(file('range.js'));
       }
+      // Giao diện từng mục 🔬 đợt 5 (public/cro5/<tên>.js) — chỉ tên chữ thường/số/gạch ngang
+      if (req.method === 'GET' && /^\/cro5\/[a-z0-9-]+\.js$/.test(raw.pathname)) {
+        let js; try { js = file(raw.pathname.slice(1)); } catch { return json(res, 404, { error: 'Không có' }); }
+        res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(js);
+      }
       // Phân quyền nhân viên cho các trang cấp agency (khách hàng, sao lưu, nhân viên…)
       if (team.gateRoot(req, res, raw.pathname)) return;
       if (await team.handle(req, res, raw)) return;
@@ -257,7 +262,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/api/leads') {
         const q = url.searchParams;
         try { ws.privacy.access('view', req.user); } catch { /* không chặn việc xem */ }
-        return json(res, 200, leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100), onlySale: saleOnly(req) }));
+        return json(res, 200, leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100), onlySale: saleOnly(req), old: q.get('order') === 'old' }));
       }
       if (req.method === 'GET' && url.pathname === '/api/leads.csv') {
         res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"` });

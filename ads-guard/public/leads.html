@@ -124,8 +124,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const dt = (ms) => { if (!ms) return '–'; const d = new Date(ms), p = (x) => String(x).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const STATUS = { new: 'Mới', contacted: 'Đã liên hệ', won: 'Chốt đơn', lost: 'Không mua', junk: 'Rác' };
 const QUAL = { ok: ['Tốt', 'b-green'], suspect: ['Nghi ngờ', 'b-amber'], spam: ['Rác/ảo', 'b-red'], dup: ['Trùng', 'b-muted'] };
-let status = '', data = null;
-const RANGE = AGRange.mount($('#range'), { onChange: () => load() });
+// Link từ trang khác: ?status=contacted&range=all&order=old (vd 🔬 ⏳ lead "Đã liên hệ" treo lâu)
+const QS = new URLSearchParams(location.search), OLD = QS.get('order') === 'old';
+let status = ['new', 'contacted', 'won', 'lost', 'junk'].includes(QS.get('status')) ? QS.get('status') : '', data = null;
+const RANGE = AGRange.mount($('#range'), { onChange: () => load(), ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
+if (status) document.querySelectorAll('#statusTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === status));
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
 async function api(path, body) {
@@ -135,7 +138,7 @@ async function api(path, body) {
   if (!r.ok) throw new Error(j.error || 'Có lỗi');
   return j;
 }
-const params = () => new URLSearchParams({ from: RANGE.value().from, to: RANGE.value().to, status, quality: $('#quality').value, q: $('#q').value.trim() });
+const params = () => new URLSearchParams({ from: RANGE.value().from, to: RANGE.value().to, status, quality: $('#quality').value, q: $('#q').value.trim(), ...(OLD ? { order: 'old' } : {}) });
 
 async function load() {
   data = await api('/api/leads?' + params());

@@ -6,6 +6,10 @@
 import { config } from './config.js';
 import { makeRange, compareRange, vnDate } from './range.js';
 import { makeCvr } from './cvr.js';
+import { MODS } from './cro5/index.js';
+import { readSales } from './sales.js';
+import { readCalls } from './calls.js';
+import { DEFAULT_WIDGET } from './cro.js';
 
 const DAY = 86400_000;
 const AD = '(gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL)';
@@ -150,7 +154,7 @@ const M = [
     good: 'Thấp = khách cần cân nhắc nhiều lần → nên chạy remarketing; cao = trang đích đang thuyết phục tốt.', improve: 'Xem 🔬 Tối ưu chuyển đổi → Hành trình để chọn thời gian remarketing.' },
   { id: 'untracked', g: 'convert', label: 'Khách gọi / Zalo không rõ nguồn', fmt: 'pct', lower: true, src: 'leads', def: { max: 0.3 },
     what: 'Trong số khách gọi điện hoặc nhắn Zalo, bao nhiêu người không gắn được với lượt click / lượt vào web nào.', formula: 'Khách gọi + Zalo không có mã theo dõi ÷ Khách gọi + Zalo',
-    good: 'Dưới 20% là tốt. Cao = Google không biết quảng cáo nào ra khách → giá thầu tự động tối ưu sai.', improve: 'Bật số điện thoại theo nguồn (Cài đặt → Cuộc gọi) và dùng nút Zalo của Ads Guard.' },
+    good: 'Dưới 20% là tốt. Cao = Google không biết quảng cáo nào ra khách → giá thầu tự động tối ưu sai.', improve: 'Bật số điện thoại theo nguồn (📈 Chuyển đổi → 📞 Theo dõi cuộc gọi) và dùng nút Zalo của Ads Guard.' },
   { id: 'calls', g: 'convert', label: 'Cuộc gọi từ website', fmt: 'int', lower: false, src: 'calls',
     what: 'Số cuộc gọi tổng đài ghi nhận từ khách vào website.', formula: 'Đếm cuộc gọi (cần nối tổng đài)', good: 'Theo xu hướng.', improve: 'Nút gọi cố định trên điện thoại.' },
 
@@ -219,17 +223,19 @@ const M = [
   { id: 'upload_err', g: 'health', label: 'Lỗi gửi chuyển đổi về Google', fmt: 'pct', lower: true, src: 'upload', def: { max: 0.05 },
     what: 'Phần trăm chuyển đổi (có gclid) gửi về Google Ads bị lỗi.', formula: 'Lần gửi lỗi ÷ Lần gửi', good: 'Dưới 5%.', improve: 'Kiểm tra tên hành động chuyển đổi trong Cài đặt và Google Ads Script.' },
 ];
+for (const mod of MODS) M.push(...mod.METRICS); // chỉ số của các mục 🔬 đợt 5 (src/cro5/*.js)
 export const METRICS = Object.fromEntries(M.map((m) => [m.id, m]));
 export const DEFAULT_PINNED = ['leads', 'cpl', 'cvr', 'fast_rate', 'close_rate', 'roas'];
 
 const NEED = {
   ads: 'Cần dữ liệu Google Ads (Script hoặc API).', is: 'Cần Google Ads Script bản 10 hoặc Google Ads API (tỉ lệ hiển thị chỉ có ở chiến dịch Search).',
   gsc: 'Cần kết nối Search Console trong Cài đặt.', ga4: 'Cần kết nối GA4 trong Cài đặt.', site: 'Cần gắn mã theo dõi lên website.',
-  leads: 'Cần có khách tiềm năng ghi nhận trên hệ thống.', forms: 'Cần mã theo dõi bản mới trên trang có form.', calls: 'Cần nối tổng đài (Cài đặt → Cuộc gọi).',
+  leads: 'Cần có khách tiềm năng ghi nhận trên hệ thống.', forms: 'Cần mã theo dõi bản mới trên trang có form.', calls: 'Cần nối tổng đài (📈 Chuyển đổi → 📞 Theo dõi cuộc gọi).',
   auction: 'Cần tải thông tin đấu giá (🎯 Tối ưu → Đối thủ) hoặc Google Ads Script.', brand: 'Nhập tên thương hiệu ở tab 🎯 Mục tiêu (và nối Search Console / có cụm từ tìm kiếm).',
   sales: 'Cần sale cập nhật trạng thái lead (đã gọi / đã chốt + giá trị đơn).', monitor: 'Cần bật giám sát website trong Cài đặt.', adhealth: 'Cần danh sách quảng cáo từ Google Ads Script/API.',
   upload: 'Cần có chuyển đổi gửi về Google Ads.', speed: 'Cần mã theo dõi bản mới (đo tốc độ tải trên máy khách).',
 };
+for (const mod of MODS) for (const [k, t] of Object.entries(mod.NEED || {})) NEED[k] ??= t;
 
 export function fmtValue(fmt, v) {
   if (v == null || !Number.isFinite(v)) return '–';
@@ -249,7 +255,7 @@ export function fmtValue(fmt, v) {
 // Chỉ số trong So sánh ngành (benchmark.js) → chỉ số ở đây
 const BENCH_MAP = { cpc: 'cpc', ctr: 'ctr', cvr: 'cvr', cpl: 'cpl', close: 'close_rate', invalid: 'fraud_rate' };
 // Chỉ số cần thời gian mới đủ (khách tuần gần nhất chưa kịp chốt) → không báo bất thường
-const NO_SIGNAL = new Set(['cohort_close', 'cycle_days', 'ltv', 'ltv_cac']);
+const NO_SIGNAL = new Set(['cohort_close', 'cycle_days', 'ltv', 'ltv_cac', ...MODS.flatMap((m) => m.NO_SIGNAL || [])]);
 function signalOf(trend) {
   if (!trend || trend.length < 8) return null;
   const last = trend[trend.length - 1], prev = trend.slice(0, -1).filter((v) => v != null);
@@ -262,9 +268,17 @@ function signalOf(trend) {
 }
 
 export function makeKpi({ db, settings, business = null, channels = null, telegram = null, dashUrl = () => '' }) {
+  const json = (k) => { try { return JSON.parse(settings.get(k) || '{}') || {}; } catch { return {}; } };
   const cvr = makeCvr({ db, brand: () => cfg().brand, goal: () => {
     try { const goals = business?.cfg().goals || {}, ym = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7), key = goals[ym] ? ym : Object.keys(goals).filter((k) => k <= ym).sort().pop(); return key ? Number(goals[key]?.leads) || null : null; } catch { return null; }
-  } });
+  },
+  work: () => readSales(settings).work, workSet: () => !!json('sales').work,
+  widget: () => ({ ...DEFAULT_WIDGET, ...json('widget') }), widgetPhone: () => String(json('widget').phone || ''),
+  callsCfg: () => readCalls(settings), biz: () => bizCfg() });
+  const safe = (name, fn, fb) => { try { return fn(); } catch (e) { console.error(`[kpi] mục ${name} lỗi:`, e?.message || e); return fb; } };
+  // Chạy riêng 1 mục 🔬 đợt 5 (không dựng cả báo cáo) — cho nguồn 🔎 Cơ hội; mỗi mục tự nhớ kết quả theo khoảng ngày
+  const croModuleOnly = (key, R) => { const m = MODS.find((x) => x.KEY === key); if (!m) return { ready: false };
+    const out = safe(m.KEY, () => m.run(cvr.ctx, { R, scale: 30 / Math.max(1, R.days), opportunities: [] }), null) || { ready: false }; const { opportunities, ...d } = out; return d; };
   const has = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
   const DEF = { targets: {}, pinned: DEFAULT_PINNED, alert: true, brand: [] };
   function cfg() { try { const c = { ...DEF, ...JSON.parse(settings.get('kpi') || '{}') }; c.pinned = c.pinned.filter((id) => METRICS[id]); return c; } catch { return { ...DEF }; } }
@@ -365,11 +379,14 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const disapproved = db.prepare("SELECT COUNT(*) n FROM ads_ad_issues WHERE approval = 'DISAPPROVED'").get().n;
     const broken = db.prepare('SELECT COUNT(*) n FROM ads_urls WHERE ok = 0 AND fails >= 2').get().n;
     const inv = !!db.prepare("SELECT 1 FROM inventory_meta WHERE kind IN ('ads', 'ad_issues', 'urls') LIMIT 1").get() || !!db.prepare('SELECT 1 FROM ads_urls LIMIT 1').get();
-    return { disapproved: inv ? disapproved : null, broken_urls: inv ? broken : null, sov: auctionShare() };
+    const mods = Object.assign({}, ...MODS.map((m) => (m.snapshot ? safe(m.KEY, () => m.snapshot(cvr.ctx), {}) : {})));
+    return { disapproved: inv ? disapproved : null, broken_urls: inv ? broken : null, sov: auctionShare(), ...mods };
   }
 
   // ---------- Tính tất cả chỉ số ----------
-  function values(R, { snap = null, days = null } = {}) {
+  // light = true: chuỗi 8 tuần — các mục đợt 5 bỏ phần tính nặng (trả null)
+  function values(R, { snap = null, days = null, light = false } = {}) {
+    const mods = Object.assign({}, ...MODS.map((m) => safe(m.KEY, () => m.values(cvr.ctx, R, { light, days, snap }), {}) || {}));
     const r = raw(R), b = bizCfg(), mg = b.margin / 100, { a, l, w } = r;
     const hasAds = a.n > 0, hasIs = !!r.is.w, hasGsc = r.gsc.n > 0, hasGa = r.ga.n > 0 && r.ga.s > 0, hasSite = r.site.v > 0;
     const anyLeads = l.total > 0 || !!db.prepare('SELECT 1 FROM leads LIMIT 1').get();
@@ -413,6 +430,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       lcp_ms: r.sp.length >= 20 ? r.sp[Math.floor((r.sp.length - 1) / 2)] : null, slow_load: r.sp.length >= 20 ? r.sp.filter((m) => m > 4000).length / r.sp.length : null,
       cost_per_read: hasAds && r.cr.adeng >= 20 ? a.cost / r.cr.adeng : null, rpv: anySales && hasSite ? w.revenue / r.site.v : null,
       conv_volume: hasAds ? (a.conv * 30) / Math.max(1, R.days) : null,
+      ...mods,
       ...(snap || {}),
     };
     return { v, raw: { cost: a.cost, clicks: a.clicks, impressions: a.impressions, leads: l.valid, won: w.won, revenue: w.revenue, other: r.other, fee } };
@@ -493,7 +511,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     // xu hướng 8 tuần (7 ngày) kết thúc ở ngày cuối của khoảng đang xem (không vượt quá hôm nay)
     const end = R.to >= vnDate(now) ? vnDate(now - DAY) : R.to; // không tính hôm nay (chưa hết ngày) để tuần cuối không bị thấp giả
     const weeks = trend ? Array.from({ length: 8 }, (_, i) => { const to = addDays(end, -7 * (7 - i)); return { label: to.slice(5).split('-').reverse().join('/'), R: makeRange(addDays(to, -6), to) }; }) : [];
-    const series = weeks.map((x) => values(x.R, { days: 7 }).v);
+    const series = weeks.map((x) => values(x.R, { days: 7, light: true }).v);
     const items = M.map((m) => {
       const value = cur.v[m.id], before = m.state === 'snap' ? null : prev.v[m.id], t = targetOf(m, c, R, b);
       const change = value != null && before != null && before !== 0 ? value / before - 1 : null;
@@ -568,7 +586,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
   }
   function breakdown(R, dim = 'campaign') {
     const mg = bizCfg().margin / 100, start = R.since, end = R.until + 1;
-    let rows = [], note = '';
+    let rows = [], note = '', matTotal = null;
     if (dim === 'campaign') {
       const won = new Map(db.prepare(`SELECT COALESCE(m.campaign_name, l.utm_campaign, '') c, COUNT(*) leads, COALESCE(SUM(l.status = 'won'),0) won, COALESCE(SUM(CASE WHEN l.status = 'won' THEN l.value END),0) v
         FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid WHERE l.created_at >= ? AND l.created_at < ? AND l.${LEAD_OK} GROUP BY 1`).all(start, end).map((r) => [r.c, r]));
@@ -577,7 +595,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       for (const a of db.prepare(`SELECT campaign_id id, MAX(campaign_name) name, MAX(channel) ch, SUM(impressions) impressions, SUM(clicks) clicks, SUM(cost) spend
           FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_id HAVING SUM(cost) > 0 OR SUM(clicks) > 0`).all(R.from, R.to)) {
         const w = won.get(a.name); won.delete(a.name);
-        rows.push({ name: a.name, sub: a.ch || '', spend: a.spend, impressions: a.impressions, clicks: a.clicks, leads: w?.leads || 0, won: w?.won || 0, revenue: w?.v || 0, search_is: is.get(a.id)?.si ?? null, lost_budget: is.get(a.id)?.bl ?? null });
+        rows.push({ id: a.id, name: a.name, sub: a.ch || '', spend: a.spend, impressions: a.impressions, clicks: a.clicks, leads: w?.leads || 0, won: w?.won || 0, revenue: w?.v || 0, search_is: is.get(a.id)?.si ?? null, lost_budget: is.get(a.id)?.bl ?? null });
       }
       const rest = [...won.values()];
       if (rest.length) {
@@ -585,6 +603,13 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
         rows.push({ name: 'Không qua Google Ads / không rõ chiến dịch', sub: 'tự nhiên, mạng xã hội, nhập tay', spend: 0, impressions: 0, clicks: 0, leads: g.leads, won: g.won, revenue: g.v, other: true });
       }
       note = 'Khách gắn với chiến dịch qua mã click Google (GCLID) hoặc utm_campaign.';
+      // ⏳ Lead chín: đơn dự kiến thêm + ROAS khi chín của từng chiến dịch (khách mới chưa kịp chốt)
+      const mat = croModuleOnly('maturity', R);
+      if (mat.ready) {
+        const by = new Map((mat.rows || []).map((x) => [String(x.id), x]));
+        for (const r of rows) { const x = r.id != null ? by.get(String(r.id)) : null; if (x) Object.assign(r, { expWon: x.expWon, roasMature: x.roasMature, matLabel: x.label, until: x.until }); }
+        matTotal = { expWon: mat.total?.expWon ?? null, roasMature: mat.total?.roasMature ?? null };
+      }
     } else if (dim === 'device') {
       const m = new Map();
       const row = (k) => { const key = DEV[k] || k || 'Khác'; if (!m.has(key)) m.set(key, { name: key, spend: 0, impressions: 0, clicks: 0, leads: 0, won: 0, revenue: 0 }); return m.get(key); };
@@ -603,6 +628,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       note = 'Kênh xác định theo nguồn truy cập của khách (utm_source, GCLID, trang giới thiệu). Chi phí Facebook/TikTok cần nối ở 🔎 Cơ hội → Đa kênh.';
     } else throw new Error('Kiểu chia không hợp lệ');
     const total = finish(rows, mg);
+    if (total && matTotal) Object.assign(total, matTotal);
     rows.sort((a, b) => b.spend - a.spend || b.leads - a.leads);
     const notes = [];
     if (total.unmatched > 0.5) notes.push({ level: 'warn', text: `${Math.round(total.unmatched * 100)}% khách chưa gắn được với ${dim === 'device' ? 'thiết bị' : 'chiến dịch'} (thiếu mã click Google / utm) — kiểm tra ở 🔎 Cơ hội → Đo lường trước khi so sánh.` });
@@ -669,5 +695,5 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     return { sent: true, bad: bad.length };
   }
 
-  return { cfg, saveCfg, board, breakdown, cro: (R) => cvr.report(R), croChanges: cvr.changes, addCroChange: cvr.addChange, delCroChange: cvr.delChange, croAlert: cvr.alertCheck, croWeekly: cvr.weekly, glossary, csv, tick, values, drivers, pinnedSummary };
+  return { cfg, saveCfg, board, breakdown, cro: (R) => cvr.report(R), croChanges: cvr.changes, addCroChange: cvr.addChange, delCroChange: cvr.delChange, croAlert: cvr.alertCheck, croWeekly: cvr.weekly, croModule: cvr.runModule, croModuleOnly, campaigns: (R) => croModuleOnly('campaigns', R), glossary, csv, tick, values, drivers, pinnedSummary };
 }

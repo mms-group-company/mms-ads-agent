@@ -126,11 +126,18 @@ export function makeInsights({ db, settings, rules = null, telegram = null, scri
     const g = db.prepare('SELECT * FROM ads_ad_groups WHERE ad_group_id = ?').get(String(b.ad_group_id));
     if (!g) throw new Error('Không tìm thấy nhóm quảng cáo — đồng bộ lại danh mục tài khoản');
     const match = ['PHRASE', 'EXACT', 'BROAD'].includes(b.match) ? b.match : 'PHRASE';
-    const dup = db.prepare("SELECT status FROM rule_actions WHERE dedupe = ?").get(`gap|${g.ad_group_id}|${q}`);
+    // rule: 'gap' (từ khóa Search Console chưa phủ — mặc định) | 'matchtype' (🔬 thêm bản cụm từ cho từ khóa rộng kém)
+    const rule = b.rule === 'matchtype' ? 'matchtype' : 'gap';
+    const reason = String(b.reason || '').replace(/\s+/g, ' ').trim().slice(0, 300) || `Từ khóa "${q}" có nhiều lượt tìm trên Google (Search Console) nhưng quảng cáo chưa phủ`;
+    // bản cụm từ của từ khóa rộng: chống trùng theo cả kiểu khớp (cùng chữ đã thêm bản rộng qua gợi ý Search Console vẫn thêm được bản cụm từ)
+    const dedupe = rule === 'matchtype' ? `mt|${g.ad_group_id}|${q}|${match}` : `gap|${g.ad_group_id}|${q}`;
+    const dup = db.prepare("SELECT status FROM rule_actions WHERE dedupe = ?").get(dedupe);
     if (dup) return { status: dup.status, message: `Từ khóa "${q}" đã có trong hàng chờ thay đổi của nhóm này` };
-    const r = await rules.enqueue({ rule: 'gap', kind: 'add_keyword', campaign_id: g.campaign_id, campaign_name: `${g.campaign_name} › ${g.ad_group_name}`,
-      params: { ad_group_id: g.ad_group_id, text: q, match_type: match }, reason: `Từ khóa "${q}" có nhiều lượt tìm trên Google (Search Console) nhưng quảng cáo chưa phủ`, dedupe: `gap|${g.ad_group_id}|${q}` });
-    db.prepare('INSERT OR REPLACE INTO insight_state VALUES (?,?,?,?)').run(`gap|${q}`, 'done', r.message, Date.now());
+    // Bấm nút chính là duyệt: vào hàng chờ ở trạng thái 'approved'
+    const r = await rules.enqueue({ rule, kind: 'add_keyword', campaign_id: g.campaign_id, campaign_name: `${g.campaign_name} › ${g.ad_group_name}`,
+      params: { ad_group_id: g.ad_group_id, text: q, match_type: match }, reason, dedupe });
+    // Chỉ ẩn gợi ý Search Console khi thêm từ chính gợi ý đó
+    if (rule === 'gap') db.prepare('INSERT OR REPLACE INTO insight_state VALUES (?,?,?,?)').run(`gap|${q}`, 'done', r.message, Date.now());
     return r;
   }
 

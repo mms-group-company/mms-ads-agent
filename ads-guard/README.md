@@ -403,7 +403,7 @@ Nhân viên **ghi giờ** ở trang 📋 Việc cần làm (nút ⏱ Ghi giờ �
 
 ## 3u. 📐 Chỉ số Digital Marketing (theo từng khách)
 
-Nút **📐 Chỉ số** (72 chỉ số) trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
+Nút **📐 Chỉ số** (80 chỉ số) trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
 
 - **📊 Bảng chỉ số**: gần 50 chỉ số chia theo phễu — **Tiếp cận** (hiển thị, CPM, tỉ lệ hiển thị, mất do ngân sách / thứ hạng, SEO), **Thu hút** (CTR, CPC, lượt vào web, click về tới web, thoát nhanh, tương tác GA4, click ảo), **Chuyển đổi** (khách, tỉ lệ ra khách, CPL, Google đếm so với khách thật, lead rác, điền form), **Bán hàng** (thời gian gọi lại, % gọi trong 15 phút, tỉ lệ chốt, chi phí/đơn, giá trị đơn, số ngày chốt), **Doanh thu & lợi nhuận** (ROAS, POAS, lãi sau quảng cáo, MER mọi kênh, LTV, LTV ÷ CAC), **Sức khỏe kỹ thuật** (website hoạt động, tốc độ, quảng cáo bị từ chối, link lỗi, lỗi gửi chuyển đổi). Mỗi thẻ có: số kỳ này, ▲▼ so kỳ trước (xanh = tốt hơn), mục tiêu, đường xu hướng 8 tuần, nút ⓘ giải thích. **Điểm sức khỏe marketing** (0–100) và danh sách **Cần chú ý**.
 - **🌳 Vì sao tăng / giảm**: tách kết quả thành các chỉ số tạo nên nó (Khách = Hiển thị × CTR × Tỉ lệ ra khách; Chi phí/khách = Giá click ÷ Tỉ lệ ra khách; Doanh thu = Khách × Tỉ lệ chốt × Giá trị đơn) để biết nguyên nhân chính và việc nên làm.
@@ -449,7 +449,15 @@ Nâng cấp thêm:
   - **📈 Xu hướng 8 tuần**: tỉ lệ ra khách từng tuần + kết luận "đang tăng thật / đang giảm thật / ổn định" (kiểm định thống kê).
   - **🧪 Thử nghiệm A/B cần chạy bao lâu**: số ngày cần để biết chắc phiên bản mới tốt hơn +10% / +20% / +30% / +50%, cho cả website và từng trang đích.
   - **Bản tin Telegram sáng thứ Hai**: 3 việc nên làm trong tuần, kết quả các lần sửa trang, số đơn mất vì gọi chậm, tín hiệu cho Google cần sửa.
-  - Bảng chỉ số có thêm: **doanh thu mỗi lượt vào web, chi phí mỗi lượt xem kỹ** (72 chỉ số).
+  - Bảng chỉ số có thêm: **doanh thu mỗi lượt vào web, chi phí mỗi lượt xem kỹ**.
+- **Nâng cấp đợt 5** (mỗi mục là một file riêng trong `src/cro5/` + `public/cro5/`):
+  - **📡 Google báo vs khách thật theo chiến dịch**: ghép khách quảng cáo về từng chiến dịch (click cuối + "khách có chạm" 90 ngày), so số Google đếm với khách thật / lead rác / đơn chốt, gộp theo loại (Tìm kiếm, PMax, Hiển thị, YouTube). Kiểm định thống kê và so với phần còn lại của tài khoản → gắn "Google học sai", "Lệch cả tài khoản", "Nhiều lead rác", "Google thiếu tín hiệu", "Thiếu mã click". Có hướng dẫn từng bước đổi mục tiêu chuyển đổi, gợi ý dời ngân sách sang chiến dịch Tìm kiếm tốt nhất, và đưa vào 🔎 Cơ hội (nút Giao việc).
+  - **🔤 Kiểu khớp từ khóa**: chính xác / cụm từ / rộng ra khách thật bao nhiêu, chi phí mỗi khách, tỉ lệ rác và thoát ngay (so trong cùng chiến dịch, bỏ từ khóa thương hiệu) → nên thu hẹp hay mở rộng. Danh sách từ khóa rộng tốn tiền + nút **Thêm bản cụm từ** (vào hàng chờ thay đổi).
+  - **🌙 Khách liên hệ ngoài giờ**: bao nhiêu khách đến buổi tối / đêm / ngày nghỉ, phải chờ bao lâu mới được gọi, chốt kém hơn bao nhiêu, cuộc gọi nhỡ ngoài giờ → nên bật form "gọi lại sáng mai", xếp người trực hay giảm thầu khung giờ đó.
+  - **🎛️ Nút liên hệ nào hiệu quả**: từng nút (gọi, Zalo, Messenger, form, nút nổi) × trang × thiết bị: bao nhiêu lượt bấm / 100 lượt xem, ra khách thật, rác, chốt; bấm gọi có thành cuộc gọi thật không; phát hiện link số điện thoại sai trên trang.
+  - **🔁 Bỏ dở form rồi có quay lại không**: trong 7 ngày khách bỏ dở form có liên hệ bằng cách khác, quay lại để lại thông tin, hay không thấy quay lại; dừng ở ô nào, thiết bị nào (có ghi chú về trình duyệt iPhone / Zalo / Facebook xóa cookie sớm).
+  - **⏳ Doanh thu khi lead chín**: chu kỳ chốt thật (90% đơn chốt trong N ngày), dự kiến thêm bao nhiêu đơn / doanh thu khi khách của kỳ này chốt xong, ROAS khi chín theo chiến dịch ("Chờ chín" hay "Lỗ thật") → không cắt nhầm chiến dịch mới; danh sách lead "Đã liên hệ" treo quá chu kỳ theo sale / chiến dịch.
+  - Bảng chỉ số có thêm 8 chỉ số: chi phí ở chiến dịch Google học sai, chi phí/khách đối sánh rộng, khách ngoài giờ, thời gian chờ ngoài giờ, bấm gọi thành cuộc gọi, khách bỏ dở quay lại, ROAS khi lead chín, lead treo quá chu kỳ (**80 chỉ số**). Bản tin thứ Hai có thêm các dòng tương ứng.
 
 ## 4. Cách chấm điểm click ảo
 

@@ -28,6 +28,7 @@ import { makeAnomaly } from './anomaly.js';
 import { makeBusiness } from './business.js';
 import { makeChannels } from './channels.js';
 import { makePrivacy } from './privacy.js';
+import { MODS } from './cro5/index.js';
 import { makeKpi } from './kpi.js';
 import { fetchKeywordHistory } from './google.js';
 
@@ -83,6 +84,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     insights.addSource((R) => channels.leadQuality(R, { margin: business.cfg().margin }).items.filter((x) => x.action !== 'keep').slice(0, 6).map((x) => ({
       key: `lq|${x.campaign}|${x.keyword}`, kind: 'quality', tab: 'quality', priority: x.action === 'fix' ? 4e5 : x.action === 'down' ? (x.cost || 0) * 0.3 + 2e5 : 2.5e5, money: x.action === 'down' && x.cost ? Math.round(x.cost * 0.2 * 30 / R.days) : undefined,
       title: `${x.action === 'up' ? 'Tăng' : x.action === 'down' ? 'Giảm' : 'Sửa'} từ khóa "${x.keyword}"`, detail: `${x.campaign}: ${x.leads} khách, ${x.won} chốt. ${x.advice}.`, impact: x.action === 'up' ? 'Thêm khách chất lượng' : 'Bớt tiền cho khách không chốt', actions: ['task', 'dismiss'] })));
+    // Các mục 🔬 đợt 5 có cơ hội riêng (vd chiến dịch Google học sai) → góp vào trang Cơ hội
+    insights.addSource((R) => MODS.filter((m) => m.insights).flatMap((m) => { try { return m.insights(kpi.croModuleOnly(m.KEY, R), R) || []; } catch (e) { console.error('[cro5]', m.KEY, e.message); return []; } }));
     const ai = makeAi({ db, settings, leads, competitors, rules, send: tgSend, dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
     const collector = makeCollector(db, {

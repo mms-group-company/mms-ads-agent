@@ -219,6 +219,8 @@
         <p class="muted small" style="margin-top:0">Giá thầu tự động chỉ tốt khi Google được báo đúng ai là khách thật / người mua thật.</p>
         <div id="croSignal"></div></div>
     </div>
+    <div id="slot-campaigns"></div>
+    <div id="slot-maturity"></div>
     <div class="card" style="margin-top:16px"><h2>🧮 Mô phỏng: cần cải thiện bao nhiêu để đạt mục tiêu?</h2>
       <p class="muted small" style="margin-top:0">Kéo thanh để xem số khách / tháng và chi phí mỗi khách thay đổi thế nào. Tính theo <span id="simBase"></span> của khoảng đang xem.</p>
       <div class="sim">
@@ -255,6 +257,8 @@
       <div class="card"><h2>☎️ Kênh liên hệ — kênh nào chốt tốt</h2><div class="tbl"><table id="croContact"></table></div><div id="croContactNote"></div><div id="croWidget" class="muted small" style="margin-top:8px"></div></div>
       <div class="card"><h2>🧭 Hành trình trước khi liên hệ</h2><div id="croJourney"></div></div>
     </div>
+    <div id="slot-points"></div>
+    <div id="slot-abandon"></div>
     <div class="card" style="margin-top:16px"><h2>📏 Khách đọc tới đâu thì liên hệ?</h2>
       <p class="muted small" style="margin-top:0">Cột = số lượt vào; số trên cột = tỉ lệ ra khách. Dùng để biết đặt nút gọi / Zalo / form ở đâu trên trang.</p>
       <div class="grid2"><div><div class="small muted">Cuộn tới bao nhiêu % trang</div><div id="croScroll" class="hours depth"></div></div>
@@ -276,9 +280,11 @@
     <div class="card" style="margin-top:16px"><h2>🔍 Ý định tìm kiếm — khách gõ gì thì ra chuyển đổi</h2>
       <p class="muted small" style="margin-top:0">Gom cụm từ tìm kiếm trên Google Ads theo ý định. Nhập tên thương hiệu ở tab 🎯 Mục tiêu để tách nhóm "tìm đúng tên thương hiệu".</p>
       <div class="tbl"><table id="croIntent"></table></div></div>
+    <div id="slot-matchtypes"></div>
     <div class="card" style="margin-top:16px"><h2>🕘 Giờ & ngày ra khách</h2>
       <p class="muted small" style="margin-top:0">Cột = số lượt vào; số trên cột = tỉ lệ ra khách. Cột cam = nhiều lượt vào nhưng tỉ lệ ra khách thấp hơn hẳn trung bình.</p>
-      <div id="croHours" class="hours"></div><div id="croDays" class="hours days" style="margin-top:12px"></div></div>
+      <div id="croHours" class="hours"></div><div id="croDays" class="hours days" style="margin-top:12px"></div>
+      <div id="slot-offhours"></div></div>
   </section>
 
   <section class="tab card" id="tab-chia" hidden>
@@ -314,6 +320,8 @@
 </main>
 <div id="toast"></div>
 <script src="/range.js"></script>
+<script src="/cro5/campaigns.js"></script><script src="/cro5/maturity.js"></script><script src="/cro5/points.js"></script>
+<script src="/cro5/abandon.js"></script><script src="/cro5/matchtypes.js"></script><script src="/cro5/offhours.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -507,6 +515,13 @@ async function loadCro() {
   renderChanges(d.changes);
   // Mô phỏng
   SIM = d.pacing; $('#simBase').textContent = d.pacing.base; sim();
+  // Các mục đợt 5 (public/cro5/*.js): mỗi mục tự vẽ vào ô #slot-<tên>; một mục lỗi không ảnh hưởng mục khác
+  const H = { esc, pc, money, nf, api, toast, reload: loadCro };
+  for (const m of window.CRO5 || []) {
+    const el = document.getElementById('slot-' + m.slot); if (!el) continue;
+    try { el.innerHTML = m.render(d[m.key] || { ready: false }, H, d) || ''; m.bind?.(el, d[m.key] || { ready: false }, H, d); }
+    catch (e) { console.error('cro5', m.key, e); el.innerHTML = ''; }
+  }
 }
 function renderChanges(list) {
   const pc = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: v < 0.1 ? 1 : 0 }) + '%';
@@ -555,12 +570,15 @@ async function loadBd() {
   $('#bdNotes').innerHTML = (d.notes || []).map((n) => `<div class="lvl ${n.level}">${esc(n.text)}</div>`).join('');
   const money = (v) => v == null ? '–' : Math.round(v).toLocaleString('vi-VN') + ' ₫', pc = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: v < 0.1 ? 1 : 0 }) + '%';
   const nf = (v) => v == null ? '–' : Math.round(v).toLocaleString('vi-VN'), xx = (v) => v == null ? '–' : v.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-  const camp = DIM === 'campaign';
+  const camp = DIM === 'campaign', mat = camp && d.rows.some((r) => r.matLabel), n1 = (v) => v == null ? '–' : v.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
   const cols = [['spend', 'Chi phí', money], ['impressions', 'Hiển thị', nf], ['clicks', 'Click', nf], ['ctr', 'CTR', pc], ['cpc', 'Giá/click', money], ['leads', 'Khách', nf], ['cvr', 'Click→khách', pc],
-    ['cpl', 'Chi phí/khách', money], ['won', 'Đơn', nf], ['close', 'Tỉ lệ chốt', pc], ['revenue', 'Doanh thu', money], ['roas', 'ROAS', xx], ...(camp ? [['search_is', 'Tỉ lệ hiển thị', pc], ['lost_budget', 'Mất do ngân sách', pc]] : [])];
+    ['cpl', 'Chi phí/khách', money], ['won', 'Đơn', nf], ['close', 'Tỉ lệ chốt', pc], ['revenue', 'Doanh thu', money], ['roas', 'ROAS', xx], ...(camp ? [['search_is', 'Tỉ lệ hiển thị', pc], ['lost_budget', 'Mất do ngân sách', pc]] : []),
+    ...(mat ? [['expWon', 'Đơn dự kiến thêm', n1], ['roasMature', 'ROAS khi chín', xx]] : [])];
+  const dm = (x) => x ? x.slice(8, 10) + '/' + x.slice(5, 7) : '';
+  const MB = { wait: (r) => `<span class="badge b-blue" title="Lead mới chưa kịp chốt — ROAS khi chín đạt hòa vốn">Chờ chín${r.until ? ' đến ' + dm(r.until) : ''}</span>`, loss: () => '<span class="badge b-red" title="Kể cả khi lead chín vẫn dưới hòa vốn">Lỗ thật</span>' };
   const cell = (r, c) => { const f = r.flags?.[c[0]]; return `<td class="num"${f ? ` style="background:var(--${f === 'good' ? 'green' : 'red'}-bg);color:var(--${f === 'good' ? 'green' : 'red'})"` : ''}>${c[2](r[c[0]])}</td>`; };
   $('#bdTbl').innerHTML = `<thead><tr><th>${camp ? 'Chiến dịch' : DIM === 'device' ? 'Thiết bị' : 'Kênh'}</th>${cols.map((c) => `<th class="num">${c[1]}</th>`).join('')}</tr></thead><tbody>` +
-    (d.rows.length ? d.rows.map((r) => `<tr><td class="wrap">${esc(r.name)}${r.sub ? `<div class="muted small">${esc(r.sub)}</div>` : ''}</td>${cols.map((c) => cell(r, c)).join('')}</tr>`).join('') +
+    (d.rows.length ? d.rows.map((r) => `<tr><td class="wrap">${esc(r.name)}${MB[r.matLabel] ? ' ' + MB[r.matLabel](r) : ''}${r.sub ? `<div class="muted small">${esc(r.sub)}</div>` : ''}</td>${cols.map((c) => cell(r, c)).join('')}</tr>`).join('') +
       (d.total ? `<tr style="font-weight:650"><td>Tổng</td>${cols.map((c) => `<td class="num">${c[0] === 'search_is' || c[0] === 'lost_budget' ? '' : c[2](d.total[c[0]])}</td>`).join('')}</tr>` : '')
       : `<tr><td class="muted" colspan="${cols.length + 1}">Chưa có dữ liệu trong khoảng này.</td></tr>`) + '</tbody>';
 }

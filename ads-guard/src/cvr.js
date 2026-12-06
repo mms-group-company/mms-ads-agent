@@ -4,8 +4,11 @@
 // kênh liên hệ, ý định tìm kiếm, giờ trong ngày, số lần ghé trước khi để lại thông tin.
 // Chỉ dùng số tổng hợp — không đọc tên, số điện thoại, email hay nội dung khách gõ.
 import { config } from './config.js';
-import { pageKey } from './cro.js';
+import { pageKey, DEFAULT_WIDGET } from './cro.js';
 import { compareRange } from './range.js';
+import { DEFAULT_SALES } from './sales.js';
+import { MODS } from './cro5/index.js';
+import { srcKind } from './cro5/abandon.js';
 
 const DAY = 86400_000;
 const LEAD_OK = "quality IN ('ok','suspect') AND status != 'junk'";
@@ -14,7 +17,10 @@ const nf = (v, d = 0) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits:
 const pc = (v) => (v == null ? '–' : `${nf(v * 100, v < 0.1 ? 1 : 0)}%`);
 const money = (v) => (v == null ? '–' : `${nf(Math.round(v))} ₫`);
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
-const pathOf = (url) => { const k = pageKey(url || ''); try { return k ? new URL(k).pathname : '(không rõ)'; } catch { return '(không rõ)'; } };
+const pathRaw = (url) => { const k = pageKey(url || ''); try { return k ? new URL(k).pathname : '(không rõ)'; } catch { return '(không rõ)'; } };
+// Nhớ sẵn kết quả: cùng một URL lặp lại hàng trăm nghìn lần trong bảng pages (new URL() chậm)
+const PATHS = new Map();
+const pathOf = (url) => { const u = url || ''; let v = PATHS.get(u); if (v === undefined) { if (PATHS.size >= 50_000) PATHS.clear(); v = pathRaw(u); PATHS.set(u, v); } return v; };
 const DEVICE = { mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
 
 // Nhóm ý định tìm kiếm (theo cụm từ khách gõ, đã bỏ dấu)
@@ -42,7 +48,8 @@ export function zTest(x1, n1, x2, n2) {
 }
 const sureOf = (z) => (z == null ? null : Math.abs(z) >= 1.96);
 
-export function makeCvr({ db, brand = () => [], goal = () => null }) {
+export function makeCvr({ db, brand = () => [], goal = () => null, work = () => DEFAULT_SALES.work, workSet = () => false, widget = () => ({ ...DEFAULT_WIDGET }),
+  callsCfg = () => ({ mode: 'off', pool: [] }), widgetPhone = () => '', biz = () => ({ margin: 40, repeat: 1, fee: 0, aov: 0 }), now = () => Date.now() }) {
   // Mỗi lượt vào trong khoảng: đã xem kỹ? tương tác? ra khách hợp lệ? (1 truy vấn, gộp trong JS)
   function sessions(R) {
     return db.prepare(`SELECT s.id, s.visitor_id, s.landing_url, s.device, s.started_at, COALESCE(s.max_scroll,0) sc, COALESCE(s.duration_ms,0) dur, s.utm_term term, COALESCE(s.load_ms,0) lm, s.referrer ref, s.utm_source us, s.utm_medium um,
@@ -63,6 +70,12 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
   const rates = (c) => ({ eng: div(c.eng, c.visit), act: div(c.act, c.eng), lead: div(c.lead, c.act), total: div(c.lead, c.visit) });
 
   function adCost(R) { return db.prepare('SELECT COALESCE(SUM(cost),0) c, COALESCE(SUM(clicks),0) k FROM ads_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to); }
+
+  // Dùng chung cho các mục 🔬 đợt 5 (src/cro5/*.js) — xem hợp đồng ở src/cro5/index.js
+  const ctx = { db, config, LEAD_OK, DAY, div, pc, nf, money, norm, pathOf, zTest, sureOf, intentOf, INTENTS, DEVICE, STEPS,
+    brand, goal, work, workSet, widgetCfg: widget, callsCfg, widgetPhone, biz, now, sessions, count, rates, adCost };
+  // Một mục hỏng không được làm hỏng cả báo cáo
+  const safe = (name, fn, fb) => { try { return fn(); } catch (e) { console.error(`[cvr] mục ${name} lỗi:`, e?.message || e); return fb; } };
 
   function report(R) {
     const scale = 30 / Math.max(1, R.days); // quy về "mỗi tháng"
@@ -227,6 +240,16 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
     const pacing = { visitsMonth: Math.round(visitsM), leadsMonth: Math.round(leadsM * 10) / 10, costMonth: cost.c * scale, rate: r.total, cpc: cost.k ? cost.c / cost.k : null, cpl,
       goalLeads: g || null, needRate: g && visitsM ? g / visitsM : null, base: label };
 
+    // 21–26. Các mục đợt 5 (mỗi mục một file trong src/cro5/)
+    const env = { R, scale, pool, rows, label, costPerVisit, cost, cpl, avg, leadsAll, journey, speed, intents, blocks, anySales, totals: c, rates: r, opportunities: opps };
+    const mods = {};
+    for (const m of MODS) {
+      const out = safe(m.KEY, () => m.run(ctx, env), null) || { ready: false };
+      const { opportunities: mo = [], ...data } = out;
+      mods[m.KEY] = data;
+      for (const o of mo) if (o && Number.isFinite(o.extra)) add(o);
+    }
+
     opps.sort((a, b) => b.extra - a.extra);
     const totalExtra = Math.round(opps.reduce((s, o) => s + o.extra, 0) * 10) / 10;
     return {
@@ -235,9 +258,18 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
       devices, devGap, pages, contact, widget, contactNote, intents, intentCpa: tcpa, hours, days, blocks, journey,
       load, assist, sources, devPages, trend, planner, changes: changes(),
       depth, match: { ready: match.ready, rows: match.rows, tagged: match.tagged }, speed, signal, pacing,
-      opportunities: opps.slice(0, 10), totalExtra, hasData: c.visit > 0,
+      ...mods,
+      opportunities: opps.slice(0, 12), totalExtra, hasData: c.visit > 0,
     };
   }
+  // Báo cáo dùng lại trong 60 giây (cho nguồn cơ hội / chỉ số gọi lặp lại cùng khoảng ngày)
+  const memo = new Map();
+  function cached(R) {
+    const k = `${R.since}|${R.until}|${Math.floor(now() / 60000)}`;
+    if (!memo.has(k)) { if (memo.size > 8) memo.clear(); memo.set(k, report(R)); }
+    return memo.get(k);
+  }
+  const runModule = (key, R) => cached(R)[key] || { ready: false };
   // ---------- 18. Xu hướng 8 tuần ----------
   function trendOf(R) {
     const end = R.until + 1, since = end - 56 * DAY;
@@ -299,13 +331,7 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
   // ---------- 15. Nguồn truy cập & khách mới / quay lại ----------
   function sourcesOf(rows) {
     const SRC = { ads: 'Quảng cáo Google', organic: 'Tìm kiếm tự nhiên', social: 'Mạng xã hội', referral: 'Website khác', direct: 'Gõ trực tiếp / không rõ' };
-    const kind = (x) => {
-      if (x.ad || /cpc|ppc|paid/i.test(x.um || '')) return 'ads';
-      const r = `${x.ref || ''} ${x.us || ''}`;
-      if (/facebook|fb\.|instagram|zalo|tiktok|youtube|threads/i.test(r)) return 'social';
-      if (/google\.|bing\.|coccoc|yahoo|duckduckgo/i.test(r)) return 'organic';
-      return x.ref ? 'referral' : 'direct';
-    };
+    const kind = srcKind; // dùng chung với mục 🔁 bỏ dở form
     const agg = (keyFn, names) => { const m = new Map(); for (const x of rows) { const k = keyFn(x); if (!m.has(k)) m.set(k, { key: k, name: names[k], visit: 0, eng: 0, lead: 0 }); const o = m.get(k); o.visit++; if (x.eng) o.eng++; if (x.lead) o.lead++; }
       return [...m.values()].map((o) => ({ ...o, engRate: div(o.eng, o.visit), rate: div(o.lead, o.visit) })).sort((a, b) => b.visit - a.visit); };
     const channels = agg(kind, SRC), visitors = agg((x) => (x.ret ? 'back' : 'new'), { new: 'Khách mới (lần đầu ghé)', back: 'Khách quay lại' });
@@ -434,7 +460,7 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
     const add = (id, name, status, value, detail, fix) => checks.push({ id, name, status, value, detail, fix });
     // a. Khách gọi / Zalo không rõ đến từ đâu
     const cz = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM((session_id IS NULL OR session_id = '') AND (gclid IS NULL OR gclid = '')),0) un FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK} AND source IN ('call','zalo')`).get(s0, s1);
-    if (cz.n >= 5) { const r = cz.un / cz.n; add('untracked', 'Khách gọi điện / Zalo biết được nguồn', r > 0.5 ? 'bad' : r > 0.25 ? 'warn' : 'ok', `${pc(1 - r)} biết nguồn`, `${cz.un}/${cz.n} khách gọi điện hoặc Zalo không gắn được với lượt click nào → Google không biết quảng cáo nào ra khách này.`, 'Bật số điện thoại theo nguồn (Cài đặt → Cuộc gọi) và dùng nút Zalo của Ads Guard thay cho link Zalo trực tiếp.'); }
+    if (cz.n >= 5) { const r = cz.un / cz.n; add('untracked', 'Khách gọi điện / Zalo biết được nguồn', r > 0.5 ? 'bad' : r > 0.25 ? 'warn' : 'ok', `${pc(1 - r)} biết nguồn`, `${cz.un}/${cz.n} khách gọi điện hoặc Zalo không gắn được với lượt click nào → Google không biết quảng cáo nào ra khách này.`, 'Bật số điện thoại theo nguồn (📈 Chuyển đổi → 📞 Theo dõi cuộc gọi) và dùng nút Zalo của Ads Guard thay cho link Zalo trực tiếp.'); }
     else add('untracked', 'Khách gọi điện / Zalo biết được nguồn', 'na', '–', 'Chưa có đủ khách gọi điện / Zalo trong khoảng này.', '');
     // b. Chuyển đổi đã gửi về Google Ads
     const up = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(uploaded_to_ads = 1),0) ok FROM conversions WHERE created_at >= ? AND created_at < ? AND created_at < ? AND gclid IS NOT NULL AND gclid != '' AND suspicious = 0`).get(s0, s1, Date.now() - DAY);
@@ -462,6 +488,7 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
     return { checks, score: scored.length ? Math.round((scored.reduce((a, x) => a + (x.status === 'ok' ? 1 : x.status === 'warn' ? 0.5 : 0), 0) / scored.length) * 100) : null };
   }
   // ---------- 20. Bản tin tối ưu chuyển đổi hằng tuần (thứ Hai) ----------
+  const h = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); // Telegram gửi dạng HTML
   function weekly(now = Date.now()) {
     const d = (n) => new Date(now + 7 * 3600_000 - n * DAY).toISOString().slice(0, 10);
     const R = { from: d(28), to: d(1), since: Date.parse(d(28) + 'T00:00:00+07:00'), until: Date.parse(d(1) + 'T00:00:00+07:00') + DAY - 1, days: 28 };
@@ -470,14 +497,18 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
     const lines = [`🔬 Tối ưu chuyển đổi — tuần mới`, `Tỉ lệ ra khách 4 tuần qua: ${pc(rp.rates.total)}${rp.trend.dir === 'up' ? ' (đang tăng thật ▲)' : rp.trend.dir === 'down' ? ' (đang giảm thật ▼)' : ''}.`];
     if (rp.opportunities.length) {
       lines.push('', `3 việc nên làm tuần này (tổng ~${nf(rp.totalExtra, 1)} khách/tháng nếu làm hết):`);
-      rp.opportunities.slice(0, 3).forEach((o, i) => lines.push(`${i + 1}. ${o.title} → +${nf(o.extra, 1)} khách/tháng`));
+      rp.opportunities.slice(0, 3).forEach((o, i) => lines.push(`${i + 1}. ${h(o.title)} → +${nf(o.extra, 1)} khách/tháng`));
     }
     const done = rp.changes.filter((c2) => (c2.verdict === 'up' || c2.verdict === 'down') && c2.date >= d(42)).slice(0, 3);
-    if (done.length) { lines.push('', 'Kết quả các lần sửa trang:'); for (const c2 of done) lines.push(`${c2.verdict === 'up' ? '✅' : '❌'} ${c2.note} (${c2.page === '*' ? 'cả web' : c2.page}): ${pc(c2.before.rate)} → ${pc(c2.after.rate)}`); }
+    if (done.length) { lines.push('', 'Kết quả các lần sửa trang:'); for (const c2 of done) lines.push(`${c2.verdict === 'up' ? '✅' : '❌'} ${h(c2.note)} (${c2.page === '*' ? 'cả web' : h(c2.page)}): ${pc(c2.before.rate)} → ${pc(c2.after.rate)}`); }
     if (rp.speed.loss) lines.push('', `📞 Gọi lại chậm: ước mất ~${nf(rp.speed.loss.orders, 1)} đơn/tháng${rp.speed.loss.money ? ` (≈ ${money(rp.speed.loss.money)})` : ''}.`);
     const bad = rp.signal.checks.filter((x) => x.status === 'bad').map((x) => x.name);
     if (bad.length) lines.push('', `📡 Tín hiệu cho Google cần sửa: ${bad.join('; ')}.`);
+    for (const m of MODS) {
+      const w = safe(m.KEY, () => m.weekly(rp[m.KEY] || { ready: false }, rp), null);
+      if (w) lines.push('', ...(Array.isArray(w) ? w : [w]));
+    }
     return lines.length > 2 ? lines.join('\n') : null;
   }
-  return { report, changes, addChange, delChange, alertCheck, weekly };
+  return { report, cached, runModule, ctx, changes, addChange, delChange, alertCheck, weekly };
 }

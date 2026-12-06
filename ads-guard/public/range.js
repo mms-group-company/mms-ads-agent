@@ -51,7 +51,9 @@
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
     var state = { preset: opts.preset || 'last30', from: '', to: '', cmp: '' };
-    if (saved && (saved.preset || (saved.from && saved.to))) state = { preset: saved.preset || '', from: saved.from || '', to: saved.to || '', cmp: opts.compare ? (saved.cmp || '') : '' };
+    // opts.once: dùng khoảng này cho lần mở này (link từ trang khác), không ghi đè lựa chọn đã lưu
+    if (opts.once) state = { preset: opts.once, from: '', to: '', cmp: '' };
+    else if (saved && (saved.preset || (saved.from && saved.to))) state = { preset: saved.preset || '', from: saved.from || '', to: saved.to || '', cmp: opts.compare ? (saved.cmp || '') : '' };
     function resolve(s) {
       var p = PRESETS.filter(function (x) { return x[0] === s.preset; })[0];
       if (p) { var r = p[2](vnToday()); return { from: r[0], to: r[1], label: p[1] }; }

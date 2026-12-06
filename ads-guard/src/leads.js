@@ -166,7 +166,8 @@ export function makeLeads(db, hooks = {}) {
     channel: channelOf(r), campaign: r.ads_campaign || r.utm_campaign || null, keyword: r.ads_keyword || r.utm_term || null });
   const get = (id) => shape(db.prepare(`${SELECT} WHERE l.id = ?`).get(id));
 
-  function list({ days = 30, status = '', quality = '', q = '', limit = 500, onlySale = '' } = {}) {
+  // old = true: khách cũ nhất trước (danh sách lead "Đã liên hệ" treo lâu từ 🔬 ⏳)
+  function list({ days = 30, status = '', quality = '', q = '', limit = 500, onlySale = '', old = false } = {}) {
     const { since, until } = toRange(days);
     const where = ['l.created_at BETWEEN ? AND ?']; const args = [since, until];
     if (status) { where.push('l.status = ?'); args.push(status); }
@@ -174,7 +175,7 @@ export function makeLeads(db, hooks = {}) {
     else if (quality) { where.push('l.quality = ?'); args.push(quality); }
     if (onlySale) { where.push("(l.assigned_to = ? OR l.assigned_to IS NULL OR l.assigned_to = '')"); args.push(onlySale); }
     if (q) { where.push('(l.name LIKE ? OR l.phone LIKE ? OR l.email LIKE ? OR l.message LIKE ?)'); const k = `%${q}%`; args.push(k, k, k, k); }
-    const items = db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY l.created_at DESC LIMIT ?`).all(...args, limit).map(shape);
+    const items = db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY l.created_at ${old ? 'ASC' : 'DESC'} LIMIT ?`).all(...args, limit).map(shape);
     return { items, stats: stats(days), byCampaign: byCampaign(days) };
   }
 

@@ -262,6 +262,15 @@ export function openDb(file = config.dbPath) {
     -- Cơ hội đã bỏ qua / đã làm, và từ khóa đang theo dõi sau khi giảm thầu
     CREATE TABLE IF NOT EXISTS insight_state (key TEXT PRIMARY KEY, status TEXT, note TEXT, at INTEGER);
     CREATE TABLE IF NOT EXISTS seo_watch (query TEXT PRIMARY KEY, action TEXT, started TEXT, base_paid REAL, base_org REAL, base_cost REAL, base_days INTEGER, at INTEGER, by_name TEXT);
+    -- 🔬 đợt 5: ghép lead ↔ click quảng cáo / lượt bấm / cuộc gọi / khách quay lại
+    CREATE INDEX IF NOT EXISTS idx_leads_gclid ON leads(gclid);
+    CREATE INDEX IF NOT EXISTS idx_leads_conv ON leads(conv_id);
+    CREATE INDEX IF NOT EXISTS idx_leads_vid ON leads(visitor_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_conv_vid ON conversions(visitor_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_conv_sid ON conversions(session_id);
+    CREATE INDEX IF NOT EXISTS idx_calls_session ON calls(session_id, started_at);
+    CREATE INDEX IF NOT EXISTS idx_calls_lead ON calls(lead_id, status);
+    CREATE INDEX IF NOT EXISTS idx_number_leases_sid ON number_leases(sid);
   `);
   return db;
 }
