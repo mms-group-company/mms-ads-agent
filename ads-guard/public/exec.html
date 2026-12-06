@@ -114,11 +114,17 @@
     <button data-t="tong-quan" class="active">📊 Tổng quan</button>
     <button data-t="sap-bo">🚨 Khách sắp bỏ <span id="riskBadge"></span></button>
     <button data-t="lai-lo" id="tabPnl">💰 Lãi lỗ theo khách</button>
+    <button data-t="chi-so">📐 Chỉ số mọi khách</button>
     <button data-t="nhan-vien">🧑‍💼 Nhân viên</button>
     <button data-t="bai-hoc">📚 Bài học ngành</button>
     <button data-t="ban-tin">📨 Bản tin thứ Hai</button>
   </div>
 
+  <section class="tab card" id="tab-chi-so" hidden>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">📐 Chỉ số mọi khách (30 ngày qua)</h2><span class="muted small" id="ksRange"></span></div>
+    <p class="muted small">Điểm sức khỏe = tỉ lệ chỉ số đạt mục tiêu của từng khách. Khách điểm thấp nhất ở trên cùng. Ô xanh = đạt, vàng = gần đạt, đỏ = chưa đạt. Bấm tên khách để mở trang 📐 Chỉ số của khách đó.</p>
+    <div class="tbl"><table id="ksTbl"></table></div>
+  </section>
   <section class="tab card" id="tab-tong-quan">
     <h2 id="ovTitle">Tháng này</h2>
     <div id="ovKpi" class="kpis"></div>
@@ -196,11 +202,23 @@ const lastMonth = () => { const d = new Date(Date.now() + 7 * 3600_000); d.setUT
 
 const loaded = {};
 let OV = null, OWNER = false;
+async function loadKpi() {
+  const d = await api('/api/exec/kpi');
+  document.getElementById('ksRange').textContent = d.range.from.split('-').reverse().join('/') + ' – ' + d.range.to.split('-').reverse().join('/');
+  const C = { ok: 'background:var(--green-bg);color:var(--green)', warn: 'background:var(--amber-bg);color:var(--amber)', bad: 'background:var(--red-bg);color:var(--red)' };
+  const sc = (v) => v == null ? '<span class="muted">–</span>' : `<b style="color:${v >= 80 ? 'var(--green)' : v >= 60 ? 'var(--amber)' : 'var(--red)'}">${v}</b>`;
+  document.getElementById('ksTbl').innerHTML = `<thead><tr><th>Khách hàng</th><th class="num">Điểm</th>${d.metrics.map((m) => `<th class="num">${esc(m.label)}</th>`).join('')}</tr></thead><tbody>` +
+    (d.rows.length ? d.rows.map((r) => `<tr><td><a href="${esc(r.prefix || '')}/kpi">${esc(r.name)}</a>${r.bad.length ? `<div class="muted small">Chưa đạt: ${esc(r.bad.join(', '))}</div>` : ''}</td><td class="num">${sc(r.score)}</td>` +
+      d.metrics.map((m) => { const c = r.cells[m.id]; if (!c || c.text === '–') return '<td class="num muted">–</td>';
+        const ch = c.change == null ? '' : `<div class="small" style="color:${c.better == null ? 'var(--muted)' : c.better ? 'var(--green)' : 'var(--red)'}">${c.change >= 0 ? '▲' : '▼'}${Math.abs(Math.round(c.change * 100))}%</div>`;
+        return `<td class="num" style="${C[c.status] || ''}">${esc(c.text)}${ch}</td>`; }).join('') + '</tr>').join('')
+      : `<tr><td colspan="${d.metrics.length + 2}" class="muted">Chưa có khách hàng.</td></tr>`) + '</tbody>';
+}
 function showTab(t) {
   if (!document.getElementById('tab-' + t)) t = 'tong-quan';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
-  if (!loaded[t]) { loaded[t] = true; ({ 'tong-quan': loadOverview, 'sap-bo': loadRisk, 'lai-lo': loadPnl, 'nhan-vien': loadStaff, 'bai-hoc': loadLearn, 'ban-tin': loadDigest })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ 'tong-quan': loadOverview, 'sap-bo': loadRisk, 'lai-lo': loadPnl, 'nhan-vien': loadStaff, 'chi-so': loadKpi, 'bai-hoc': loadLearn, 'ban-tin': loadDigest })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 

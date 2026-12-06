@@ -11,6 +11,7 @@ const AD = '(gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL)';
 const LEAD_OK = "quality IN ('ok','suspect') AND status != 'junk'";
 const div = (a, b) => (a == null || !b ? null : a / b);
 const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ');
 const nf = (v, d = 0) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: d }).format(v);
 
 export const GROUPS = {
@@ -46,6 +47,15 @@ const M = [
   { id: 'top_is', g: 'reach', label: 'Tỉ lệ hiện ở đầu trang', fmt: 'pct', lower: false, src: 'is',
     what: 'Phần trăm lượt hiển thị nằm trên kết quả tự nhiên.', formula: 'Search top IS — Google tính',
     good: 'Trên 60% cho từ khóa chính; vị trí đầu trang thường có tỉ lệ nhấp cao gấp nhiều lần.', improve: 'Nâng điểm chất lượng (liên quan, trang đích) trước khi nâng thầu.' },
+  { id: 'abs_top_is', g: 'reach', label: 'Tỉ lệ hiện ở vị trí số 1', fmt: 'pct', lower: false, src: 'is',
+    what: 'Phần trăm lượt hiển thị quảng cáo đứng đầu tiên, trên cùng trang.', formula: 'Search absolute top IS — Google tính',
+    good: 'Từ khóa thương hiệu nên trên 80%; từ khóa chung 20–40% là hợp lý về chi phí.', improve: 'Chỉ đẩy vị trí số 1 cho từ khóa ra đơn tốt; còn lại vị trí 2–3 thường rẻ hơn mà vẫn đủ khách.' },
+  { id: 'sov', g: 'reach', label: 'Thị phần hiển thị so với đối thủ', fmt: 'pct', lower: false, src: 'auction', state: 'snap',
+    what: 'Trong tổng tỉ lệ hiển thị của mình và các đối thủ cùng đấu giá, phần của mình chiếm bao nhiêu.', formula: 'Tỉ lệ hiển thị của mình ÷ Tổng tỉ lệ hiển thị (mình + đối thủ) — kỳ thông tin đấu giá mới nhất',
+    good: 'Càng cao càng tốt; theo dõi khi có đối thủ mới tăng mạnh.', improve: 'Xem 🎯 Tối ưu → Đối thủ; tăng ngân sách/chất lượng ở từ khóa bị lấn.' },
+  { id: 'brand_impr', g: 'reach', label: 'Lượt tìm tên thương hiệu (Google)', fmt: 'int', lower: false, src: 'brand',
+    what: 'Số lần website hiện khi người dùng gõ tên thương hiệu trên Google — thước đo độ nhận biết thương hiệu.', formula: 'Hiển thị Search Console của cụm từ chứa tên thương hiệu',
+    good: 'Tăng đều = thương hiệu được biết đến nhiều hơn (nhờ quảng cáo, mạng xã hội, truyền miệng).', improve: 'Chạy thêm quảng cáo nhận diện (Video, Facebook), PR, đánh giá Google Maps.' },
   { id: 'org_impressions', g: 'reach', label: 'Hiển thị tự nhiên (SEO)', fmt: 'int', lower: false, src: 'gsc',
     what: 'Số lần website hiện trong kết quả Google không mất tiền.', formula: 'Tổng hiển thị Search Console',
     good: 'Tăng đều theo thời gian = SEO đang tốt lên.', improve: 'Viết thêm nội dung cho cụm từ đang ra khách từ quảng cáo (🔎 Cơ hội → Quảng cáo × SEO).' },
@@ -79,6 +89,10 @@ const M = [
     good: 'Trên 60% là tốt.', improve: 'Như tỉ lệ thoát nhanh.' },
   { id: 'avg_time', g: 'engage', label: 'Thời gian trung bình trên web', fmt: 'sec', lower: false, src: 'site',
     what: 'Trung bình một lượt vào ở lại website bao lâu.', formula: 'Tổng thời gian ÷ Lượt vào web', good: 'Trên 45 giây là có đọc nội dung.', improve: 'Nội dung rõ ràng, hình ảnh thật, đánh giá khách hàng.' },
+  { id: 'pages_per', g: 'engage', label: 'Số trang xem mỗi lượt', fmt: 'num1', lower: false, src: 'site',
+    what: 'Trung bình mỗi lượt vào xem bao nhiêu trang.', formula: 'Tổng lượt xem trang ÷ Lượt vào web', good: 'Trên 2 là khách có tìm hiểu thêm. Trang đích 1 trang thì không cần cao.', improve: 'Liên kết sang trang bảng giá, đánh giá, câu hỏi thường gặp.' },
+  { id: 'returning', g: 'engage', label: 'Khách quay lại web', fmt: 'pct', lower: null, src: 'site',
+    what: 'Phần trăm người vào website từ 2 lần trở lên trong kỳ.', formula: 'Người vào ≥ 2 lần ÷ Số người vào web', good: 'Dịch vụ cân nhắc lâu (nha khoa, bất động sản) thường 15–30%. Cao = khách đang so sánh, nên có remarketing.', improve: 'Bật danh sách remarketing (📈 Chuyển đổi), ưu đãi cho khách quay lại.' },
   { id: 'mobile_share', g: 'engage', label: 'Tỉ lệ khách dùng điện thoại', fmt: 'pct', lower: null, src: 'site',
     what: 'Phần trăm lượt vào từ điện thoại.', formula: 'Lượt vào bằng điện thoại ÷ Lượt vào web', good: 'Chỉ để theo dõi — cao thì trang phải đẹp và nhanh trên điện thoại.', improve: 'Kiểm tra trang trên điện thoại, nút gọi/Zalo dễ bấm.' },
   { id: 'invalid_rate', g: 'engage', label: 'Click không hợp lệ (Google trả lại)', fmt: 'pct', lower: true, src: 'ads', def: { max: 0.1 },
@@ -102,6 +116,11 @@ const M = [
   { id: 'conv_gap', g: 'convert', label: 'Google đếm / khách thật', fmt: 'x', lower: null, src: 'leads', def: { min: 0.7, max: 1.4 },
     what: 'Google Ads báo bao nhiêu chuyển đổi so với số khách thật hệ thống ghi nhận.', formula: 'Chuyển đổi Google Ads ÷ Khách hợp lệ',
     good: '0,7–1,4 lần. Lớn hơn = Google đếm trùng/đếm cả lượt xem trang → máy học tối ưu sai. Nhỏ hơn = thiếu thẻ chuyển đổi.', improve: '🔎 Cơ hội → 📏 Đo lường chuyển đổi: kiểm tra hành động chính/phụ, đếm Một lượt.' },
+  { id: 'brand_cost', g: 'convert', label: 'Chi phí cho từ khóa thương hiệu', fmt: 'pct', lower: null, src: 'brand', def: { max: 0.3 },
+    what: 'Phần trăm chi phí quảng cáo tiêu cho cụm từ có tên thương hiệu (khách đã biết mình).', formula: 'Chi phí cụm từ chứa tên thương hiệu ÷ Tổng chi phí cụm từ tìm kiếm',
+    good: 'Dưới 30%. Quá cao = đang trả tiền cho khách lẽ ra tự tìm đến; CPL trông đẹp nhưng không mang khách mới.', improve: 'Tách chiến dịch thương hiệu riêng với ngân sách nhỏ; dồn tiền cho từ khóa tìm khách mới.' },
+  { id: 'blended_cpl', g: 'convert', label: 'Chi phí mỗi khách (mọi kênh)', fmt: 'money', lower: true, src: 'leads',
+    what: 'Tổng chi phí quảng cáo mọi kênh chia cho tổng khách tiềm năng mọi nguồn.', formula: '(Google + Facebook + TikTok…) ÷ Tổng khách hợp lệ', good: 'Con số thật để so với lãi mỗi đơn.', improve: 'Nối các kênh ở 🔎 Cơ hội → Đa kênh.' },
   { id: 'spam_rate', g: 'convert', label: 'Tỉ lệ lead rác', fmt: 'pct', lower: true, src: 'leads', def: { max: 0.2 },
     what: 'Phần trăm lead bị đánh dấu rác/ảo.', formula: 'Lead rác ÷ Tổng lead', good: 'Dưới 10% là tốt, trên 25% là báo động.', improve: 'Bật lọc lead rác, thêm câu hỏi ở form, loại vị trí Display/PMax ra lead rác.' },
   { id: 'form_rate', g: 'convert', label: 'Tỉ lệ điền xong form', fmt: 'pct', lower: false, src: 'forms', def: { min: 0.4 },
@@ -110,6 +129,8 @@ const M = [
     what: 'Số cuộc gọi tổng đài ghi nhận từ khách vào website.', formula: 'Đếm cuộc gọi (cần nối tổng đài)', good: 'Theo xu hướng.', improve: 'Nút gọi cố định trên điện thoại.' },
 
   // ---- Bán hàng ----
+  { id: 'call_answer', g: 'convert', label: 'Tỉ lệ nghe máy', fmt: 'pct', lower: false, src: 'calls', def: { min: 0.9 },
+    what: 'Phần trăm cuộc gọi của khách được nghe máy.', formula: '(Cuộc gọi − Cuộc gọi nhỡ) ÷ Cuộc gọi', good: 'Trên 90%. Mỗi cuộc gọi nhỡ là một khách đã trả tiền quảng cáo.', improve: 'Chuyển hướng cuộc gọi khi bận, gọi lại cuộc nhỡ trong 5 phút.' },
   { id: 'response_min', g: 'sales', label: 'Thời gian gọi lại khách (trung vị)', fmt: 'min', lower: true, src: 'sales', def: { max: 15 },
     what: 'Từ lúc khách để lại thông tin đến lúc sale liên hệ lần đầu (một nửa số khách được gọi nhanh hơn mức này).', formula: 'Trung vị (thời điểm liên hệ − thời điểm có lead)',
     good: 'Dưới 5 phút là xuất sắc, dưới 15 phút là tốt. Gọi sau 1 giờ tỉ lệ chốt giảm mạnh.', improve: 'Bật báo Telegram/Zalo cho sale, chia lead tự động, nhắc khi quá hạn (trang Lead).' },
@@ -121,6 +142,9 @@ const M = [
     what: 'Trong 100 khách tiềm năng có bao nhiêu đơn chốt.', formula: 'Đơn chốt ÷ Khách hợp lệ', good: 'Dịch vụ: 10–30%. Thấp = khách không đúng nhu cầu hoặc sale chưa tốt.', improve: 'Xem ⭐ Chất lượng khách (từ khóa nào ra khách chốt), kịch bản tư vấn, gọi nhanh hơn.' },
   { id: 'won', g: 'sales', label: 'Đơn chốt', fmt: 'int', lower: false, src: 'sales', goal: 'won',
     what: 'Số đơn chốt trong kỳ (theo ngày chốt).', formula: 'Đếm lead chuyển "Đã chốt"', good: 'Theo mục tiêu tháng.', improve: 'Cập nhật trạng thái lead đầy đủ để số này đúng.' },
+  { id: 'cohort_close', g: 'sales', label: 'Tỉ lệ chốt của khách kỳ này', fmt: 'pct', lower: false, src: 'sales',
+    what: 'Trong số khách tiềm năng đến TRONG kỳ, bao nhiêu người đã chốt (tính đến hôm nay).', formula: 'Khách đến trong kỳ đã chốt ÷ Khách hợp lệ đến trong kỳ',
+    good: 'Chính xác hơn "tỉ lệ chốt" khi so chiến dịch; kỳ gần đây sẽ thấp vì khách chưa kịp chốt.', improve: 'Như tỉ lệ chốt.' },
   { id: 'cost_per_sale', g: 'sales', label: 'Chi phí quảng cáo / đơn (CAC)', fmt: 'money', lower: true, src: 'sales',
     what: 'Chi phí quảng cáo Google để có 1 đơn chốt.', formula: 'Chi phí Google Ads ÷ Đơn chốt', good: 'Phải thấp hơn lãi gộp của 1 khách (xem LTV).', improve: 'Tăng tỉ lệ chốt hoặc giảm CPL.' },
   { id: 'aov', g: 'sales', label: 'Giá trị trung bình 1 đơn', fmt: 'money', lower: false, src: 'sales',
@@ -167,6 +191,7 @@ const NEED = {
   ads: 'Cần dữ liệu Google Ads (Script hoặc API).', is: 'Cần Google Ads Script bản 10 hoặc Google Ads API (tỉ lệ hiển thị chỉ có ở chiến dịch Search).',
   gsc: 'Cần kết nối Search Console trong Cài đặt.', ga4: 'Cần kết nối GA4 trong Cài đặt.', site: 'Cần gắn mã theo dõi lên website.',
   leads: 'Cần có khách tiềm năng ghi nhận trên hệ thống.', forms: 'Cần mã theo dõi bản mới trên trang có form.', calls: 'Cần nối tổng đài (Cài đặt → Cuộc gọi).',
+  auction: 'Cần tải thông tin đấu giá (🎯 Tối ưu → Đối thủ) hoặc Google Ads Script.', brand: 'Nhập tên thương hiệu ở tab 🎯 Mục tiêu (và nối Search Console / có cụm từ tìm kiếm).',
   sales: 'Cần sale cập nhật trạng thái lead (đã gọi / đã chốt + giá trị đơn).', monitor: 'Cần bật giám sát website trong Cài đặt.', adhealth: 'Cần danh sách quảng cáo từ Google Ads Script/API.',
   upload: 'Cần có chuyển đổi gửi về Google Ads.',
 };
@@ -186,9 +211,24 @@ export function fmtValue(fmt, v) {
   }
 }
 
-export function makeKpi({ db, settings, business = null, telegram = null, dashUrl = () => '' }) {
+// Chỉ số trong So sánh ngành (benchmark.js) → chỉ số ở đây
+const BENCH_MAP = { cpc: 'cpc', ctr: 'ctr', cvr: 'cvr', cpl: 'cpl', close: 'close_rate', invalid: 'fraud_rate' };
+// Chỉ số cần thời gian mới đủ (khách tuần gần nhất chưa kịp chốt) → không báo bất thường
+const NO_SIGNAL = new Set(['cohort_close', 'cycle_days', 'ltv', 'ltv_cac']);
+function signalOf(trend) {
+  if (!trend || trend.length < 8) return null;
+  const last = trend[trend.length - 1], prev = trend.slice(0, -1).filter((v) => v != null);
+  if (last == null || prev.length < 5) return null;
+  const mean = prev.reduce((a, v) => a + v, 0) / prev.length, sd = Math.sqrt(prev.reduce((a, v) => a + (v - mean) ** 2, 0) / (prev.length - 1));
+  if (!sd || !mean) return sd === 0 && last !== mean && mean ? (last > mean ? 'up' : 'down') : 'normal';
+  if (Math.abs(last - mean) / Math.abs(mean) < 0.1) return 'normal'; // lệch dưới 10% thì không đáng báo
+  const z = (last - mean) / sd;
+  return z >= 2 ? 'up' : z <= -2 ? 'down' : 'normal';
+}
+
+export function makeKpi({ db, settings, business = null, channels = null, telegram = null, dashUrl = () => '' }) {
   const has = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
-  const DEF = { targets: {}, pinned: DEFAULT_PINNED, alert: true };
+  const DEF = { targets: {}, pinned: DEFAULT_PINNED, alert: true, brand: [] };
   function cfg() { try { const c = { ...DEF, ...JSON.parse(settings.get('kpi') || '{}') }; c.pinned = c.pinned.filter((id) => METRICS[id]); return c; } catch { return { ...DEF }; } }
   function saveCfg(b) {
     const c = cfg();
@@ -197,6 +237,7 @@ export function makeKpi({ db, settings, business = null, telegram = null, dashUr
       c.pinned = [...new Set(b.pinned.map(String))].filter((id) => METRICS[id]).slice(0, 12);
     }
     if (b.alert !== undefined) c.alert = !!b.alert;
+    if (b.brand !== undefined) c.brand = [...new Set(String(b.brand).split(/[,;\n]/).map((x) => norm(x).trim()).filter((x) => x.length >= 2))].slice(0, 10).map((x) => x.slice(0, 60));
     if (b.target) {
       const id = String(b.target.id || ''), m = METRICS[id];
       if (!m) throw new Error('Không có chỉ số này');
@@ -218,12 +259,13 @@ export function makeKpi({ db, settings, business = null, telegram = null, dashUr
     const a = db.prepare(`SELECT COALESCE(SUM(cost),0) cost, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions, COALESCE(SUM(conversions),0) conv,
       COALESCE(SUM(invalid_clicks),0) invalid, COUNT(*) n FROM ads_daily WHERE date BETWEEN ? AND ?`).get(R.from, R.to);
     const is = db.prepare(`SELECT SUM(impressions) w, SUM(impressions * search_is) si, SUM(impressions * budget_lost) bl, SUM(impressions * rank_lost) rl,
-      SUM(CASE WHEN top_is IS NOT NULL THEN impressions END) tw, SUM(impressions * top_is) ti
+      SUM(CASE WHEN top_is IS NOT NULL THEN impressions END) tw, SUM(impressions * top_is) ti,
+      SUM(CASE WHEN abs_top_is IS NOT NULL THEN impressions END) aw, SUM(impressions * abs_top_is) ai
       FROM ads_is_daily WHERE date BETWEEN ? AND ? AND search_is IS NOT NULL AND impressions > 0`).get(R.from, R.to);
     const gsc = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions, SUM(position * impressions) pw FROM gsc_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to);
     const ga = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(sessions),0) s, COALESCE(SUM(engaged_sessions),0) e FROM ga4_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to);
     const s = db.prepare(`SELECT COUNT(*) v, COALESCE(SUM(${AD}),0) ad, COALESCE(SUM(device = 'mobile'),0) mob,
-        COALESCE(SUM(COALESCE(duration_ms,0) < 10000 AND COALESCE(pageviews,1) <= 1 AND COALESCE(max_scroll,0) < 50),0) q, COALESCE(SUM(duration_ms),0) dur
+        COALESCE(SUM(COALESCE(duration_ms,0) < 10000 AND COALESCE(pageviews,1) <= 1 AND COALESCE(max_scroll,0) < 50),0) q, COALESCE(SUM(duration_ms),0) dur, COALESCE(SUM(COALESCE(pageviews,1)),0) pv
       FROM sessions WHERE started_at >= ? AND started_at < ? AND webdriver = 0 AND fraud_score < ?`).get(start, end, config.fraudThreshold);
     const sd = has('site_daily') ? db.prepare('SELECT COALESCE(SUM(visits),0) v, COALESCE(SUM(ad_visits),0) ad, COALESCE(SUM(mobile),0) mob, COALESCE(SUM(quick),0) q FROM site_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to) : { v: 0, ad: 0, mob: 0, q: 0 };
     const fr = db.prepare(`SELECT COUNT(*) ad, COALESCE(SUM(CASE WHEN s.fraud_score >= ? OR f.ip IS NOT NULL THEN 1 ELSE 0 END),0) bad
@@ -241,15 +283,38 @@ export function makeKpi({ db, settings, business = null, telegram = null, dashUr
     const mon = db.prepare('SELECT COUNT(*) n, AVG(ok) up, AVG(CASE WHEN ok = 1 THEN ms END) ms FROM monitor_checks WHERE at >= ? AND at < ?').get(start, end);
     const up = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(upload_error IS NOT NULL AND upload_error != '' AND uploaded_to_ads != 1),0) err
       FROM conversions WHERE created_at >= ? AND created_at < ? AND gclid IS NOT NULL AND uploaded_to_ads IN (1, 2)`).get(start, end);
+    const vis = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(c >= 2),0) back FROM (SELECT visitor_id, COUNT(*) c FROM sessions WHERE started_at >= ? AND started_at < ? AND webdriver = 0 AND visitor_id IS NOT NULL GROUP BY visitor_id)').get(start, end);
+    const cl = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(status = 'missed'),0) missed FROM calls WHERE started_at >= ? AND started_at < ?").get(start, end);
+    const cohort = db.prepare(`SELECT COALESCE(SUM(status = 'won'),0) won FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK}`).get(start, end).won;
+    const brand = brandStats(R);
     const median = resp.length ? (resp.length % 2 ? resp[(resp.length - 1) / 2] : (resp[resp.length / 2 - 1] + resp[resp.length / 2]) / 2) : null;
-    return { a, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up };
+    return { a, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, pv: s.pv, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up, vis, cl, cohort, brand };
   }
 
+  // Tên thương hiệu: hiển thị tự nhiên (Search Console) và chi phí quảng cáo cho cụm từ chứa tên thương hiệu
+  function brandStats(R) {
+    const terms = cfg().brand;
+    if (!terms.length) return null;
+    const hit = (q) => { const n = norm(q).replace(/[^a-z0-9 ]/g, ''), c = n.replace(/ /g, ''); return terms.some((t) => n.includes(t) || c.includes(t.replace(/ /g, ''))); };
+    const g = db.prepare('SELECT query q, SUM(impressions) i, SUM(clicks) c FROM gsc_query_daily WHERE date BETWEEN ? AND ? GROUP BY query').all(R.from, R.to);
+    const t = db.prepare('SELECT term q, SUM(cost) cost FROM search_terms_daily WHERE date BETWEEN ? AND ? GROUP BY term').all(R.from, R.to);
+    let bi = 0, bc = 0, tc = 0;
+    for (const r of g) if (hit(r.q)) bi += r.i || 0;
+    for (const r of t) { tc += r.cost || 0; if (hit(r.q)) bc += r.cost || 0; }
+    return { impr: g.length ? bi : null, costShare: tc > 0 ? bc / tc : null };
+  }
+  function auctionShare() {
+    const last = db.prepare("SELECT period_start ps, period_end pe FROM auction_insights WHERE scope = '' ORDER BY period_end DESC, period_start DESC LIMIT 1").get();
+    if (!last) return null;
+    const rows = db.prepare("SELECT domain, impression_share s FROM auction_insights WHERE scope = '' AND period_start = ? AND period_end = ? AND impression_share IS NOT NULL").all(last.ps, last.pe);
+    const me = rows.find((r) => r.domain === '__me__'), tot = rows.reduce((a, r) => a + r.s, 0);
+    return me && tot > 0 ? me.s / tot : null;
+  }
   function snapshot() {
     const disapproved = db.prepare("SELECT COUNT(*) n FROM ads_ad_issues WHERE approval = 'DISAPPROVED'").get().n;
     const broken = db.prepare('SELECT COUNT(*) n FROM ads_urls WHERE ok = 0 AND fails >= 2').get().n;
     const inv = !!db.prepare("SELECT 1 FROM inventory_meta WHERE kind IN ('ads', 'ad_issues', 'urls') LIMIT 1").get() || !!db.prepare('SELECT 1 FROM ads_urls LIMIT 1').get();
-    return { disapproved: inv ? disapproved : null, broken_urls: inv ? broken : null };
+    return { disapproved: inv ? disapproved : null, broken_urls: inv ? broken : null, sov: auctionShare() };
   }
 
   // ---------- Tính tất cả chỉ số ----------
@@ -265,18 +330,21 @@ export function makeKpi({ db, settings, business = null, telegram = null, dashUr
     const v = {
       impressions: hasAds ? a.impressions : null, cpm: hasAds ? div(a.cost * 1000, a.impressions) : null,
       search_is: hasIs ? r.is.si / r.is.w : null, lost_budget: hasIs && r.is.bl != null ? r.is.bl / r.is.w : null, lost_rank: hasIs && r.is.rl != null ? r.is.rl / r.is.w : null,
-      top_is: r.is.tw ? r.is.ti / r.is.tw : null,
+      top_is: r.is.tw ? r.is.ti / r.is.tw : null, abs_top_is: r.is.aw ? r.is.ai / r.is.aw : null,
+      brand_impr: r.brand?.impr ?? null, brand_cost: r.brand?.costShare ?? null,
       org_impressions: hasGsc ? r.gsc.impressions : null, org_position: hasGsc && r.gsc.impressions ? r.gsc.pw / r.gsc.impressions : null,
       clicks: hasAds ? a.clicks : null, ctr: hasAds ? div(a.clicks, a.impressions) : null, cpc: hasAds ? div(a.cost, a.clicks) : null,
       org_clicks: hasGsc ? r.gsc.clicks : null, org_ctr: hasGsc ? div(r.gsc.clicks, r.gsc.impressions) : null,
       visits: hasSite ? r.site.v : null, click_match: hasSite && hasAds && a.clicks >= 20 ? Math.min(1.5, r.site.ad / a.clicks) : null,
       bounce: hasSite ? div(r.site.q, r.site.v) : null, engaged_rate: hasGa ? div(r.ga.e, r.ga.s) : null,
+      pages_per: r.site.detail ? r.site.pv / r.site.detail : null, returning: r.vis.n >= 20 ? r.vis.back / r.vis.n : null,
       avg_time: r.site.detail ? r.site.dur / r.site.detail / 1000 : null, mobile_share: hasSite ? div(r.site.mob, r.site.v) : null,
       invalid_rate: hasAds && a.clicks + a.invalid > 0 ? a.invalid / (a.clicks + a.invalid) : null, fraud_rate: r.fr.ad >= 10 ? r.fr.bad / r.fr.ad : null,
       leads: anyLeads ? l.valid : null, cvr: anyLeads && hasAds ? div(l.valid, a.clicks) : null, site_cvr: anyLeads && hasSite ? div(l.valid, r.site.v) : null,
       cpl: anyLeads && hasAds ? div(a.cost, l.valid) : null, cpa: hasAds ? div(a.cost, a.conv) : null,
       conv_gap: anyLeads && hasAds && l.valid >= 5 ? a.conv / l.valid : null, spam_rate: l.total ? l.spam / l.total : null,
-      form_rate: r.fm.st >= 10 ? Math.min(1, r.fm.sub / r.fm.st) : null, calls: r.anyCalls ? r.calls : null,
+      form_rate: r.fm.st >= 10 ? Math.min(1, r.fm.sub / r.fm.st) : null, calls: r.anyCalls ? r.calls : null, call_answer: r.cl.n >= 3 ? (r.cl.n - r.cl.missed) / r.cl.n : null,
+      blended_cpl: anyLeads && a.cost + r.other > 0 ? div(a.cost + r.other, l.valid) : null, cohort_close: anySales && l.valid ? r.cohort / l.valid : null,
       response_min: anySales ? r.median : null, fast_rate: anySales && l.valid ? l.fast / l.valid : null, contact_rate: anySales && l.valid ? l.contacted / l.valid : null,
       close_rate: anySales && l.valid ? w.won / l.valid : null, won: anySales ? w.won : null, cost_per_sale: anySales && hasAds ? cac : null,
       aov: div(w.revenue, w.won), cycle_days: w.cycle ?? null,
@@ -359,13 +427,13 @@ export function makeKpi({ db, settings, business = null, telegram = null, dashUr
   }
 
   // ---------- Bảng chỉ số đầy đủ ----------
-  function board(R, { cmp = 'prev', trend = true, now = Date.now() } = {}) {
+  function board(R, { cmp = 'prev', trend = true, now = Date.now(), bench = null } = {}) {
     const c = cfg(), b = bizCfg(), snap = snapshot();
     const cur = values(R, { snap });
     const P = compareRange(R, cmp === 'year' ? 'year' : 'prev');
     const prev = values(P, { snap });
     // xu hướng 8 tuần (7 ngày) kết thúc ở ngày cuối của khoảng đang xem (không vượt quá hôm nay)
-    const end = R.to > vnDate(now) ? vnDate(now) : R.to;
+    const end = R.to >= vnDate(now) ? vnDate(now - DAY) : R.to; // không tính hôm nay (chưa hết ngày) để tuần cuối không bị thấp giả
     const weeks = trend ? Array.from({ length: 8 }, (_, i) => { const to = addDays(end, -7 * (7 - i)); return { label: to.slice(5).split('-').reverse().join('/'), R: makeRange(addDays(to, -6), to) }; }) : [];
     const series = weeks.map((x) => values(x.R, { days: 7 }).v);
     const items = M.map((m) => {
@@ -381,6 +449,20 @@ export function makeKpi({ db, settings, business = null, telegram = null, dashUr
         need: value == null ? NEED[m.src] : null,
       };
     });
+    // Biến động bất thường: tuần gần nhất lệch ≥ 2 độ lệch chuẩn so với 7 tuần trước đó
+    for (const x of items) {
+      x.signal = NO_SIGNAL.has(x.id) ? null : signalOf(x.trend);
+      if (x.signal && x.signal !== 'normal') x.signalText = `Tuần gần nhất ${x.signal === 'up' ? 'cao' : 'thấp'} bất thường so với 7 tuần trước`;
+      x.signalBad = x.signal && x.signal !== 'normal' && x.lower != null ? (x.lower ? x.signal === 'up' : x.signal === 'down') : null;
+    }
+    // So với mặt bằng ngành (30 ngày, trung vị các khách cùng ngành trong agency — không lộ số riêng của ai)
+    if (bench?.metrics) {
+      for (const [bk, id] of Object.entries(BENCH_MAP)) {
+        const bm = bench.metrics[bk], x = items.find((i) => i.id === id);
+        if (!x || !bm || bm.median == null) continue;
+        x.bench = { median: bm.median, p25: bm.p25, p75: bm.p75, n: bm.n, scope: bm.scope, verdict: bm.verdict, text: fmtValue(x.fmt, bm.median), label: bm.scope === 'industry' ? `ngành ${bench.industryLabel || ''}`.trim() : 'các khách trong agency' };
+      }
+    }
     const groups = Object.entries(GROUPS).map(([id, g]) => {
       const xs = items.filter((x) => x.group === id), rated = xs.filter((x) => x.status !== 'none');
       const score = rated.length ? Math.round((rated.reduce((s, x) => s + (x.status === 'ok' ? 1 : x.status === 'warn' ? 0.5 : 0), 0) / rated.length) * 100) : null;
@@ -394,8 +476,86 @@ export function makeKpi({ db, settings, business = null, telegram = null, dashUr
       score, groups, items, weeks: weeks.map((x) => x.label), drivers: drivers(curFull, prevFull),
       attention: items.filter((x) => x.status === 'bad' || x.status === 'warn').sort((p, q) => (p.status === 'bad' ? 0 : 1) - (q.status === 'bad' ? 0 : 1) || Number(q.pinned) - Number(p.pinned)).slice(0, 8)
         .map((x) => ({ id: x.id, label: x.label, status: x.status, text: x.text, targetText: x.targetText, improve: METRICS[x.id].improve })),
-      settings: { pinned: c.pinned, alert: c.alert, targets: c.targets, margin: b.margin },
+      unusual: items.filter((x) => x.signalBad != null && x.signal !== 'normal' && x.signal).sort((p, q) => Number(q.signalBad) - Number(p.signalBad)).slice(0, 6)
+        .map((x) => ({ id: x.id, label: x.label, bad: x.signalBad, text: x.signalText, last: fmtValue(x.fmt, x.trend[x.trend.length - 1]) })),
+      settings: { pinned: c.pinned, alert: c.alert, targets: c.targets, margin: b.margin, brand: c.brand },
     };
+  }
+
+  // ---------- Chia theo chiến dịch / thiết bị / kênh ----------
+  const DEV = { MOBILE: 'Điện thoại', DESKTOP: 'Máy tính', TABLET: 'Máy tính bảng', CONNECTED_TV: 'TV', OTHER: 'Khác', mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
+  function finish(rows, mg) {
+    for (const x of rows) {
+      Object.assign(x, { ctr: div(x.clicks, x.impressions), cpc: div(x.spend, x.clicks), cvr: div(x.leads, x.clicks), cpl: x.leads && x.spend ? x.spend / x.leads : null,
+        close: div(x.won, x.leads), roas: x.spend && x.revenue ? x.revenue / x.spend : null, profit: x.revenue * mg - x.spend });
+    }
+    const T = rows.reduce((a, x) => { for (const k of ['spend', 'impressions', 'clicks', 'leads', 'won', 'revenue']) a[k] += x[k] || 0; return a; }, { name: 'Tổng', spend: 0, impressions: 0, clicks: 0, leads: 0, won: 0, revenue: 0 });
+    Object.assign(T, { ctr: div(T.clicks, T.impressions), cpc: div(T.spend, T.clicks), cvr: div(T.leads, T.clicks), cpl: T.leads ? div(T.spend, T.leads) : null, close: div(T.won, T.leads), roas: T.spend && T.revenue ? T.revenue / T.spend : null, profit: T.revenue * mg - T.spend });
+    // tô màu ô lệch ≥ 30% so với trung bình (chỉ dòng chiếm ≥ 5% chi phí hoặc ≥ 5 khách)
+    const LOW = new Set(['cpc', 'cpl']);
+    const unknown = rows.filter((x) => x.other).reduce((a, x) => a + x.leads, 0);
+    T.unmatched = T.leads ? unknown / T.leads : 0;
+    for (const x of rows) {
+      x.flags = {};
+      if (x.other || T.unmatched > 0.5) continue; // phần lớn khách chưa gắn được nguồn → so sánh không đáng tin
+      if (!(x.spend >= T.spend * 0.05 || x.leads >= 5)) continue;
+      for (const k of ['ctr', 'cpc', 'cvr', 'cpl', 'close', 'roas']) {
+        if (x[k] == null || T[k] == null || !T[k]) continue;
+        const r = x[k] / T[k];
+        if (r >= 1.3) x.flags[k] = LOW.has(k) ? 'bad' : 'good'; else if (r <= 0.7) x.flags[k] = LOW.has(k) ? 'good' : 'bad';
+      }
+      if (x.spend > 0 && x.leads === 0 && x.spend >= T.spend * 0.05) x.flags.cpl = 'bad';
+    }
+    return T;
+  }
+  function breakdown(R, dim = 'campaign') {
+    const mg = bizCfg().margin / 100, start = R.since, end = R.until + 1;
+    let rows = [], note = '';
+    if (dim === 'campaign') {
+      const won = new Map(db.prepare(`SELECT COALESCE(m.campaign_name, l.utm_campaign, '') c, COUNT(*) leads, COALESCE(SUM(l.status = 'won'),0) won, COALESCE(SUM(CASE WHEN l.status = 'won' THEN l.value END),0) v
+        FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid WHERE l.created_at >= ? AND l.created_at < ? AND l.${LEAD_OK} GROUP BY 1`).all(start, end).map((r) => [r.c, r]));
+      const is = new Map(db.prepare(`SELECT campaign_id, SUM(impressions * search_is) / SUM(impressions) si, SUM(impressions * budget_lost) / SUM(impressions) bl
+        FROM ads_is_daily WHERE date BETWEEN ? AND ? AND search_is IS NOT NULL AND impressions > 0 GROUP BY campaign_id`).all(R.from, R.to).map((r) => [r.campaign_id, r]));
+      for (const a of db.prepare(`SELECT campaign_id id, MAX(campaign_name) name, MAX(channel) ch, SUM(impressions) impressions, SUM(clicks) clicks, SUM(cost) spend
+          FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_id HAVING SUM(cost) > 0 OR SUM(clicks) > 0`).all(R.from, R.to)) {
+        const w = won.get(a.name); won.delete(a.name);
+        rows.push({ name: a.name, sub: a.ch || '', spend: a.spend, impressions: a.impressions, clicks: a.clicks, leads: w?.leads || 0, won: w?.won || 0, revenue: w?.v || 0, search_is: is.get(a.id)?.si ?? null, lost_budget: is.get(a.id)?.bl ?? null });
+      }
+      const rest = [...won.values()];
+      if (rest.length) {
+        const g = rest.reduce((t, r) => ({ leads: t.leads + r.leads, won: t.won + r.won, v: t.v + r.v }), { leads: 0, won: 0, v: 0 });
+        rows.push({ name: 'Không qua Google Ads / không rõ chiến dịch', sub: 'tự nhiên, mạng xã hội, nhập tay', spend: 0, impressions: 0, clicks: 0, leads: g.leads, won: g.won, revenue: g.v, other: true });
+      }
+      note = 'Khách gắn với chiến dịch qua mã click Google (GCLID) hoặc utm_campaign.';
+    } else if (dim === 'device') {
+      const m = new Map();
+      const row = (k) => { const key = DEV[k] || k || 'Khác'; if (!m.has(key)) m.set(key, { name: key, spend: 0, impressions: 0, clicks: 0, leads: 0, won: 0, revenue: 0 }); return m.get(key); };
+      const hasDev = !!db.prepare('SELECT 1 FROM ads_device_daily WHERE date BETWEEN ? AND ? LIMIT 1').get(R.from, R.to);
+      for (const r of db.prepare('SELECT device d, SUM(impressions) i, SUM(clicks) c, SUM(cost) cost FROM ads_device_daily WHERE date BETWEEN ? AND ? GROUP BY device').all(R.from, R.to)) Object.assign(row(r.d), { impressions: r.i, clicks: r.c, spend: r.cost });
+      for (const r of db.prepare(`SELECT s.device d, COUNT(*) leads, COALESCE(SUM(l.status = 'won'),0) won, COALESCE(SUM(CASE WHEN l.status = 'won' THEN l.value END),0) v
+          FROM leads l JOIN sessions s ON s.id = l.session_id WHERE l.created_at >= ? AND l.created_at < ? AND l.${LEAD_OK} AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL) GROUP BY s.device`).all(start, end)) {
+        const x = row(r.d || 'Khác'); x.leads += r.leads; x.won += r.won; x.revenue += r.v;
+      }
+      rows = [...m.values()];
+      note = hasDev ? 'Khách tính theo thiết bị của lượt click quảng cáo dẫn tới khách đó.' : 'Chưa có chi phí theo thiết bị từ Google Ads (cần Google Ads API hoặc Script bản 9 trở lên) — chỉ có số khách.';
+    } else if (dim === 'channel') {
+      if (!channels) return { dim, rows: [], total: null, note: 'Chưa bật đa kênh.' };
+      const o = channels.overview(R);
+      rows = o.items.map((x) => ({ name: x.label, sub: x.paid ? 'trả phí' : 'miễn phí', spend: x.spend, impressions: x.impressions, clicks: x.clicks, leads: x.leads, won: x.won, revenue: x.revenue }));
+      note = 'Kênh xác định theo nguồn truy cập của khách (utm_source, GCLID, trang giới thiệu). Chi phí Facebook/TikTok cần nối ở 🔎 Cơ hội → Đa kênh.';
+    } else throw new Error('Kiểu chia không hợp lệ');
+    const total = finish(rows, mg);
+    rows.sort((a, b) => b.spend - a.spend || b.leads - a.leads);
+    const notes = [];
+    if (total.unmatched > 0.5) notes.push({ level: 'warn', text: `${Math.round(total.unmatched * 100)}% khách chưa gắn được với ${dim === 'device' ? 'thiết bị' : 'chiến dịch'} (thiếu mã click Google / utm) — kiểm tra ở 🔎 Cơ hội → Đo lường trước khi so sánh.` });
+    for (const x of rows.filter((r) => !r.other)) {
+      if (notes.length >= 4) break;
+      if (x.flags.cpl === 'bad' && x.leads === 0) notes.push({ level: 'bad', text: `${x.name}: tiêu ${fmtValue('money', x.spend)} chưa ra khách nào.` });
+      else if (x.flags.cpl === 'bad') notes.push({ level: 'bad', text: `${x.name}: chi phí/khách ${fmtValue('money', x.cpl)}, cao gấp ${nf(x.cpl / total.cpl, 1)} lần trung bình — cân nhắc giảm ngân sách hoặc sửa từ khóa/trang đích.` });
+      else if (x.flags.cpl === 'good' && x.lost_budget > 0.1) notes.push({ level: 'ok', text: `${x.name}: chi phí/khách rẻ (${fmtValue('money', x.cpl)}) nhưng mất ${fmtValue('pct', x.lost_budget)} hiển thị vì hết ngân sách — nên tăng ngân sách.` });
+      else if (x.flags.roas === 'good') notes.push({ level: 'ok', text: `${x.name}: ROAS ${fmtValue('x', x.roas)}, tốt hơn hẳn trung bình — ưu tiên giữ ngân sách.` });
+    }
+    return { dim, rows, total, note, notes };
   }
 
   const glossary = () => Object.entries(GROUPS).map(([id, g]) => ({ id, ...g, items: M.filter((m) => m.g === id).map((m) => ({ id: m.id, label: m.label, what: m.what, formula: m.formula, good: m.good, improve: m.improve, lower: m.lower, need: NEED[m.src] })) }));
@@ -407,6 +567,14 @@ export function makeKpi({ db, settings, business = null, telegram = null, dashUr
     const lines = [['Nhóm', 'Chỉ số', 'Kỳ này', 'Kỳ trước', 'Thay đổi', 'Mục tiêu', 'Trạng thái'].map(q).join(',')];
     for (const x of d.items) lines.push([GROUPS[x.group].label, x.label, x.text, x.prevText, x.change == null ? '' : `${x.change >= 0 ? '+' : ''}${Math.round(x.change * 100)}%`, x.targetText, ST[x.status]].map(q).join(','));
     return '﻿' + lines.join('\r\n');
+  }
+
+  // Tóm tắt chỉ số ghim (cổng khách hàng): chỉ số tổng hợp, không có thông tin cá nhân
+  function pinnedSummary(R, ids = null) {
+    const d = board(R, { trend: false });
+    const want = ids || d.settings.pinned;
+    return { score: d.score, range: d.range, items: d.items.filter((x) => want.includes(x.id) && x.value != null)
+      .map((x) => ({ id: x.id, label: x.label, text: x.text, prevText: x.prevText, change: x.change, better: x.better, status: x.status, targetText: x.targetText })) };
   }
 
   // ---------- Cảnh báo hằng ngày (9h sáng) ----------
@@ -429,5 +597,5 @@ export function makeKpi({ db, settings, business = null, telegram = null, dashUr
     return { sent: true, bad: bad.length };
   }
 
-  return { cfg, saveCfg, board, glossary, csv, tick, values, drivers };
+  return { cfg, saveCfg, board, breakdown, glossary, csv, tick, values, drivers, pinnedSummary };
 }

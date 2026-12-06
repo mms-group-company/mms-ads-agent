@@ -477,7 +477,12 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (url.pathname.startsWith('/api/kpi')) {
         const p = url.pathname.slice(8), q = url.searchParams;
         try {
-          if (req.method === 'GET' && (p === '' || p === '/')) return json(res, 200, ws.kpi.board(rangeFromQuery(q, { def: 30 }), { cmp: q.get('cmp'), trend: q.get('trend') !== '0' }));
+          if (req.method === 'GET' && (p === '' || p === '/')) {
+            let bench = null;
+            try { const entry = clients.all().find((e) => e.ws && e.ws.id === ws.id && ws.id); if (entry) bench = benchmark.compare(entry); } catch { /* chưa đủ khách để so */ }
+            return json(res, 200, ws.kpi.board(rangeFromQuery(q, { def: 30 }), { cmp: q.get('cmp'), trend: q.get('trend') !== '0', bench }));
+          }
+          if (req.method === 'GET' && p === '/breakdown') return json(res, 200, ws.kpi.breakdown(rangeFromQuery(q, { def: 30 }), q.get('dim') || 'campaign'));
           if (req.method === 'GET' && p === '/glossary') return json(res, 200, { groups: ws.kpi.glossary() });
           if (req.method === 'POST' && p === '/settings') return json(res, 200, { settings: ws.kpi.saveCfg(JSON.parse(await readBody(req, 65_536) || '{}')) });
           return json(res, 404, { error: 'not found' });

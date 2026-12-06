@@ -228,3 +228,29 @@ test('73–87: đường dẫn trang Kinh doanh, Đa kênh, Dữ liệu cá nhâ
   const me = await json(lan, '/api/me');
   assert.equal(me.pages['/business'], true); assert.equal(me.pages['/exec'], false);
 });
+
+test('📐 chỉ số mọi khách (Điều hành) + chỉ số ghim trong cổng khách + so ngành + chia theo chiến dịch', async () => {
+  const m = await json(owner, '/api/exec/kpi');
+  assert.equal(m.code, 200);
+  assert.ok(m.rows.length >= 2);
+  assert.ok(m.metrics.some((x) => x.id === 'cpl' && x.label));
+  const a = m.rows.find((r) => r.name === 'Nha khoa Ánh Dương');
+  assert.equal(a.prefix, `/c/${A.row.slug}`);
+  assert.ok(a.cells.leads.text !== '–');
+  assert.equal((await json(lan, '/api/exec/kpi')).code, 403, 'nhân viên ads không xem trang Điều hành');
+  // cổng khách: chỉ số ghim, không có thông tin cá nhân
+  const bm = await login('binhminh', 'matkhau-bm-123');
+  const pt = await json(bm, '/api/portal');
+  const k = pt.current.kpi;
+  assert.ok(k && k.items.some((x) => x.id === 'leads'), 'có chỉ số khách tiềm năng');
+  assert.doesNotMatch(JSON.stringify(k), /09\d{8}/);
+  // trang chỉ số của khách: so ngành (2 khách cùng ngành < 3 → chưa đủ để so), chia theo chiến dịch
+  const P = `/c/${A.row.slug}`;
+  const b = await json(owner, P + '/api/kpi');
+  assert.equal(b.code, 200);
+  assert.equal(b.items.find((x) => x.id === 'cpl').bench, undefined);
+  const bd = await json(owner, P + '/api/kpi/breakdown?dim=campaign&from=' + day(30) + '&to=' + day(1));
+  assert.equal(bd.code, 200); assert.ok(bd.rows.length >= 1);
+  assert.equal((await json(viewer, P + '/api/kpi/breakdown?dim=device')).code, 200);
+  assert.equal((await json(owner, P + '/api/kpi/breakdown?dim=abc')).code, 400);
+});

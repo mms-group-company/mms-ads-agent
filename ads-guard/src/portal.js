@@ -1,6 +1,7 @@
 // 54. Cổng khách hàng: chủ doanh nghiệp (vai trò "client") đăng nhập để xem kết quả quảng cáo, báo cáo, phí dịch vụ,
 // duyệt / từ chối đề xuất lớn (tăng ngân sách, tạm dừng chiến dịch) và gửi yêu cầu cho agency.
 // KHÔNG trả thông tin cá nhân của người mua (tên, số điện thoại) — chỉ số tổng hợp.
+import { makeRange } from './range.js';
 import { totals } from './report.js';
 import { canWs } from './roles.js';
 import { KIND_LABEL } from './rules.js';
@@ -43,6 +44,7 @@ export function makePortal({ rootDb, clients, auth, tasks, billing, brand = () =
       k30: kpis(entry, 30, now), k7: kpis(entry, 7, now), forecast,
       reports: { week: `/r/${row.report_token}?p=week`, month: `/r/${row.report_token}?p=month`, last30: `/r/${row.report_token}?p=last30`, review: `/r/${row.report_token}/review` },
       invoices, proposals: proposals(entry), requests: tasks.clientRequests(u, entry.ws.id),
+      kpi: (() => { try { return entry.ws.kpi ? entry.ws.run(() => entry.ws.kpi.pinnedSummary(makeRange(vnDate(now - 30 * DAY), vnDate(now - DAY)))) : null; } catch { return null; } })(),
     };
   }
 

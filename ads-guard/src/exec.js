@@ -12,6 +12,8 @@ import { canWs, can } from './roles.js';
 import { vnDate } from './range.js';
 import { INDUSTRIES } from './benchmark.js';
 import { KIND_LABEL } from './rules.js';
+import { makeRange } from './range.js';
+import { METRICS as KPI } from './kpi.js';
 
 const H = 3600_000, DAY = 24 * H, VN = 7 * H;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -402,6 +404,25 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
   const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
   async function readJson(req) { let s = ''; for await (const ch of req) { s += ch; if (s.length > 20_000) throw new Error('Dữ liệu quá lớn'); } return s ? JSON.parse(s) : {}; }
 
+  // Bảng chỉ số mọi khách: điểm sức khỏe + chỉ số cốt lõi (30 ngày đến hôm qua), xếp khách yếu nhất lên đầu
+  const CORE = ['leads', 'cpl', 'cvr', 'ctr', 'close_rate', 'fast_rate', 'roas', 'lost_budget', 'bounce'];
+  function kpiMatrix(req, now = Date.now()) {
+    const R = makeRange(vnDate(now - 30 * DAY), vnDate(now - DAY));
+    const rows = [];
+    for (const entry of visibleEntries(req)) {
+      if (!entry.ws.kpi) continue;
+      try {
+        const d = entry.ws.run(() => entry.ws.kpi.board(R, { trend: false, now }));
+        const by = Object.fromEntries(d.items.map((x) => [x.id, x]));
+        rows.push({ id: entry.row.id, name: entry.row.name, prefix: entry.ws.prefix, score: d.score,
+          bad: d.items.filter((x) => x.status === 'bad').map((x) => x.label).slice(0, 5),
+          cells: Object.fromEntries(CORE.map((k) => [k, by[k] ? { text: by[k].text, status: by[k].status, change: by[k].change, better: by[k].better } : null])) });
+      } catch (e) { rows.push({ id: entry.row.id, name: entry.row.name, prefix: entry.ws.prefix, score: null, bad: [], cells: {}, error: e.message }); }
+    }
+    rows.sort((a, b) => (a.score ?? 101) - (b.score ?? 101));
+    return { range: { from: R.from, to: R.to }, metrics: CORE.map((k) => ({ id: k, label: KPI[k].label })), rows };
+  }
+
   // /r/<token>/review (công khai qua token), /exec + /api/exec/* (đã qua gateRoot), /api/time* (mọi nhân viên đăng nhập)
   async function handle(req, res, url, pages) {
     const p = url.pathname;
@@ -438,6 +459,7 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
           '/api/exec/pnl': () => (u.role === 'owner' ? pnl(req, m) : (() => { throw new Error('Chỉ chủ agency xem lãi lỗ'); })()),
           '/api/exec/staff': () => staff(req),
           '/api/exec/learnings': () => learnings(req),
+          '/api/exec/kpi': () => kpiMatrix(req),
           '/api/exec/digest': () => { const d = digest(req); return { text: d.text, html: d.html, config: cfg().digest }; },
           '/api/exec/config': () => ({ ...cfg(), people: auth.listUsers().filter((x) => x.role !== 'client').map((x) => ({ id: x.id, name: x.name, role: x.role })) }),
         }[p];
@@ -456,5 +478,5 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
     } catch (e) { return json(res, 400, { error: e.message }), true; }
   }
 
-  return { handle, tick, start, cfg, saveCfg, logTime, timeList, deleteTime, overview, churnRisk, clientNumbers, pnl, staff, reviewData, renderReview, learnings, digest, sendDigest };
+  return { handle, tick, start, cfg, saveCfg, logTime, timeList, deleteTime, overview, churnRisk, clientNumbers, pnl, staff, reviewData, renderReview, learnings, digest, sendDigest, kpiMatrix };
 }

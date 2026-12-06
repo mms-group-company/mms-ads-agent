@@ -403,7 +403,7 @@ Nhân viên **ghi giờ** ở trang 📋 Việc cần làm (nút ⏱ Ghi giờ �
 
 ## 3u. 📐 Chỉ số Digital Marketing (theo từng khách)
 
-Nút **📐 Chỉ số** trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
+Nút **📐 Chỉ số** (60 chỉ số) trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
 
 - **📊 Bảng chỉ số**: gần 50 chỉ số chia theo phễu — **Tiếp cận** (hiển thị, CPM, tỉ lệ hiển thị, mất do ngân sách / thứ hạng, SEO), **Thu hút** (CTR, CPC, lượt vào web, click về tới web, thoát nhanh, tương tác GA4, click ảo), **Chuyển đổi** (khách, tỉ lệ ra khách, CPL, Google đếm so với khách thật, lead rác, điền form), **Bán hàng** (thời gian gọi lại, % gọi trong 15 phút, tỉ lệ chốt, chi phí/đơn, giá trị đơn, số ngày chốt), **Doanh thu & lợi nhuận** (ROAS, POAS, lãi sau quảng cáo, MER mọi kênh, LTV, LTV ÷ CAC), **Sức khỏe kỹ thuật** (website hoạt động, tốc độ, quảng cáo bị từ chối, link lỗi, lỗi gửi chuyển đổi). Mỗi thẻ có: số kỳ này, ▲▼ so kỳ trước (xanh = tốt hơn), mục tiêu, đường xu hướng 8 tuần, nút ⓘ giải thích. **Điểm sức khỏe marketing** (0–100) và danh sách **Cần chú ý**.
 - **🌳 Vì sao tăng / giảm**: tách kết quả thành các chỉ số tạo nên nó (Khách = Hiển thị × CTR × Tỉ lệ ra khách; Chi phí/khách = Giá click ÷ Tỉ lệ ra khách; Doanh thu = Khách × Tỉ lệ chốt × Giá trị đơn) để biết nguyên nhân chính và việc nên làm.
@@ -411,6 +411,14 @@ Nút **📐 Chỉ số** trên Dashboard / Tối ưu / Chuyển đổi / Cơ h�
 - **📖 Giải thích chỉ số**: từ điển — là gì, cách tính, bao nhiêu là tốt, làm sao cải thiện, cần nối dữ liệu gì.
 
 Chỉ số chưa có dữ liệu sẽ ghi rõ cần kết nối gì (Search Console, GA4, tổng đài, sale cập nhật trạng thái lead...). Biên lãi và số lần mua lại lấy từ 💼 Kinh doanh.
+
+Nâng cấp thêm:
+- **Chỉ số mới**: tỉ lệ hiện ở vị trí số 1, **thị phần hiển thị so với đối thủ** (từ thông tin đấu giá), **lượt tìm tên thương hiệu** (độ nhận biết), **% chi phí cho từ khóa thương hiệu**, số trang mỗi lượt, **khách quay lại web**, **tỉ lệ nghe máy**, **tỉ lệ chốt của khách kỳ này**, **chi phí mỗi khách mọi kênh**. Nhập tên thương hiệu ở tab 🎯 Mục tiêu.
+- **⚡ Biến động bất thường**: tuần gần nhất (đến hết hôm qua) lệch mạnh so với 7 tuần trước (≥ 2 độ lệch chuẩn) → gắn nhãn trên thẻ và liệt kê đầu trang; dao động bình thường thì không báo.
+- **🏁 So với ngành**: thẻ CPC, CTR, tỉ lệ ra khách, CPL, tỉ lệ chốt, click ảo hiện trung vị các khách cùng ngành trong agency (cần ≥ 3 khách, không lộ số riêng của ai).
+- **🧩 Theo chiến dịch / thiết bị / kênh**: bảng đủ chỉ số cho từng phần, tô xanh/đỏ chỗ lệch ≥ 30% so với trung bình, gợi ý giảm/tăng ngân sách; cảnh báo khi phần lớn khách chưa gắn được nguồn.
+- **👔 Điều hành → 📐 Chỉ số mọi khách**: ma trận điểm sức khỏe + 9 chỉ số cốt lõi của mọi khách, khách yếu nhất lên đầu.
+- **Cổng khách hàng** hiện các chỉ số ghim (30 ngày, so với 30 ngày trước, có mục tiêu).
 
 ## 4. Cách chấm điểm click ảo
 

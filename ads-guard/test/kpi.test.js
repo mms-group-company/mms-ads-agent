@@ -201,3 +201,100 @@ test('trang /kpi, API, file Excel và phân quyền', async () => {
   const me = await (await call(viewer, '/api/me')).json();
   assert.equal(me.pages['/kpi'], true);
 });
+
+// ---------- Nâng cấp: chỉ số mới, bất thường, chia nhỏ, so ngành, ma trận agency, cổng khách ----------
+test('chỉ số mới: vị trí số 1, thị phần đối thủ, thương hiệu, khách quay lại, nghe máy, chốt theo nhóm, CPL mọi kênh', () => {
+  const { db, settings, business } = fresh();
+  seed(db);
+  const k = makeKpi({ db, settings, business });
+  // thương hiệu: Search Console + cụm từ tìm kiếm
+  const gq = db.prepare('INSERT INTO gsc_query_daily VALUES (?,?,?,?,?)');
+  gq.run(day(2), 'nha khoa bình minh', 10, 300, 1.2); gq.run(day(2), 'NhaKhoaBinhMinh quận 3', 2, 50, 1.5); gq.run(day(2), 'niềng răng giá rẻ', 5, 900, 8);
+  const st = db.prepare('INSERT INTO search_terms_daily VALUES (?,?,?,?,?,?,?,?,?,?)');
+  st.run(day(2), 'nha khoa binh minh', 'A', 'Search A', 'g', 'G', 100, 20, 400_000, 2); st.run(day(2), 'niềng răng', 'A', 'Search A', 'g', 'G', 100, 20, 1_600_000, 1);
+  // đấu giá: mình 40%, 2 đối thủ 30% + 30%
+  const ai = db.prepare("INSERT INTO auction_insights VALUES (?,?,'',?,?,0,0,0,0,0,0)");
+  ai.run(day(40), day(10), '__me__', 0.4); ai.run(day(40), day(10), 'a.vn', 0.3); ai.run(day(40), day(10), 'b.vn', 0.3);
+  // khách quay lại: 30 người, 6 người vào 2 lần
+  const ses = db.prepare('INSERT INTO sessions (id, visitor_id, started_at, pageviews, webdriver, fraud_score) VALUES (?,?,?,?,0,0)');
+  for (let i = 0; i < 30; i++) { ses.run('v' + i, 'u' + i, NOW - (i + 1) * 3600_000, 2); if (i < 6) ses.run('w' + i, 'u' + i, NOW - (i + 2) * 3600_000, 4); }
+  // cuộc gọi: 4 cuộc, 1 nhỡ
+  const ca = db.prepare('INSERT INTO calls (ext_id, started_at, duration, status) VALUES (?,?,?,?)');
+  ['answered', 'answered', 'short', 'missed'].forEach((x, i) => ca.run('c' + i, NOW - (i + 1) * D, 30, x));
+  // Facebook tốn thêm 3 triệu
+  db.exec('CREATE TABLE IF NOT EXISTS channel_daily (date TEXT, channel TEXT, campaign TEXT, spend REAL, impressions INTEGER, clicks INTEGER, leads REAL, source TEXT)');
+  db.prepare("INSERT INTO channel_daily VALUES (?, 'facebook', 'FB', 3000000, 0, 0, 0, 'csv')").run(day(3));
+  assert.throws(() => k.saveCfg({ target: { id: 'brand_impr', min: -2 } }), /không âm/);
+  k.saveCfg({ brand: 'Nha Khoa Bình Minh, nhakhoabinhminh, x' });
+  assert.deepEqual(k.cfg().brand, ['nha khoa binh minh', 'nhakhoabinhminh'], 'bỏ dấu, bỏ từ quá ngắn');
+  const v = Object.fromEntries(k.board(R30(), { trend: false }).items.map((x) => [x.id, x]));
+  assert.equal(v.abs_top_is.value, 0.2);
+  assert.equal(v.sov.value, 0.4);
+  assert.equal(v.brand_impr.value, 350);
+  assert.equal(v.brand_cost.value, 0.2);
+  assert.equal(v.returning.value, 6 / 30);
+  assert.equal(v.pages_per.value, (30 * 2 + 6 * 4) / 36);
+  assert.equal(v.call_answer.value, 0.75);
+  assert.equal(v.cohort_close.value, 6 / 30);
+  assert.equal(v.blended_cpl.value, 15_000_000 / 30);
+  // chưa nhập thương hiệu → hướng dẫn
+  k.saveCfg({ brand: '' });
+  const v2 = Object.fromEntries(k.board(R30(), { trend: false }).items.map((x) => [x.id, x]));
+  assert.equal(v2.brand_impr.value, null); assert.match(v2.brand_impr.need, /tên thương hiệu/);
+});
+
+test('biến động bất thường: tuần gần nhất lệch mạnh so với 7 tuần trước', () => {
+  const { db, settings, business } = fresh();
+  const ad = db.prepare('INSERT INTO ads_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+  for (let i = 0; i < 70; i++) ad.run(day(i), 'A', 'A', 'SEARCH', 'ENABLED', 1000 + (i % 3) * 20, i < 7 ? 100 : 50 + (i % 4), 500_000, 0, 0, 0, 0);
+  const k = makeKpi({ db, settings, business });
+  const b = k.board(makeRange(day(6), day(0)));
+  const clicks = b.items.find((x) => x.id === 'clicks'), imp = b.items.find((x) => x.id === 'impressions'), cpc = b.items.find((x) => x.id === 'cpc');
+  assert.equal(clicks.signal, 'up'); assert.equal(clicks.signalBad, false);
+  assert.equal(imp.signal, 'normal');
+  assert.equal(cpc.signal, 'down'); assert.equal(cpc.signalBad, false, 'giá click giảm là tốt');
+  assert.ok(b.unusual.some((u) => u.id === 'clicks'));
+});
+
+test('chia theo chiến dịch / thiết bị / kênh: tô màu chỗ lệch, gợi ý việc làm', () => {
+  const { db, settings, business } = fresh();
+  const ad = db.prepare('INSERT INTO ads_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+  const dev = db.prepare('INSERT INTO ads_device_daily VALUES (?,?,?,?,?,?,?,?)');
+  const ld = db.prepare("INSERT INTO leads (created_at, quality, status, gclid, utm_campaign, session_id, value, won_at) VALUES (?, 'ok', ?, ?, ?, ?, ?, ?)");
+  const ses = db.prepare('INSERT INTO sessions (id, gclid, device, started_at, webdriver, fraud_score) VALUES (?,?,?,?,0,0)');
+  for (let i = 1; i <= 20; i++) {
+    ad.run(day(i), 'R', 'Rẻ', 'SEARCH', 'ENABLED', 1000, 50, 500_000, 0, 0, 0, 0);
+    ad.run(day(i), 'D', 'Đắt', 'SEARCH', 'ENABLED', 1000, 50, 500_000, 0, 0, 0, 0);
+    ad.run(day(i), 'Z', 'Không ra khách', 'DISPLAY', 'ENABLED', 5000, 20, 200_000, 0, 0, 0, 0);
+    dev.run(day(i), 'R', 'Rẻ', 'MOBILE', 800, 40, 400_000, 0); dev.run(day(i), 'R', 'Rẻ', 'DESKTOP', 200, 10, 100_000, 0);
+  }
+  db.prepare('INSERT INTO ads_is_daily VALUES (?,?,?,?,?,?,?,?)').run(day(2), 'R', 1000, 0.5, 0.1, 0.3, 0.4, 0.1);
+  for (let i = 0; i < 40; i++) { const t = NOW - (i % 20 + 1) * D, g = 'g' + i; ses.run('s' + i, g, i % 4 ? 'mobile' : 'desktop', t); ld.run(t, i < 4 ? 'won' : 'new', g, i < 36 ? 'Rẻ' : 'Đắt', 's' + i, i < 4 ? 3_000_000 : 0, i < 4 ? t : null); }
+  ld.run(NOW - D, 'new', null, null, null, 0, null); // khách tự nhiên
+  const k = makeKpi({ db, settings, business });
+  const c = k.breakdown(makeRange(day(20), day(0)), 'campaign');
+  const by = Object.fromEntries(c.rows.map((r) => [r.name, r]));
+  assert.equal(by['Rẻ'].leads, 36); assert.equal(by['Đắt'].leads, 4);
+  assert.equal(by['Rẻ'].flags.cpl, 'good'); assert.equal(by['Đắt'].flags.cpl, 'bad'); assert.equal(by['Không ra khách'].flags.cpl, 'bad');
+  assert.equal(by['Rẻ'].lost_budget, 0.3);
+  assert.ok(by['Không qua Google Ads / không rõ chiến dịch'].other);
+  assert.equal(c.total.leads, 41);
+  assert.ok(c.notes.some((n) => /Không ra khách.*chưa ra khách nào/.test(n.text)));
+  assert.ok(c.notes.some((n) => /Rẻ.*nên tăng ngân sách/.test(n.text)));
+  const d = k.breakdown(makeRange(day(20), day(0)), 'device');
+  const dv = Object.fromEntries(d.rows.map((r) => [r.name, r]));
+  assert.equal(dv['Điện thoại'].leads, 30); assert.equal(dv['Máy tính'].leads, 10);
+  assert.equal(dv['Điện thoại'].spend, 8_000_000);
+  assert.throws(() => k.breakdown(R30(), 'xyz'), /không hợp lệ/);
+  assert.match(k.breakdown(R30(), 'channel').note, /Chưa bật/);
+});
+
+test('so với ngành: gắn trung vị vào thẻ chỉ số', () => {
+  const { db, settings, business } = fresh();
+  seed(db);
+  const k = makeKpi({ db, settings, business });
+  const b = k.board(R30(), { trend: false, bench: { industryLabel: 'Nha khoa', metrics: { cpl: { median: 300_000, p25: 250_000, p75: 400_000, n: 4, scope: 'industry', verdict: 'bad-ish' }, ctr: { median: null } } } });
+  const cpl = b.items.find((x) => x.id === 'cpl');
+  assert.equal(cpl.bench.text, '300.000 ₫'); assert.equal(cpl.bench.label, 'ngành Nha khoa'); assert.equal(cpl.bench.verdict, 'bad-ish');
+  assert.equal(b.items.find((x) => x.id === 'ctr').bench, undefined);
+});
