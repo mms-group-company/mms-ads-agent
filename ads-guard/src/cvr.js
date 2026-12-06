@@ -50,7 +50,10 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
         (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL) ad,
         (COALESCE(s.max_scroll,0) >= 50 OR COALESCE(s.duration_ms,0) >= 30000) eng,
         EXISTS (SELECT 1 FROM page_events e WHERE e.sid = s.id AND e.name IN ('form_start', 'widget')) OR EXISTS (SELECT 1 FROM conversions c WHERE c.session_id = s.id) act,
-        EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.${LEAD_OK}) lead
+        EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.${LEAD_OK}) lead,
+        EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND (l.quality IN ('spam','dup') OR l.status = 'junk')) junk,
+        EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.status = 'won') won,
+        COALESCE((SELECT SUM(l.value) FROM leads l WHERE l.session_id = s.id AND l.status = 'won'), 0) rev
       FROM sessions s WHERE s.started_at >= ? AND s.started_at < ? AND s.webdriver = 0 AND s.fraud_score < ?`).all(R.since, R.until + 1, config.fraudThreshold)
       // phễu luôn giảm dần: ra khách (kể cả gọi điện/Zalo không qua form) thì coi như đã tương tác và đã xem kỹ
       .map((x) => ({ ...x, act: x.act || x.lead, eng: x.eng || x.act || x.lead }));
@@ -97,6 +100,7 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
     else if (devGap != null && devGap > 1.4) add({ kind: 'device', title: 'Nâng tỉ lệ ra khách trên máy tính', detail: `Máy tính ${pc(desk.r_total)} so với điện thoại ${pc(mob.r_total)}.`, extra: desk.visit * (mob.r_total * 0.85 - desk.r_total), how: 'Trên máy tính thêm form ngay màn hình đầu, số điện thoại lớn ở góc trên, nút chat.', link: '/convert#ban-do' });
 
     // 3. Trang đích: ưu tiên trang nhiều lượt vào mà tỉ lệ ra khách thấp hơn trung bình
+    const anySales = !!db.prepare("SELECT 1 FROM leads WHERE status IN ('won','lost') LIMIT 1").get();
     const byPage = new Map();
     for (const x of pool) { const k = pathOf(x.landing_url); if (!byPage.has(k)) byPage.set(k, []); byPage.get(k).push(x); }
     const avg = r.total || 0, costPerVisit = cost.c && ad.length ? cost.c / ad.length : null;
@@ -105,10 +109,25 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
       const extra = xs.length >= 30 && rr.total != null && rr.total < avg ? xs.length * (avg - rr.total) : 0;
       // bước yếu nhất của trang so với trung bình
       const weak = [['eng', r.eng], ['act', r.act], ['lead', r.lead]].map(([k, a]) => [k, rr[k] != null && a ? rr[k] / a : null]).filter((x) => x[1] != null).sort((p, q) => p[1] - q[1])[0];
-      return { page, visits: xs.length, ad: adN, ...cc, eng: rr.eng, act: rr.act, leadRate: rr.lead, rate: rr.total, spend, cpl: spend && cc.lead ? spend / cc.lead : null, extra: Math.round(extra * scale * 10) / 10, weakStep: weak && weak[1] < 0.8 ? weak[0] : null };
+      // chất lượng khách của trang: rác bao nhiêu, chốt bao nhiêu, doanh thu mỗi lượt vào
+      const junk = xs.filter((x) => x.junk).length, won = xs.filter((x) => x.won).length, rev = xs.reduce((a, x) => a + (x.rev || 0), 0);
+      const spamRate = div(junk, junk + cc.lead), close = div(won, cc.lead);
+      const quality = cc.lead + junk >= 5 && spamRate >= 0.4 ? 'spam' : anySales && cc.lead >= 10 && !won ? 'nowon' : null;
+      return { page, visits: xs.length, ad: adN, ...cc, eng: rr.eng, act: rr.act, leadRate: rr.lead, rate: rr.total, spend, cpl: spend && cc.lead ? spend / cc.lead : null, extra: Math.round(extra * scale * 10) / 10, weakStep: weak && weak[1] < 0.8 ? weak[0] : null,
+        junk, spamRate, won, close: anySales ? close : null, rpv: anySales ? rev / xs.length : null, roas: spend && anySales ? rev / spend : null, quality };
     }).sort((a, b) => b.extra - a.extra || b.visits - a.visits).slice(0, 15);
     const STEP_FIX = { eng: 'khách thoát sớm — sửa phần đầu trang / tốc độ', act: 'khách đọc nhưng không bấm — thêm nút gọi/Zalo, ưu đãi', lead: 'khách bỏ dở form — rút gọn form' };
     for (const p of pages.filter((x) => x.extra > 0).slice(0, 3)) add({ kind: 'page', title: `Sửa trang ${p.page}`, detail: `${p.visits} lượt vào, ra khách ${pc(p.rate)} (trung bình ${pc(avg)})${p.weakStep ? `; yếu nhất: ${STEP_FIX[p.weakStep]}` : ''}.`, extra: p.extra / scale, how: 'Chấm điểm trang bằng AI và chạy A/B ở 📈 Chuyển đổi → Trang đích AI / A/B.', link: '/convert#trang-dich' });
+
+    // 3b. Trang × thiết bị: trang nào kém riêng trên điện thoại
+    const devPages = [...byPage.entries()].map(([page, xs]) => {
+      const m = xs.filter((x) => x.device === 'mobile'), d = xs.filter((x) => x.device === 'desktop');
+      const mr = div(m.filter((x) => x.lead).length, m.length), dr = div(d.filter((x) => x.lead).length, d.length);
+      return { page, mobile: m.length, desktop: d.length, mRate: mr, dRate: dr, gap: mr != null && dr ? mr / dr : null };
+    }).filter((x) => x.mobile >= 30 && x.desktop >= 30).sort((a, b) => b.mobile + b.desktop - a.mobile - a.desktop).slice(0, 10);
+    if (!(devGap != null && devGap < 0.7)) for (const x of devPages.filter((y) => y.gap != null && y.gap < 0.5).slice(0, 2))
+      add({ kind: 'devpage', title: `Sửa trang ${x.page} trên điện thoại`, detail: `Trên điện thoại ra khách ${pc(x.mRate)}, máy tính ${pc(x.dRate)} (${x.mobile} lượt vào bằng điện thoại).`,
+        extra: x.mobile * (x.dRate * 0.85 - x.mRate), how: 'Mở trang này trên điện thoại: kiểm tra nút gọi/Zalo có bị che, form có quá dài, ảnh có làm trang tải chậm. Xem bản đồ click lọc theo điện thoại.', link: '/convert#ban-do' });
 
     // 4. Kênh liên hệ: form / gọi / Zalo / nhập tay — kênh nào chốt tốt
     const SRC = { web: 'Form website', call: 'Gọi điện', zalo: 'Zalo', other: 'Nhập tay / khác' };
@@ -195,6 +214,11 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
     if (ab) add({ kind: 'assist', title: `Dẫn khách tới trang ${ab.page}`, detail: `Khách có xem ${ab.page} ra khách ${pc(ab.rateWith)}, gấp ${nf(ab.lift, 1)} lần khách không xem (${pc(ab.rateWithout)}) — nhưng chỉ ${pc(ab.share)} lượt vào ghé trang này.`,
       extra: (assist.total - ab.n) * (ab.rateWith - ab.rateWithout) * 0.1, how: 'Thêm liên kết / nút nổi bật tới trang này từ trang đích (ví dụ "Xem bảng giá", "Xem ca thực tế"), hoặc đưa nội dung chính của trang này vào trang đích.', link: '/convert#trang-dich' });
 
+    // 18. Xu hướng 8 tuần (tuần kết thúc ở ngày cuối của khoảng đang xem)
+    const trend = trendOf(R);
+    // 19. Thử nghiệm A/B cần chạy bao lâu
+    const planner = planOf(R, c, r, pages);
+
     // 15. Nguồn truy cập & khách mới / quay lại
     const sources = sourcesOf(rows);
 
@@ -209,11 +233,35 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
       range: { from: R.from, to: R.to, days: R.days }, basis: label, cpl, totals: c, rates: r, prevRates: rp,
       funnel, leak: leak ? { key: leak.key, name: leak.name, rate: leak.rate } : null,
       devices, devGap, pages, contact, widget, contactNote, intents, intentCpa: tcpa, hours, days, blocks, journey,
-      load, assist, sources, changes: changes(),
+      load, assist, sources, devPages, trend, planner, changes: changes(),
       depth, match: { ready: match.ready, rows: match.rows, tagged: match.tagged }, speed, signal, pacing,
       opportunities: opps.slice(0, 10), totalExtra, hasData: c.visit > 0,
     };
   }
+  // ---------- 18. Xu hướng 8 tuần ----------
+  function trendOf(R) {
+    const end = R.until + 1, since = end - 56 * DAY;
+    const xs = sessions({ since, until: end - 1 }), pool = xs.filter((x) => x.ad).length >= 100 ? xs.filter((x) => x.ad) : xs;
+    const weeks = Array.from({ length: 8 }, (_, i) => { const a = since + i * 7 * DAY; return { from: new Date(a + 7 * 3600_000).toISOString().slice(0, 10), to: new Date(a + 7 * DAY - 1 + 7 * 3600_000).toISOString().slice(0, 10), rows: [] }; });
+    for (const x of pool) { const i = Math.floor((x.started_at - since) / (7 * DAY)); if (i >= 0 && i < 8) weeks[i].rows.push(x); }
+    const out = weeks.map((w) => { const cc = count(w.rows), rr = rates(cc); return { from: w.from, to: w.to, ...cc, eng: rr.eng, act: rr.act, leadStep: rr.lead, rate: rr.total }; });
+    // xu hướng: 4 tuần gần nhất so với 4 tuần trước (kiểm định)
+    const sum = (a) => a.reduce((s2, w) => ({ v: s2.v + w.visit, l: s2.l + w.lead }), { v: 0, l: 0 }), A = sum(out.slice(4)), B = sum(out.slice(0, 4));
+    const z = zTest(A.l, A.v, B.l, B.v);
+    return { weeks: out, dir: z == null ? null : z >= 1.96 ? 'up' : z <= -1.96 ? 'down' : 'flat', recent: div(A.l, A.v), before: div(B.l, B.v) };
+  }
+
+  // ---------- 19. Thử nghiệm A/B cần bao nhiêu ngày ----------
+  // Cỡ mẫu mỗi phiên bản (độ tin cậy 95%, khả năng phát hiện 80%): n ≈ 7,85 × [p₁(1−p₁) + p₂(1−p₂)] ÷ (p₂ − p₁)²
+  function planOf(R, c, r, pages) {
+    const need = (p, lift) => { const p2 = p * (1 + lift); return p > 0 && p2 < 1 ? Math.ceil((7.85 * (p * (1 - p) + p2 * (1 - p2))) / (p2 - p) ** 2) : null; };
+    const row = (name, visits, p) => { const daily = visits / Math.max(1, R.days);
+      return { name, daily: Math.round(daily * 10) / 10, rate: p, lifts: [0.1, 0.2, 0.3, 0.5].map((L) => { const n = p ? need(p, L) : null, d = n && daily ? Math.ceil((2 * n) / daily) : null; return { lift: L, perVariant: n, days: d && d <= 365 ? d : null }; }) }; };
+    const rows = [row('Cả website', c.visit, r.total)];
+    for (const p of pages.filter((x) => x.visits >= 50 && x.rate).sort((a, b) => b.visits - a.visits).slice(0, 5)) rows.push(row(p.page, p.visits, p.rate));
+    return { rows };
+  }
+
   // ---------- 13. Tốc độ tải ----------
   function loadOf(pool) {
     const xs = pool.filter((x) => x.lm > 0), B = [[0, 2500, 'Dưới 2,5 giây (nhanh)'], [2500, 4000, '2,5 – 4 giây'], [4000, 1e9, 'Trên 4 giây (chậm)']];
@@ -413,5 +461,23 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
     const scored = checks.filter((x) => x.status !== 'na');
     return { checks, score: scored.length ? Math.round((scored.reduce((a, x) => a + (x.status === 'ok' ? 1 : x.status === 'warn' ? 0.5 : 0), 0) / scored.length) * 100) : null };
   }
-  return { report, changes, addChange, delChange, alertCheck };
+  // ---------- 20. Bản tin tối ưu chuyển đổi hằng tuần (thứ Hai) ----------
+  function weekly(now = Date.now()) {
+    const d = (n) => new Date(now + 7 * 3600_000 - n * DAY).toISOString().slice(0, 10);
+    const R = { from: d(28), to: d(1), since: Date.parse(d(28) + 'T00:00:00+07:00'), until: Date.parse(d(1) + 'T00:00:00+07:00') + DAY - 1, days: 28 };
+    const rp = report(R);
+    if (!rp.hasData) return null;
+    const lines = [`🔬 Tối ưu chuyển đổi — tuần mới`, `Tỉ lệ ra khách 4 tuần qua: ${pc(rp.rates.total)}${rp.trend.dir === 'up' ? ' (đang tăng thật ▲)' : rp.trend.dir === 'down' ? ' (đang giảm thật ▼)' : ''}.`];
+    if (rp.opportunities.length) {
+      lines.push('', `3 việc nên làm tuần này (tổng ~${nf(rp.totalExtra, 1)} khách/tháng nếu làm hết):`);
+      rp.opportunities.slice(0, 3).forEach((o, i) => lines.push(`${i + 1}. ${o.title} → +${nf(o.extra, 1)} khách/tháng`));
+    }
+    const done = rp.changes.filter((c2) => (c2.verdict === 'up' || c2.verdict === 'down') && c2.date >= d(42)).slice(0, 3);
+    if (done.length) { lines.push('', 'Kết quả các lần sửa trang:'); for (const c2 of done) lines.push(`${c2.verdict === 'up' ? '✅' : '❌'} ${c2.note} (${c2.page === '*' ? 'cả web' : c2.page}): ${pc(c2.before.rate)} → ${pc(c2.after.rate)}`); }
+    if (rp.speed.loss) lines.push('', `📞 Gọi lại chậm: ước mất ~${nf(rp.speed.loss.orders, 1)} đơn/tháng${rp.speed.loss.money ? ` (≈ ${money(rp.speed.loss.money)})` : ''}.`);
+    const bad = rp.signal.checks.filter((x) => x.status === 'bad').map((x) => x.name);
+    if (bad.length) lines.push('', `📡 Tín hiệu cho Google cần sửa: ${bad.join('; ')}.`);
+    return lines.length > 2 ? lines.join('\n') : null;
+  }
+  return { report, changes, addChange, delChange, alertCheck, weekly };
 }

@@ -100,6 +100,9 @@ const M = [
   { id: 'slow_load', g: 'engage', label: 'Lượt vào tải chậm (trên 4 giây)', fmt: 'pct', lower: true, src: 'speed', def: { max: 0.2 },
     what: 'Phần trăm lượt vào phải chờ trên 4 giây mới thấy nội dung chính.', formula: 'Lượt vào có LCP > 4 giây ÷ Lượt vào đo được tốc độ',
     good: 'Dưới 10% là tốt.', improve: 'Ưu tiên tăng tốc trang đích nhiều lượt vào nhất, nhất là trên điện thoại.' },
+  { id: 'cost_per_read', g: 'engage', label: 'Chi phí mỗi lượt xem kỹ', fmt: 'money', lower: true, src: 'site',
+    what: 'Tiền quảng cáo bỏ ra cho mỗi lượt vào từ quảng cáo mà khách thật sự đọc trang (cuộn quá nửa hoặc ở lại ≥ 30 giây).', formula: 'Chi phí Google Ads ÷ Lượt vào từ quảng cáo có xem kỹ',
+    good: 'Càng thấp càng tốt; tăng mạnh mà giá click không tăng = từ khóa / vị trí mang về người không quan tâm.', improve: 'Loại từ khóa "tìm hiểu / tìm việc", khớp tiêu đề quảng cáo với nội dung đầu trang.' },
   { id: 'mobile_share', g: 'engage', label: 'Tỉ lệ khách dùng điện thoại', fmt: 'pct', lower: null, src: 'site',
     what: 'Phần trăm lượt vào từ điện thoại.', formula: 'Lượt vào bằng điện thoại ÷ Lượt vào web', good: 'Chỉ để theo dõi — cao thì trang phải đẹp và nhanh trên điện thoại.', improve: 'Kiểm tra trang trên điện thoại, nút gọi/Zalo dễ bấm.' },
   { id: 'invalid_rate', g: 'engage', label: 'Click không hợp lệ (Google trả lại)', fmt: 'pct', lower: true, src: 'ads', def: { max: 0.1 },
@@ -176,6 +179,9 @@ const M = [
     what: 'Trung bình bao nhiêu ngày từ lúc có lead đến lúc chốt đơn.', formula: 'Trung bình (ngày chốt − ngày có lead)', good: 'Dùng để biết phải đợi bao lâu mới đánh giá được chiến dịch.', improve: 'Chăm sóc lại theo lịch (trang Lead).' },
 
   // ---- Doanh thu & lợi nhuận ----
+  { id: 'rpv', g: 'money', label: 'Doanh thu mỗi lượt vào web', fmt: 'money', lower: false, src: 'sales',
+    what: 'Mỗi lượt vào website mang lại bao nhiêu tiền doanh thu (từ đơn đã chốt) — chỉ số gộp cả tỉ lệ ra khách, tỉ lệ chốt và giá trị đơn.', formula: 'Doanh thu đơn chốt ÷ Lượt vào web',
+    good: 'Cao hơn chi phí mỗi click là có lời trước chi phí khác.', improve: 'So doanh thu/lượt vào giữa các trang ở 🔬 Tối ưu chuyển đổi → Trang đích để dồn quảng cáo vào trang mang tiền về.' },
   { id: 'revenue', g: 'money', label: 'Doanh thu từ khách tiềm năng', fmt: 'money', lower: false, src: 'sales', goal: 'revenue',
     what: 'Tổng giá trị các đơn chốt trong kỳ.', formula: 'Tổng giá trị đơn "Đã chốt"', good: 'Theo mục tiêu tháng.', improve: 'Nhập giá trị đơn khi chốt, hoặc nối file đơn hàng (Cài đặt → Doanh thu).' },
   { id: 'spend', g: 'money', label: 'Chi phí quảng cáo Google', fmt: 'money', lower: null, src: 'ads', goal: 'spend',
@@ -317,6 +323,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       FROM conversions WHERE created_at >= ? AND created_at < ? AND gclid IS NOT NULL AND uploaded_to_ads IN (1, 2)`).get(start, end);
     const cr = db.prepare(`SELECT COALESCE(SUM(COALESCE(max_scroll,0) >= 50 OR COALESCE(duration_ms,0) >= 30000),0) eng,
         COALESCE(SUM(EXISTS (SELECT 1 FROM page_events e WHERE e.sid = s.id AND e.name IN ('form_start', 'widget')) OR EXISTS (SELECT 1 FROM conversions c WHERE c.session_id = s.id) OR EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id)),0) act,
+        COALESCE(SUM((gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL) AND (COALESCE(max_scroll,0) >= 50 OR COALESCE(duration_ms,0) >= 30000)),0) adeng,
         COALESCE(SUM(device = 'mobile'),0) mv, COALESCE(SUM(device = 'desktop'),0) dv,
         COALESCE(SUM(device = 'mobile' AND EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.${LEAD_OK})),0) ml,
         COALESCE(SUM(device = 'desktop' AND EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.${LEAD_OK})),0) dl
@@ -404,6 +411,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       upload_err: r.up.n >= 5 ? r.up.err / r.up.n : null,
       untracked: r.cz.n >= 5 ? r.cz.un / r.cz.n : null, won_upload: r.wu.n >= 3 ? r.wu.ok / r.wu.n : null,
       lcp_ms: r.sp.length >= 20 ? r.sp[Math.floor((r.sp.length - 1) / 2)] : null, slow_load: r.sp.length >= 20 ? r.sp.filter((m) => m > 4000).length / r.sp.length : null,
+      cost_per_read: hasAds && r.cr.adeng >= 20 ? a.cost / r.cr.adeng : null, rpv: anySales && hasSite ? w.revenue / r.site.v : null,
       conv_volume: hasAds ? (a.conv * 30) / Math.max(1, R.days) : null,
       ...(snap || {}),
     };
@@ -641,6 +649,13 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       db.prepare('INSERT OR REPLACE INTO alerts_sent (key, at) VALUES (?, ?)').run(`cro-alert|${today}`, now);
       if (cro) { const url = dashUrl(); await telegram.send(cro.text + `\nNên xem: phễu, tốc độ tải, trang đích vừa sửa.` + (url ? `\n\nXem: ${url}/kpi#cro` : '')); }
     }
+    // Bản tin tối ưu chuyển đổi: sáng thứ Hai
+    const wkey = `cro-week|${today}`;
+    if (new Date(now + 7 * 3600_000).getUTCDay() === 1 && !db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(wkey)) {
+      db.prepare('INSERT OR REPLACE INTO alerts_sent (key, at) VALUES (?, ?)').run(wkey, now);
+      let w = null; try { w = cvr.weekly(now); } catch { w = null; }
+      if (w) { const url = dashUrl(); await telegram.send(w + (url ? `\n\nXem: ${url}/kpi#cro` : '')); }
+    }
     if (db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key)) return cro ? { sent: true, cro: true } : null;
     const R = makeRange(vnDate(now - 7 * DAY), vnDate(now - DAY));
     const d = board(R, { trend: false, now });
@@ -654,5 +669,5 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     return { sent: true, bad: bad.length };
   }
 
-  return { cfg, saveCfg, board, breakdown, cro: (R) => cvr.report(R), croChanges: cvr.changes, addCroChange: cvr.addChange, delCroChange: cvr.delChange, croAlert: cvr.alertCheck, glossary, csv, tick, values, drivers, pinnedSummary };
+  return { cfg, saveCfg, board, breakdown, cro: (R) => cvr.report(R), croChanges: cvr.changes, addCroChange: cvr.addChange, delCroChange: cvr.delChange, croAlert: cvr.alertCheck, croWeekly: cvr.weekly, glossary, csv, tick, values, drivers, pinnedSummary };
 }

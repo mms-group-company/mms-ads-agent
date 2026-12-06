@@ -242,3 +242,42 @@ test('cảnh báo tỉ lệ ra khách giảm thật', () => {
   assert.match(a.text, /giảm \d+%/);
   assert.match(a.text, /Bước rơi nhiều nhất/);
 });
+
+test('chất lượng khách theo trang, trang × thiết bị, xu hướng 8 tuần, thời gian thử nghiệm, bản tin tuần', () => {
+  const db = openDb(':memory:'), settings = makeSettings(db);
+  const ses = db.prepare('INSERT INTO sessions (id, visitor_id, gclid, landing_url, device, started_at, max_scroll, duration_ms, webdriver, fraud_score) VALUES (?,?,?,?,?,?,80,40000,0,0)');
+  const ld = db.prepare('INSERT INTO leads (session_id, created_at, quality, status, value) VALUES (?,?,?,?,?)');
+  let n = 0;
+  // 56 ngày, 20 lượt/ngày. /a: ra khách tốt, chốt được; /b: nhiều khách rác; /c: điện thoại kém hẳn máy tính
+  for (let i = 1; i <= 56; i++) for (let k = 0; k < 20; k++) {
+    const id = 'w' + n++, t = startOf(day(i)) + 9 * 3600_000 + k * 60_000, pg = ['a', 'b', 'c'][k % 3], mob = k % 2 === 0;
+    ses.run(id, 'v' + id, 'g' + id, 'https://nk.vn/' + pg, mob ? 'mobile' : 'desktop', t);
+    const lead = pg === 'c' ? (mob ? (i % 10 === 0 && k < 2) : i % 2 === 0) : k % 6 < 2;
+    if (lead) ld.run(id, t + 1000, 'ok', pg === 'a' && i % 3 === 0 ? 'won' : 'contacted', pg === 'a' && i % 3 === 0 ? 3_000_000 : 0);
+    if (pg === 'b' && k % 2 === 1) ld.run(id, t + 2000, 'spam', 'new', 0);
+  }
+  db.prepare("INSERT INTO ads_daily VALUES (?, 'A', 'A', 'SEARCH', 'ENABLED', 5000, 300, 3000000, 10, 0, 0, 0)").run(day(3));
+  db.exec("UPDATE leads SET won_at = created_at + 3600000 WHERE status = 'won'");
+  const k = makeKpi({ db, settings });
+  const r = k.cro(makeRange(day(28), day(1)));
+  const P = Object.fromEntries(r.pages.map((p) => [p.page, p]));
+  assert.equal(P['/b'].quality, 'spam');
+  assert.ok(P['/a'].close > 0 && P['/a'].rpv > 0);
+  assert.equal(P['/b'].rpv, 0);
+  const c = r.devPages.find((x) => x.page === '/c');
+  assert.ok(c && c.gap < 0.5, 'trang /c kém trên điện thoại');
+  assert.ok(r.opportunities.some((o) => o.kind === 'devpage' && o.title.includes('/c')));
+  assert.equal(r.trend.weeks.length, 8);
+  assert.equal(r.trend.weeks.reduce((a, w) => a + w.visit, 0), 56 * 20);
+  assert.equal(r.trend.dir, 'flat');
+  const site = r.planner.rows[0];
+  assert.equal(site.name, 'Cả website');
+  assert.ok(site.lifts[0].perVariant > site.lifts[3].perVariant, 'thay đổi nhỏ cần nhiều lượt hơn');
+  assert.ok(site.lifts[3].days > 0);
+  const w = k.croWeekly(Date.now());
+  assert.match(w, /Tối ưu chuyển đổi — tuần mới/);
+  assert.match(w, /việc nên làm tuần này/);
+  const v = k.values(makeRange(day(28), day(1))).v;
+  assert.ok(v.rpv > 0);
+  assert.equal(Math.round(v.cost_per_read), Math.round(3_000_000 / (28 * 20)));
+});

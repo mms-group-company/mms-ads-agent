@@ -403,7 +403,7 @@ Nhân viên **ghi giờ** ở trang 📋 Việc cần làm (nút ⏱ Ghi giờ �
 
 ## 3u. 📐 Chỉ số Digital Marketing (theo từng khách)
 
-Nút **📐 Chỉ số** (70 chỉ số) trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
+Nút **📐 Chỉ số** (72 chỉ số) trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
 
 - **📊 Bảng chỉ số**: gần 50 chỉ số chia theo phễu — **Tiếp cận** (hiển thị, CPM, tỉ lệ hiển thị, mất do ngân sách / thứ hạng, SEO), **Thu hút** (CTR, CPC, lượt vào web, click về tới web, thoát nhanh, tương tác GA4, click ảo), **Chuyển đổi** (khách, tỉ lệ ra khách, CPL, Google đếm so với khách thật, lead rác, điền form), **Bán hàng** (thời gian gọi lại, % gọi trong 15 phút, tỉ lệ chốt, chi phí/đơn, giá trị đơn, số ngày chốt), **Doanh thu & lợi nhuận** (ROAS, POAS, lãi sau quảng cáo, MER mọi kênh, LTV, LTV ÷ CAC), **Sức khỏe kỹ thuật** (website hoạt động, tốc độ, quảng cáo bị từ chối, link lỗi, lỗi gửi chuyển đổi). Mỗi thẻ có: số kỳ này, ▲▼ so kỳ trước (xanh = tốt hơn), mục tiêu, đường xu hướng 8 tuần, nút ⓘ giải thích. **Điểm sức khỏe marketing** (0–100) và danh sách **Cần chú ý**.
 - **🌳 Vì sao tăng / giảm**: tách kết quả thành các chỉ số tạo nên nó (Khách = Hiển thị × CTR × Tỉ lệ ra khách; Chi phí/khách = Giá click ÷ Tỉ lệ ra khách; Doanh thu = Khách × Tỉ lệ chốt × Giá trị đơn) để biết nguyên nhân chính và việc nên làm.
@@ -443,6 +443,13 @@ Nâng cấp thêm:
   - **📝 Nhật ký sửa trang**: ghi lại mỗi lần sửa trang; hệ thống tự so tỉ lệ ra khách 14 ngày trước và tối đa 14 ngày sau, rồi báo "Tốt lên thật / Xấu đi thật / Chưa thấy khác biệt".
   - **Cảnh báo Telegram** khi tỉ lệ ra khách 7 ngày qua giảm thật (kiểm định thống kê) so với 4 tuần trước, kèm bước phễu rơi nhiều nhất (tối đa 1 lần / 3 ngày).
   - Bảng chỉ số có thêm: **tốc độ tải thật trên máy khách, lượt vào tải chậm trên 4 giây** (70 chỉ số).
+- **Nâng cấp đợt 4:**
+  - **Trang đích** có thêm tỉ lệ khách rác, tỉ lệ chốt và **doanh thu mỗi lượt vào**; đánh dấu trang "nhiều khách rác" / "chưa chốt được" → biết trang nào ra nhiều khách nhưng không ra tiền.
+  - **📱 Trang nào kém riêng trên điện thoại**: so tỉ lệ ra khách điện thoại / máy tính cho từng trang; trang kém được đưa vào "Nên sửa gì trước".
+  - **📈 Xu hướng 8 tuần**: tỉ lệ ra khách từng tuần + kết luận "đang tăng thật / đang giảm thật / ổn định" (kiểm định thống kê).
+  - **🧪 Thử nghiệm A/B cần chạy bao lâu**: số ngày cần để biết chắc phiên bản mới tốt hơn +10% / +20% / +30% / +50%, cho cả website và từng trang đích.
+  - **Bản tin Telegram sáng thứ Hai**: 3 việc nên làm trong tuần, kết quả các lần sửa trang, số đơn mất vì gọi chậm, tín hiệu cho Google cần sửa.
+  - Bảng chỉ số có thêm: **doanh thu mỗi lượt vào web, chi phí mỗi lượt xem kỹ** (72 chỉ số).
 
 ## 4. Cách chấm điểm click ảo
 

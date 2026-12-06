@@ -241,6 +241,17 @@
       <p class="muted small" style="margin-top:0">"+ Khách" = thêm được bao nhiêu khách/tháng nếu trang đạt tỉ lệ ra khách trung bình. Chi phí ước tính theo số lượt vào từ quảng cáo của trang.</p>
       <div class="tbl"><table id="croPages"></table></div></div>
     <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2>📈 Xu hướng 8 tuần <span id="croTrendDir"></span></h2>
+        <p class="muted small" style="margin-top:0">Tỉ lệ ra khách từng tuần (tuần cuối kết thúc ở ngày cuối của khoảng đang xem).</p>
+        <div id="croTrendBars" class="hours" style="grid-template-columns:repeat(8,minmax(0,1fr));height:120px"></div><div class="tbl" style="margin-top:8px"><table id="croTrend"></table></div></div>
+      <div class="card"><h2>📱 Trang nào kém riêng trên điện thoại</h2>
+        <p class="muted small" style="margin-top:0">Chỉ trang có từ 30 lượt vào mỗi loại thiết bị. Đỏ = điện thoại ra khách chưa tới một nửa máy tính.</p>
+        <div class="tbl"><table id="croDevPages"></table></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>🧪 Thử nghiệm A/B cần chạy bao lâu?</h2>
+      <p class="muted small" style="margin-top:0">Số ngày cần để biết chắc (95%) một phiên bản mới tốt hơn, theo lượng truy cập và tỉ lệ ra khách hiện tại. Trang ít lượt vào thì chỉ nên thử thay đổi lớn (+30–50%), hoặc thử trên cả website.</p>
+      <div class="tbl"><table id="croPlan"></table></div></div>
+    <div class="grid2" style="margin-top:16px">
       <div class="card"><h2>☎️ Kênh liên hệ — kênh nào chốt tốt</h2><div class="tbl"><table id="croContact"></table></div><div id="croContactNote"></div><div id="croWidget" class="muted small" style="margin-top:8px"></div></div>
       <div class="card"><h2>🧭 Hành trình trước khi liên hệ</h2><div id="croJourney"></div></div>
     </div>
@@ -420,8 +431,24 @@ async function loadCro() {
     (d.devices.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${nf(x.visit)}</td><td class="num">${pc(x.r_eng)}</td><td class="num">${pc(x.eng ? x.act / x.visit : null)}</td><td class="num"><b>${pc(x.r_total)}</b> <span class="muted small">(${nf(x.lead)})</span></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Chưa có dữ liệu</td></tr>') + '</tbody>';
   $('#croDevNote').innerHTML = d.devGap != null ? `<div class="lvl ${d.devGap < 0.7 || d.devGap > 1.4 ? 'warn' : 'ok'}" style="margin-top:8px">Điện thoại ra khách bằng <b>${nf(d.devGap, 2)} lần</b> máy tính${d.devGap < 0.7 ? ' — trang trên điện thoại đang làm mất khách.' : d.devGap > 1.4 ? ' — trang trên máy tính kém hơn.' : ' — cân bằng.'}</div>` : '';
   const STEP = { eng: 'thoát sớm', act: 'ít bấm liên hệ', lead: 'bỏ dở form' };
-  $('#croPages').innerHTML = '<thead><tr><th>Trang</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Bấm liên hệ</th><th class="num">Gửi thông tin</th><th class="num">Ra khách</th><th class="num">Chi phí QC</th><th class="num">Chi phí/khách</th><th>Điểm yếu</th><th class="num">+ Khách</th></tr></thead><tbody>' +
-    (d.pages.map((p) => `<tr><td class="wrap">${esc(p.page)}</td><td class="num">${nf(p.visits)}</td><td class="num">${pc(p.eng)}</td><td class="num">${pc(p.act)}</td><td class="num">${pc(p.leadRate)}</td><td class="num"><b>${pc(p.rate)}</b></td><td class="num">${money(p.spend)}</td><td class="num">${money(p.cpl)}</td><td>${p.weakStep ? `<span class="badge b-amber">${STEP[p.weakStep]}</span>` : ''}</td><td class="num">${p.extra ? `<b class="up">+${nf(p.extra, 1)}</b>` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Chưa có dữ liệu</td></tr>') + '</tbody>';
+  const QB = { spam: ['b-red', 'nhiều khách rác'], nowon: ['b-amber', 'chưa chốt được'] };
+  $('#croPages').innerHTML = '<thead><tr><th>Trang</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Bấm liên hệ</th><th class="num">Gửi thông tin</th><th class="num">Ra khách</th><th class="num">Rác</th><th class="num">Chốt</th><th class="num">Doanh thu/lượt vào</th><th class="num">Chi phí QC</th><th class="num">Chi phí/khách</th><th>Điểm yếu</th><th class="num">+ Khách</th></tr></thead><tbody>' +
+    (d.pages.map((p) => `<tr><td class="wrap">${esc(p.page)}</td><td class="num">${nf(p.visits)}</td><td class="num">${pc(p.eng)}</td><td class="num">${pc(p.act)}</td><td class="num">${pc(p.leadRate)}</td><td class="num"><b>${pc(p.rate)}</b></td><td class="num">${pc(p.spamRate)}</td><td class="num">${pc(p.close)}</td><td class="num">${money(p.rpv)}</td><td class="num">${money(p.spend)}</td><td class="num">${money(p.cpl)}</td><td>${p.weakStep ? `<span class="badge b-amber">${STEP[p.weakStep]}</span> ` : ''}${p.quality ? `<span class="badge ${QB[p.quality][0]}">${QB[p.quality][1]}</span>` : ''}</td><td class="num">${p.extra ? `<b class="up">+${nf(p.extra, 1)}</b>` : ''}</td></tr>`).join('') || '<tr><td colspan="13" class="muted">Chưa có dữ liệu</td></tr>') + '</tbody>';
+  // Xu hướng 8 tuần
+  const tw = d.trend.weeks, tmx = Math.max(1e-9, ...tw.map((w) => w.rate || 0)), dm = (x) => x.slice(8, 10) + '/' + x.slice(5, 7);
+  $('#croTrendDir').innerHTML = d.trend.dir === 'up' ? '<span class="badge b-green">đang tăng thật</span>' : d.trend.dir === 'down' ? '<span class="badge b-red">đang giảm thật</span>' : d.trend.dir === 'flat' ? '<span class="badge b-muted">ổn định</span>' : '';
+  $('#croTrendBars').innerHTML = tw.map((w) => `<div title="${dm(w.from)}–${dm(w.to)}: ${w.visit} lượt vào, ${w.lead} khách"><b>${w.visit >= 10 ? pc(w.rate) : ''}</b><i style="height:${Math.max(1, (w.rate || 0) / tmx * 100)}%"></i><span>${dm(w.from)}</span></div>`).join('');
+  $('#croTrend').innerHTML = '<thead><tr><th>Tuần</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Tương tác</th><th class="num">Ra khách</th></tr></thead><tbody>' +
+    tw.slice().reverse().slice(0, 4).map((w) => `<tr><td>${dm(w.from)} – ${dm(w.to)}</td><td class="num">${nf(w.visit)}</td><td class="num">${pc(w.eng)}</td><td class="num">${pc(w.eng != null && w.act != null ? w.eng * w.act : null)}</td><td class="num"><b>${pc(w.rate)}</b></td></tr>`).join('') + '</tbody>';
+  // Trang × thiết bị
+  $('#croDevPages').innerHTML = d.devPages.length ? '<thead><tr><th>Trang</th><th class="num">Điện thoại</th><th class="num">Máy tính</th><th class="num">ĐT ÷ MT</th></tr></thead><tbody>' +
+    d.devPages.map((x) => `<tr><td class="wrap">${esc(x.page)}</td><td class="num">${pc(x.mRate)} <span class="muted small">(${nf(x.mobile)})</span></td><td class="num">${pc(x.dRate)} <span class="muted small">(${nf(x.desktop)})</span></td><td class="num"><b class="${x.gap != null && x.gap < 0.5 ? 'down' : ''}">${x.gap == null ? '–' : nf(x.gap, 2) + '×'}</b></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Chưa có trang đủ 30 lượt vào trên cả hai loại thiết bị.</td></tr></tbody>';
+  // Thử nghiệm cần bao lâu
+  const dd = (x) => x.days == null ? '<span class="muted">quá 1 năm</span>' : x.days <= 28 ? `<b class="up">${x.days} ngày</b>` : `${x.days} ngày`;
+  $('#croPlan').innerHTML = d.planner.rows.length && d.planner.rows[0].rate ? '<thead><tr><th>Thử trên</th><th class="num">Lượt vào/ngày</th><th class="num">Ra khách</th><th class="num">Để thấy +10%</th><th class="num">+20%</th><th class="num">+30%</th><th class="num">+50%</th></tr></thead><tbody>' +
+    d.planner.rows.map((x) => `<tr><td class="wrap">${esc(x.name)}</td><td class="num">${nf(x.daily, 1)}</td><td class="num">${pc(x.rate)}</td>${x.lifts.map((l) => `<td class="num">${dd(l)}</td>`).join('')}</tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Cần có lượt vào và khách tiềm năng để ước tính.</td></tr></tbody>';
   $('#croContact').innerHTML = '<thead><tr><th>Kênh</th><th class="num">Khách</th><th class="num">Hợp lệ</th><th class="num">Gọi lại TB</th><th class="num">Tỉ lệ chốt</th><th class="num">Giá trị đơn</th></tr></thead><tbody>' +
     (d.contact.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${nf(x.total)}</td><td class="num">${pc(x.validRate)}</td><td class="num">${x.resp == null ? '–' : nf(x.resp, 0) + ' phút'}</td><td class="num"><b>${pc(x.close)}</b></td><td class="num">${money(x.avgValue)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Chưa có khách</td></tr>') + '</tbody>';
   $('#croContactNote').innerHTML = d.contactNote ? `<div class="lvl ok" style="margin-top:8px">${esc(d.contactNote)}</div>` : '';
