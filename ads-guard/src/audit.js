@@ -11,7 +11,7 @@ const nf = (v, d = 0) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits:
 const money = (v) => `${nf(Math.round(v || 0))} ₫`;
 const pct = (v) => (v == null ? '–' : `${nf(v * 100, v < 0.1 ? 1 : 0)}%`);
 
-function splitLine(line, sep) {
+export function splitLine(line, sep) {
   const out = []; let cur = '', q = false;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];

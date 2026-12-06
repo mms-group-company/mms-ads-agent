@@ -125,6 +125,10 @@
     <div class="row"><button class="btn primary" id="cSave">Lưu cài đặt</button></div>
     <div class="msg" id="cMsg"></div>
   </section>
+  <section class="card" id="timeCard">
+    <div class="row" style="margin:0;justify-content:space-between"><b>⏱ Giờ công của tôi tháng này: <span id="timeTotal">–</span></b><span class="muted small">Dùng để tính lãi / lỗ từng khách (trang 👔 Điều hành)</span></div>
+    <div id="timeList" style="margin-top:8px"></div>
+  </section>
 </main>
 <div id="toast"></div>
 <script>
@@ -196,6 +200,7 @@ function render() {
       if (open) acts.push(`<button class="btn sm primary" data-a="done" data-id="${t.id}">✓ Xong</button>`);
       if (!open) acts.push(`<button class="btn sm" data-a="todo" data-id="${t.id}">↺ Mở lại</button>`);
       acts.push(`<button class="btn sm" data-a="note" data-id="${t.id}">📝 Ghi chú</button>`);
+      acts.push(`<button class="btn sm" data-a="time" data-id="${t.id}" title="Ghi thời gian đã làm việc này">⏱ Ghi giờ</button>`);
     }
     if (D.canManage) {
       acts.push(`<select data-a="assign" data-id="${t.id}" aria-label="Giao cho">${whoOptions(t.ws_id, t.assignee)}</select>`);
@@ -226,6 +231,12 @@ $('list').addEventListener('click', async (e) => {
   const id = b.dataset.id, a = b.dataset.a;
   try {
     if (a === 'del') { if (!confirm('Bỏ việc này?')) return; await api(`/api/tasks/${id}/delete`, {}); }
+    else if (a === 'time') {
+      const t = D.items.find((x) => String(x.id) === id);
+      const v = prompt('Đã làm bao lâu? (vd: 30 = 30 phút, 1.5h = 1 tiếng rưỡi)', '30'); if (v == null) return;
+      const m = /h|giờ/i.test(v) ? Math.round(parseFloat(v.replace(',', '.')) * 60) : Math.round(parseFloat(v.replace(',', '.')));
+      await api('/api/time', { ws_id: t.ws_id, task_id: t.id, minutes: m, note: t.title.slice(0, 120) }); toast(`Đã ghi ${m} phút`); loadTime(); return;
+    }
     else if (a === 'note') { const t = D.items.find((x) => String(x.id) === id); const n = prompt('Ghi chú (kết quả, vướng mắc…)', t?.note || ''); if (n == null) return; await api(`/api/tasks/${id}`, { note: n }); }
     else { b.disabled = true; await api(`/api/tasks/${id}`, { status: a }); toast(a === 'done' ? 'Đã đánh dấu xong ✓' : 'Đã cập nhật'); }
     load();
@@ -239,6 +250,15 @@ $('list').addEventListener('change', async (e) => {
     load();
   } catch (err) { toast(err.message); load(); }
 });
+async function loadTime() {
+  try {
+    const d = await api('/api/time');
+    $('timeTotal').textContent = (d.total / 60).toFixed(1) + ' giờ';
+    $('timeList').innerHTML = d.rows.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px">${d.rows.slice(0, 30).map((r) => `<tr><td style="padding:4px">${r.date.slice(8)}/${r.date.slice(5, 7)}</td><td style="padding:4px">${esc(r.client)}</td><td style="padding:4px">${esc(r.note || '')}</td><td style="padding:4px;text-align:right;white-space:nowrap">${r.minutes} phút</td><td style="padding:4px"><button class="btn sm" data-tdel="${r.id}">✕</button></td></tr>`).join('')}</table>` : '<div class="muted small">Chưa ghi giờ nào. Bấm ⏱ Ghi giờ ở từng việc.</div>';
+  } catch (e) { $('timeCard').hidden = true; }
+}
+$('timeList').addEventListener('click', async (e) => { const b = e.target.closest('[data-tdel]'); if (!b || !confirm('Xoá dòng giờ công này?')) return; try { await api(`/api/time/${b.dataset.tdel}/delete`, {}); loadTime(); } catch (err) { toast(err.message); } });
+loadTime();
 $('fWs').onchange = load; $('fStatus').onchange = load;
 
 function openNew(o = {}) {

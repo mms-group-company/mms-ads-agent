@@ -104,6 +104,7 @@
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
     <a href="/optimize" style="text-decoration:none"><button>🎯 Tối ưu</button></a>
     <a href="/convert" style="text-decoration:none"><button>📈 Chuyển đổi</button></a>
+    <a href="/business" style="text-decoration:none"><button>💼 Kinh doanh</button></a>
   </div>
 </header>
 <main>
@@ -116,6 +117,8 @@
     <button data-t="trang-dich">📄 Trang đích</button>
     <button data-t="do-luong">📏 Đo lường chuyển đổi</button>
     <button data-t="hanh-trinh">🧭 Hành trình khách</button>
+    <button data-t="da-kenh">🌐 Đa kênh</button>
+    <button data-t="chat-luong">⭐ Chất lượng lead</button>
   </div>
 
   <section class="tab card" id="tab-co-hoi">
@@ -163,6 +166,9 @@
     <div id="msIssues" style="margin-top:10px"></div>
     <h2 style="margin-top:18px">Kiểm tra cài đặt chuyển đổi trong Google Ads</h2>
     <div id="convBox"></div>
+    <div class="row" style="justify-content:space-between;margin-top:18px"><h2 style="margin:0">Kiểm tra kỹ thuật đo lường nâng cao <span id="trScore"></span></h2><button class="sm" id="trForce">↻ Quét lại website</button></div>
+    <p class="muted small">Tự động gắn thẻ, chuyển đổi nâng cao cho khách tiềm năng, thẻ Google, Consent Mode v2, gửi lead đã lọc về Google Ads. Thông tin cài đặt trong Google Ads lấy qua API hoặc Google Ads Script bản mới nhất.</p>
+    <div id="trBox"></div>
   </section>
 
   <section class="tab card" id="tab-hanh-trinh" hidden>
@@ -174,6 +180,43 @@
     </div>
     <h3 style="margin-top:14px">Theo thiết bị</h3>
     <div class="tbl" id="jDev"></div>
+  </section>
+
+  <section class="tab card" id="tab-da-kenh" hidden>
+    <h2>Tất cả kênh quảng cáo trên 1 bảng — tính đến khách thật và đơn chốt</h2>
+    <div id="chNotes"></div>
+    <div id="chKpi" class="kpis"></div>
+    <div class="tbl" id="chTbl"></div>
+    <details style="margin-top:12px" id="chConn"><summary><b>🔌 Kết nối Facebook / TikTok / Zalo Ads</b> <span class="muted small" id="chConnSt"></span></summary>
+      <div class="grid2" style="margin-top:10px">
+        <div><h3>Kết nối tự động (API)</h3>
+          <div class="ed"><label class="small">Facebook — ID tài khoản quảng cáo (act_…)</label><input id="fbAcc" placeholder="act_1234567890">
+            <label class="small">Facebook — Access token (quyền ads_read)</label><input id="fbTok" type="password" autocomplete="off" placeholder="dán token — không hiện lại sau khi lưu">
+            <label class="small">TikTok — Advertiser ID</label><input id="ttAcc" placeholder="7012345678901234567">
+            <label class="small">TikTok — Access token</label><input id="ttTok" type="password" autocomplete="off" placeholder="dán token — không hiện lại sau khi lưu">
+            <div class="row"><button class="primary" id="chSave">Lưu & đồng bộ</button><button id="chSync">↻ Đồng bộ ngay</button><button class="sm" data-disc="fb">Ngắt Facebook</button><button class="sm" data-disc="tiktok">Ngắt TikTok</button></div>
+          </div></div>
+        <div><h3>Hoặc tải file CSV</h3>
+          <p class="small muted">Trong Trình quản lý quảng cáo: chọn cột Ngày, Chiến dịch, Số tiền đã chi tiêu, Lượt hiển thị, Lượt click, Kết quả → chia nhỏ theo <b>Ngày</b> → Xuất CSV. Zalo Ads / Cốc Cốc cũng dùng cách này.</p>
+          <div class="row"><select id="csvCh"><option value="facebook_ads">Facebook / Instagram</option><option value="tiktok_ads">TikTok</option><option value="zalo_ads">Zalo Ads</option><option value="other_ads">Kênh khác</option></select>
+            <input type="file" id="csvFile" accept=".csv,text/csv"><button id="csvUp" class="primary">Tải lên</button></div></div>
+      </div>
+      <p class="small muted">Để biết khách đến từ kênh nào, link quảng cáo cần có <code>utm_source=facebook</code> / <code>tiktok</code> / <code>zalo</code> (Facebook có thể thêm ở "Tham số URL": <code>utm_source=facebook&amp;utm_medium=paid&amp;utm_campaign={{campaign.name}}</code>).</p>
+    </details>
+    <h2 style="margin-top:18px">Khách đi qua những kênh nào trước khi liên hệ? (ghi nhận nhiều điểm chạm)</h2>
+    <div id="atNotes"></div>
+    <div id="atKpi" class="kpis"></div>
+    <div class="tbl" id="atTbl"></div>
+    <div class="grid2" style="margin-top:12px"><div><h3>Đường đi phổ biến</h3><div id="atPaths"></div></div><div><h3>Từ lần đầu ghé đến khi liên hệ</h3><div id="atLag"></div></div></div>
+  </section>
+
+  <section class="tab card" id="tab-chat-luong" hidden>
+    <h2>Từ khóa nào ra khách thật? → nên tăng / giảm giá thầu</h2>
+    <p class="muted small">Ghép lead (đã chốt / rác) với từ khóa qua GCLID. Chi phí từng từ khóa ước tính theo phần click của từ khóa trong chiến dịch. "Mức có lãi" = doanh thu mỗi khách × biên lợi nhuận (cài ở 💼 Kinh doanh).</p>
+    <div id="qNotes"></div>
+    <div id="qKpi" class="kpis"></div>
+    <div class="row" style="margin:6px 0"><label class="small"><input type="checkbox" id="qOnly" checked> Chỉ hiện từ khóa cần làm</label></div>
+    <div class="tbl" id="qTbl"></div>
   </section>
 </main>
 <div id="toast"></div>
@@ -210,7 +253,7 @@ function showTab(t) {
   if (!document.getElementById('tab-' + t)) t = 'co-hoi';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
-  if (!loaded[t]) { loaded[t] = true; ({ 'co-hoi': loadOpp, pheu: loadFunnel, seo: loadSeo, 'trang-dich': loadLanding, 'do-luong': loadMeasure, 'hanh-trinh': loadJourney })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ 'co-hoi': loadOpp, pheu: loadFunnel, seo: loadSeo, 'trang-dich': loadLanding, 'do-luong': loadMeasure, 'hanh-trinh': loadJourney, 'da-kenh': loadChannels, 'chat-luong': loadQuality })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
@@ -239,7 +282,7 @@ async function loadOpp() {
       <div class="small">${esc(x.detail)}</div>
       ${x.impact ? `<div class="imp2">${esc(x.impact)}</div>` : ''}
       <div class="row">${x.state === 'done' ? '' : x.actions.map((a) => `<button class="${ACT[a][0]} ${a === 'dismiss' ? '' : 'sm'}" data-i="${i}" data-a="${a}">${ACT[a][1]}</button>`).join('')}
-        <a href="#${({ seo: 'seo', landing: 'trang-dich', measure: 'do-luong', funnel: 'pheu' })[x.tab] || 'co-hoi'}" class="small" data-go="${x.tab}">Xem chi tiết →</a></div>
+        <a href="#${({ seo: 'seo', landing: 'trang-dich', measure: 'do-luong', funnel: 'pheu', quality: 'chat-luong', channels: 'da-kenh' })[x.tab] || 'co-hoi'}" class="small" data-go="${x.tab}">Xem chi tiết →</a></div>
     </div>`).join('') : '<div class="empty">Chưa thấy cơ hội nào trong khoảng thời gian này. Cần thêm dữ liệu (kết nối Search Console, Google Ads) hoặc chọn khoảng dài hơn.</div>';
 }
 $('#oppList').onclick = (e) => {
@@ -250,7 +293,7 @@ $('#oppList').onclick = (e) => {
   busy(b, async () => {
     if (a === 'watch') { await api('/api/growth/watch', { query: x.query }); toast('Đã ghi mốc 14 ngày trước. Hãy hạ giá thầu từ khóa này trong Google Ads — sau 10–14 ngày hệ thống báo kết quả.'); }
     if (a === 'add_kw') { const r = await api('/api/growth/add-keyword', { query: x.query, ad_group_id: x.adGroup.id, match: 'PHRASE' }); toast(r.message || 'Đã thêm'); }
-    if (a === 'task') { const r = await api('/api/growth/task', { key: x.key, title: x.title, detail: `${x.detail}\n${x.impact || ''}`, tab: ({ seo: 'seo', landing: 'trang-dich', measure: 'do-luong', funnel: 'pheu' })[x.tab] || 'co-hoi', priority: x.kind === 'measure' || x.kind === 'conv' ? 'cao' : 'trung bình' }); toast('Đã tạo việc' + (r.task?.assigneeName ? ' — giao cho ' + r.task.assigneeName : '')); }
+    if (a === 'task') { const r = await api('/api/growth/task', { key: x.key, title: x.title, detail: `${x.detail}\n${x.impact || ''}`, tab: ({ seo: 'seo', landing: 'trang-dich', measure: 'do-luong', funnel: 'pheu', quality: 'chat-luong', channels: 'da-kenh' })[x.tab] || 'co-hoi', priority: x.kind === 'measure' || x.kind === 'conv' ? 'cao' : 'trung bình' }); toast('Đã tạo việc' + (r.task?.assigneeName ? ' — giao cho ' + r.task.assigneeName : '')); }
     if (a === 'dismiss') { await api('/api/growth/state', { key: x.key, status: 'dismissed' }); toast('Đã ẩn 30 ngày'); }
     loaded.seo = false; await loadOpp();
   });
@@ -335,6 +378,7 @@ async function loadMeasure() {
     : c.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${(i.fix || []).length ? `<ol class="fix">${i.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}</div>`).join('')
       + `<div class="tbl" style="margin-top:10px"><table><tr><th>Hành động chuyển đổi</th><th>Loại</th><th>Mục tiêu</th><th>Đếm</th><th class="num">Thời gian tính</th><th class="num">Chuyển đổi 30 ngày</th><th>Trạng thái</th></tr>
       ${c.actions.map((a) => `<tr><td class="wrap"><b>${esc(a.name)}</b><div class="small muted">${esc(a.type)}</div></td><td>${esc(a.category)}</td><td>${a.primary ? '<span class="badge b-blue">Chính</span>' : '<span class="badge b-muted">Phụ</span>'}</td><td>${esc(a.counting)}</td><td class="num">${a.lookback ? a.lookback + ' ngày' : '–'}</td><td class="num">${num(a.allConv)}</td><td>${a.status === 'ENABLED' ? 'Đang bật' : esc(a.status)}</td></tr>`).join('')}</table></div>`;
+  loadTracking().catch((e) => toast(e.message));
 }
 
 // ---------- 65. Hành trình ----------
@@ -349,6 +393,80 @@ async function loadJourney() {
   $('#jExits').innerHTML = d.exits.length ? `<table><tr><th>Trang</th><th class="num">Rời đi</th><th class="num">Tỉ lệ rời</th></tr>${d.exits.map((x) => `<tr><td class="wrap small">${esc(x.page)}</td><td class="num">${num(x.exits)}</td><td class="num ${x.exitRate >= 0.7 ? 'down' : ''}">${pct(x.exitRate)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa đủ dữ liệu.</div>';
   $('#jDev').innerHTML = d.devices.length ? `<table><tr><th>Thiết bị</th><th class="num">Lượt</th><th class="num">Khách</th><th class="num">Tỉ lệ</th><th class="num">Trang/lượt</th><th class="num">Thời gian TB</th></tr>${d.devices.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">${num(x.sessions)}</td><td class="num">${num(x.leads)}</td><td class="num">${pct(x.rate)}</td><td class="num">${x.pages != null ? x.pages.toFixed(1) : '–'}</td><td class="num">${secs(x.seconds)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có dữ liệu.</div>';
 }
+
+
+// ---------- 86. Đo lường nâng cao ----------
+const TST = { ok: ['ok', '✓'], warn: ['warn', '!'], bad: ['bad', '✗'], unknown: ['info', '?'] };
+async function loadTracking(force) {
+  const d = await api('/api/growth/tracking?' + q() + (force ? '&force=1' : ''));
+  $('#trScore').innerHTML = `<span class="badge ${d.score >= 80 ? 'b-green' : d.score >= 50 ? 'b-amber' : 'b-red'}">${d.score}/100</span>`;
+  $('#trBox').innerHTML = d.items.map((it) => `<div class="lvl ${TST[it.status][0]}"><b>${TST[it.status][1]} ${esc(it.label)}</b> — ${esc(it.detail)}${it.fix?.length ? `<ol class="fix">${it.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}</div>`).join('')
+    + `<div class="small muted">${d.scannedAt ? 'Quét website lúc ' + new Date(d.scannedAt).toLocaleString('vi-VN') : ''}${d.adsAt ? ' · Cài đặt Google Ads cập nhật ' + new Date(d.adsAt).toLocaleString('vi-VN') : ''}</div>`;
+}
+$('#trForce').onclick = (e) => busy(e.target, () => loadTracking(true));
+
+// ---------- 79–80. Đa kênh ----------
+async function loadChannels() {
+  const d = await api('/api/growth/channels?' + q());
+  const b = d.blended, c = d.conn;
+  $('#chNotes').innerHTML = lv(d.notes);
+  $('#chKpi').innerHTML = `<div class="kpi"><div class="l">Tổng chi quảng cáo</div><div class="v">${money(b.spend)}</div></div>
+    <div class="kpi"><div class="l">Khách tiềm năng (mọi nguồn)</div><div class="v">${num(b.leads)}</div><div class="small muted">${num(b.paidLeads)} từ quảng cáo</div></div>
+    <div class="kpi"><div class="l">Chi phí / khách (gộp)</div><div class="v">${money(b.cpl)}</div><div class="small muted">Chỉ tính khách từ QC: ${money(b.paidCpl)}</div></div>
+    <div class="kpi"><div class="l">Đơn chốt / doanh thu</div><div class="v">${num(b.won)}</div><div class="small muted">${money(b.revenue)}${b.roas ? ' · ROAS ' + b.roas.toFixed(1) + 'x' : ''}</div></div>`;
+  $('#chTbl').innerHTML = d.items.length ? `<table><tr><th>Kênh</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">Nền tảng báo</th><th class="num">Khách thật</th><th class="num">Chi phí / khách</th><th class="num">Đơn chốt</th><th class="num">Chi phí / đơn</th><th class="num">Doanh thu</th></tr>
+    ${d.items.map((x) => `<tr><td>${esc(x.label)}${x.paid ? '' : ' <span class="badge b-muted">miễn phí</span>'}</td><td class="num">${x.paid ? money(x.spend) : '–'}</td><td class="num">${x.clicks ? num(x.clicks) : '–'}</td><td class="num">${x.platformLeads ? num(x.platformLeads) : '–'}</td>
+      <td class="num">${num(x.leads)}${x.gap != null && x.gap < 0.5 ? ' <span class="badge b-amber">lệch</span>' : ''}</td><td class="num">${money(x.cpl)}</td><td class="num">${num(x.won)}${x.close != null ? ` <span class="muted small">${pct(x.close)}</span>` : ''}</td><td class="num">${money(x.costPerWon)}</td><td class="num">${money(x.revenue)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có số liệu</div>';
+  $('#chConnSt').textContent = [c.fb.hasToken ? 'Facebook ✓' : '', c.tiktok.hasToken ? 'TikTok ✓' : ''].filter(Boolean).join(' · ') || 'chưa kết nối';
+  $('#fbAcc').value = c.fb.account || ''; $('#ttAcc').value = c.tiktok.advertiser || '';
+  for (const [k, l] of Object.entries(c.last || {})) $('#chConnSt').textContent += ` · ${k === 'facebook' ? 'Facebook' : 'TikTok'} đồng bộ ${new Date(l.at).toLocaleString('vi-VN')}${l.ok ? '' : ' (lỗi: ' + l.message + ')'}`;
+  const a = d.attribution;
+  $('#atNotes').innerHTML = lv(a.notes);
+  $('#atKpi').innerHTML = `<div class="kpi"><div class="l">Khách có dữ liệu hành trình</div><div class="v">${num(a.leads)}</div></div>
+    <div class="kpi"><div class="l">Đi qua ≥ 2 kênh</div><div class="v">${pct(a.multiRate)}</div><div class="small muted">${num(a.multi)} khách</div></div>
+    <div class="kpi"><div class="l">Số lượt ghé trung bình</div><div class="v">${a.avgTouches ? a.avgTouches.toFixed(1) : '–'}</div></div>`;
+  $('#atTbl').innerHTML = a.items.length ? `<table><tr><th>Kênh</th><th class="num">Lần đầu biết đến</th><th class="num">Lần cuối (liên hệ)</th><th class="num">Hỗ trợ giữa đường</th><th class="num">Chia đều</th><th>Vai trò</th></tr>
+    ${a.items.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">${num(x.first)}</td><td class="num">${num(x.last)}</td><td class="num">${num(x.assist)}</td><td class="num">${x.linear}</td><td class="small">${esc(x.role)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa đủ dữ liệu hành trình (cần mã theo dõi ghi nhận khách trước khi để lại thông tin).</div>';
+  $('#atPaths').innerHTML = a.paths.length ? `<table>${a.paths.map((p) => `<tr><td class="wrap">${esc(p.path)}</td><td class="num">${num(p.n)}</td></tr>`).join('')}</table>` : '<div class="empty">Phần lớn khách chỉ đi qua 1 kênh.</div>';
+  const LAG = { '0': 'Trong ngày', '1-3': '1–3 ngày', '4-7': '4–7 ngày', '8-30': '8–30 ngày', '>30': 'Trên 30 ngày' }, lagMax = Math.max(1, ...Object.values(a.lag));
+  $('#atLag').innerHTML = Object.entries(a.lag).map(([k, v]) => `<div class="fstep" style="grid-template-columns:100px minmax(0,1fr) 50px"><span class="small">${LAG[k]}</span><div class="fbar" style="height:18px"><i style="width:${v / lagMax * 100}%"></i></div><span class="small">${num(v)}</span></div>`).join('');
+}
+const syncMsg = (r) => Object.entries(r).filter(([, v]) => v).map(([k, v]) => `${k === 'facebook' ? 'Facebook' : 'TikTok'}: ${v.error ? 'lỗi — ' + v.error : `${v.rows ?? 0} dòng`}`).join(' · ') || 'Chưa có kênh nào kết nối API';
+$('#chSave').onclick = (e) => busy(e.target, async () => {
+  const b = { fbAccount: $('#fbAcc').value.trim(), tiktokAdvertiser: $('#ttAcc').value.trim() };
+  if ($('#fbTok').value) b.fbToken = $('#fbTok').value; if ($('#ttTok').value) b.tiktokToken = $('#ttTok').value;
+  await api('/api/channels/connect', b); $('#fbTok').value = ''; $('#ttTok').value = '';
+  toast(syncMsg(await api('/api/channels/sync', {}))); await loadChannels();
+});
+$('#chSync').onclick = (e) => busy(e.target, async () => { toast(syncMsg(await api('/api/channels/sync', {}))); await loadChannels(); });
+$('#chConn').onclick = (e) => { const b = e.target.closest('[data-disc]'); if (!b || !confirm('Ngắt kết nối và xoá token?')) return; busy(b, async () => { await api('/api/channels/connect', { disconnect: b.dataset.disc }); toast('Đã ngắt'); await loadChannels(); }); };
+$('#csvUp').onclick = (e) => busy(e.target, async () => {
+  const f = $('#csvFile').files[0]; if (!f) throw new Error('Chọn file CSV');
+  if (f.size > 2_500_000) throw new Error('File quá lớn (tối đa 2,5 MB) — xuất ít ngày hơn');
+  const r = await api('/api/channels/import', { channel: $('#csvCh').value, text: await f.text() });
+  toast(`Đã nhập ${r.rows} dòng, ${r.days} ngày (${r.from} → ${r.to}), chi phí ${money(r.spend)}`); $('#csvFile').value = ''; await loadChannels();
+});
+
+// ---------- 81. Chất lượng lead ----------
+const QA = { up: ['b-green', '▲ Tăng thầu'], down: ['b-red', '▼ Giảm thầu'], fix: ['b-amber', '⚠ Sửa đối sánh'], keep: ['b-muted', 'Giữ'] };
+let QD = null;
+async function loadQuality() {
+  QD = await api('/api/growth/quality?' + q());
+  $('#qNotes').innerHTML = lv(QD.notes);
+  $('#qKpi').innerHTML = `<div class="kpi"><div class="l">Khách từ quảng cáo có từ khóa</div><div class="v">${num(QD.avg.leads)}</div></div>
+    <div class="kpi"><div class="l">Tỉ lệ chốt trung bình</div><div class="v">${pct(QD.avg.close)}</div></div>
+    <div class="kpi"><div class="l">Doanh thu mỗi khách</div><div class="v">${money(QD.avg.vpl)}</div></div>
+    <div class="kpi"><div class="l">Từ khóa cần làm</div><div class="v">${QD.items.filter((x) => x.action !== 'keep').length}</div></div>`;
+  renderQuality();
+}
+function renderQuality() {
+  const items = QD.items.filter((x) => !$('#qOnly').checked || x.action !== 'keep');
+  $('#qTbl').innerHTML = items.length ? `<table><tr><th>Từ khóa</th><th class="num">Khách</th><th class="num">Rác</th><th class="num">Chốt</th><th class="num">Chi phí ước tính</th><th class="num">Chi phí / khách</th><th class="num">Mức có lãi</th><th>Nên làm</th></tr>
+    ${items.map((x) => `<tr><td class="wrap"><b>${esc(x.keyword)}</b><div class="small muted">${esc(x.campaign)}</div></td><td class="num">${num(x.leads)}</td><td class="num">${num(x.junk)}</td><td class="num">${num(x.won)}${x.close != null ? ` <span class="small muted">${pct(x.close)}</span>` : ''}</td>
+      <td class="num">${money(x.cost)}</td><td class="num">${money(x.cpl)}</td><td class="num">${money(x.maxCpl)}</td><td class="small"><span class="badge ${QA[x.action][0]}">${QA[x.action][1]}</span> ${esc(x.advice)}</td></tr>`).join('')}</table>`
+    : '<div class="empty">Không có từ khóa nào cần đổi giá thầu trong khoảng này.</div>';
+}
+$('#qOnly').onchange = () => QD && renderQuality();
 
 RP = AGRange.mount($('#range'), { compare: true, onChange: () => { for (const k in loaded) loaded[k] = false; showTab(location.hash.slice(1) || 'co-hoi'); } });
 showTab(location.hash.slice(1) || 'co-hoi');

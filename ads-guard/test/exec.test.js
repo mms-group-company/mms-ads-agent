@@ -1,0 +1,230 @@
+// 69–72, 75, 77, 85 (Điều hành cấp agency) + đường dẫn / phân quyền của 73–87
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+process.env.ENV_FILE = '/nonexistent';
+process.env.ADMIN_PASSWORD = 'matkhau-test-1';
+const { openDb } = await import('../src/db.js');
+const { createServer } = await import('../src/server.js');
+const { vnDate } = await import('../src/range.js');
+const { permFor, rootPermFor } = await import('../src/roles.js');
+
+const D = 86400_000, NOW = Date.now();
+const day = (n) => vnDate(NOW - n * D);
+const monthAgo = (n) => { const d = new Date(NOW + 7 * 3600_000); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7); };
+let server, base, db, owner, lan, viewer, A, B;
+const call = (cookie, p, body) => fetch(base + p, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+const json = async (cookie, p, body) => { const r = await call(cookie, p, body); return { ...(await r.json().catch(() => ({}))), code: r.status }; };
+const login = async (user, password) => (await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user, password }) })).headers.get('set-cookie')?.split(';')[0];
+const SITE = '<html><head><script src="https://www.googletagmanager.com/gtag/js?id=AW-111"></script></head><body><a href="tel:0900000000">Gọi</a></body></html>';
+
+function seedClient(ws, { good, tel }) {
+  const d = ws.db;
+  const ad = d.prepare('INSERT INTO ads_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+  const ld = d.prepare("INSERT INTO leads (session_id, visitor_id, gclid, name, phone, created_at, quality, status, assigned_to, contacted_at) VALUES (?,?,?,?,?,?, 'ok', 'new', ?, ?)");
+  const ss = d.prepare("INSERT INTO sessions (id, visitor_id, gclid, landing_url, started_at, device) VALUES (?,?,?,?,?, 'mobile')");
+  const st = d.prepare('INSERT INTO search_terms_daily VALUES (?,?,?,?,?,?,?,?,?,?)');
+  for (let i = 1; i <= 60; i++) {
+    ad.run(day(i), '1', 'Search', 'SEARCH', 'ENABLED', 1000, 40, 400_000, 1, 0, 0, 500_000);
+    st.run(day(i), 'niềng răng trả góp', '1', 'Search', '1', 'G', 50, 10, 100_000, good ? 2 : 1.5);
+    st.run(day(i), 'học điều dưỡng', '1', 'Search', '1', 'G', 30, 6, 60_000, 0);
+  }
+  // A: đều đặn ~1 khách/ngày. B: 30 ngày trước có 20 khách, 30 ngày gần đây chỉ 3 khách (lần cuối 15 ngày trước)
+  const leadDays = good ? Array.from({ length: 55 }, (_, i) => i + 1) : [...Array.from({ length: 20 }, (_, i) => 31 + i), 15, 18, 20];
+  let n = 0;
+  for (const k of leadDays) { const t = NOW - k * D + 3600_000, id = `${ws.id}-${n++}`; ss.run(id, 'v' + id, 'g' + id, 'https://nk.vn/', t - 60_000); ld.run(id, 'v' + id, 'g' + id, 'Khách ' + n, '09' + String(10000000 + n), t, good ? 'Tú' : null, good ? t + 10 * 60_000 : null); }
+  for (let i = 0; i < 60; i++) ss.run(`${ws.id}-x${i}`, `vx${ws.id}${i}`, `gx${ws.id}${i}`, 'https://nk.vn/', NOW - (i % 25 + 1) * D);
+  d.prepare("INSERT INTO lp_audits (url, created_at, facts) VALUES ('https://nk.vn/', ?, ?)").run(NOW - D, JSON.stringify({ tel: tel ? ['0900000000'] : [], zalo: [], forms: [{ fields: tel ? 2 : 6 }], trust: [], psi: { score: 70 } }));
+}
+
+before(async () => {
+  db = openDb(':memory:');
+  server = createServer(db, { sync: async () => {}, background: false, webFetch: async () => new Response(SITE) });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${server.address().port}`;
+  owner = await login('admin', 'matkhau-test-1');
+  const a = await json(owner, '/api/clients', { name: 'Nha khoa Ánh Dương', website: 'anhduong.vn' });
+  const b = await json(owner, '/api/clients', { name: 'Nha khoa Bình Minh', website: 'binhminh.vn' });
+  for (const c of [a, b]) await json(owner, `/api/clients/${c.id}`, { industry: 'nha-khoa' });
+  A = server.clients.all().find((x) => x.row.id === a.id); B = server.clients.all().find((x) => x.row.id === b.id);
+  seedClient(A.ws, { good: true, tel: true }); seedClient(B.ws, { good: false, tel: false });
+  // Phí dịch vụ, công nợ quá hạn, cổng khách hàng chưa mở, yêu cầu tồn đọng (khách B)
+  server.billing.savePlan(A.row.id, { mode: 'fixed', fixed: 1_000_000 });
+  server.billing.savePlan(B.row.id, { mode: 'fixed', fixed: 5_000_000 });
+  db.prepare("INSERT INTO invoices (client_id, month, number, spend, fee, total, status, created_at, sent_at) VALUES (?, ?, 'X-1', 0, 5000000, 5000000, 'sent', ?, ?)").run(B.row.id, monthAgo(2), NOW - 50 * D, NOW - 50 * D);
+  db.prepare("INSERT INTO tasks (ws_id, title, source, ref, priority, created_at, due_at, status) VALUES (?, 'Khách nhờ đổi số hotline', 'client', 'c1', 'cao', ?, ?, 'todo')").run(B.ws.id, NOW - 5 * D, NOW - 4 * D);
+  await json(owner, '/api/users', { name: 'Chủ PK Bình Minh', username: 'binhminh', role: 'client', clients: [B.ws.id], password: 'matkhau-bm-123', mustChange: false });
+  await json(owner, '/api/users', { name: 'Lan', username: 'lan', role: 'ads', clients: [A.ws.id], password: 'matkhau-lan-1', mustChange: false });
+  await json(owner, '/api/users', { name: 'Tú', username: 'saletu', role: 'sale', clients: 'all', saleName: 'Tú', password: 'matkhau-tu-12', mustChange: false });
+  await json(owner, '/api/users', { name: 'Xem', username: 'xem', role: 'viewer', clients: 'all', password: 'matkhau-xem-1', mustChange: false });
+  lan = await login('lan', 'matkhau-lan-1'); viewer = await login('xem', 'matkhau-xem-1');
+});
+after(() => server.close());
+
+test('69–70: bảng điều hành + chấm điểm khách sắp bỏ', async () => {
+  const d = await json(owner, '/api/exec/overview');
+  assert.equal(d.code, 200);
+  assert.equal(d.agency.clients, 3, 'website chính + 2 khách');
+  assert.equal(d.agency.mrr, 6_000_000);
+  assert.equal(d.agency.debt, 5_000_000);
+  const b = d.clients[0];
+  assert.equal(b.name, 'Nha khoa Bình Minh', 'khách rủi ro cao nhất đứng đầu');
+  assert.equal(b.risk.level, 'high');
+  const why = b.risk.reasons.join(' | ');
+  assert.match(why, /giảm/); assert.match(why, /chưa có khách tiềm năng/); assert.match(why, /quá hạn/); assert.match(why, /cổng khách hàng/); assert.match(why, /yêu cầu/);
+  assert.ok(b.risk.actions.length >= 3);
+  assert.equal(b.debtLate > 7, true);
+  const a = d.clients.find((x) => x.name === 'Nha khoa Ánh Dương');
+  assert.equal(a.risk.level, 'low');
+  assert.ok(a.leads > 0 && a.spend > 0 && a.fee === 1_000_000);
+  // Nhân viên quảng cáo không xem được trang điều hành
+  assert.equal((await json(lan, '/api/exec/overview')).code, 403);
+  assert.equal((await call(lan, '/exec')).status, 302, 'chuyển về trang làm việc của nhân viên');
+  assert.equal((await call(owner, '/exec')).status, 200);
+});
+
+test('71: ghi giờ công → lãi / lỗ theo khách', async () => {
+  assert.equal((await json(lan, '/api/time', { ws_id: B.ws.id, minutes: 60 })).code, 400, 'không ghi giờ cho khách không được giao');
+  assert.equal((await json(lan, '/api/time', { ws_id: A.ws.id, minutes: 2 })).code, 400, 'tối thiểu 5 phút');
+  const r = await json(lan, '/api/time', { ws_id: A.ws.id, minutes: 720, note: 'Tối ưu tài khoản' });
+  assert.equal(r.code, 200);
+  const mine = await json(lan, '/api/time');
+  assert.equal(mine.total, 720); assert.equal(mine.rows[0].client, 'Nha khoa Ánh Dương');
+  assert.deepEqual(mine.clients.map((c) => c.id), [A.ws.id]);
+  const lanId = (await json(owner, '/api/exec/config')).people.find((p) => p.name === 'Lan').id;
+  assert.equal((await json(lan, '/api/exec/config', { rate: 1 })).code, 403);
+  await json(owner, '/api/exec/config', { rate: 120000, rates: { [lanId]: 100000 } });
+  const p = await json(owner, '/api/exec/pnl');
+  const a = p.rows.find((x) => x.name === 'Nha khoa Ánh Dương');
+  assert.equal(a.hours, 12); assert.equal(a.cost, 1_200_000); assert.equal(a.fee, 1_000_000);
+  assert.equal(a.profit, -200_000); assert.equal(a.flag, 'loss');
+  assert.ok(p.notes.some((n) => /đang lỗ/.test(n)));
+  assert.equal(p.rows[0].name, 'Nha khoa Ánh Dương', 'lỗ nhiều nhất lên đầu');
+  // Quản lý không xem lãi lỗ; nhân viên chỉ xoá giờ của mình
+  await json(owner, '/api/users', { name: 'Hà', username: 'hamanager', role: 'manager', clients: 'all', password: 'matkhau-ha-123', mustChange: false });
+  const ha = await login('hamanager', 'matkhau-ha-123');
+  assert.equal((await json(ha, '/api/exec/pnl')).code, 400);
+  assert.equal((await json(ha, `/api/time/${r.id}/delete`, {})).code, 400);
+  const tmp = await json(lan, '/api/time', { ws_id: A.ws.id, minutes: 30 });
+  assert.equal((await json(lan, `/api/time/${tmp.id}/delete`, {})).code, 200);
+});
+
+test('72: bảng điểm nhân viên — việc đúng hạn, khách phụ trách, tốc độ sale gọi lại', async () => {
+  const lanId = (await json(owner, '/api/exec/config')).people.find((p) => p.name === 'Lan').id;
+  server.tasks.saveConfig({ assign: { [A.ws.id]: lanId } });
+  db.prepare("INSERT INTO tasks (ws_id, title, source, ref, priority, assignee, created_at, due_at, status, done_at) VALUES (?, 'Thêm phủ định', 'manual', 'm1', 'cao', ?, ?, ?, 'done', ?)").run(A.ws.id, lanId, NOW - 3 * D, NOW - D, NOW - 2 * D);
+  const s = await json(owner, '/api/exec/staff');
+  const l = s.rows.find((x) => x.name === 'Lan');
+  assert.equal(l.done, 1); assert.equal(l.onTimeRate, 1); assert.equal(l.hours, 12);
+  assert.deepEqual(l.clients.map((c) => c.name), ['Nha khoa Ánh Dương']);
+  assert.ok(l.score >= 60);
+  const tu = s.rows.find((x) => x.name === 'Tú');
+  assert.ok(tu.sale.leads >= 25); assert.equal(tu.sale.medianMinutes, 10); assert.equal(tu.sale.contactRate, 1);
+});
+
+test('75: báo cáo họp tháng — trang trình chiếu công khai theo token, không lộ số điện thoại', async () => {
+  const m = monthAgo(1);
+  const r = await fetch(`${base}/r/${A.row.report_token}/review?m=${m}`);
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.match(html, /Nha khoa Ánh Dương/);
+  assert.match(html, /Kết quả chính/); assert.match(html, /Việc đã làm/); assert.match(html, /Cơ hội &amp; kế hoạch/);
+  assert.match(html, new RegExp(`Tháng ${Number(m.slice(5))}/${m.slice(0, 4)}`));
+  assert.match(html, /@page\{size:1280px 720px/);
+  assert.ok(!/09\d{8}/.test(html), 'không có số điện thoại khách');
+  assert.equal((await fetch(`${base}/r/khong-ton-tai-token-1234/review`)).status, 404);
+  // Dữ liệu dùng cho trang
+  const d = server.exec.reviewData(A, m);
+  assert.ok(d.cur.cost > 0 && d.cur.valid > 0 && d.prev.cost > 0);
+  assert.ok(d.highlights.length >= 1);
+  // Cổng khách hàng có link
+  const bm = await login('binhminh', 'matkhau-bm-123');
+  const pt = await json(bm, '/api/portal');
+  assert.match(JSON.stringify(pt), /\/review/);
+});
+
+test('77: bản tin CEO — xem trước, gửi thử báo lỗi rõ, sáng thứ Hai gửi 1 lần', async () => {
+  const d = await json(owner, '/api/exec/digest');
+  assert.match(d.text, /Bản tin điều hành/);
+  assert.match(d.text, /Khách có nguy cơ bỏ/); assert.match(d.text, /Nha khoa Bình Minh/);
+  assert.match(d.text, /Nợ phí quá hạn/);
+  assert.equal(d.config.on, true);
+  assert.equal((await json(owner, '/api/exec/config', { digest: { email: 'sai-email' } })).code, 400);
+  const t = await json(owner, '/api/exec/digest/test', {});
+  assert.equal(t.code, 400); assert.match(t.error, /Telegram/);
+  // Thứ Hai 9h sáng giờ VN
+  let mon = NOW; while (new Date(mon + 7 * 3600_000).getUTCDay() !== 1) mon += D;
+  mon = Date.parse(vnDate(mon) + 'T02:00:00Z');
+  const sunday = mon - D;
+  assert.equal(await server.exec.tick(sunday), null, 'không gửi ngày khác');
+  const r1 = await server.exec.tick(mon);
+  assert.ok(r1 && typeof r1.telegram === 'string', 'đã thử gửi (chưa có Telegram → lỗi ghi lại)');
+  assert.equal(await server.exec.tick(mon + 3600_000), null, 'mỗi tuần 1 lần');
+});
+
+test('85: bài học chung theo ngành — ẩn tên khách', async () => {
+  const d = await json(owner, '/api/exec/learnings');
+  const g = d.groups.find((x) => x.industry === 'nha-khoa');
+  assert.ok(g, JSON.stringify(d));
+  assert.equal(g.clients, 2); assert.equal(g.sites, 2);
+  const tel = g.features.find((f) => f.key === 'tel');
+  assert.ok(tel.lift > 0, 'trang có số điện thoại ra khách tốt hơn');
+  assert.ok(g.terms.good.some((t) => t.word === 'tra' || t.word === 'gop' || t.word === 'nieng'));
+  assert.ok(g.terms.bad.some((t) => t.word === 'hoc' || t.word === 'duong'));
+  const s = JSON.stringify(d);
+  assert.ok(!/Ánh Dương|Bình Minh|anhduong|binhminh/.test(s), 'không lộ tên khách');
+});
+
+test('73–87: đường dẫn trang Kinh doanh, Đa kênh, Dữ liệu cá nhân + phân quyền', async () => {
+  const P = `/c/${A.row.slug}`;
+  assert.equal((await call(owner, P + '/business')).status, 200);
+  assert.equal((await call(viewer, P + '/business')).status, 200);
+  const ym = vnDate(NOW).slice(0, 7);
+  let r = await json(owner, P + '/api/biz/settings', { goal: { month: ym, leads: 40, cpl: 300000 }, margin: 50 });
+  assert.equal(r.code, 200); assert.equal(r.settings.margin, 50); assert.equal(r.rows.length, 2);
+  assert.equal((await json(viewer, P + '/api/biz/settings', { margin: 10 })).code, 403, 'Chỉ xem không sửa được');
+  assert.equal((await json(viewer, P + '/api/biz/goals')).goal.leads, 40);
+  r = await json(owner, P + '/api/biz/profit?from=' + day(30) + '&to=' + day(1));
+  assert.equal(r.code, 200); assert.ok(r.cost > 0);
+  assert.equal((await json(owner, P + '/api/biz/allocation')).code, 200);
+  r = await json(owner, P + '/api/biz/experiments', { title: 'Đổi trang đích', start: day(10) });
+  assert.equal(r.items.length, 1);
+  r = await json(owner, `${P}/api/biz/experiments/${r.id}/close`, { learning: 'Trang mới tốt hơn' });
+  assert.equal(r.items[0].status, 'done');
+  assert.equal((await json(owner, P + '/api/biz/seasonality')).code, 200);
+  r = await json(owner, P + '/api/biz/plan', {});
+  assert.equal(r.source, 'rule'); assert.equal(r.plan.phases.length, 3);
+  r = await json(owner, P + '/api/biz/plan/tasks', { phase: 0 });
+  assert.equal(r.count, 3);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM tasks WHERE ws_id = ? AND link = '/business#ke-hoach'").get(A.ws.id).n, 3);
+  // Cơ hội: đa kênh, chất lượng lead, kiểm tra đo lường
+  r = await json(owner, P + '/api/growth/channels?from=' + day(30) + '&to=' + day(0));
+  assert.equal(r.code, 200); assert.ok(r.items.some((x) => x.key === 'google_ads')); assert.ok(r.attribution);
+  assert.equal((await json(viewer, P + '/api/growth/quality')).code, 200);
+  r = await json(owner, P + '/api/growth/tracking');
+  assert.equal(r.items.find((i) => i.key === 'gtag').status, 'ok');
+  assert.equal((await json(lan, P + '/api/channels/connect', { fbToken: 'x' })).code, 403, 'kết nối kênh cần quyền Cài đặt');
+  r = await json(owner, P + '/api/channels/import', { channel: 'facebook_ads', text: `Ngày,Chiến dịch,Số tiền đã chi tiêu\n${day(2)},FB,300000\n` });
+  assert.equal(r.rows, 1);
+  // Dữ liệu cá nhân: xem danh sách lead được ghi nhật ký; nhân viên không vào cài đặt
+  await call(owner, P + '/api/leads');
+  r = await json(owner, P + '/api/privacy');
+  assert.equal(r.config.days, 395);
+  assert.ok(r.log.some((l) => l.kind === 'view'));
+  assert.equal((await json(lan, P + '/api/privacy')).code, 403);
+  assert.equal((await json(owner, P + '/api/privacy/erase', { q: '0910000001' })).code, 400, 'phải gõ XOA');
+  r = await json(owner, P + '/api/privacy/erase', { q: '0910000001', confirm: 'XOA' });
+  assert.equal(r.deleted, 2); assert.equal(r.phone, undefined);
+  r = await call(owner, P + '/api/leads.csv');
+  assert.equal(r.status, 200);
+  assert.ok((await json(owner, P + '/api/privacy')).log.some((l) => l.kind === 'export'));
+  // Phân quyền đường dẫn
+  assert.equal(permFor('GET', '/business'), 'optimize.view');
+  assert.equal(permFor('POST', '/api/biz/plan'), 'ads.edit');
+  assert.equal(permFor('POST', '/api/channels/connect'), 'settings');
+  assert.equal(permFor('GET', '/api/privacy'), 'settings');
+  assert.equal(rootPermFor('GET', '/exec'), 'clients.manage');
+  assert.equal(rootPermFor('POST', '/api/time'), 'login');
+  // Trang & nút điều hướng theo quyền
+  const me = await json(lan, '/api/me');
+  assert.equal(me.pages['/business'], true); assert.equal(me.pages['/exec'], false);
+});

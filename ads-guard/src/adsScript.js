@@ -3,11 +3,11 @@
 import crypto from 'node:crypto';
 import { readValues, valueFor } from './values.js';
 import { config } from './config.js';
-import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare, saveAdsDevice, saveConvActions } from './sync.js';
+import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare, saveAdsDevice, saveConvActions, saveAdsTracking } from './sync.js';
 import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
 
-export const SCRIPT_VERSION = 9;
+export const SCRIPT_VERSION = 10;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -71,6 +71,7 @@ export function makeAdsScript({ db, settings }) {
       if (Array.isArray(b.is_rows)) saveImpressionShare(db, b.is_rows.slice(0, 50000));
       if (Array.isArray(b.device_rows)) saveAdsDevice(db, b.device_rows.slice(0, 50000));
       if (Array.isArray(b.conv_actions)) saveConvActions(db, b.conv_actions.slice(0, 500));
+      if (b.tracking && typeof b.tracking === 'object') saveAdsTracking(db, b.tracking);
       settings.set({ _scriptVersion: String(Number(b.version) || 1), _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
       db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms_daily) ? `, ${b.terms_daily.length} dòng cụm từ tìm kiếm/ngày` : Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
       json(res, 200, { ok: true, received: rows.length }); return true;
@@ -182,7 +183,7 @@ const SCRIPT = `/**
  *   thêm từ khóa đang ra đơn, tạo mẫu quảng cáo (ở trạng thái tạm dừng), loại trừ vị trí đặt quảng cáo rác / vùng ngoài khu vực bán
  * - Gửi danh sách quảng cáo bị từ chối, link đích, từ khóa đang có, vị trí đặt quảng cáo, chi phí theo tỉnh/thành
  * - Gửi lịch sử thay đổi trong tài khoản (ai đổi gì, lúc nào) để đánh giá thay đổi nào làm tốt lên / xấu đi
- * - Gửi chi phí theo thiết bị (điện thoại / máy tính) và cài đặt các hành động chuyển đổi để kiểm tra đếm trùng, đếm nhầm
+ * - Gửi chi phí theo thiết bị, cài đặt các hành động chuyển đổi và cài đặt đo lường (tự gắn thẻ, chuyển đổi nâng cao) để kiểm tra
  * KHÔNG chia sẻ đoạn mã này: nó chứa khóa riêng của hệ thống.
  */
 var SERVER = '__SERVER__';
@@ -276,7 +277,7 @@ function sendReport() {
     }
   } catch (e) { Logger.log('Không lấy được tỷ lệ hiển thị: ' + e); }
   // Bản 9: chi phí theo thiết bị + các hành động chuyển đổi (kiểm tra cài đặt đo lường)
-  var devRows = [], convActs = null;
+  var devRows = [], convActs = null, tracking = null;
   try {
     var dv = AdsApp.search(
       "SELECT segments.date, segments.device, campaign.id, campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions " +
@@ -303,9 +304,15 @@ function sendReport() {
           all_conv: Number(mm.allConversions || 0), conv: Number(mm.conversions || 0) });
       }
     } catch (e) { Logger.log('Không lấy được hành động chuyển đổi: ' + e); convActs = null; }
+    try {
+      var cu = AdsApp.search("SELECT customer.auto_tagging_enabled, customer.conversion_tracking_setting.enhanced_conversions_for_leads_enabled, customer.conversion_tracking_setting.accepted_customer_data_terms FROM customer");
+      if (cu.hasNext()) { var c0 = cu.next().customer, ct = c0.conversionTrackingSetting || {};
+        tracking = { autoTagging: !!c0.autoTaggingEnabled, ecl: !!ct.enhancedConversionsForLeadsEnabled, terms: ct.acceptedCustomerDataTerms == null ? null : !!ct.acceptedCustomerDataTerms }; }
+    } catch (e) { Logger.log('Không lấy được cài đặt đo lường: ' + e); }
   }
   var body = { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms_daily: terms, clicks: clicks, is_rows: isRows, device_rows: devRows };
   if (convActs) body.conv_actions = convActs;
+  if (tracking) body.tracking = tracking;
   var out = call('/api/ads-script/report', 'post', body);
   if (props && full) { try { props.setProperty(fullKey, to); } catch (e) { /* bỏ qua */ } }
   Logger.log('Đã gửi ' + out.received + ' dòng số liệu, ' + terms.length + ' cụm từ tìm kiếm, ' + clicks.length + ' click về Ads Guard');

@@ -54,7 +54,7 @@
 <body>
 <header>
   <h1>🏢 Khách hàng</h1>
-  <div class="row"><span class="muted small" id="meName"></span><a class="btn sm" href="/status">🩺 Kiểm tra hệ thống</a><a class="btn sm" href="/audits">🔍 Audit khách tiềm năng</a><a class="btn sm" href="/tasks">📋 Việc cần làm</a><a class="btn sm" href="/billing" id="billLink">💵 Phí dịch vụ</a><a class="btn sm" href="/team" id="teamLink">👥 Nhân viên & phân quyền</a><button class="btn sm" id="logout">Đăng xuất</button></div>
+  <div class="row"><span class="muted small" id="meName"></span><a class="btn sm" href="/exec" id="lnkExec">👔 Điều hành</a><a class="btn sm" href="/status">🩺 Kiểm tra hệ thống</a><a class="btn sm" href="/audits">🔍 Audit khách tiềm năng</a><a class="btn sm" href="/tasks">📋 Việc cần làm</a><a class="btn sm" href="/billing" id="billLink">💵 Phí dịch vụ</a><a class="btn sm" href="/team" id="teamLink">👥 Nhân viên & phân quyền</a><button class="btn sm" id="logout">Đăng xuất</button></div>
 </header>
 <main>
   <section class="card">
@@ -160,7 +160,7 @@ function card(c) {
       <div><h2>${esc(c.name)} ${c.isRoot ? '<span class="chip">Website chính</span>' : ''}</h2>
         ${c.website ? `<a class="small" href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\//, ''))}</a>` : ''}
         <div class="chips">${chips}</div></div>
-      <div class="row"><a class="btn primary" href="${esc(c.dashboard)}">Mở dashboard</a><a class="btn" href="${esc(c.dashboard)}settings">Cài đặt</a><a class="btn" href="${esc(c.reportLink)}" target="_blank" rel="noopener">📑 Báo cáo</a></div>
+      <div class="row"><a class="btn primary" href="${esc(c.dashboard)}">Mở dashboard</a><a class="btn" href="${esc(c.dashboard)}settings">Cài đặt</a><a class="btn" href="${esc(c.reportLink)}" target="_blank" rel="noopener">📑 Báo cáo</a><a class="btn" href="${esc(String(c.reportLink).split('?')[0])}/review" target="_blank" rel="noopener" title="Trang trình chiếu 16:9 cho buổi họp tháng">🖥 Họp tháng</a></div>
     </div>
     <div class="stats">
       ${stat('Chi phí 7 ngày', money(s.cost))}${stat('Click', nf.format(s.clicks))}${stat('Lead hợp lệ', nf.format(s.leads))}

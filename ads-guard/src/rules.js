@@ -596,6 +596,8 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     return getCfg();
   }
 
-  return { tick, decide, list, saveConfig, scriptQueue, markResult, runApproved, enqueue, waitingNote, viaApi, config: getCfg,
+  // Đề xuất chờ Sếp duyệt (không tự làm), dùng cho các trang phân tích
+  const suggest = (a, now = Date.now()) => propose('suggest', a, now);
+  return { tick, decide, list, saveConfig, scriptQueue, markResult, runApproved, enqueue, suggest, waitingNote, viaApi, config: getCfg,
     placementCandidates: () => placementCandidates(getCfg().placement), geoCandidates: () => geoCandidates(getCfg().geo) };
 }

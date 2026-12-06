@@ -23,6 +23,8 @@ import { makePortal } from './portal.js';
 import { makeAudits } from './audit.js';
 import { makeBackup } from './backup.js';
 import { makeTeam } from './team.js';
+import { makeExec } from './exec.js';
+import { sendMail } from './mailer.js';
 import { can } from './roles.js';
 import { publicBaseUrl } from './auth.js';
 import crypto from 'node:crypto';
@@ -35,7 +37,7 @@ const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), exec: () => file('exec.html') };
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
@@ -62,6 +64,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : Promise.resolve()) });
   const audits = makeAudits({ rootDb: db, auth, brand: brandOf });
   const checkup = makeCheckup({ rootDb: db, rootSettings, clients, auth, backup, billing, tasks, canSee: team.canSee });
+  const smtpOf = () => ({ host: rootSettings.get('agency.smtpHost'), port: Number(rootSettings.get('agency.smtpPort')) || 465, user: rootSettings.get('agency.smtpUser'), pass: rootSettings.get('agency.smtpPass'), from: rootSettings.get('agency.smtpFrom') || rootSettings.get('agency.smtpUser'), fromName: rootSettings.get('agency.name') });
+  const exec = makeExec({ rootDb: db, rootSettings, clients, auth, billing, tasks, checkup, brand: brandOf, canSee: team.canSee,
+    sendMail: (c, m) => (c.user && c.pass ? sendMail(c, m) : Promise.reject(new Error('Chưa cài email gửi (SMTP)'))), smtp: smtpOf,
+    notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : Promise.reject(new Error('Chưa kết nối Telegram cho agency'))) });
+  if (background && !monitorFetch) exec.start();
 
   const rate = new Map(); // giới hạn 120 sự kiện/phút/IP để chống spam DB
   setInterval(() => rate.clear(), 60_000).unref();
@@ -124,10 +131,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       <a href="/clients" id="agClients" style="color:#9cc0ff">${others ? '⇄ Đổi khách hàng / Báo cáo' : '+ Quản lý nhiều khách hàng'}</a>
       <span id="agMe" style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap"></span></div>`;
     const script = `<script>(function(){var B=window.BASE=${B};if(!B)return;var f=window.fetch;
-      var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency|backup|me|users|audit|tasks|billing|status|portal|audits)(\\/|\\?|$)/.test(u)?B+u:u};
+      var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency|backup|me|users|audit|tasks|billing|status|portal|audits|exec|time)(\\/|\\?|$)/.test(u)?B+u:u};
       window.fetch=function(u,o){return f.call(this,fix(u),o)};
       document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a)return;var h=a.getAttribute('href');
-        if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|team|tasks|billing|status|portal|audits?|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
+        if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|team|tasks|billing|status|portal|audits?|exec|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
     return String(html).replace('<head>', () => '<head>' + script).replace('<body>', () => '<body>' + bar).replace('</body>', () => ME_SCRIPT + '</body>');
   }
 
@@ -152,6 +159,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (await billing.handle(req, res, raw, { pages, auth })) return;
       if (await benchmark.handle(req, res, raw)) return;
       if (await checkup.handle(req, res, raw, pages)) return;
+      if (await exec.handle(req, res, raw, pages)) return;
       if (await portal.handle(req, res, raw, pages)) return;
       if (await audits.handle(req, res, raw, pages)) return;
       if (await agency.handle(req, res, raw)) return;
@@ -171,7 +179,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       console.error(e);
       if (!res.headersSent) return json(res, 400, { error: 'bad request' });
     }
-  }), { clients, root, agency, backup, team, auth, tasks, billing, benchmark, checkup, portal, audits });
+  }), { clients, root, agency, backup, team, auth, tasks, billing, benchmark, checkup, portal, audits, exec });
 
   async function handleWs(ws, req, res, url) {
     const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights } = ws;
@@ -248,11 +256,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/leads') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.leads()); }
       if (req.method === 'GET' && url.pathname === '/api/leads') {
         const q = url.searchParams;
+        try { ws.privacy.access('view', req.user); } catch { /* không chặn việc xem */ }
         return json(res, 200, leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100), onlySale: saleOnly(req) }));
       }
       if (req.method === 'GET' && url.pathname === '/api/leads.csv') {
         res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"` });
-        return res.end(leads.csv(rangeFromQuery(url.searchParams, { def: 90 })));
+        const csv = leads.csv(rangeFromQuery(url.searchParams, { def: 90 }));
+        try { ws.privacy.access('export', req.user, Math.max(0, String(csv).split('\n').filter(Boolean).length - 1)); } catch { /* bỏ qua */ }
+        return res.end(csv);
       }
       if (req.method === 'POST' && url.pathname === '/api/leads') {
         try {
@@ -383,9 +394,12 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
               landing: () => insights.landing(R, q.get('by') || 'page'),
               measure: () => ({ ...insights.measure(R), conv: insights.convAudit() }),
               journey: () => insights.journey(R),
+              channels: () => ({ ...ws.channels.overview(R), attribution: ws.channels.attribution(R), conn: ws.channels.conn() }),
+              quality: () => ws.channels.leadQuality(R, { margin: ws.business.cfg().margin }),
+              tracking: () => ws.channels.trackingAudit(Date.now(), { force: q.get('force') === '1' }),
             }[p];
             if (!out) return json(res, 404, { error: 'not found' });
-            return json(res, 200, { range: { from: R.from, to: R.to, days: R.days }, connected: { ads: enabled.ads || !!adsScript.status().lastAt || has('ads_daily'), ga4: enabled.ga4 || has('ga4_daily') || has('ga4_landing'), gsc: enabled.gsc || has('gsc_query_daily') }, ...out() });
+            return json(res, 200, { range: { from: R.from, to: R.to, days: R.days }, connected: { ads: enabled.ads || !!adsScript.status().lastAt || has('ads_daily'), ga4: enabled.ga4 || has('ga4_daily') || has('ga4_landing'), gsc: enabled.gsc || has('gsc_query_daily') }, ...(await out()) });
           }
           const b = JSON.parse(await readBody(req) || '{}');
           if (p === 'watch') return json(res, 200, { watch: insights.watch(b.query, req.user?.name || '') });
@@ -399,6 +413,70 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (b.key) insights.setState(b.key, 'doing', `Đã giao việc #${t.id}`);
             return json(res, 200, { ok: true, task: t });
           }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      // ----- 79. Kênh quảng cáo khác: kết nối Facebook / TikTok, nhập file CSV, đồng bộ -----
+      if (url.pathname.startsWith('/api/channels/') && req.method === 'POST') {
+        const p = url.pathname.slice(14);
+        try {
+          if (p === 'connect') return json(res, 200, ws.channels.saveConn(JSON.parse(await readBody(req) || '{}')));
+          if (p === 'import') { const b = JSON.parse(await readBody(req, 3_000_000) || '{}'); return json(res, 200, ws.channels.importCsv(b.channel, String(b.text || ''))); }
+          if (p === 'sync') return json(res, 200, await ws.channels.sync(35));
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      // ----- 73, 74, 76, 82–84, 87. Kinh doanh: mục tiêu, lợi nhuận thật, chia ngân sách, thí nghiệm, mùa vụ, kế hoạch 90 ngày -----
+      if (req.method === 'GET' && url.pathname === '/business') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.business()); }
+      if (url.pathname.startsWith('/api/biz/')) {
+        const p = url.pathname.slice(9), q = url.searchParams, biz = ws.business;
+        try {
+          if (req.method === 'GET') {
+            const out = {
+              goals: () => ({ ...biz.goals(), settings: biz.cfg() }),
+              profit: () => biz.profit(rangeFromQuery(q, { def: 30 })),
+              allocation: () => biz.allocation(),
+              experiments: () => ({ items: biz.experiments(), campaigns: db.prepare('SELECT DISTINCT campaign_name n FROM ads_daily WHERE date >= ? ORDER BY 1').all(new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10)).map((x) => x.n).filter(Boolean) }),
+              seasonality: () => biz.seasonality(Date.now(), { refresh: q.get('refresh') === '1' }),
+              plan: () => ({ plan: biz.latestPlan(), ai: !!config.ai?.apiKey }),
+            }[p];
+            if (!out) return json(res, 404, { error: 'not found' });
+            return json(res, 200, await out());
+          }
+          const b = JSON.parse(await readBody(req, 65_536) || '{}'), who = req.user?.name || '';
+          if (p === 'settings') return json(res, 200, { settings: biz.saveCfg(b), ...biz.goals() });
+          if (p === 'allocation/apply') {
+            const al = biz.allocation(), m = al.moves[Number(b.index)];
+            if (!m) throw new Error('Đề xuất đã thay đổi — tải lại trang');
+            return json(res, 200, { ok: true, actions: biz.applyMove(m), message: 'Đã tạo đề xuất đổi ngân sách — duyệt ở trang Tối ưu → Đề xuất' });
+          }
+          if (p === 'experiments') return json(res, 200, { id: biz.addExperiment(b, who), items: biz.experiments() });
+          const em = /^experiments\/(\d+)\/(close|delete)$/.exec(p);
+          if (em) { if (em[2] === 'close') biz.closeExperiment(Number(em[1]), b.learning); else biz.deleteExperiment(Number(em[1])); return json(res, 200, { items: biz.experiments() }); }
+          if (p === 'plan') return json(res, 200, await biz.makePlan({ by: who, useAi: b.ai !== false }));
+          if (p === 'plan/tasks') {
+            const u = req.user || auth.user(req);
+            if (!u) throw new Error('Cần đăng nhập');
+            const pl = biz.latestPlan(); if (!pl) throw new Error('Chưa có kế hoạch');
+            const phase = pl.plan.phases?.[Number(b.phase) || 0]; if (!phase) throw new Error('Không có giai đoạn này');
+            const weeks = String(phase.weeks || '').match(/(\d+)\s*[–-]\s*(\d+)/), endWeek = weeks ? Number(weeks[2]) : 4 * ((Number(b.phase) || 0) + 1);
+            const due = new Date(pl.created_at + endWeek * 7 * 86400_000 + 7 * 3600_000).toISOString().slice(0, 10);
+            const made = phase.items.map((it) => tasks.create(u, { ws_id: ws.id, title: String(it.title).slice(0, 200), detail: `${phase.name}\nNgười làm: ${it.owner}\nĐo bằng: ${it.kpi}`, priority: 'trung bình', link: '/business#ke-hoach', assignee: b.assignee ?? '', due }));
+            return json(res, 200, { ok: true, count: made.length, message: `Đã tạo ${made.length} việc` });
+          }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      // ----- 78. Dữ liệu cá nhân: thời gian lưu, yêu cầu xoá, nhật ký truy cập -----
+      if (url.pathname === '/api/privacy' || url.pathname.startsWith('/api/privacy/')) {
+        const p = url.pathname.slice(12);
+        try {
+          if (req.method === 'GET' && !p) return json(res, 200, ws.privacy.status());
+          const b = JSON.parse(await readBody(req) || '{}');
+          if (p === '/config') return json(res, 200, { config: ws.privacy.saveCfg(b) });
+          if (p === '/find') return json(res, 200, { ...ws.privacy.find(b.q), email: undefined, phone: undefined });
+          if (p === '/erase') { if (b.confirm !== 'XOA') throw new Error('Gõ XOA để xác nhận'); return json(res, 200, ws.privacy.erase(b.q, req.user?.name || 'Chủ')); }
+          if (p === '/prune') return json(res, 200, ws.privacy.prune(Date.now(), { force: true }));
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }
       }

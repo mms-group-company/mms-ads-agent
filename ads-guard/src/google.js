@@ -190,6 +190,21 @@ export async function fetchConversionActions() {
     all_conv: Number(m.allConversions || 0), conv: Number(m.conversions || 0) }; });
 }
 
+// 86. Cài đặt đo lường của tài khoản: tự gắn thẻ, Enhanced Conversions for Leads, điều khoản dữ liệu khách hàng
+export async function fetchTrackingSettings() {
+  const r = (await adsQuery(`SELECT customer.auto_tagging_enabled, customer.conversion_tracking_setting.enhanced_conversions_for_leads_enabled,
+    customer.conversion_tracking_setting.accepted_customer_data_terms FROM customer`))[0]?.customer || {};
+  const t = r.conversionTrackingSetting || {};
+  return { autoTagging: !!r.autoTaggingEnabled, ecl: !!t.enhancedConversionsForLeadsEnabled, terms: t.acceptedCustomerDataTerms == null ? null : !!t.acceptedCustomerDataTerms };
+}
+
+// 84. Nhu cầu tìm kiếm theo tháng (Keyword Planner, Việt Nam, tiếng Việt)
+export async function fetchKeywordHistory(keywords) {
+  const j = await gfetch(`${adsBase()}:generateKeywordHistoricalMetrics`, { keywords: keywords.slice(0, 20), keywordPlanNetwork: 'GOOGLE_SEARCH',
+    geoTargetConstants: ['geoTargetConstants/2704'], language: 'languageConstants/1040' }, adsHeaders());
+  return (j.results || []).map((r) => ({ keyword: r.text, monthly: (r.keywordMetrics?.monthlySearchVolumes || []).map((m) => ({ year: Number(m.year), month: m.month, searches: Number(m.monthlySearches || 0) })) }));
+}
+
 // Loại trừ IP chỉ áp dụng cho campaign Search / Display / Video (Google giới hạn 500 IP mỗi campaign).
 const IP_EXCLUDABLE = ['SEARCH', 'DISPLAY', 'VIDEO'];
 

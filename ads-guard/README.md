@@ -362,7 +362,44 @@ Trang **🔎 Cơ hội** (nút trên Dashboard / Tối ưu / Chuyển đổi / L
 - **📏 Đo lường chuyển đổi**: đối chiếu Google Ads · GA4 · website · lead thật (đếm trùng, thiếu thẻ, lỗi gửi về Ads) + **kiểm tra cài đặt hành động chuyển đổi** (Chính/Phụ, Một lượt/Mọi lượt, thời gian tính, hành động rác như xem trang) kèm từng bước sửa.
 - **🧭 Hành trình khách**: đường đi phổ biến trước khi liên hệ, trang khách rời đi nhiều nhất, theo thiết bị.
 
-Cần: kết nối **Search Console** (cho mục Quảng cáo × SEO) và **GA4** (cột thêm) trong Cài đặt. Chi phí theo thiết bị và cài đặt chuyển đổi lấy qua Google Ads API, hoặc **dán lại Google Ads Script bản 9**.
+Cần: kết nối **Search Console** (cho mục Quảng cáo × SEO) và **GA4** (cột thêm) trong Cài đặt. Chi phí theo thiết bị và cài đặt chuyển đổi lấy qua Google Ads API, hoặc **dán lại Google Ads Script bản 10**.
+
+Thêm trong trang Cơ hội:
+- **📡 Đa kênh**: nối Facebook Ads / TikTok Ads (dán token trong giao diện) hoặc tải file CSV; so sánh chi phí, khách, chi phí/khách, doanh thu theo kênh; khách đến từ nhiều kênh được chia công theo cách chọn.
+- **⭐ Chất lượng khách**: kênh / chiến dịch / từ khóa nào ra khách chốt được, khách rác, lợi nhuận theo biên lãi.
+- **Kiểm tra đo lường** (trong 📏): thẻ trên website, gclid, thẻ chuyển đổi, Consent Mode — chỉ chỗ thiếu và cách sửa.
+
+## 3r. 💼 Kinh doanh (theo từng khách)
+
+Nút **💼 Kinh doanh** trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội.
+
+- **🎯 Mục tiêu**: đặt số khách, chi phí/khách, doanh thu, ROAS mỗi tháng → thanh tiến độ, dự báo cuối tháng, cảnh báo khi lệch.
+- **💰 Lợi nhuận**: doanh thu – chi phí quảng cáo – giá vốn (theo biên lãi đặt trong Cài đặt của mục này), theo chiến dịch.
+- **📊 Chia ngân sách**: gợi ý dời tiền từ chiến dịch đắt sang chiến dịch rẻ; bấm **Áp dụng** sẽ tạo đề xuất chờ duyệt (không đổi thẳng).
+- **📅 Mùa vụ**: tháng nào đông khách / vắng khách dựa trên lịch sử, gợi ý tăng/giảm ngân sách trước mùa.
+- **🧪 Thí nghiệm**: ghi giả thuyết, thời gian, chỉ số; hệ thống so trước/sau và nhóm đối chứng, kết luận thắng/thua.
+- **🗺 Kế hoạch 90 ngày**: tạo theo quy tắc, hoặc bằng AI nếu đã nhập khóa AI; bấm **Tạo việc** để giao cho nhân viên kèm hạn chót.
+
+## 3s. 👔 Điều hành (chủ & quản lý)
+
+Trang **👔 Điều hành** (nút trên trang Khách hàng):
+
+- **📊 Tổng quan**: toàn agency — số khách, chi tiêu, khách tiềm năng, phí tháng, công nợ, khách lệch mục tiêu, việc quá hạn.
+- **🚨 Khách sắp bỏ**: chấm điểm rủi ro (khách giảm, chi phí/khách tăng, chi tiền mà không ra khách, nợ trễ, khách không đăng nhập cổng, yêu cầu tồn đọng...) kèm việc nên làm.
+- **💰 Lãi lỗ theo khách** (chỉ chủ): phí dịch vụ – giờ công × đơn giá; báo khách đang lỗ hoặc lãi mỏng. Đặt đơn giá giờ chung hoặc theo từng người.
+- **🧑‍💼 Nhân viên**: tỉ lệ làm đúng hạn, việc quá hạn, mục tiêu của khách mình phụ trách, tốc độ sale gọi lại khách.
+- **📚 Bài học ngành**: gom theo ngành — trang đích có gì thì ra khách tốt hơn, mẫu quảng cáo thắng, cụm từ khóa hiệu quả (ẩn tên khách).
+- **📨 Bản tin thứ Hai**: tóm tắt tuần gửi email / Telegram cho chủ (bấm **Gửi thử**).
+- **🖥 Họp tháng**: mỗi khách có link trang trình chiếu 5 slide (kết quả, so tháng trước, việc đã làm, kế hoạch) — mở trên máy chiếu hoặc in PDF; cũng có trong cổng khách.
+
+Nhân viên **ghi giờ** ở trang 📋 Việc cần làm (nút ⏱ Ghi giờ ở mỗi việc, nhập phút hoặc "1.5h").
+
+## 3t. 🔒 Dữ liệu cá nhân (Cài đặt → Dữ liệu cá nhân)
+
+- Tự xóa dữ liệu cũ sau số tháng chọn (mặc định 13 tháng); tùy chọn ẩn số điện thoại/email của khách tiềm năng cũ.
+- Tìm và **xóa toàn bộ dữ liệu của một người** theo số điện thoại/email khi họ yêu cầu (phải gõ `XOA` để xác nhận).
+- Nhật ký ai đã xem / xuất danh sách khách.
+- Bản sao lưu không chứa mật khẩu và token (Google, Facebook, TikTok, AI...).
 
 ## 4. Cách chấm điểm click ảo
 

@@ -88,6 +88,12 @@ export function saveAdsDevice(db, rows) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
   return ok.length;
 }
+// 86. Cài đặt đo lường của tài khoản Google Ads (API hoặc Script)
+export function saveAdsTracking(db, t) {
+  if (!t || typeof t !== 'object') return;
+  const v = JSON.stringify({ autoTagging: t.autoTagging == null ? null : !!t.autoTagging, ecl: t.ecl == null ? null : !!t.ecl, terms: t.terms == null ? null : !!t.terms, at: Date.now() });
+  db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run('_adsTracking', v, Date.now());
+}
 export function saveConvActions(db, rows) {
   const st = db.prepare('INSERT INTO ads_conv_actions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
   db.exec('BEGIN');
@@ -190,6 +196,7 @@ async function doSync(db) {
 
   await step(db, 'ads_device', enabled.ads, async () => `${saveAdsDevice(db, await g.fetchAdsDevice(from, to))} dòng theo thiết bị`);
   await step(db, 'conversion_actions', enabled.ads, async () => `${saveConvActions(db, await g.fetchConversionActions())} hành động chuyển đổi`);
+  await step(db, 'tracking_settings', enabled.ads, async () => { saveAdsTracking(db, await g.fetchTrackingSettings()); return 'Cài đặt đo lường'; });
 
   await step(db, 'click_view', enabled.ads, async () => {
     const rows = [...await g.fetchClickView(daysAgo(0)), ...await g.fetchClickView(daysAgo(1))];

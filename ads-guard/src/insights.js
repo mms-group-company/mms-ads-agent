@@ -29,6 +29,7 @@ const CONV_PATH = 'Google Ads → Mục tiêu → Chuyển đổi → Tóm tắt
 
 export function makeInsights({ db, settings, rules = null, telegram = null, scriptVersion = () => 0 }) {
   const state = (key) => db.prepare('SELECT status, at FROM insight_state WHERE key = ?').get(key);
+  const extraSources = []; // các trang khác (chất lượng lead, đa kênh, đo lường nâng cao) góp thêm cơ hội
   const dismissed = (key, now = Date.now()) => { const s = state(key); return s && s.status === 'dismissed' && now - s.at < 30 * DAY; };
 
   // ---------- 59. Trả tiền cho từ khóa đã đứng top tự nhiên ----------
@@ -296,10 +297,12 @@ export function makeInsights({ db, settings, rules = null, telegram = null, scri
     const w = db.prepare(`SELECT SUM(CASE WHEN (l.gclid IS NOT NULL AND l.gclid != '') OR ${AD} THEN 1 ELSE 0 END) ad, COUNT(*) total, COALESCE(SUM(l.value),0) revenue
       FROM leads l LEFT JOIN sessions s ON s.id = l.session_id WHERE l.status = 'won' AND l.won_at BETWEEN ? AND ?`).get(R.since, R.until);
     const g = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN channel = 'Paid Search' THEN sessions END),0) paid, COALESCE(SUM(CASE WHEN channel = 'Organic Search' THEN sessions END),0) org FROM ga4_daily WHERE date BETWEEN ? AND ?").get(R.from, R.to);
+    // Ngày cũ đã xoá chi tiết (chính sách dữ liệu cá nhân) → lấy số tổng hợp theo ngày
+    const sd = db.prepare('SELECT COALESCE(SUM(ad_visits),0) ad, COALESCE(SUM(org_visits),0) org FROM site_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to);
     return { cost: a.cost, steps: [
       { key: 'impr', label: 'Hiển thị', ads: a.impr, org: o.n ? o.impr : null },
       { key: 'clicks', label: 'Click', ads: a.clicks, org: o.n ? o.clicks : null },
-      { key: 'visits', label: 'Vào trang', ads: s.ad || 0, org: s.org || 0, ga4: g.n ? { ads: g.paid, org: g.org } : null },
+      { key: 'visits', label: 'Vào trang', ads: (s.ad || 0) + sd.ad, org: (s.org || 0) + sd.org, ga4: g.n ? { ads: g.paid, org: g.org } : null },
       { key: 'leads', label: 'Khách tiềm năng', ads: l.ad || 0, org: l.org || 0, total: l.total || 0 },
       { key: 'won', label: 'Chốt đơn', ads: w.ad || 0, org: null, total: w.total || 0, revenue: w.revenue },
     ] };
@@ -380,6 +383,7 @@ export function makeInsights({ db, settings, rules = null, telegram = null, scri
     const si = seoIdeas(R);
     for (const x of si.items.slice(0, 5)) add({ key: `seo|${x.query}`, kind: 'seo', tab: 'seo', priority: x.costMonthly * 0.3, money: x.costMonthly, title: `Viết nội dung SEO cho "${x.query}"`,
       detail: `Quảng cáo ra ${Math.round(x.conv)} chuyển đổi (${money(x.cpa)}/chuyển đổi). ${x.idea}.`, impact: `Lâu dài giảm ${money(x.costMonthly)}/tháng tiền quảng cáo`, actions: ['task', 'dismiss'] });
+    for (const src of extraSources) { try { for (const o of src(R, now) || []) add(o); } catch (e) { console.error('[insights]', e.message); } }
     list.sort((a, b) => (a.state === 'done') - (b.state === 'done') || b.priority - a.priority);
     const total = list.filter((x) => x.money && x.kind !== 'seo').reduce((s, x) => s + x.money, 0);
     return { items: list.slice(0, 40), total, counts: { measure: list.filter((x) => x.kind === 'measure' || x.kind === 'conv').length, money: list.filter((x) => x.money).length } };
@@ -403,5 +407,5 @@ export function makeInsights({ db, settings, rules = null, telegram = null, scri
     return true;
   }
 
-  return { overlap, watch, unwatch, watchList, gaps, addKeyword, seoIdeas, landing, measure, convAudit, journey, funnel, breakdown, opportunities, setState, weekly };
+  return { overlap, watch, unwatch, watchList, gaps, addKeyword, seoIdeas, landing, measure, convAudit, journey, funnel, breakdown, opportunities, setState, weekly, addSource: (fn) => extraSources.push(fn) };
 }

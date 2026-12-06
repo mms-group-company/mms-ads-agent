@@ -78,7 +78,7 @@ test('lead & chuyển đổi: lọc đúng khoảng ngày', async () => {
 test('từ khóa lãng phí theo khoảng ngày (Script bản 6 gửi cụm từ theo ngày)', async () => {
   const st = await get('/api/settings');
   const code = st.adsScript.code;
-  assert.match(code, /VERSION = 9/);
+  assert.match(code, /VERSION = 10/);
   assert.doesNotThrow(() => new Function(code), 'mã Script hợp lệ');
   const key = /var KEY = '([^']+)'/.exec(code)[1];
   const row = (date, term, clicks, cost, conv = 0) => ({ date, term, campaign_id: '1', campaign_name: 'C1', ad_group_id: '9', ad_group_name: 'G', impressions: clicks * 10, clicks, cost, conversions: conv });

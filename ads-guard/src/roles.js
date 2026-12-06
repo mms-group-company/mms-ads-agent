@@ -37,7 +37,7 @@ export const canWs = (u, wsId) => !!u && (u.role === 'owner' || u.clients === 'a
 export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
-  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/settings': 'settings' };
+  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
@@ -52,6 +52,9 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/flags/') || p === '/api/negatives' || p === '/api/sync' || p === '/api/monitor/check') return 'ads.edit';
   if (p.startsWith('/api/cv/')) return GET ? 'convert.view' : 'convert.edit';
   if (p.startsWith('/api/growth/')) return GET ? 'optimize.view' : 'ads.edit';
+  if (p.startsWith('/api/biz/')) return GET ? 'optimize.view' : 'ads.edit';
+  if (p.startsWith('/api/channels/')) return 'settings';
+  if (p === '/api/privacy' || p.startsWith('/api/privacy/')) return 'settings';
   if (p === '/api/telegram/token' || p === '/api/google/disconnect' || p === '/api/account') return 'system';
   if (p === '/api/telegram/disconnect' && !wsId) return 'system';
   if (p.startsWith('/api/zalo')) return 'settings';
@@ -64,6 +67,8 @@ export function rootPermFor(method, p) {
   if (p === '/team' || p === '/api/me' || p.startsWith('/api/me/')) return 'login';
   if (p === '/portal' || p.startsWith('/api/portal')) return 'portal';
   if (p === '/tasks' || p === '/api/tasks' || p.startsWith('/api/tasks/')) return 'login'; // tự lọc theo người
+  if (p === '/api/time' || p.startsWith('/api/time/')) return 'login'; // ghi giờ công của chính mình
+  if (p === '/exec' || p.startsWith('/api/exec')) return 'clients.manage';
   if (p === '/billing' || p.startsWith('/api/billing')) return 'system';
   if (p === '/clients' || p.startsWith('/api/clients') || p === '/status' || p.startsWith('/api/status') || p === '/audits' || p.startsWith('/api/audits')) return 'clients.manage';
   if (p.startsWith('/api/agency') || p.startsWith('/api/backup') || p.startsWith('/api/users') || p === '/api/audit') return 'system';
@@ -86,6 +91,11 @@ const ACTIONS = [
   [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
   [/^\/api\/opt\/budget$/, 'Sửa ngân sách tháng'], [/^\/api\/opt\/rsa\/\d+\/push$/, 'Đẩy mẫu quảng cáo lên Google Ads'], [/^\/api\/opt\/rsa/, 'Mẫu quảng cáo AI'],
   [/^\/api\/opt\/health/, 'Kiểm tra link quảng cáo'], [/^\/api\/opt\/changes\/.+\/revert$/, 'Hoàn tác thay đổi Google Ads'], [/^\/api\/opt\/watch\/check$/, 'Kiểm tra bất thường'], [/^\/api\/opt\/watch$/, 'Cài đặt cảnh báo bất thường'], [/^\/api\/competitors/, 'Dữ liệu đối thủ'], [/^\/api\/ai\/run$/, 'Chạy phân tích AI'],
+  [/^\/api\/biz\/settings$/, 'Sửa mục tiêu / biên lợi nhuận'], [/^\/api\/biz\/allocation\/apply$/, 'Đề xuất chia lại ngân sách'], [/^\/api\/biz\/experiments/, 'Sổ thí nghiệm'],
+  [/^\/api\/biz\/plan\/tasks$/, 'Giao việc từ kế hoạch 90 ngày'], [/^\/api\/biz\/plan$/, 'Lập kế hoạch 90 ngày'], [/^\/api\/biz\//, 'Cập nhật Kinh doanh'],
+  [/^\/api\/channels\/connect$/, 'Kết nối Facebook / TikTok Ads'], [/^\/api\/channels\/import$/, 'Nhập số liệu kênh khác'], [/^\/api\/channels\/sync$/, 'Đồng bộ kênh khác'],
+  [/^\/api\/privacy\/erase$/, 'XOÁ dữ liệu cá nhân theo yêu cầu'], [/^\/api\/privacy\/find$/, 'Tìm dữ liệu cá nhân'], [/^\/api\/privacy\//, 'Cài đặt dữ liệu cá nhân'],
+  [/^\/api\/exec\/config$/, 'Cài đặt điều hành (đơn giá giờ, bản tin)'], [/^\/api\/exec\/digest\/test$/, 'Gửi thử bản tin CEO'], [/^\/api\/time\/\d+\/delete$/, 'Xoá giờ công'], [/^\/api\/time$/, 'Ghi giờ công'],
   [/^\/api\/growth\/add-keyword$/, 'Thêm từ khóa (Cơ hội)'], [/^\/api\/growth\/watch$/, 'Theo dõi giảm thầu từ khóa'], [/^\/api\/growth\/task$/, 'Giao việc từ Cơ hội'], [/^\/api\/growth\//, 'Cập nhật Cơ hội'],
   [/^\/api\/cv\/sales/, 'Cài đặt sale'], [/^\/api\/cv\/values/, 'Giá trị chuyển đổi'], [/^\/api\/cv\/ab/, 'Thử nghiệm A/B'], [/^\/api\/cv\/widget/, 'Nút liên hệ'],
   [/^\/api\/cv\/calls/, 'Theo dõi cuộc gọi'], [/^\/api\/cv\/revenue/, 'Nhập doanh thu'], [/^\/api\/cv\//, 'Cài đặt Chuyển đổi'],

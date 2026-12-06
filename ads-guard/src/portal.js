@@ -41,7 +41,7 @@ export function makePortal({ rootDb, clients, auth, tasks, billing, brand = () =
     return {
       id: row.id, name: row.name, website: row.website,
       k30: kpis(entry, 30, now), k7: kpis(entry, 7, now), forecast,
-      reports: { week: `/r/${row.report_token}?p=week`, month: `/r/${row.report_token}?p=month`, last30: `/r/${row.report_token}?p=last30` },
+      reports: { week: `/r/${row.report_token}?p=week`, month: `/r/${row.report_token}?p=month`, last30: `/r/${row.report_token}?p=last30`, review: `/r/${row.report_token}/review` },
       invoices, proposals: proposals(entry), requests: tasks.clientRequests(u, entry.ws.id),
     };
   }

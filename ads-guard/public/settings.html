@@ -352,6 +352,24 @@
     <div class="msg" id="monMsg"></div>
   </section>
 
+  <!-- DỮ LIỆU CÁ NHÂN -->
+  <section class="card" id="sec-privacy">
+    <h2><span class="num">🔒</span> Dữ liệu cá nhân (Nghị định 13/2023)</h2>
+    <p class="desc">Chỉ giữ chi tiết lượt truy cập (IP, trang đã xem, điểm click) trong thời gian cần thiết — số tổng hợp theo ngày vẫn giữ cho báo cáo. Xử lý yêu cầu xoá dữ liệu của khách và xem ai đã xem / tải danh sách khách.</p>
+    <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="pvOn" style="width:auto"> <span>Tự xoá chi tiết cũ mỗi ngày</span></label>
+    <label>Giữ chi tiết lượt truy cập trong</label>
+    <select id="pvDays" style="max-width:220px"><option value="90">3 tháng</option><option value="180">6 tháng</option><option value="395">13 tháng (khuyên dùng)</option><option value="730">2 năm</option><option value="1095">3 năm</option></select>
+    <label>Ẩn tên / SĐT / email của lead sau <span class="muted">(vẫn giữ trạng thái, giá trị đơn để báo cáo)</span></label>
+    <select id="pvLead" style="max-width:220px"><option value="0">Không ẩn</option><option value="365">1 năm</option><option value="730">2 năm</option><option value="1095">3 năm</option><option value="1825">5 năm</option></select>
+    <div class="row"><button class="btn primary" id="pvSave">Lưu</button></div>
+    <div class="msg" id="pvMsg"></div>
+    <div class="muted" id="pvStat" style="font-size:13px"></div>
+    <h3 style="font-size:15px;margin:20px 0 6px">Yêu cầu xoá dữ liệu của 1 người</h3>
+    <div class="row" style="margin-top:0"><input id="pvQ" placeholder="Số điện thoại hoặc email của khách" style="max-width:300px"><button class="btn sm" id="pvFind">Tìm</button></div>
+    <div id="pvFound" style="margin-top:8px"></div>
+    <details style="margin-top:12px"><summary>Nhật ký: ai đã xem / tải danh sách khách, đã xoá gì</summary><div id="pvLog" style="font-size:13px;margin-top:8px"></div></details>
+  </section>
+
   <!-- 9. ACCOUNT -->
   <section class="card" id="sec-account">
     <h2><span class="num">9</span> Tài khoản quản trị</h2>
@@ -745,6 +763,26 @@ $('#zKinds').addEventListener('click', (e) => {
   busy(b, async () => { try { await api('/api/zalo', zBody()); const r = await api('/api/zalo/test', { kind: box.dataset.z, phone: box.querySelector('.zPhone').value }); msg('#zMsg', 'ok', r.message); } catch (err) { msg('#zMsg', 'bad', err.message); } });
 });
 api('/api/zalo').then(renderZalo).catch(() => { $('#sec-zalo').hidden = true; });
+// ---------- Dữ liệu cá nhân ----------
+function renderPrivacy(d) {
+  const c = d.config; $('#pvOn').checked = c.on; $('#pvDays').value = String(c.days); $('#pvLead').value = String(c.leadDays);
+  if (![...$('#pvDays').options].some((o) => o.value === String(c.days))) $('#pvDays').insertAdjacentHTML('beforeend', `<option value="${c.days}" selected>${c.days} ngày</option>`);
+  $('#pvStat').textContent = `Đang lưu ${d.size.sessions.toLocaleString('vi-VN')} lượt truy cập, ${d.size.leads.toLocaleString('vi-VN')} lead${d.oldest ? ` · cũ nhất từ ${new Date(d.oldest).toLocaleDateString('vi-VN')}` : ''}${c.on ? ` · sẽ xoá chi tiết trước ${d.nextCut.split('-').reverse().join('/')}` : ''}`;
+  const KIND = { view: '👁 Xem', export: '⬇ Tải', erase: '🗑 Xoá', prune: '🧹 Tự xoá' };
+  $('#pvLog').innerHTML = d.log.length ? `<table style="width:100%;border-collapse:collapse">${d.log.map((l) => `<tr><td style="padding:3px 6px;white-space:nowrap">${new Date(l.at).toLocaleString('vi-VN')}</td><td style="padding:3px 6px">${KIND[l.kind] || esc(l.kind)}</td><td style="padding:3px 6px">${esc(l.who)}</td><td style="padding:3px 6px">${esc(l.detail)}</td></tr>`).join('')}</table>` : '<span class="muted">Chưa có</span>';
+}
+$('#pvSave').onclick = (e) => busy(e.target, async () => {
+  try { await api('/api/privacy/config', { on: $('#pvOn').checked, days: Number($('#pvDays').value), leadDays: Number($('#pvLead').value) }); renderPrivacy(await api('/api/privacy')); msg('#pvMsg', 'ok', 'Đã lưu'); } catch (err) { msg('#pvMsg', 'bad', err.message); }
+});
+$('#pvFind').onclick = (e) => busy(e.target, async () => {
+  try {
+    const f = await api('/api/privacy/find', { q: $('#pvQ').value });
+    const total = f.leads.length + f.sessions + f.calls + f.orders;
+    $('#pvFound').innerHTML = total ? `<div class="warn">Tìm thấy dữ liệu của <b>${esc(f.query)}</b>: ${f.leads.length} lead, ${f.sessions} lượt truy cập, ${f.calls} cuộc gọi, ${f.orders} đơn hàng.<br><button class="btn sm danger" id="pvErase" style="margin-top:6px">Xoá vĩnh viễn toàn bộ</button></div>` : `<div class="ok">Không có dữ liệu nào của ${esc(f.query)}.</div>`;
+    const b = $('#pvErase'); if (b) b.onclick = () => { const c = prompt('Xoá vĩnh viễn, không khôi phục được. Gõ XOA để xác nhận:'); if (c !== 'XOA') return; busy(b, async () => { try { const r = await api('/api/privacy/erase', { q: $('#pvQ').value, confirm: c }); $('#pvFound').innerHTML = `<div class="ok">Đã xoá ${r.deleted} mục dữ liệu của ${esc(r.query)}. Đã ghi vào nhật ký.</div>`; renderPrivacy(await api('/api/privacy')); } catch (err) { msg('#pvMsg', 'bad', err.message); } }); };
+  } catch (err) { $('#pvFound').innerHTML = `<div class="bad">${esc(err.message)}</div>`; }
+});
+api('/api/privacy').then(renderPrivacy).catch(() => { $('#sec-privacy').hidden = true; });
 </script>
 </body>
 </html>

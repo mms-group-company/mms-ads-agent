@@ -19,7 +19,7 @@ const vnTime = (t) => new Date(t + VN).toISOString().slice(11, 16).replace(':', 
 
 // Mã bí mật: xóa khỏi bản sao lưu
 export const SECRET_KEYS = ['google.clientSecret', 'google.refreshToken', 'ads.developerToken', 'telegram.botToken', 'ai.apiKey',
-  '_adminHash', '_sessionSecret', '_tgSecret', 'agency.smtpPass', 'zalo.secretKey', 'zalo.refreshToken', '_zaloAccess'];
+  '_adminHash', '_sessionSecret', '_tgSecret', 'agency.smtpPass', 'zalo.secretKey', 'zalo.refreshToken', '_zaloAccess', 'fb.token', 'tiktok.token'];
 // Khi khôi phục: giữ nguyên giá trị đang dùng (đăng nhập, kết nối Google, chính trạng thái sao lưu)
 const KEEP_KEYS = [...SECRET_KEYS, 'google.clientId', 'google.email', '_googleScopes', '_adminUser', '_publicUrl', '_tgWebhook', '_tgBotUsername', 'backup'];
 
