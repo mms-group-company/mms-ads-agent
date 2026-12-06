@@ -28,6 +28,7 @@ export function makeCollector(db, hooks = {}) {
       pageviews = (SELECT COUNT(*) FROM pages WHERE sid = :sid),
       last_seen_at = :now, ended = MAX(ended, :ended)
     WHERE id = :sid`);
+  const setLoad = db.prepare('UPDATE sessions SET load_ms = ? WHERE id = ? AND pageviews <= 1');
   const setScore = db.prepare('UPDATE sessions SET fraud_score = ?, fraud_reasons = ?, finalized = ? WHERE id = ?');
 
   function rescore(sid, now = Date.now(), finalize = false) {
@@ -64,6 +65,7 @@ export function makeCollector(db, hooks = {}) {
         key_presses: num(ev.key_presses), clicks: num(ev.clicks), touches: num(ev.touches), max_scroll: Math.min(100, num(ev.max_scroll)),
       });
       aggregate.run({ sid, now, ended: ev.type === 'end' ? 1 : 0 });
+      if (ev.load_ms) { const lm = num(ev.load_ms); if (lm > 0 && lm <= 60000) setLoad.run(Math.round(lm), sid); }
     }
     if (hooks.cro) { try { hooks.cro.ingest(ev, s, now); } catch (e) { console.error('[cro]', e.message); } }
 

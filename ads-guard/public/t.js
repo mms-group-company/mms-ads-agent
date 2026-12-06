@@ -85,8 +85,18 @@
     if (h > 0) b.max_scroll = Math.max(b.max_scroll, Math.round(scrollY / h * 100));
   }, { passive: true });
 
+  // ---- Tốc độ tải thật trên máy khách (LCP — phần nội dung lớn nhất hiện ra; dự phòng: thời gian tải xong) ----
+  var perf = {};
+  try { new PerformanceObserver(function (l) { var e = l.getEntries(); if (e.length) perf.lcp = Math.round(e[e.length - 1].startTime); }).observe({ type: 'largest-contentful-paint', buffered: true }); } catch (x) { }
+  function loadMs() {
+    if (perf.lcp) return perf.lcp;
+    try { var n = performance.getEntriesByType('navigation')[0]; if (n && n.loadEventEnd > 0) return Math.round(n.loadEventEnd); } catch (x) { }
+    return 0;
+  }
+
   function send(type, extra) {
     var data = { type: type, sid: sid, pid: pid, vid: vid, url: location.href, t: Date.now(), duration_ms: Date.now() - start };
+    var lm = loadMs(); if (lm) data.load_ms = lm;
     for (var k in b) data[k] = b[k];
     for (var e in extra || {}) data[e] = extra[e];
     if (clk.length) { data.clk = clk; clk = []; }

@@ -45,7 +45,8 @@ const sureOf = (z) => (z == null ? null : Math.abs(z) >= 1.96);
 export function makeCvr({ db, brand = () => [], goal = () => null }) {
   // Mỗi lượt vào trong khoảng: đã xem kỹ? tương tác? ra khách hợp lệ? (1 truy vấn, gộp trong JS)
   function sessions(R) {
-    return db.prepare(`SELECT s.id, s.visitor_id, s.landing_url, s.device, s.started_at, COALESCE(s.max_scroll,0) sc, COALESCE(s.duration_ms,0) dur, s.utm_term term,
+    return db.prepare(`SELECT s.id, s.visitor_id, s.landing_url, s.device, s.started_at, COALESCE(s.max_scroll,0) sc, COALESCE(s.duration_ms,0) dur, s.utm_term term, COALESCE(s.load_ms,0) lm, s.referrer ref, s.utm_source us, s.utm_medium um,
+        EXISTS (SELECT 1 FROM sessions p WHERE p.visitor_id = s.visitor_id AND p.started_at < s.started_at) ret,
         (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL) ad,
         (COALESCE(s.max_scroll,0) >= 50 OR COALESCE(s.duration_ms,0) >= 30000) eng,
         EXISTS (SELECT 1 FROM page_events e WHERE e.sid = s.id AND e.name IN ('form_start', 'widget')) OR EXISTS (SELECT 1 FROM conversions c WHERE c.session_id = s.id) act,
@@ -183,6 +184,20 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
     // 11. Tín hiệu chuyển đổi gửi cho Google (Google học sai thì giá thầu tự động tìm sai khách)
     const signal = signalOf(R, journey, cost, leadsAll);
 
+    // 13. Tốc độ tải thật (đo trên máy khách) → tỉ lệ ra khách
+    const load = loadOf(pool);
+    if (load.slow) add({ kind: 'load', title: 'Tăng tốc trang (đang chậm trên máy khách)', detail: `${pc(load.slow.share)} lượt vào phải chờ trên 4 giây mới thấy nội dung chính, ra khách ${pc(load.slow.rate)} so với ${pc(load.fastRate)} ở lượt vào tải nhanh (dưới 2,5 giây).`,
+      extra: load.slow.n * (load.fastRate - load.slow.rate) * 0.5, how: 'Nén ảnh (WebP, ≤ 200KB), bỏ bớt plugin/chat/pixel không cần, dùng hosting/CDN gần Việt Nam; ưu tiên trang đích nhiều lượt vào nhất. Kiểm tra bằng PageSpeed Insights trên điện thoại.', link: '/convert#trang-dich' });
+
+    // 14. Trang giúp ra khách: khách có xem trang này thì ra khách nhiều hơn bao nhiêu lần
+    const assist = assistOf(R, pool);
+    const ab = assist.rows.find((x) => x.lift >= 2 && x.share < 0.3 && !x.landing);
+    if (ab) add({ kind: 'assist', title: `Dẫn khách tới trang ${ab.page}`, detail: `Khách có xem ${ab.page} ra khách ${pc(ab.rateWith)}, gấp ${nf(ab.lift, 1)} lần khách không xem (${pc(ab.rateWithout)}) — nhưng chỉ ${pc(ab.share)} lượt vào ghé trang này.`,
+      extra: (assist.total - ab.n) * (ab.rateWith - ab.rateWithout) * 0.1, how: 'Thêm liên kết / nút nổi bật tới trang này từ trang đích (ví dụ "Xem bảng giá", "Xem ca thực tế"), hoặc đưa nội dung chính của trang này vào trang đích.', link: '/convert#trang-dich' });
+
+    // 15. Nguồn truy cập & khách mới / quay lại
+    const sources = sourcesOf(rows);
+
     // 12. Dự phóng / mô phỏng: cần tỉ lệ ra khách bao nhiêu để đạt mục tiêu tháng
     const visitsM = c.visit * scale, leadsM = c.lead * scale, g = goal();
     const pacing = { visitsMonth: Math.round(visitsM), leadsMonth: Math.round(leadsM * 10) / 10, costMonth: cost.c * scale, rate: r.total, cpc: cost.k ? cost.c / cost.k : null, cpl,
@@ -194,10 +209,108 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
       range: { from: R.from, to: R.to, days: R.days }, basis: label, cpl, totals: c, rates: r, prevRates: rp,
       funnel, leak: leak ? { key: leak.key, name: leak.name, rate: leak.rate } : null,
       devices, devGap, pages, contact, widget, contactNote, intents, intentCpa: tcpa, hours, days, blocks, journey,
+      load, assist, sources, changes: changes(),
       depth, match: { ready: match.ready, rows: match.rows, tagged: match.tagged }, speed, signal, pacing,
       opportunities: opps.slice(0, 10), totalExtra, hasData: c.visit > 0,
     };
   }
+  // ---------- 13. Tốc độ tải ----------
+  function loadOf(pool) {
+    const xs = pool.filter((x) => x.lm > 0), B = [[0, 2500, 'Dưới 2,5 giây (nhanh)'], [2500, 4000, '2,5 – 4 giây'], [4000, 1e9, 'Trên 4 giây (chậm)']];
+    const rows = B.map(([a, b, label]) => { const ys = xs.filter((x) => x.lm >= a && x.lm < b), l = ys.filter((x) => x.lead).length; return { label, n: ys.length, share: div(ys.length, xs.length), lead: l, rate: div(l, ys.length) }; });
+    const med = (arr) => { if (!arr.length) return null; const s2 = arr.map((x) => x.lm).sort((a, b) => a - b); return s2[Math.floor((s2.length - 1) / 2)]; };
+    const devices = ['mobile', 'desktop'].map((d) => { const ys = xs.filter((x) => x.device === d); return { key: d, name: DEVICE[d], n: ys.length, median: med(ys), slow: div(ys.filter((x) => x.lm >= 4000).length, ys.length) }; }).filter((d) => d.n);
+    const fast = rows[0], slow = rows[2];
+    const out = { ready: xs.length >= 30, measured: xs.length, rows, devices, median: med(xs), fastRate: fast.rate, slow: null };
+    if (out.ready && slow.n >= 30 && fast.n >= 30 && fast.rate > (slow.rate ?? 0) * 1.2) out.slow = { n: slow.n, share: slow.share, rate: slow.rate ?? 0 };
+    return out;
+  }
+
+  // ---------- 14. Trang giúp ra khách ----------
+  function assistOf(R, pool) {
+    const ids = new Map(pool.map((x) => [x.id, x])), seen = new Map();
+    for (const p of db.prepare('SELECT p.sid, p.url FROM pages p JOIN sessions s ON s.id = p.sid WHERE s.started_at >= ? AND s.started_at < ?').all(R.since, R.until + 1)) {
+      if (!ids.has(p.sid)) continue; const k = pathOf(p.url);
+      if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(p.sid);
+    }
+    const total = pool.length, totalLead = pool.filter((x) => x.lead).length, land = new Map();
+    for (const x of pool) { const k = pathOf(x.landing_url); land.set(k, (land.get(k) || 0) + 1); }
+    const rows = [];
+    for (const [page, set] of seen) {
+      // bỏ trang cảm ơn / hoàn tất (khách xem SAU khi đã gửi thông tin)
+      if (/cam-?on|thank|success|thanh-?cong|hoan-?tat|confirm/i.test(page)) continue;
+      const n = set.size; if (n < 30 || total - n < 30) continue;
+      let l = 0; for (const id of set) if (ids.get(id).lead) l++;
+      const rw = l / n, ro = (totalLead - l) / (total - n);
+      rows.push({ page, n, share: n / total, rateWith: rw, rateWithout: ro, lift: ro ? rw / ro : rw ? 99 : 1, landing: (land.get(page) || 0) / n > 0.6 });
+    }
+    rows.sort((a, b) => b.lift - a.lift);
+    return { ready: total >= 100, total, rows: rows.slice(0, 12) };
+  }
+
+  // ---------- 15. Nguồn truy cập & khách mới / quay lại ----------
+  function sourcesOf(rows) {
+    const SRC = { ads: 'Quảng cáo Google', organic: 'Tìm kiếm tự nhiên', social: 'Mạng xã hội', referral: 'Website khác', direct: 'Gõ trực tiếp / không rõ' };
+    const kind = (x) => {
+      if (x.ad || /cpc|ppc|paid/i.test(x.um || '')) return 'ads';
+      const r = `${x.ref || ''} ${x.us || ''}`;
+      if (/facebook|fb\.|instagram|zalo|tiktok|youtube|threads/i.test(r)) return 'social';
+      if (/google\.|bing\.|coccoc|yahoo|duckduckgo/i.test(r)) return 'organic';
+      return x.ref ? 'referral' : 'direct';
+    };
+    const agg = (keyFn, names) => { const m = new Map(); for (const x of rows) { const k = keyFn(x); if (!m.has(k)) m.set(k, { key: k, name: names[k], visit: 0, eng: 0, lead: 0 }); const o = m.get(k); o.visit++; if (x.eng) o.eng++; if (x.lead) o.lead++; }
+      return [...m.values()].map((o) => ({ ...o, engRate: div(o.eng, o.visit), rate: div(o.lead, o.visit) })).sort((a, b) => b.visit - a.visit); };
+    const channels = agg(kind, SRC), visitors = agg((x) => (x.ret ? 'back' : 'new'), { new: 'Khách mới (lần đầu ghé)', back: 'Khách quay lại' });
+    const nw = visitors.find((v) => v.key === 'new'), bk = visitors.find((v) => v.key === 'back');
+    const note = nw && bk && nw.visit >= 30 && bk.visit >= 30 && nw.rate != null && bk.rate > nw.rate * 1.5
+      ? `Khách quay lại ra khách ${pc(bk.rate)}, gấp ${nf(bk.rate / (nw.rate || 1e-9), 1)} lần khách mới (${pc(nw.rate)}) → remarketing (hiển thị lại quảng cáo cho người đã ghé) đáng đầu tư.` : '';
+    return { channels, visitors, note };
+  }
+
+  // ---------- 16. Nhật ký thay đổi trang + đo trước / sau ----------
+  const getS = (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value;
+  const setS = (k, v) => db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run(k, v, Date.now());
+  const normPage = (p) => { p = String(p || '').trim(); if (!p || p === '*') return '*'; try { if (/^https?:/i.test(p)) p = new URL(p).pathname; } catch { /* giữ nguyên */ } p = ('/' + p.replace(/^\/+/, '')).replace(/\/+$/, ''); return p || '/'; };
+  function listChanges() { try { return JSON.parse(getS('cro_changes') || '[]'); } catch { return []; } }
+  function addChange(b = {}, who = '') {
+    const date = String(b.date || '').slice(0, 10), note = String(b.note || '').trim().slice(0, 300);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Date.parse(date)) throw new Error('Ngày không hợp lệ');
+    if (!note) throw new Error('Ghi rõ đã thay đổi gì');
+    const list = listChanges(); const id = Math.max(0, ...list.map((x) => x.id)) + 1;
+    list.unshift({ id, date, page: normPage(b.page), note, by: String(who).slice(0, 60), at: Date.now() });
+    setS('cro_changes', JSON.stringify(list.slice(0, 100)));
+    return changes();
+  }
+  function delChange(id) { setS('cro_changes', JSON.stringify(listChanges().filter((x) => x.id !== Number(id)))); return changes(); }
+  function changes(now = Date.now()) {
+    const W = 14, today = Date.parse(new Date(now + 7 * 3600_000).toISOString().slice(0, 10) + 'T00:00:00+07:00');
+    const q = db.prepare(`SELECT s.landing_url u, EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.${LEAD_OK}) lead FROM sessions s WHERE s.started_at >= ? AND s.started_at < ? AND s.webdriver = 0 AND s.fraud_score < ?`);
+    const stat = (a, b, page) => { let n = 0, l = 0; for (const x of q.all(a, b, config.fraudThreshold)) if (page === '*' || normPage(pathOf(x.u)) === page) { n++; if (x.lead) l++; } return { n, lead: l, rate: div(l, n) }; };
+    return listChanges().map((c) => {
+      const t0 = Date.parse(c.date + 'T00:00:00+07:00'), after = Math.max(0, Math.min(W, Math.floor((today - t0) / DAY) - 1));
+      const before = stat(t0 - W * DAY, t0, c.page), aft = after ? stat(t0 + DAY, t0 + DAY + after * DAY, c.page) : { n: 0, lead: 0, rate: null };
+      const z = zTest(aft.lead, aft.n, before.lead, before.n);
+      const verdict = after < 3 ? 'wait' : before.n < 50 || aft.n < 50 ? 'few' : z >= 1.96 ? 'up' : z <= -1.96 ? 'down' : 'same';
+      return { ...c, days: after, before, after: aft, change: before.rate && aft.rate != null ? aft.rate / before.rate - 1 : null, verdict };
+    });
+  }
+
+  // ---------- 17. Cảnh báo tỉ lệ ra khách giảm thật (7 ngày qua so với 28 ngày trước đó) ----------
+  function alertCheck(now = Date.now()) {
+    const d = (n) => new Date(now + 7 * 3600_000 - n * DAY).toISOString().slice(0, 10);
+    const mk = (a, b) => { const since = Date.parse(d(a) + 'T00:00:00+07:00'), until = Date.parse(d(b) + 'T00:00:00+07:00') + DAY - 1; return { from: d(a), to: d(b), since, until, days: a - b + 1 }; };
+    const cur = sessions(mk(7, 1)), base = sessions(mk(35, 8));
+    const pick = (xs) => (xs.filter((x) => x.ad).length >= 100 ? xs.filter((x) => x.ad) : xs);
+    const a = count(pick(cur)), b = count(pick(base));
+    if (a.visit < 100 || b.visit < 200) return null;
+    const ra = div(a.lead, a.visit), rb = div(b.lead, b.visit), z = zTest(a.lead, a.visit, b.lead, b.visit);
+    if (!rb || z == null || z > -2.58 || ra > rb * 0.8) return null;
+    const steps = STEPS.slice(1).map(([k, name], i) => { const pk = STEPS[i][0]; return { name, z: zTest(a[k], a[pk], b[k], b[pk]), ra: div(a[k], a[pk]), rb: div(b[k], b[pk]) }; }).filter((x) => x.z != null).sort((p, q2) => p.z - q2.z);
+    const w = steps[0];
+    return { rate: ra, base: rb, change: ra / rb - 1, step: w && w.z <= -1.96 ? w : null,
+      text: `🔻 Tỉ lệ ra khách 7 ngày qua: ${pc(ra)} — giảm ${Math.round((1 - ra / rb) * 100)}% so với 4 tuần trước (${pc(rb)}), chắc chắn không phải ngẫu nhiên.` + (w && w.z <= -1.96 ? `\nBước rơi nhiều nhất: "${w.name}" ${pc(w.rb)} → ${pc(w.ra)}.` : '') };
+  }
+
   // ---------- 8. Độ sâu đọc trang ----------
   function depthOf(pool, avg) {
     const SB = [[0, 25, 'Dưới 25% trang'], [25, 50, '25 – 50%'], [50, 75, '50 – 75%'], [75, 1e9, 'Từ 75% trở xuống cuối']];
@@ -300,5 +413,5 @@ export function makeCvr({ db, brand = () => [], goal = () => null }) {
     const scored = checks.filter((x) => x.status !== 'na');
     return { checks, score: scored.length ? Math.round((scored.reduce((a, x) => a + (x.status === 'ok' ? 1 : x.status === 'warn' ? 0.5 : 0), 0) / scored.length) * 100) : null };
   }
-  return { report };
+  return { report, changes, addChange, delChange, alertCheck };
 }

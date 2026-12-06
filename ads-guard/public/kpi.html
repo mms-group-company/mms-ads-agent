@@ -227,6 +227,12 @@
         <label>Ngân sách <b id="simBudV">+0%</b><input type="range" id="simBud" min="-50" max="100" step="10" value="0"></label>
       </div>
       <div id="simOut"></div></div>
+    <div class="card" style="margin-top:16px"><h2>📝 Nhật ký sửa trang — sửa xong có hiệu quả không?</h2>
+      <p class="muted small" style="margin-top:0">Ghi lại mỗi lần sửa trang (đổi tiêu đề, thêm nút Zalo, rút gọn form…). Hệ thống so tỉ lệ ra khách 14 ngày trước với tối đa 14 ngày sau và cho biết khác biệt là thật hay do ngẫu nhiên.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <input type="date" id="chDate" style="width:150px"><input id="chPage" placeholder="Trang, vd /bang-gia (để trống = cả web)" style="flex:1;min-width:180px">
+        <input id="chNote" placeholder="Đã sửa gì? vd: đưa nút Zalo lên đầu trang" style="flex:2;min-width:220px"><button class="primary" id="chAdd">+ Ghi lại</button></div>
+      <div class="tbl"><table id="croChanges"></table></div></div>
     <div class="grid2" style="margin-top:16px">
       <div class="card"><h2>🔻 Phễu trên trang</h2><div id="croFunnel"></div></div>
       <div class="card"><h2>📱 Điện thoại & máy tính</h2><div class="tbl"><table id="croDev"></table></div><div id="croDevNote"></div></div>
@@ -243,6 +249,16 @@
       <div class="grid2"><div><div class="small muted">Cuộn tới bao nhiêu % trang</div><div id="croScroll" class="hours depth"></div></div>
         <div><div class="small muted">Ở lại trang bao lâu</div><div id="croTime" class="hours depth"></div></div></div>
       <div id="croDepthNote"></div></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2>⚡ Tốc độ tải thật → tỉ lệ ra khách</h2>
+        <p class="muted small" style="margin-top:0">Đo trên máy của khách thật: bao lâu thì phần nội dung chính hiện ra (LCP).</p>
+        <div class="tbl"><table id="croLoad"></table></div><div id="croLoadDev" class="small muted" style="margin-top:6px"></div><div id="croLoadNote"></div></div>
+      <div class="card"><h2>🚦 Nguồn truy cập & khách quay lại</h2>
+        <div class="tbl"><table id="croSrc"></table></div><div class="tbl" style="margin-top:10px"><table id="croVis"></table></div><div id="croSrcNote"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>🧲 Trang giúp ra khách</h2>
+      <p class="muted small" style="margin-top:0">Khách có xem trang này thì ra khách gấp bao nhiêu lần khách không xem. Trang "gấp nhiều lần" mà ít người ghé → nên dẫn khách tới nhiều hơn. (Đã bỏ trang cảm ơn / hoàn tất.)</p>
+      <div class="tbl"><table id="croAssist"></table></div></div>
     <div class="card" style="margin-top:16px"><h2>🎯 Ý định tìm kiếm × trang đích</h2>
       <p class="muted small" style="margin-top:0">Cùng một nhóm khách (theo từ khóa họ gõ), vào trang nào thì ra khách tốt hơn. Cần thêm <code>utm_term={keyword}</code> vào mẫu theo dõi của Google Ads.</p>
       <div class="tbl"><table id="croMatch"></table></div></div>
@@ -445,9 +461,43 @@ async function loadCro() {
   $('#croMatch').innerHTML = d.match.ready ? '<thead><tr><th>Ý định</th><th class="num">Lượt vào</th><th class="num">Ra khách</th><th>Các trang đang dùng (lượt vào · tỉ lệ ra khách)</th></tr></thead><tbody>' +
     d.match.rows.map((m) => `<tr><td>${esc(m.name)}</td><td class="num">${nf(m.visits)}</td><td class="num"><b>${pc(m.rate)}</b></td><td class="small wrap">${m.pages.map((p) => `${p.page === m.best ? '⭐ ' : ''}${esc(p.page)} <span class="muted">(${nf(p.visits)} · ${pc(p.rate)})</span>`).join('<br>')}</td></tr>`).join('') + '</tbody>'
     : `<tbody><tr><td class="muted">Mới có ${nf(d.match.tagged)} lượt vào có từ khóa (cần ≥ 30). Vào Google Ads → Tài khoản → Cài đặt → Mẫu theo dõi, thêm <code>{lpurl}?utm_term={keyword}</code> (hoặc nối thêm <code>&utm_term={keyword}</code> nếu đã có mẫu).</td></tr></tbody>`;
+  // Tốc độ tải
+  const ld = d.load;
+  $('#croLoad').innerHTML = ld.ready ? '<thead><tr><th>Thời gian tải</th><th class="num">Lượt vào</th><th class="num">% lượt vào</th><th class="num">Ra khách</th></tr></thead><tbody>' +
+    ld.rows.map((x, i) => `<tr><td>${esc(x.label)}</td><td class="num">${nf(x.n)}</td><td class="num">${pc(x.share)}</td><td class="num"><b class="${i === 2 && ld.slow ? 'down' : ''}">${pc(x.rate)}</b></td></tr>`).join('') + '</tbody>'
+    : `<tbody><tr><td class="muted">Mới đo được ${nf(ld.measured)} lượt vào (cần ≥ 30). Mã theo dõi bản mới tự đo — không cần làm gì thêm, chờ vài ngày.</td></tr></tbody>`;
+  $('#croLoadDev').textContent = ld.devices.length ? ld.devices.map((x) => `${x.name}: trung vị ${(x.median / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giây, ${pc(x.slow)} lượt chậm`).join(' · ') : '';
+  $('#croLoadNote').innerHTML = ld.slow ? `<div class="lvl warn" style="margin-top:8px">Lượt vào tải trên 4 giây ra khách ${pc(ld.slow.rate)}, tải nhanh ra khách ${pc(ld.fastRate)} → tăng tốc trang là việc nên làm.</div>` : '';
+  // Nguồn & khách quay lại
+  const srcT = (rows, h) => `<thead><tr><th>${h}</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Ra khách</th></tr></thead><tbody>` +
+    (rows.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${nf(x.visit)}</td><td class="num">${pc(x.engRate)}</td><td class="num"><b>${pc(x.rate)}</b> <span class="muted small">(${nf(x.lead)})</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Chưa có dữ liệu</td></tr>') + '</tbody>';
+  $('#croSrc').innerHTML = srcT(d.sources.channels, 'Nguồn'); $('#croVis').innerHTML = srcT(d.sources.visitors, 'Khách');
+  $('#croSrcNote').innerHTML = d.sources.note ? `<div class="note">💡 ${esc(d.sources.note)}</div>` : '';
+  // Trang giúp ra khách
+  $('#croAssist').innerHTML = d.assist.rows.length ? '<thead><tr><th>Trang</th><th class="num">Khách ghé</th><th class="num">% lượt vào</th><th class="num">Có xem → ra khách</th><th class="num">Không xem</th><th class="num">Gấp</th></tr></thead><tbody>' +
+    d.assist.rows.map((x) => `<tr><td class="wrap">${esc(x.page)}${x.landing ? ' <span class="badge b-muted">trang vào đầu</span>' : ''}</td><td class="num">${nf(x.n)}</td><td class="num">${pc(x.share)}</td><td class="num"><b>${pc(x.rateWith)}</b></td><td class="num">${pc(x.rateWithout)}</td><td class="num"><b class="${x.lift >= 2 ? 'up' : x.lift < 0.7 ? 'down' : ''}">${nf(Math.min(x.lift, 99), 1)}×</b></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Cần ít nhất 30 lượt vào xem mỗi trang (và khách xem nhiều trang).</td></tr></tbody>';
+  renderChanges(d.changes);
   // Mô phỏng
   SIM = d.pacing; $('#simBase').textContent = d.pacing.base; sim();
 }
+function renderChanges(list) {
+  const pc = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: v < 0.1 ? 1 : 0 }) + '%';
+  const V = { up: ['b-green', 'Tốt lên thật'], down: ['b-red', 'Xấu đi thật'], same: ['b-muted', 'Chưa thấy khác biệt'], few: ['b-muted', 'Chưa đủ lượt vào'], wait: ['b-blue', 'Đang chờ số liệu'] };
+  $('#croChanges').innerHTML = list.length ? '<thead><tr><th>Ngày</th><th>Trang</th><th>Đã sửa</th><th class="num">Trước (14 ngày)</th><th class="num">Sau</th><th>Kết quả</th><th></th></tr></thead><tbody>' +
+    list.map((c) => `<tr><td>${esc(c.date.slice(8, 10) + '/' + c.date.slice(5, 7))}</td><td class="wrap">${c.page === '*' ? 'Cả web' : esc(c.page)}</td><td class="wrap small">${esc(c.note)}${c.by ? `<div class="muted">${esc(c.by)}</div>` : ''}</td>
+      <td class="num">${pc(c.before.rate)} <span class="muted small">(${c.before.n})</span></td><td class="num">${c.days ? `${pc(c.after.rate)} <span class="muted small">(${c.after.n} · ${c.days} ngày)</span>` : '–'}</td>
+      <td><span class="badge ${V[c.verdict][0]}">${V[c.verdict][1]}</span>${c.change != null && c.verdict !== 'wait' ? ` <span class="small ${c.change >= 0 ? 'up' : 'down'}">${c.change >= 0 ? '▲' : '▼'}${Math.abs(Math.round(c.change * 100))}%</span>` : ''}</td>
+      <td><button class="small" data-chdel="${c.id}" title="Xoá">✕</button></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Chưa ghi lần sửa trang nào.</td></tr></tbody>';
+}
+$('#chDate').value = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+$('#chAdd').onclick = async () => {
+  try { const j = await api('/api/kpi/changes', { date: $('#chDate').value, page: $('#chPage').value, note: $('#chNote').value }); $('#chNote').value = ''; renderChanges(j.changes); toast('Đã ghi lại — kết quả hiện sau ít nhất 3 ngày'); }
+  catch (er) { if (er.message !== 'login') toast(er.message); }
+};
+document.addEventListener('click', async (e) => { const b = e.target.closest('[data-chdel]'); if (!b || !confirm('Xoá dòng này?')) return;
+  try { const j = await api('/api/kpi/changes/delete', { id: +b.dataset.chdel }); renderChanges(j.changes); } catch (er) { if (er.message !== 'login') toast(er.message); } });
 let SIM = null;
 function sim() {
   if (!SIM) return;

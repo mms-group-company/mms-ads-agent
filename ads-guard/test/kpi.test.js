@@ -202,6 +202,23 @@ test('trang /kpi, API, file Excel và phân quyền', async () => {
   assert.equal(me.pages['/kpi'], true);
 });
 
+test('📝 nhật ký sửa trang qua API (chủ ghi được, tài khoản chỉ xem thì không)', async () => {
+  let r = await call(owner, '/api/kpi/changes', { date: day(5), page: '/bang-gia', note: 'Rút form còn 2 ô' });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.changes[0].note, 'Rút form còn 2 ô');
+  assert.ok(j.changes[0].by);
+  assert.equal((await (await call(owner, '/api/kpi/changes')).json()).changes.length, 1);
+  assert.equal((await call(owner, '/api/kpi/changes', { date: day(5), note: '' })).status, 400);
+  const viewer = await login('xemkpi', 'matkhau-xem-1');
+  assert.equal((await call(viewer, '/api/kpi/changes', { date: day(5), note: 'x' })).status, 403);
+  r = await call(owner, '/api/kpi/changes/delete', { id: j.changes[0].id });
+  assert.equal((await r.json()).changes.length, 0);
+  const html = await (await call(owner, '/kpi')).text();
+  assert.match(html, /Nhật ký sửa trang/);
+  assert.match(html, /Tốc độ tải thật/);
+});
+
 // ---------- Nâng cấp: chỉ số mới, bất thường, chia nhỏ, so ngành, ma trận agency, cổng khách ----------
 test('chỉ số mới: vị trí số 1, thị phần đối thủ, thương hiệu, khách quay lại, nghe máy, chốt theo nhóm, CPL mọi kênh', () => {
   const { db, settings, business } = fresh();

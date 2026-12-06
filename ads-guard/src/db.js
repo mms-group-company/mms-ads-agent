@@ -167,6 +167,7 @@ export function openDb(file = config.dbPath) {
   add('ip_flags', 'auto', 'INTEGER DEFAULT 0');       // 1 = hệ thống tự duyệt
   add('ip_flags', 'notified', 'INTEGER DEFAULT 0');   // đã báo Telegram
   add('sessions', 'device', 'TEXT');                  // mobile | desktop | tablet
+  add('sessions', 'load_ms', 'INTEGER');              // tốc độ tải trang đầu tiên (LCP) đo trên máy khách
   // Sale: giao lead, thời gian gọi lần đầu, nhắc việc, chăm sóc lại
   add('leads', 'assigned_to', 'TEXT');
   add('leads', 'contacted_at', 'INTEGER');

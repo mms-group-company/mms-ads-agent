@@ -171,3 +171,74 @@ test('độ sâu đọc trang, gọi lại nhanh, tín hiệu cho Google, ý đ�
   assert.ok(v.conv_volume > 0 && v.conv_volume < 30);
   assert.ok(v.won_upload > 0 && v.won_upload < 1);
 });
+
+test('tốc độ tải thật, trang giúp ra khách, nguồn & khách quay lại, nhật ký sửa trang, cảnh báo giảm thật', async () => {
+  const db = openDb(':memory:'), settings = makeSettings(db);
+  const { makeCollector } = await import('../src/collector.js');
+  // mã theo dõi gửi tốc độ tải → lưu vào lượt vào (chỉ trang đầu tiên)
+  const col = makeCollector(db);
+  col.handle({ type: 'pv', sid: 'c1', pid: 'p1', vid: 'v', url: 'https://nk.vn/', load_ms: 1800 }, { ip: '1.1.1.1', userAgent: 'Mozilla/5.0 (iPhone)' });
+  col.handle({ type: 'hb', sid: 'c1', pid: 'p1', vid: 'v', url: 'https://nk.vn/', load_ms: 2100 }, { ip: '1.1.1.1', userAgent: 'Mozilla/5.0 (iPhone)' });
+  col.handle({ type: 'pv', sid: 'c1', pid: 'p2', vid: 'v', url: 'https://nk.vn/x', load_ms: 9000 }, { ip: '1.1.1.1', userAgent: 'Mozilla/5.0 (iPhone)' });
+  assert.equal(db.prepare("SELECT load_ms FROM sessions WHERE id = 'c1'").get().load_ms, 2100);
+  db.exec("DELETE FROM sessions; DELETE FROM pages");
+
+  const ses = db.prepare('INSERT INTO sessions (id, visitor_id, gclid, landing_url, referrer, device, started_at, max_scroll, duration_ms, load_ms, webdriver, fraud_score) VALUES (?,?,?,?,?,?,?,?,?,?,0,0)');
+  const pg = db.prepare('INSERT INTO pages (sid, pid, url, duration_ms) VALUES (?,?,?,1000)');
+  const ld = db.prepare("INSERT INTO leads (session_id, created_at, quality, status) VALUES (?,?,'ok','new')");
+  const t0 = startOf(day(20)) + 9 * 3600_000;
+  // 400 lượt: 1/2 tải nhanh, 1/2 tải chậm. Tải nhanh ra khách 10%, chậm 2%. Khách xem /bang-gia (1/5) ra khách nhiều.
+  for (let k = 0; k < 400; k++) {
+    const id = 'z' + k, slow = k % 2 === 1, sawPrice = k % 5 === 0;
+    const lead = slow ? k % 50 === 1 : (sawPrice ? k % 10 === 0 : k % 20 === 2);
+    ses.run(id, 'v' + (k % 300), 'g' + id, 'https://nk.vn/', k % 3 ? null : 'https://www.facebook.com/', 'mobile', t0 + k * 60_000, 60, 40000, slow ? 6000 : 1500);
+    pg.run(id, 'a', 'https://nk.vn/'); if (sawPrice) pg.run(id, 'b', 'https://nk.vn/bang-gia');
+    if (k % 7 === 0) pg.run(id, 'c', 'https://nk.vn/cam-on');
+    if (lead) ld.run(id, t0 + k * 60_000 + 1000);
+  }
+  const k = makeKpi({ db, settings });
+  const r = k.cro(makeRange(day(29), day(0)));
+  assert.ok(r.load.ready);
+  assert.equal(r.load.rows[0].n, 200); assert.equal(r.load.rows[2].n, 200);
+  assert.ok(r.load.slow, 'tải chậm ra khách kém');
+  assert.ok(r.opportunities.some((o) => o.kind === 'load'));
+  const price = r.assist.rows.find((x) => x.page === '/bang-gia');
+  assert.ok(price && price.lift >= 2);
+  assert.ok(!r.assist.rows.some((x) => x.page === '/cam-on'), 'bỏ trang cảm ơn');
+  assert.ok(r.opportunities.some((o) => o.kind === 'assist' && o.title.includes('/bang-gia')));
+  assert.equal(r.sources.channels.find((x) => x.key === 'ads').visit, 400, 'có gclid → quảng cáo');
+  assert.ok(r.sources.visitors.find((x) => x.key === 'back').visit === 100);
+  // chỉ số trên bảng
+  const v = k.values(makeRange(day(29), day(0))).v;
+  assert.equal(v.slow_load, 0.5);
+  assert.ok(v.lcp_ms >= 1500 && v.lcp_ms <= 6000);
+
+  // nhật ký sửa trang
+  assert.throws(() => k.addCroChange({ date: 'abc', note: 'x' }), /Ngày/);
+  assert.throws(() => k.addCroChange({ date: day(20) }), /thay đổi gì/);
+  const list = k.addCroChange({ date: day(21), page: 'https://nk.vn/', note: 'Đưa nút Zalo lên đầu' }, 'Sếp');
+  assert.equal(list[0].page, '/');
+  assert.equal(list[0].before.n, 0, 'trước ngày sửa chưa có lượt vào');
+  assert.ok(list[0].after.n > 0 && list[0].days === 14);
+  assert.equal(list[0].verdict, 'few');
+  assert.equal(k.delCroChange(list[0].id).length, 0);
+});
+
+test('cảnh báo tỉ lệ ra khách giảm thật', () => {
+  const db = openDb(':memory:'), settings = makeSettings(db);
+  const ses = db.prepare('INSERT INTO sessions (id, visitor_id, gclid, landing_url, device, started_at, max_scroll, duration_ms, webdriver, fraud_score) VALUES (?,?,?,?,?,?,80,40000,0,0)');
+  const ev = db.prepare("INSERT INTO page_events (sid, page, name, at) VALUES (?, '/', 'form_start', ?)");
+  const ld = db.prepare("INSERT INTO leads (session_id, created_at, quality, status) VALUES (?,?,'ok','new')");
+  let n = 0;
+  for (let i = 1; i <= 35; i++) for (let k = 0; k < 40; k++) {
+    const id = 'q' + n++, t = startOf(day(i)) + 10 * 3600_000 + k * 60_000, recent = i <= 7;
+    ses.run(id, 'v' + id, 'g' + id, 'https://nk.vn/', 'mobile', t);
+    if (k % 5 === 0) ev.run(id, t);
+    if (recent ? k === 0 && i % 2 === 0 : k % 10 === 0) ld.run(id, t + 1000); // 10% → ~1,4%
+  }
+  const k = makeKpi({ db, settings });
+  const a = k.croAlert(Date.now());
+  assert.ok(a && a.change < -0.5, 'phát hiện giảm thật');
+  assert.match(a.text, /giảm \d+%/);
+  assert.match(a.text, /Bước rơi nhiều nhất/);
+});

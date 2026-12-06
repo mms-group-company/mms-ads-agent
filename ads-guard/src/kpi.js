@@ -94,6 +94,12 @@ const M = [
     what: 'Trung bình mỗi lượt vào xem bao nhiêu trang.', formula: 'Tổng lượt xem trang ÷ Lượt vào web', good: 'Trên 2 là khách có tìm hiểu thêm. Trang đích 1 trang thì không cần cao.', improve: 'Liên kết sang trang bảng giá, đánh giá, câu hỏi thường gặp.' },
   { id: 'returning', g: 'engage', label: 'Khách quay lại web', fmt: 'pct', lower: null, src: 'site',
     what: 'Phần trăm người vào website từ 2 lần trở lên trong kỳ.', formula: 'Người vào ≥ 2 lần ÷ Số người vào web', good: 'Dịch vụ cân nhắc lâu (nha khoa, bất động sản) thường 15–30%. Cao = khách đang so sánh, nên có remarketing.', improve: 'Bật danh sách remarketing (📈 Chuyển đổi), ưu đãi cho khách quay lại.' },
+  { id: 'lcp_ms', g: 'engage', label: 'Tốc độ tải thật trên máy khách', fmt: 'ms', lower: true, src: 'speed', def: { max: 2500 },
+    what: 'Thời gian (trung vị) từ lúc khách bấm vào đến khi phần nội dung chính của trang hiện ra, đo ngay trên điện thoại / máy tính của khách thật.', formula: 'Trung vị LCP của lượt vào trang đầu tiên',
+    good: 'Dưới 2,5 giây là tốt (chuẩn Google); trên 4 giây là chậm, khách bỏ đi nhiều.', improve: 'Nén ảnh, bỏ plugin/chat/pixel thừa, hosting gần Việt Nam; xem 🔬 Tối ưu chuyển đổi → Tốc độ tải.' },
+  { id: 'slow_load', g: 'engage', label: 'Lượt vào tải chậm (trên 4 giây)', fmt: 'pct', lower: true, src: 'speed', def: { max: 0.2 },
+    what: 'Phần trăm lượt vào phải chờ trên 4 giây mới thấy nội dung chính.', formula: 'Lượt vào có LCP > 4 giây ÷ Lượt vào đo được tốc độ',
+    good: 'Dưới 10% là tốt.', improve: 'Ưu tiên tăng tốc trang đích nhiều lượt vào nhất, nhất là trên điện thoại.' },
   { id: 'mobile_share', g: 'engage', label: 'Tỉ lệ khách dùng điện thoại', fmt: 'pct', lower: null, src: 'site',
     what: 'Phần trăm lượt vào từ điện thoại.', formula: 'Lượt vào bằng điện thoại ÷ Lượt vào web', good: 'Chỉ để theo dõi — cao thì trang phải đẹp và nhanh trên điện thoại.', improve: 'Kiểm tra trang trên điện thoại, nút gọi/Zalo dễ bấm.' },
   { id: 'invalid_rate', g: 'engage', label: 'Click không hợp lệ (Google trả lại)', fmt: 'pct', lower: true, src: 'ads', def: { max: 0.1 },
@@ -216,7 +222,7 @@ const NEED = {
   leads: 'Cần có khách tiềm năng ghi nhận trên hệ thống.', forms: 'Cần mã theo dõi bản mới trên trang có form.', calls: 'Cần nối tổng đài (Cài đặt → Cuộc gọi).',
   auction: 'Cần tải thông tin đấu giá (🎯 Tối ưu → Đối thủ) hoặc Google Ads Script.', brand: 'Nhập tên thương hiệu ở tab 🎯 Mục tiêu (và nối Search Console / có cụm từ tìm kiếm).',
   sales: 'Cần sale cập nhật trạng thái lead (đã gọi / đã chốt + giá trị đơn).', monitor: 'Cần bật giám sát website trong Cài đặt.', adhealth: 'Cần danh sách quảng cáo từ Google Ads Script/API.',
-  upload: 'Cần có chuyển đổi gửi về Google Ads.',
+  upload: 'Cần có chuyển đổi gửi về Google Ads.', speed: 'Cần mã theo dõi bản mới (đo tốc độ tải trên máy khách).',
 };
 
 export function fmtValue(fmt, v) {
@@ -323,9 +329,10 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const cohort = db.prepare(`SELECT COALESCE(SUM(status = 'won'),0) won FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK}`).get(start, end).won;
     const brand = brandStats(R);
     const cz = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM((session_id IS NULL OR session_id = '') AND (gclid IS NULL OR gclid = '')),0) un FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK} AND source IN ('call','zalo')`).get(start, end);
+    const sp = db.prepare('SELECT load_ms m FROM sessions WHERE started_at >= ? AND started_at < ? AND load_ms > 0 AND webdriver = 0 ORDER BY load_ms').all(start, end).map((x) => x.m);
     const wu = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(won_uploaded = 1),0) ok FROM leads WHERE created_at >= ? AND created_at < ? AND status = 'won' AND gclid IS NOT NULL AND gclid != ''").get(start, end);
     const median = resp.length ? (resp.length % 2 ? resp[(resp.length - 1) / 2] : (resp[resp.length / 2 - 1] + resp[resp.length / 2]) / 2) : null;
-    return { a, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, pv: s.pv, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up, vis, cl, cohort, brand, cr, rage, fv, cz, wu };
+    return { a, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, pv: s.pv, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up, vis, cl, cohort, brand, cr, rage, fv, cz, wu, sp };
   }
 
   // Tên thương hiệu: hiển thị tự nhiên (Search Console) và chi phí quảng cáo cho cụm từ chứa tên thương hiệu
@@ -396,6 +403,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       uptime: anyMon ? r.mon.up : null, load_ms: anyMon ? r.mon.ms : null,
       upload_err: r.up.n >= 5 ? r.up.err / r.up.n : null,
       untracked: r.cz.n >= 5 ? r.cz.un / r.cz.n : null, won_upload: r.wu.n >= 3 ? r.wu.ok / r.wu.n : null,
+      lcp_ms: r.sp.length >= 20 ? r.sp[Math.floor((r.sp.length - 1) / 2)] : null, slow_load: r.sp.length >= 20 ? r.sp.filter((m) => m > 4000).length / r.sp.length : null,
       conv_volume: hasAds ? (a.conv * 30) / Math.max(1, R.days) : null,
       ...(snap || {}),
     };
@@ -626,7 +634,14 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const hour = new Date(now + 7 * 3600_000).getUTCHours();
     if (hour < 9) return null;
     const today = vnDate(now), key = `kpi-alert|${today}`;
-    if (db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key)) return null;
+    // Tỉ lệ ra khách giảm thật (kiểm định thống kê) → báo riêng, tối đa 1 lần / 3 ngày
+    let cro = null;
+    if (!db.prepare("SELECT 1 FROM alerts_sent WHERE key LIKE 'cro-alert|%' AND at > ?").get(now - 3 * DAY)) {
+      try { cro = cvr.alertCheck(now); } catch { cro = null; }
+      db.prepare('INSERT OR REPLACE INTO alerts_sent (key, at) VALUES (?, ?)').run(`cro-alert|${today}`, now);
+      if (cro) { const url = dashUrl(); await telegram.send(cro.text + `\nNên xem: phễu, tốc độ tải, trang đích vừa sửa.` + (url ? `\n\nXem: ${url}/kpi#cro` : '')); }
+    }
+    if (db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key)) return cro ? { sent: true, cro: true } : null;
     const R = makeRange(vnDate(now - 7 * DAY), vnDate(now - DAY));
     const d = board(R, { trend: false, now });
     // chỉ báo chỉ số được ghim hoặc có mục tiêu Sếp tự đặt, cộng các lỗi kỹ thuật nghiêm trọng
@@ -639,5 +654,5 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     return { sent: true, bad: bad.length };
   }
 
-  return { cfg, saveCfg, board, breakdown, cro: (R) => cvr.report(R), glossary, csv, tick, values, drivers, pinnedSummary };
+  return { cfg, saveCfg, board, breakdown, cro: (R) => cvr.report(R), croChanges: cvr.changes, addCroChange: cvr.addChange, delCroChange: cvr.delChange, croAlert: cvr.alertCheck, glossary, csv, tick, values, drivers, pinnedSummary };
 }
