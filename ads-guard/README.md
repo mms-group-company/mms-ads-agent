@@ -403,7 +403,7 @@ Nhân viên **ghi giờ** ở trang 📋 Việc cần làm (nút ⏱ Ghi giờ �
 
 ## 3u. 📐 Chỉ số Digital Marketing (theo từng khách)
 
-Nút **📐 Chỉ số** (60 chỉ số) trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
+Nút **📐 Chỉ số** (65 chỉ số) trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
 
 - **📊 Bảng chỉ số**: gần 50 chỉ số chia theo phễu — **Tiếp cận** (hiển thị, CPM, tỉ lệ hiển thị, mất do ngân sách / thứ hạng, SEO), **Thu hút** (CTR, CPC, lượt vào web, click về tới web, thoát nhanh, tương tác GA4, click ảo), **Chuyển đổi** (khách, tỉ lệ ra khách, CPL, Google đếm so với khách thật, lead rác, điền form), **Bán hàng** (thời gian gọi lại, % gọi trong 15 phút, tỉ lệ chốt, chi phí/đơn, giá trị đơn, số ngày chốt), **Doanh thu & lợi nhuận** (ROAS, POAS, lãi sau quảng cáo, MER mọi kênh, LTV, LTV ÷ CAC), **Sức khỏe kỹ thuật** (website hoạt động, tốc độ, quảng cáo bị từ chối, link lỗi, lỗi gửi chuyển đổi). Mỗi thẻ có: số kỳ này, ▲▼ so kỳ trước (xanh = tốt hơn), mục tiêu, đường xu hướng 8 tuần, nút ⓘ giải thích. **Điểm sức khỏe marketing** (0–100) và danh sách **Cần chú ý**.
 - **🌳 Vì sao tăng / giảm**: tách kết quả thành các chỉ số tạo nên nó (Khách = Hiển thị × CTR × Tỉ lệ ra khách; Chi phí/khách = Giá click ÷ Tỉ lệ ra khách; Doanh thu = Khách × Tỉ lệ chốt × Giá trị đơn) để biết nguyên nhân chính và việc nên làm.
@@ -419,6 +419,15 @@ Nâng cấp thêm:
 - **🧩 Theo chiến dịch / thiết bị / kênh**: bảng đủ chỉ số cho từng phần, tô xanh/đỏ chỗ lệch ≥ 30% so với trung bình, gợi ý giảm/tăng ngân sách; cảnh báo khi phần lớn khách chưa gắn được nguồn.
 - **👔 Điều hành → 📐 Chỉ số mọi khách**: ma trận điểm sức khỏe + 9 chỉ số cốt lõi của mọi khách, khách yếu nhất lên đầu.
 - **Cổng khách hàng** hiện các chỉ số ghim (30 ngày, so với 30 ngày trước, có mục tiêu).
+
+**🔬 Tối ưu chuyển đổi** (tab trong 📐 Chỉ số, hoặc nút "🔬 Nên sửa gì trước" ở 📈 Chuyển đổi) — cho phòng Digital Marketing biết sửa gì trước:
+- **Danh sách việc nên làm, xếp theo số khách thêm được mỗi tháng** (quy ra tiền theo chi phí/khách hiện tại): khôi phục bước phễu bị rơi so với kỳ trước, nâng tỉ lệ ra khách trên điện thoại, sửa trang đích yếu, loại cụm từ "tìm hiểu / tìm việc" tốn tiền không ra, giảm thầu khung giờ không ra khách.
+- **Phễu trên trang**: Vào trang → Xem kỹ → Tương tác → Để lại thông tin, so kỳ trước, đánh dấu bước rơi nhiều nhất.
+- **Điện thoại & máy tính**, **trang đích** (xem kỹ, bấm liên hệ, gửi thông tin, chi phí/khách ước tính, điểm yếu, + khách nếu đạt trung bình).
+- **Kênh liên hệ** (form / gọi / Zalo): tỉ lệ hợp lệ, thời gian gọi lại, tỉ lệ chốt, giá trị đơn.
+- **Ý định tìm kiếm**: gom cụm từ khách gõ thành thương hiệu / cần gấp / hỏi giá / địa điểm / so sánh / tìm hiểu / tìm việc — chi phí, tỉ lệ chuyển đổi, chi phí/chuyển đổi, đánh giá.
+- **Giờ & ngày ra khách** và **hành trình** (liên hệ ngay lần đầu bao nhiêu %, ghé mấy lần, sau bao nhiêu ngày) → gợi ý thời gian remarketing và thời gian tính chuyển đổi trên Google Ads.
+- Bảng chỉ số có thêm 5 chỉ số: **tỉ lệ xem kỹ trang, tỉ lệ bấm liên hệ / điền form, điện thoại so với máy tính, click bực bội / 100 lượt vào, khách liên hệ ngay lần đầu ghé**.
 
 ## 4. Cách chấm điểm click ảo
 

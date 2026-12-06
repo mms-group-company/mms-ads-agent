@@ -298,3 +298,13 @@ test('so với ngành: gắn trung vị vào thẻ chỉ số', () => {
   assert.equal(cpl.bench.text, '300.000 ₫'); assert.equal(cpl.bench.label, 'ngành Nha khoa'); assert.equal(cpl.bench.verdict, 'bad-ish');
   assert.equal(b.items.find((x) => x.id === 'ctr').bench, undefined);
 });
+
+test('🔬 API tối ưu chuyển đổi + nút từ trang Chuyển đổi', async () => {
+  const r = await call(owner, `/api/kpi/cro?from=${day(29)}&to=${day(0)}`);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.funnel.length, 4);
+  assert.ok(Array.isArray(j.opportunities));
+  assert.match(await (await call(owner, '/convert')).text(), /href="\/kpi#cro"/);
+  assert.match(await (await call(owner, '/kpi')).text(), /Tối ưu chuyển đổi/);
+});

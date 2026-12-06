@@ -5,6 +5,7 @@
 // Chỉ dùng số tổng hợp — không đọc tên, số điện thoại hay email của khách.
 import { config } from './config.js';
 import { makeRange, compareRange, vnDate } from './range.js';
+import { makeCvr } from './cvr.js';
 
 const DAY = 86400_000;
 const AD = '(gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL)';
@@ -125,6 +126,19 @@ const M = [
     what: 'Phần trăm lead bị đánh dấu rác/ảo.', formula: 'Lead rác ÷ Tổng lead', good: 'Dưới 10% là tốt, trên 25% là báo động.', improve: 'Bật lọc lead rác, thêm câu hỏi ở form, loại vị trí Display/PMax ra lead rác.' },
   { id: 'form_rate', g: 'convert', label: 'Tỉ lệ điền xong form', fmt: 'pct', lower: false, src: 'forms', def: { min: 0.4 },
     what: 'Trong số người bắt đầu điền form, bao nhiêu người gửi đi.', formula: 'Lượt gửi form ÷ Lượt bắt đầu điền', good: 'Trên 50% là tốt.', improve: 'Bớt ô bắt buộc, xem ô nào khách bỏ dở ở 📈 Chuyển đổi → Form.' },
+  { id: 'read_rate', g: 'convert', label: 'Tỉ lệ xem kỹ trang', fmt: 'pct', lower: false, src: 'site', def: { min: 0.4 },
+    what: 'Phần trăm lượt vào cuộn quá nửa trang hoặc ở lại từ 30 giây — khách thật sự đọc.', formula: 'Lượt xem kỹ ÷ Lượt vào web', good: 'Trên 50% là tốt.', improve: 'Phần đầu trang phải trả lời ngay điều khách tìm (đúng từ khóa quảng cáo), ảnh thật, tải nhanh.' },
+  { id: 'cta_rate', g: 'convert', label: 'Tỉ lệ bấm liên hệ / điền form', fmt: 'pct', lower: false, src: 'site', def: { min: 0.08 },
+    what: 'Phần trăm lượt vào có bấm gọi, Zalo, nút liên hệ hoặc bắt đầu điền form.', formula: 'Lượt có tương tác ÷ Lượt vào web', good: 'Trên 10% là tốt.', improve: 'Nút gọi/Zalo nổi cố định, lời kêu gọi rõ ("Nhận báo giá trong 5 phút"), đặt form ở màn hình đầu.' },
+  { id: 'mobile_gap', g: 'convert', label: 'Điện thoại so với máy tính', fmt: 'x', lower: null, src: 'site', def: { min: 0.7 },
+    what: 'Tỉ lệ ra khách trên điện thoại bằng bao nhiêu lần trên máy tính.', formula: 'Tỉ lệ ra khách (điện thoại) ÷ Tỉ lệ ra khách (máy tính)',
+    good: '0,7 – 1,3 lần. Thấp hơn 0,7 = trang trên điện thoại đang làm mất khách.', improve: 'Xem bản đồ click trên điện thoại (📈 Chuyển đổi → Bản đồ click), tăng tốc trang, nút gọi to.' },
+  { id: 'rage_rate', g: 'convert', label: 'Click bực bội / 100 lượt vào', fmt: 'num1', lower: true, src: 'site', def: { max: 3 },
+    what: 'Số lần khách bấm liên tục vào cùng một chỗ (thường do nút không chạy, hình tưởng là nút) trên 100 lượt vào.', formula: 'Số click bực bội ÷ Lượt vào × 100',
+    good: 'Dưới 1 là tốt; trên 3 là trang có chỗ gây khó chịu.', improve: 'Xem bản đồ click → mục "Chỗ khách bấm liên tục" để sửa đúng phần tử.' },
+  { id: 'first_visit', g: 'convert', label: 'Khách liên hệ ngay lần đầu ghé', fmt: 'pct', lower: null, src: 'site',
+    what: 'Trong số khách tiềm năng, bao nhiêu người để lại thông tin ngay lần đầu vào web.', formula: 'Khách liên hệ ở lượt vào đầu tiên ÷ Khách hợp lệ có mã theo dõi',
+    good: 'Thấp = khách cần cân nhắc nhiều lần → nên chạy remarketing; cao = trang đích đang thuyết phục tốt.', improve: 'Xem 🔬 Tối ưu chuyển đổi → Hành trình để chọn thời gian remarketing.' },
   { id: 'calls', g: 'convert', label: 'Cuộc gọi từ website', fmt: 'int', lower: false, src: 'calls',
     what: 'Số cuộc gọi tổng đài ghi nhận từ khách vào website.', formula: 'Đếm cuộc gọi (cần nối tổng đài)', good: 'Theo xu hướng.', improve: 'Nút gọi cố định trên điện thoại.' },
 
@@ -227,6 +241,7 @@ function signalOf(trend) {
 }
 
 export function makeKpi({ db, settings, business = null, channels = null, telegram = null, dashUrl = () => '' }) {
+  const cvr = makeCvr({ db, brand: () => cfg().brand });
   const has = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
   const DEF = { targets: {}, pinned: DEFAULT_PINNED, alert: true, brand: [] };
   function cfg() { try { const c = { ...DEF, ...JSON.parse(settings.get('kpi') || '{}') }; c.pinned = c.pinned.filter((id) => METRICS[id]); return c; } catch { return { ...DEF }; } }
@@ -283,12 +298,21 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const mon = db.prepare('SELECT COUNT(*) n, AVG(ok) up, AVG(CASE WHEN ok = 1 THEN ms END) ms FROM monitor_checks WHERE at >= ? AND at < ?').get(start, end);
     const up = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(upload_error IS NOT NULL AND upload_error != '' AND uploaded_to_ads != 1),0) err
       FROM conversions WHERE created_at >= ? AND created_at < ? AND gclid IS NOT NULL AND uploaded_to_ads IN (1, 2)`).get(start, end);
+    const cr = db.prepare(`SELECT COALESCE(SUM(COALESCE(max_scroll,0) >= 50 OR COALESCE(duration_ms,0) >= 30000),0) eng,
+        COALESCE(SUM(EXISTS (SELECT 1 FROM page_events e WHERE e.sid = s.id AND e.name IN ('form_start', 'widget')) OR EXISTS (SELECT 1 FROM conversions c WHERE c.session_id = s.id) OR EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id)),0) act,
+        COALESCE(SUM(device = 'mobile'),0) mv, COALESCE(SUM(device = 'desktop'),0) dv,
+        COALESCE(SUM(device = 'mobile' AND EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.${LEAD_OK})),0) ml,
+        COALESCE(SUM(device = 'desktop' AND EXISTS (SELECT 1 FROM leads l WHERE l.session_id = s.id AND l.${LEAD_OK})),0) dl
+      FROM sessions s WHERE started_at >= ? AND started_at < ? AND webdriver = 0 AND fraud_score < ?`).get(start, end, config.fraudThreshold);
+    const rage = db.prepare('SELECT COALESCE(SUM(rage > 0),0) n FROM click_points WHERE at >= ? AND at < ?').get(start, end).n;
+    const fv = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(NOT EXISTS (SELECT 1 FROM sessions p WHERE p.visitor_id = s.visitor_id AND p.started_at < s.started_at)),0) first
+      FROM leads l JOIN sessions s ON s.id = l.session_id WHERE l.created_at >= ? AND l.created_at < ? AND l.${LEAD_OK} AND s.visitor_id IS NOT NULL`).get(start, end);
     const vis = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(c >= 2),0) back FROM (SELECT visitor_id, COUNT(*) c FROM sessions WHERE started_at >= ? AND started_at < ? AND webdriver = 0 AND visitor_id IS NOT NULL GROUP BY visitor_id)').get(start, end);
     const cl = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(status = 'missed'),0) missed FROM calls WHERE started_at >= ? AND started_at < ?").get(start, end);
     const cohort = db.prepare(`SELECT COALESCE(SUM(status = 'won'),0) won FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK}`).get(start, end).won;
     const brand = brandStats(R);
     const median = resp.length ? (resp.length % 2 ? resp[(resp.length - 1) / 2] : (resp[resp.length / 2 - 1] + resp[resp.length / 2]) / 2) : null;
-    return { a, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, pv: s.pv, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up, vis, cl, cohort, brand };
+    return { a, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, pv: s.pv, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up, vis, cl, cohort, brand, cr, rage, fv };
   }
 
   // Tên thương hiệu: hiển thị tự nhiên (Search Console) và chi phí quảng cáo cho cụm từ chứa tên thương hiệu
@@ -337,6 +361,9 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       org_clicks: hasGsc ? r.gsc.clicks : null, org_ctr: hasGsc ? div(r.gsc.clicks, r.gsc.impressions) : null,
       visits: hasSite ? r.site.v : null, click_match: hasSite && hasAds && a.clicks >= 20 ? Math.min(1.5, r.site.ad / a.clicks) : null,
       bounce: hasSite ? div(r.site.q, r.site.v) : null, engaged_rate: hasGa ? div(r.ga.e, r.ga.s) : null,
+      read_rate: r.site.detail >= 20 ? r.cr.eng / r.site.detail : null, cta_rate: r.site.detail >= 20 ? r.cr.act / r.site.detail : null,
+      mobile_gap: r.cr.mv >= 30 && r.cr.dv >= 30 && r.cr.dl ? (r.cr.ml / r.cr.mv) / (r.cr.dl / r.cr.dv) : null,
+      rage_rate: r.site.detail >= 50 ? (r.rage / r.site.detail) * 100 : null, first_visit: r.fv.n >= 5 ? r.fv.first / r.fv.n : null,
       pages_per: r.site.detail ? r.site.pv / r.site.detail : null, returning: r.vis.n >= 20 ? r.vis.back / r.vis.n : null,
       avg_time: r.site.detail ? r.site.dur / r.site.detail / 1000 : null, mobile_share: hasSite ? div(r.site.mob, r.site.v) : null,
       invalid_rate: hasAds && a.clicks + a.invalid > 0 ? a.invalid / (a.clicks + a.invalid) : null, fraud_rate: r.fr.ad >= 10 ? r.fr.bad / r.fr.ad : null,
@@ -597,5 +624,5 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     return { sent: true, bad: bad.length };
   }
 
-  return { cfg, saveCfg, board, breakdown, glossary, csv, tick, values, drivers, pinnedSummary };
+  return { cfg, saveCfg, board, breakdown, cro: (R) => cvr.report(R), glossary, csv, tick, values, drivers, pinnedSummary };
 }
