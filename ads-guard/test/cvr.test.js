@@ -110,3 +110,64 @@ test('ý định tìm kiếm trong báo cáo: nhóm tìm việc tốn tiền kh�
   assert.ok(Math.abs(o.extra - 2_000_000 / (8_000_000 / 18)) < 0.11);
   assert.equal(r.hasData, false, 'chưa có lượt truy cập');
 });
+
+test('kiểm định ngẫu nhiên: ít lượt thì "có thể do ngẫu nhiên", nhiều lượt thì "thay đổi thật"', async () => {
+  const { zTest } = await import('../src/cvr.js');
+  assert.equal(zTest(1, 10, 2, 10), null, 'dưới 20 lượt → không kết luận');
+  assert.ok(Math.abs(zTest(5, 50, 7, 50)) < 1.96);
+  assert.ok(Math.abs(zTest(50, 1000, 100, 1000)) >= 1.96);
+});
+
+test('độ sâu đọc trang, gọi lại nhanh, tín hiệu cho Google, ý định × trang đích, mô phỏng', () => {
+  const db = openDb(':memory:'), settings = makeSettings(db);
+  const ses = db.prepare('INSERT INTO sessions (id, visitor_id, gclid, landing_url, device, started_at, max_scroll, duration_ms, utm_term, webdriver, fraud_score) VALUES (?,?,?,?,?,?,?,?,?,0,0)');
+  const ld = db.prepare("INSERT INTO leads (session_id, gclid, created_at, quality, status, source, contacted_at, value, won_uploaded) VALUES (?,?,?,'ok',?,?,?,?,?)");
+  const base = startOf(day(10)) + 9 * 3600_000;
+  // 300 lượt: 60% cuộn < 25% (không ai liên hệ), 40% cuộn 80% (15% ra khách)
+  // từ khóa "giá ..." vào /bang-gia (ra khách tốt) hoặc / (kém)
+  let leadN = 0;
+  for (let k = 0; k < 300; k++) {
+    const id = 'x' + k, deep = k % 5 >= 3, page = k % 2 ? 'https://nk.vn/bang-gia' : 'https://nk.vn/';
+    ses.run(id, 'v' + id, 'g' + id, page, 'mobile', base + k * 60_000, deep ? 80 : 10, deep ? 90_000 : 5000, 'giá niềng răng');
+    if (deep && (page.endsWith('bang-gia') ? k % 3 === 0 : k % 15 === 0)) {
+      const fast = leadN % 2 === 0, won = fast ? leadN % 4 === 0 : leadN % 12 === 1;
+      ld.run(id, 'g' + id, base + k * 60_000 + 1000, won ? 'won' : 'contacted', 'web', base + k * 60_000 + (fast ? 3 : 120) * 60_000, won ? 5_000_000 : 0, won && fast ? 1 : 0);
+      leadN++;
+    }
+  }
+  // khách gọi điện không rõ nguồn
+  for (let i = 0; i < 6; i++) ld.run(null, null, base + i * 1000, 'contacted', 'call', base + i * 1000, 0, 0);
+  db.prepare("INSERT INTO ads_daily VALUES (?, 'A', 'Chiến dịch A', 'SEARCH', 'ENABLED', 5000, 300, 3000000, 2, 0, 0, 0)").run(day(10));
+  const k = makeKpi({ db, settings, business: { cfg: () => ({ goals: { [day(0).slice(0, 7)]: { leads: 999 } } }) } });
+  const r = k.cro(makeRange(day(29), day(0)));
+  // độ sâu
+  assert.equal(r.depth.scroll[0].n, 180);
+  assert.equal(r.depth.scroll[0].lead, 0);
+  assert.ok(r.depth.shallow, 'phát hiện khách không cuộn tới nửa trang');
+  assert.ok(r.opportunities.some((o) => o.kind === 'depth'));
+  assert.ok(r.depth.quick >= 0.4 && /10 giây/.test(r.depth.advice));
+  // ý định × trang đích
+  assert.ok(r.match.ready);
+  const price = r.match.rows.find((m) => m.id === 'price');
+  assert.equal(price.best, '/bang-gia');
+  assert.ok(r.opportunities.some((o) => o.kind === 'match' && o.title.includes('/bang-gia')));
+  // gọi lại nhanh
+  assert.ok(r.speed.ready);
+  assert.ok(r.speed.rows.find((x) => x.label === 'Trong 5 phút').close > r.speed.rows.find((x) => x.label === '1 – 4 giờ').close);
+  assert.ok(r.speed.loss && r.speed.loss.orders > 0 && r.speed.loss.money > 0);
+  // tín hiệu cho Google
+  const ck = Object.fromEntries(r.signal.checks.map((c) => [c.id, c]));
+  assert.equal(ck.untracked.status, 'bad', 'khách gọi điện không rõ nguồn');
+  assert.equal(ck.gap.status, 'warn', 'Google đếm 2 so với ~20 khách thật');
+  assert.equal(ck.volume.status, 'warn', 'chiến dịch thiếu chuyển đổi để học');
+  assert.ok(['ok', 'warn', 'bad'].includes(ck.won.status));
+  assert.ok(r.signal.score != null && r.signal.score < 80);
+  // mô phỏng
+  assert.equal(r.pacing.goalLeads, 999);
+  assert.ok(r.pacing.needRate > r.pacing.rate);
+  // chỉ số mới trên bảng
+  const v = k.values(makeRange(day(29), day(0))).v;
+  assert.equal(v.untracked, 1);
+  assert.ok(v.conv_volume > 0 && v.conv_volume < 30);
+  assert.ok(v.won_upload > 0 && v.won_upload < 1);
+});

@@ -139,6 +139,9 @@ const M = [
   { id: 'first_visit', g: 'convert', label: 'Khách liên hệ ngay lần đầu ghé', fmt: 'pct', lower: null, src: 'site',
     what: 'Trong số khách tiềm năng, bao nhiêu người để lại thông tin ngay lần đầu vào web.', formula: 'Khách liên hệ ở lượt vào đầu tiên ÷ Khách hợp lệ có mã theo dõi',
     good: 'Thấp = khách cần cân nhắc nhiều lần → nên chạy remarketing; cao = trang đích đang thuyết phục tốt.', improve: 'Xem 🔬 Tối ưu chuyển đổi → Hành trình để chọn thời gian remarketing.' },
+  { id: 'untracked', g: 'convert', label: 'Khách gọi / Zalo không rõ nguồn', fmt: 'pct', lower: true, src: 'leads', def: { max: 0.3 },
+    what: 'Trong số khách gọi điện hoặc nhắn Zalo, bao nhiêu người không gắn được với lượt click / lượt vào web nào.', formula: 'Khách gọi + Zalo không có mã theo dõi ÷ Khách gọi + Zalo',
+    good: 'Dưới 20% là tốt. Cao = Google không biết quảng cáo nào ra khách → giá thầu tự động tối ưu sai.', improve: 'Bật số điện thoại theo nguồn (Cài đặt → Cuộc gọi) và dùng nút Zalo của Ads Guard.' },
   { id: 'calls', g: 'convert', label: 'Cuộc gọi từ website', fmt: 'int', lower: false, src: 'calls',
     what: 'Số cuộc gọi tổng đài ghi nhận từ khách vào website.', formula: 'Đếm cuộc gọi (cần nối tổng đài)', good: 'Theo xu hướng.', improve: 'Nút gọi cố định trên điện thoại.' },
 
@@ -195,6 +198,12 @@ const M = [
     what: 'Số quảng cáo đang bị Google từ chối (không chạy).', formula: 'Đếm hiện tại', good: '0.', improve: 'Xem 🎯 Tối ưu → Sức khỏe quảng cáo để biết lý do và sửa.' },
   { id: 'broken_urls', g: 'health', label: 'Link quảng cáo bị lỗi', fmt: 'int', lower: true, src: 'adhealth', state: 'snap', def: { max: 0 },
     what: 'Số đường link đích của quảng cáo đang không mở được.', formula: 'Đếm hiện tại', good: '0.', improve: 'Sửa link hoặc tạm dừng quảng cáo trỏ vào trang lỗi.' },
+  { id: 'won_upload', g: 'health', label: 'Đơn chốt đã báo về Google', fmt: 'pct', lower: false, src: 'sales', def: { min: 0.8 },
+    what: 'Phần trăm đơn chốt (khách đến từ quảng cáo) đã gửi về Google Ads kèm giá trị đơn.', formula: 'Đơn chốt có mã click đã gửi ÷ Đơn chốt có mã click',
+    good: 'Trên 80%. Google biết ai MUA thật thì tìm đúng người mua, không chỉ người để lại số.', improve: 'Sale cập nhật "Đã chốt" + giá trị đơn; bật gửi đơn chốt trong Cài đặt → Google Ads.' },
+  { id: 'conv_volume', g: 'health', label: 'Chuyển đổi Google / tháng', fmt: 'int', lower: false, src: 'ads', def: { min: 30 },
+    what: 'Số chuyển đổi Google Ads ghi nhận, quy về 30 ngày — giá thầu tự động cần đủ dữ liệu để học.', formula: 'Chuyển đổi Google Ads × 30 ÷ Số ngày',
+    good: 'Từ 30/tháng mỗi chiến dịch dùng giá thầu tự động trở lên.', improve: 'Gộp chiến dịch nhỏ cùng mục tiêu; gửi thêm chuyển đổi gọi điện/Zalo về Google; xem 🔬 Tối ưu chuyển đổi → Tín hiệu cho Google.' },
   { id: 'upload_err', g: 'health', label: 'Lỗi gửi chuyển đổi về Google', fmt: 'pct', lower: true, src: 'upload', def: { max: 0.05 },
     what: 'Phần trăm chuyển đổi (có gclid) gửi về Google Ads bị lỗi.', formula: 'Lần gửi lỗi ÷ Lần gửi', good: 'Dưới 5%.', improve: 'Kiểm tra tên hành động chuyển đổi trong Cài đặt và Google Ads Script.' },
 ];
@@ -241,7 +250,9 @@ function signalOf(trend) {
 }
 
 export function makeKpi({ db, settings, business = null, channels = null, telegram = null, dashUrl = () => '' }) {
-  const cvr = makeCvr({ db, brand: () => cfg().brand });
+  const cvr = makeCvr({ db, brand: () => cfg().brand, goal: () => {
+    try { const goals = business?.cfg().goals || {}, ym = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7), key = goals[ym] ? ym : Object.keys(goals).filter((k) => k <= ym).sort().pop(); return key ? Number(goals[key]?.leads) || null : null; } catch { return null; }
+  } });
   const has = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
   const DEF = { targets: {}, pinned: DEFAULT_PINNED, alert: true, brand: [] };
   function cfg() { try { const c = { ...DEF, ...JSON.parse(settings.get('kpi') || '{}') }; c.pinned = c.pinned.filter((id) => METRICS[id]); return c; } catch { return { ...DEF }; } }
@@ -311,8 +322,10 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const cl = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(status = 'missed'),0) missed FROM calls WHERE started_at >= ? AND started_at < ?").get(start, end);
     const cohort = db.prepare(`SELECT COALESCE(SUM(status = 'won'),0) won FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK}`).get(start, end).won;
     const brand = brandStats(R);
+    const cz = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM((session_id IS NULL OR session_id = '') AND (gclid IS NULL OR gclid = '')),0) un FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK} AND source IN ('call','zalo')`).get(start, end);
+    const wu = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(won_uploaded = 1),0) ok FROM leads WHERE created_at >= ? AND created_at < ? AND status = 'won' AND gclid IS NOT NULL AND gclid != ''").get(start, end);
     const median = resp.length ? (resp.length % 2 ? resp[(resp.length - 1) / 2] : (resp[resp.length / 2 - 1] + resp[resp.length / 2]) / 2) : null;
-    return { a, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, pv: s.pv, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up, vis, cl, cohort, brand, cr, rage, fv };
+    return { a, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, pv: s.pv, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up, vis, cl, cohort, brand, cr, rage, fv, cz, wu };
   }
 
   // Tên thương hiệu: hiển thị tự nhiên (Search Console) và chi phí quảng cáo cho cụm từ chứa tên thương hiệu
@@ -382,6 +395,8 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       ltv, ltv_cac: ltv && cac ? ltv / cac : null,
       uptime: anyMon ? r.mon.up : null, load_ms: anyMon ? r.mon.ms : null,
       upload_err: r.up.n >= 5 ? r.up.err / r.up.n : null,
+      untracked: r.cz.n >= 5 ? r.cz.un / r.cz.n : null, won_upload: r.wu.n >= 3 ? r.wu.ok / r.wu.n : null,
+      conv_volume: hasAds ? (a.conv * 30) / Math.max(1, R.days) : null,
       ...(snap || {}),
     };
     return { v, raw: { cost: a.cost, clicks: a.clicks, impressions: a.impressions, leads: l.valid, won: w.won, revenue: w.revenue, other: r.other, fee } };

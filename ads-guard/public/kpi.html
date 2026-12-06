@@ -140,6 +140,11 @@
   .hours b { font-size: 9px; font-weight: 500; white-space: nowrap; color: var(--text); }
   @media (max-width: 640px) { .hours b { display: none; } }
   .gl { border-bottom: 1px solid var(--line); padding: 10px 0; } .gl p { margin: 3px 0; font-size: 13px; }
+  .sim { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 20px; margin: 8px 0 12px; }
+  .sim label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; } .sim input { width: 100%; }
+  .sig { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 8px; padding: 8px 0; border-top: 1px solid var(--line, #eee); align-items: start; }
+  .sig:first-child { border-top: 0; } .sig .d { grid-column: 2 / 4; } .sig .f { grid-column: 2 / 4; }
+  .hours.depth { height: 130px; } .hours.depth span { font-size: 10px; white-space: normal; line-height: 1.1; text-align: center; } .hours.depth b { display: block !important; font-size: 10px; }
 </style>
 </head>
 <body>
@@ -207,6 +212,22 @@
       <div id="croOpps"></div>
     </div>
     <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2>📞 Gọi lại nhanh → chốt nhiều hơn</h2>
+        <p class="muted small" style="margin-top:0">Tỉ lệ chốt theo thời gian sale gọi lại khách để lại thông tin (không tính khách tự gọi điện).</p>
+        <div class="tbl"><table id="croSpeed"></table></div><div id="croSpeedNote"></div></div>
+      <div class="card"><h2>📡 Tín hiệu chuyển đổi cho Google <span id="croSigScore"></span></h2>
+        <p class="muted small" style="margin-top:0">Giá thầu tự động chỉ tốt khi Google được báo đúng ai là khách thật / người mua thật.</p>
+        <div id="croSignal"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>🧮 Mô phỏng: cần cải thiện bao nhiêu để đạt mục tiêu?</h2>
+      <p class="muted small" style="margin-top:0">Kéo thanh để xem số khách / tháng và chi phí mỗi khách thay đổi thế nào. Tính theo <span id="simBase"></span> của khoảng đang xem.</p>
+      <div class="sim">
+        <label>Tỉ lệ ra khách <b id="simCvrV">+0%</b><input type="range" id="simCvr" min="-30" max="100" step="5" value="0"></label>
+        <label>Giá mỗi click <b id="simCpcV">+0%</b><input type="range" id="simCpc" min="-30" max="50" step="5" value="0"></label>
+        <label>Ngân sách <b id="simBudV">+0%</b><input type="range" id="simBud" min="-50" max="100" step="10" value="0"></label>
+      </div>
+      <div id="simOut"></div></div>
+    <div class="grid2" style="margin-top:16px">
       <div class="card"><h2>🔻 Phễu trên trang</h2><div id="croFunnel"></div></div>
       <div class="card"><h2>📱 Điện thoại & máy tính</h2><div class="tbl"><table id="croDev"></table></div><div id="croDevNote"></div></div>
     </div>
@@ -217,6 +238,14 @@
       <div class="card"><h2>☎️ Kênh liên hệ — kênh nào chốt tốt</h2><div class="tbl"><table id="croContact"></table></div><div id="croContactNote"></div><div id="croWidget" class="muted small" style="margin-top:8px"></div></div>
       <div class="card"><h2>🧭 Hành trình trước khi liên hệ</h2><div id="croJourney"></div></div>
     </div>
+    <div class="card" style="margin-top:16px"><h2>📏 Khách đọc tới đâu thì liên hệ?</h2>
+      <p class="muted small" style="margin-top:0">Cột = số lượt vào; số trên cột = tỉ lệ ra khách. Dùng để biết đặt nút gọi / Zalo / form ở đâu trên trang.</p>
+      <div class="grid2"><div><div class="small muted">Cuộn tới bao nhiêu % trang</div><div id="croScroll" class="hours depth"></div></div>
+        <div><div class="small muted">Ở lại trang bao lâu</div><div id="croTime" class="hours depth"></div></div></div>
+      <div id="croDepthNote"></div></div>
+    <div class="card" style="margin-top:16px"><h2>🎯 Ý định tìm kiếm × trang đích</h2>
+      <p class="muted small" style="margin-top:0">Cùng một nhóm khách (theo từ khóa họ gõ), vào trang nào thì ra khách tốt hơn. Cần thêm <code>utm_term={keyword}</code> vào mẫu theo dõi của Google Ads.</p>
+      <div class="tbl"><table id="croMatch"></table></div></div>
     <div class="card" style="margin-top:16px"><h2>🔍 Ý định tìm kiếm — khách gõ gì thì ra chuyển đổi</h2>
       <p class="muted small" style="margin-top:0">Gom cụm từ tìm kiếm trên Google Ads theo ý định. Nhập tên thương hiệu ở tab 🎯 Mục tiêu để tách nhóm "tìm đúng tên thương hiệu".</p>
       <div class="tbl"><table id="croIntent"></table></div></div>
@@ -370,7 +399,7 @@ async function loadCro() {
   $('#croFunnel').innerHTML = d.funnel.map((s, i) => { const w = d.funnel[0].n ? Math.max(2, s.n / d.funnel[0].n * 100) : 0, leak = d.leak && d.leak.key === s.key;
     return `<div style="margin:8px 0"><div class="row" style="justify-content:space-between;gap:6px"><span class="small">${esc(s.name)} ${leak ? '<span class="badge b-red">rơi nhiều nhất</span>' : ''}</span><b>${nf(s.n)}</b></div>
       <div class="fbar"><i style="width:${w}%"></i><b>${i ? pc(s.rate) + ' bước trước' : ''}</b></div>
-      ${i && s.prevRate != null ? `<div class="small muted">kỳ trước ${pc(s.prevRate)}${s.change != null ? ` · <span class="${s.change >= 0 ? 'up' : 'down'}">${s.change >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(s.change * 100))}%</span>` : ''}</div>` : ''}</div>`; }).join('');
+      ${i && s.prevRate != null ? `<div class="small muted">kỳ trước ${pc(s.prevRate)}${s.change != null ? ` · <span class="${s.change >= 0 ? 'up' : 'down'}">${s.change >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(s.change * 100))}%</span>` : ''}${s.sure === true && Math.abs(s.change || 0) >= 0.05 ? ' <span class="badge b-blue" title="Chênh lệch đủ lớn so với số lượt — chắc chắn ≥ 95% không phải ngẫu nhiên">thay đổi thật</span>' : s.sure === false && Math.abs(s.change || 0) >= 0.05 ? ' <span class="badge b-muted" title="Số lượt còn ít — chênh lệch này có thể chỉ do ngẫu nhiên">có thể do ngẫu nhiên</span>' : ''}</div>` : ''}</div>`; }).join('');
   $('#croDev').innerHTML = '<thead><tr><th>Thiết bị</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Tương tác</th><th class="num">Ra khách</th></tr></thead><tbody>' +
     (d.devices.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${nf(x.visit)}</td><td class="num">${pc(x.r_eng)}</td><td class="num">${pc(x.eng ? x.act / x.visit : null)}</td><td class="num"><b>${pc(x.r_total)}</b> <span class="muted small">(${nf(x.lead)})</span></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Chưa có dữ liệu</td></tr>') + '</tbody>';
   $('#croDevNote').innerHTML = d.devGap != null ? `<div class="lvl ${d.devGap < 0.7 || d.devGap > 1.4 ? 'warn' : 'ok'}" style="margin-top:8px">Điện thoại ra khách bằng <b>${nf(d.devGap, 2)} lần</b> máy tính${d.devGap < 0.7 ? ' — trang trên điện thoại đang làm mất khách.' : d.devGap > 1.4 ? ' — trang trên máy tính kém hơn.' : ' — cân bằng.'}</div>` : '';
@@ -394,7 +423,51 @@ async function loadCro() {
     return arr.map((a, i) => `<div title="${lab(a, i)}: ${a.visit} lượt vào, ${a.lead} khách"><b>${a.visit >= 10 ? pc(a.rate) : ''}</b><i class="${a.visit >= 20 && avg && (a.rate || 0) < avg * 0.4 ? 'lo' : ''}" style="height:${Math.max(1, a.visit / mx * 100)}%"></i><span>${lab(a, i)}</span></div>`).join(''); };
   $('#croHours').innerHTML = bars(d.hours, (a) => a.h);
   $('#croDays').innerHTML = bars(d.days, (a) => ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][a.d]);
+
+  // Gọi lại nhanh
+  const sp = d.speed;
+  $('#croSpeed').innerHTML = sp.ready ? '<thead><tr><th>Gọi lại</th><th class="num">Khách</th><th class="num">Đơn chốt</th><th class="num">Tỉ lệ chốt</th></tr></thead><tbody>' +
+    sp.rows.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">${nf(x.n)}</td><td class="num">${nf(x.won)}</td><td class="num"><b class="${sp.fastClose != null && x.close < sp.fastClose * 0.6 ? 'down' : ''}">${pc(x.close)}</b></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Cần sale cập nhật trạng thái khách (đã gọi / đã chốt) ở 💬 Khách tiềm năng.</td></tr></tbody>';
+  $('#croSpeedNote').innerHTML = sp.loss ? `<div class="lvl warn" style="margin-top:8px">💸 ${esc(sp.advice)}</div>` : sp.ready ? '<div class="lvl ok" style="margin-top:8px">Chưa thấy mất đơn rõ rệt vì gọi chậm.</div>' : '';
+  // Tín hiệu cho Google
+  const IC = { ok: '✅', warn: '⚠️', bad: '❌', na: '⚪' };
+  $('#croSigScore').innerHTML = d.signal.score != null ? `<span class="badge ${d.signal.score >= 80 ? 'b-green' : d.signal.score >= 50 ? 'b-amber' : 'b-red'}">${d.signal.score}/100</span>` : '';
+  $('#croSignal').innerHTML = d.signal.checks.map((c) => `<div class="sig"><span>${IC[c.status]}</span><b class="small">${esc(c.name)}</b><b class="small">${esc(c.value)}</b>
+    <div class="d small muted">${esc(c.detail)}</div>${c.fix && c.status !== 'ok' && c.status !== 'na' ? `<div class="f small">💡 ${esc(c.fix)}</div>` : ''}</div>`).join('');
+  // Độ sâu đọc trang
+  const dbars = (arr) => { const mx = Math.max(1, ...arr.map((a) => a.n)), top = Math.max(0, ...arr.filter((a) => a.n >= 20).map((a) => a.rate || 0));
+    return arr.map((a) => `<div title="${esc(a.label)}: ${a.n} lượt vào, ${a.lead} khách"><b>${a.n >= 10 ? pc(a.rate) : ''}</b><i class="${a.n >= 20 && top && (a.rate || 0) < top * 0.25 ? 'lo' : ''}" style="height:${Math.max(1, a.n / mx * 100)}%"></i><span>${esc(a.label)}</span></div>`).join(''); };
+  $('#croScroll').style.gridTemplateColumns = 'repeat(4, minmax(0, 1fr))'; $('#croTime').style.gridTemplateColumns = 'repeat(5, minmax(0, 1fr))';
+  $('#croScroll').innerHTML = dbars(d.depth.scroll); $('#croTime').innerHTML = dbars(d.depth.time);
+  $('#croDepthNote').innerHTML = d.depth.advice ? `<div class="note">💡 ${esc(d.depth.advice)}</div>` : '';
+  // Ý định × trang đích
+  $('#croMatch').innerHTML = d.match.ready ? '<thead><tr><th>Ý định</th><th class="num">Lượt vào</th><th class="num">Ra khách</th><th>Các trang đang dùng (lượt vào · tỉ lệ ra khách)</th></tr></thead><tbody>' +
+    d.match.rows.map((m) => `<tr><td>${esc(m.name)}</td><td class="num">${nf(m.visits)}</td><td class="num"><b>${pc(m.rate)}</b></td><td class="small wrap">${m.pages.map((p) => `${p.page === m.best ? '⭐ ' : ''}${esc(p.page)} <span class="muted">(${nf(p.visits)} · ${pc(p.rate)})</span>`).join('<br>')}</td></tr>`).join('') + '</tbody>'
+    : `<tbody><tr><td class="muted">Mới có ${nf(d.match.tagged)} lượt vào có từ khóa (cần ≥ 30). Vào Google Ads → Tài khoản → Cài đặt → Mẫu theo dõi, thêm <code>{lpurl}?utm_term={keyword}</code> (hoặc nối thêm <code>&utm_term={keyword}</code> nếu đã có mẫu).</td></tr></tbody>`;
+  // Mô phỏng
+  SIM = d.pacing; $('#simBase').textContent = d.pacing.base; sim();
 }
+let SIM = null;
+function sim() {
+  if (!SIM) return;
+  const nf = (v, k = 0) => v == null ? '–' : v.toLocaleString('vi-VN', { maximumFractionDigits: k }), money = (v) => v == null ? '–' : Math.round(v).toLocaleString('vi-VN') + ' ₫';
+  const pc = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: v < 0.1 ? 2 : 1 }) + '%';
+  const c = +$('#simCvr').value / 100, k = +$('#simCpc').value / 100, b = +$('#simBud').value / 100, sg = (x) => (x >= 0 ? '+' : '') + Math.round(x * 100) + '%';
+  $('#simCvrV').textContent = sg(c); $('#simCpcV').textContent = sg(k); $('#simBudV').textContent = sg(b);
+  if (!SIM.visitsMonth) { $('#simOut').innerHTML = '<div class="empty">Chưa có lượt truy cập để mô phỏng.</div>'; return; }
+  // lượt vào tỉ lệ thuận ngân sách, tỉ lệ nghịch giá click (chỉ phần đến từ chi phí)
+  const visits = SIM.visitsMonth * (SIM.costMonth ? (1 + b) / (1 + k) : 1), rate = (SIM.rate || 0) * (1 + c), leads = visits * rate, cost = SIM.costMonth * (1 + b);
+  const cpl = leads ? cost / leads : null, g = SIM.goalLeads;
+  $('#simOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Khách / tháng</div><div class="v">${nf(leads, 0)}</div><div class="small muted">hiện tại ${nf(SIM.leadsMonth, 0)}</div></div>
+    <div class="kpi"><div class="l">Chi phí mỗi khách</div><div class="v">${money(cpl)}</div><div class="small muted">hiện tại ${money(SIM.leadsMonth ? SIM.costMonth / SIM.leadsMonth : null)}</div></div>
+    <div class="kpi"><div class="l">Tỉ lệ ra khách</div><div class="v">${pc(rate)}</div><div class="small muted">hiện tại ${pc(SIM.rate)}</div></div>
+    <div class="kpi"><div class="l">Chi phí quảng cáo / tháng</div><div class="v">${money(cost)}</div></div></div>
+    ${g ? `<div class="lvl ${leads >= g ? 'ok' : 'warn'}" style="margin-top:8px">Mục tiêu tháng (💼 Kinh doanh): <b>${nf(g)} khách</b> — ${leads >= g ? 'đạt ✅' : `còn thiếu ${nf(g - leads)} khách`}.
+      ${SIM.needRate && SIM.rate ? ` Giữ nguyên ngân sách thì cần tỉ lệ ra khách <b>${pc(SIM.needRate)}</b> (${SIM.needRate > SIM.rate ? 'tăng ' + Math.round((SIM.needRate / SIM.rate - 1) * 100) + '%' : 'đã đủ'}).` : ''}</div>`
+      : '<div class="muted small" style="margin-top:8px">Đặt mục tiêu khách / tháng ở 💼 Kinh doanh để xem cần tăng bao nhiêu.</div>'}`;
+}
+['#simCvr', '#simCpc', '#simBud'].forEach((id) => $(id).addEventListener('input', sim));
 
 let DIM = 'campaign';
 async function loadBd() {

@@ -34,10 +34,18 @@ export function intentOf(term, brand = []) {
   return 'other';
 }
 
-export function makeCvr({ db, brand = () => [] }) {
+// Kiểm định 2 tỉ lệ: thay đổi là thật hay chỉ do ngẫu nhiên (|z| ≥ 1,96 ≈ chắc chắn 95%)
+export function zTest(x1, n1, x2, n2) {
+  if (!(n1 >= 20 && n2 >= 20)) return null;
+  const p = (x1 + x2) / (n1 + n2), se = Math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2));
+  return se ? (x1 / n1 - x2 / n2) / se : null;
+}
+const sureOf = (z) => (z == null ? null : Math.abs(z) >= 1.96);
+
+export function makeCvr({ db, brand = () => [], goal = () => null }) {
   // Mỗi lượt vào trong khoảng: đã xem kỹ? tương tác? ra khách hợp lệ? (1 truy vấn, gộp trong JS)
   function sessions(R) {
-    return db.prepare(`SELECT s.id, s.visitor_id, s.landing_url, s.device, s.started_at,
+    return db.prepare(`SELECT s.id, s.visitor_id, s.landing_url, s.device, s.started_at, COALESCE(s.max_scroll,0) sc, COALESCE(s.duration_ms,0) dur, s.utm_term term,
         (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL) ad,
         (COALESCE(s.max_scroll,0) >= 50 OR COALESCE(s.duration_ms,0) >= 30000) eng,
         EXISTS (SELECT 1 FROM page_events e WHERE e.sid = s.id AND e.name IN ('form_start', 'widget')) OR EXISTS (SELECT 1 FROM conversions c WHERE c.session_id = s.id) act,
@@ -63,13 +71,16 @@ export function makeCvr({ db, brand = () => [] }) {
     const add = (o) => { if (o.extra > 0.5) opps.push({ ...o, extra: Math.round(o.extra * scale * 10) / 10, value: cpl ? Math.round(o.extra * scale * cpl) : null }); };
 
     // 1. Phễu: bước nào rơi so với kỳ trước
-    const funnel = STEPS.map(([k, name], i) => ({ key: k, name, n: c[k], rate: i ? r[k] : null, prevRate: i ? rp[k] : null, change: i && r[k] != null && rp[k] ? r[k] / rp[k] - 1 : null }));
+    const funnel = STEPS.map(([k, name], i) => {
+      const b = i ? STEPS[i - 1][0] : null, z = i ? zTest(c[k], c[b], cp[k], cp[b]) : null;
+      return { key: k, name, n: c[k], rate: i ? r[k] : null, prevRate: i ? rp[k] : null, change: i && r[k] != null && rp[k] ? r[k] / rp[k] - 1 : null, sure: sureOf(z) };
+    });
     for (const s of funnel.slice(1)) {
       if (s.rate == null || s.prevRate == null || c.visit < 50 || s.rate >= s.prevRate * 0.9) continue;
       const before = c[STEPS[STEPS.findIndex((x) => x[0] === s.key) - 1][0]];
       // giữ nguyên các bước sau, chỉ khôi phục bước này về mức kỳ trước
       const after = s.key === 'eng' ? (r.act ?? 0) * (r.lead ?? 0) : s.key === 'act' ? (r.lead ?? 0) : 1;
-      add({ kind: 'funnel', title: `Khôi phục bước "${s.name}" về mức kỳ trước`, detail: `Tỉ lệ ${pc(s.rate)}, kỳ trước ${pc(s.prevRate)}.`, extra: before * (s.prevRate - s.rate) * after,
+      add({ kind: 'funnel', sure: s.sure, title: `Khôi phục bước "${s.name}" về mức kỳ trước`, detail: `Tỉ lệ ${pc(s.rate)}, kỳ trước ${pc(s.prevRate)}${s.sure === false ? ' — chênh lệch có thể do ngẫu nhiên, theo dõi thêm trước khi sửa lớn' : s.sure ? ' — giảm thật (chắc chắn ≥ 95%)' : ''}.`, extra: before * (s.prevRate - s.rate) * after,
         how: { eng: 'Trang tải chậm hoặc nội dung đầu trang không khớp quảng cáo — kiểm tra tốc độ trên điện thoại, tiêu đề, hình ảnh đầu trang.', act: 'Khách đọc nhưng không bấm: đưa nút gọi / Zalo / form lên màn hình đầu, bật nút liên hệ nổi, thêm ưu đãi rõ ràng.', lead: 'Khách bắt đầu nhưng không gửi: bớt ô bắt buộc, xem ô bị bỏ dở ở 📈 Chuyển đổi → Phễu & form.' }[s.key], link: '/convert#pheu' });
     }
     const leak = funnel.slice(1).filter((s) => s.rate != null).sort((a, b) => a.rate - b.rate)[0] || null;
@@ -155,14 +166,139 @@ export function makeCvr({ db, brand = () => [] }) {
         : `Chỉ ${pc(journey.firstVisit)} khách liên hệ ngay lần đầu; 90% liên hệ trong vòng ${nf(journey.p90Days, 0)} ngày kể từ lần đầu ghé. Nên chạy remarketing ${w} ngày và đặt thời gian tính chuyển đổi trên Google Ads ≥ ${Math.min(90, Math.max(30, w))} ngày.`;
     }
 
+    // 8. Độ sâu đọc trang: khách cuộn / ở lại bao lâu thì mới liên hệ → đặt nút liên hệ ở đâu
+    const depth = depthOf(pool, avg);
+    if (depth.shallow) add({ kind: 'depth', title: 'Đưa nút liên hệ lên sớm hơn trên trang', detail: depth.advice, extra: depth.shallow.n * (depth.shallow.deepRate - depth.shallow.rate) * 0.1,
+      how: 'Đặt nút gọi / Zalo / form ngắn ngay màn hình đầu, lặp lại sau mỗi phần nội dung; tóm tắt ưu đãi + giá ngay đầu trang. Kiểm tra bằng A/B ở 📈 Chuyển đổi.', link: '/convert#ab' });
+
+    // 9. Ý định tìm kiếm × trang đích (cần utm_term={keyword} trong mẫu theo dõi Google Ads)
+    const match = matchOf(pool, terms);
+    const pl = (p) => (p === '/' ? 'trang chủ' : `trang ${p}`);
+    for (const m of match.fixes.filter((x) => !['other', 'learn', 'job'].includes(x.id)).slice(0, 3)) add({ kind: 'match', title: `Khách tìm "${m.name.toLowerCase()}" nên vào ${pl(m.best.page)}`, detail: `Đang vào ${pl(m.page.page)}: ${m.page.visits} lượt, ra khách ${pc(m.page.rate)}; ${pl(m.best.page)} ra khách ${pc(m.best.rate)} với cùng nhóm khách.`,
+      extra: m.page.visits * (m.best.rate - m.page.rate) * 0.5, how: 'Đổi URL cuối cùng của nhóm quảng cáo/từ khóa thuộc nhóm ý định này sang trang tốt hơn, hoặc thêm nội dung đúng ý định (bảng giá, địa chỉ, cam kết…) vào trang đang dùng.', link: '/optimize' });
+
+    // 10. Tốc độ gọi lại → tỉ lệ chốt (mất bao nhiêu đơn vì gọi chậm)
+    const speed = speedOf(R, scale);
+
+    // 11. Tín hiệu chuyển đổi gửi cho Google (Google học sai thì giá thầu tự động tìm sai khách)
+    const signal = signalOf(R, journey, cost, leadsAll);
+
+    // 12. Dự phóng / mô phỏng: cần tỉ lệ ra khách bao nhiêu để đạt mục tiêu tháng
+    const visitsM = c.visit * scale, leadsM = c.lead * scale, g = goal();
+    const pacing = { visitsMonth: Math.round(visitsM), leadsMonth: Math.round(leadsM * 10) / 10, costMonth: cost.c * scale, rate: r.total, cpc: cost.k ? cost.c / cost.k : null, cpl,
+      goalLeads: g || null, needRate: g && visitsM ? g / visitsM : null, base: label };
+
     opps.sort((a, b) => b.extra - a.extra);
     const totalExtra = Math.round(opps.reduce((s, o) => s + o.extra, 0) * 10) / 10;
     return {
       range: { from: R.from, to: R.to, days: R.days }, basis: label, cpl, totals: c, rates: r, prevRates: rp,
       funnel, leak: leak ? { key: leak.key, name: leak.name, rate: leak.rate } : null,
       devices, devGap, pages, contact, widget, contactNote, intents, intentCpa: tcpa, hours, days, blocks, journey,
+      depth, match: { ready: match.ready, rows: match.rows, tagged: match.tagged }, speed, signal, pacing,
       opportunities: opps.slice(0, 10), totalExtra, hasData: c.visit > 0,
     };
+  }
+  // ---------- 8. Độ sâu đọc trang ----------
+  function depthOf(pool, avg) {
+    const SB = [[0, 25, 'Dưới 25% trang'], [25, 50, '25 – 50%'], [50, 75, '50 – 75%'], [75, 1e9, 'Từ 75% trở xuống cuối']];
+    const TB = [[0, 10, 'Dưới 10 giây'], [10, 30, '10 – 30 giây'], [30, 60, '30 – 60 giây'], [60, 180, '1 – 3 phút'], [180, 1e12, 'Trên 3 phút']];
+    const bucket = (B, f) => B.map(([a, b, label]) => { const xs = pool.filter((x) => f(x) >= a && f(x) < b), l = xs.filter((x) => x.lead).length; return { label, n: xs.length, share: div(xs.length, pool.length), lead: l, rate: div(l, xs.length) }; });
+    const scroll = bucket(SB, (x) => x.sc), time = bucket(TB, (x) => x.dur / 1000);
+    const sh = pool.filter((x) => x.sc < 50), dp = pool.filter((x) => x.sc >= 50);
+    const rs = div(sh.filter((x) => x.lead).length, sh.length), rd = div(dp.filter((x) => x.lead).length, dp.length);
+    const out = { scroll, time, advice: '', shallow: null, quick: time[0].share };
+    const notes = [];
+    if (pool.length >= 100 && sh.length / pool.length >= 0.4 && rd && (rs ?? 0) < rd * 0.5) {
+      out.shallow = { n: sh.length, share: sh.length / pool.length, rate: rs ?? 0, deepRate: rd };
+      notes.push(`${pc(sh.length / pool.length)} lượt vào không cuộn tới nửa trang và gần như không liên hệ (${pc(rs)}), trong khi khách cuộn quá nửa ra khách ${pc(rd)} → phần lớn khách chưa kịp thấy nút liên hệ / lời mời.`);
+    }
+    if (pool.length >= 100 && time[0].share >= 0.4) notes.push(`${pc(time[0].share)} lượt vào rời trang trong 10 giây — thường do trang tải chậm trên điện thoại hoặc nội dung đầu trang không khớp quảng cáo.`);
+    const top = scroll.filter((b) => b.n >= 20 && b.rate != null).sort((a, b) => b.rate - a.rate)[0];
+    if (!notes.length && top && avg && top !== scroll[0]) notes.push(`Khách cuộn ${top.label.toLowerCase()} ra khách nhiều nhất (${pc(top.rate)}).`);
+    out.advice = notes.join(' ');
+    return out;
+  }
+
+  // ---------- 9. Ý định × trang đích ----------
+  function matchOf(pool, terms) {
+    const tagged = pool.filter((x) => x.term && !/^\{.*\}$/.test(x.term));
+    const out = { ready: tagged.length >= 30, tagged: tagged.length, rows: [], fixes: [] };
+    if (!out.ready) return out;
+    const by = new Map();
+    for (const x of tagged) { const k = intentOf(x.term, terms); if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+    const NAME = Object.fromEntries([...INTENTS.map(([id, n]) => [id, n]), ['other', 'Khác']]);
+    for (const [id, xs] of by) {
+      const pg = new Map();
+      for (const x of xs) { const p = pathOf(x.landing_url); if (!pg.has(p)) pg.set(p, { page: p, visits: 0, lead: 0 }); const o = pg.get(p); o.visits++; if (x.lead) o.lead++; }
+      const pages = [...pg.values()].map((p) => ({ ...p, rate: p.lead / p.visits })).sort((a, b) => b.visits - a.visits);
+      const lead = xs.filter((x) => x.lead).length, ok = pages.filter((p) => p.visits >= 15), best = ok.slice().sort((a, b) => b.rate - a.rate)[0] || null;
+      out.rows.push({ id, name: NAME[id], visits: xs.length, lead, rate: lead / xs.length, pages: pages.slice(0, 4), best: best && ok.length >= 2 ? best.page : null });
+      if (best && best.rate > 0) for (const p of ok) if (p !== best && p.rate < best.rate * 0.5) out.fixes.push({ id, name: NAME[id], page: p, best });
+    }
+    out.rows.sort((a, b) => b.visits - a.visits);
+    out.fixes.sort((a, b) => b.page.visits * (b.best.rate - b.page.rate) - a.page.visits * (a.best.rate - a.page.rate));
+    return out;
+  }
+
+  // ---------- 10. Tốc độ gọi lại → tỉ lệ chốt ----------
+  function speedOf(R, scale) {
+    const anySales = !!db.prepare("SELECT 1 FROM leads WHERE contacted_at IS NOT NULL OR status IN ('won','lost') LIMIT 1").get();
+    if (!anySales) return { ready: false, rows: [], loss: null };
+    const B = [[0, 5, 'Trong 5 phút'], [5, 15, '5 – 15 phút'], [15, 60, '15 – 60 phút'], [60, 240, '1 – 4 giờ'], [240, 1e12, 'Sau 4 giờ']];
+    const rows = B.map(([a, b, label]) => ({ label, n: 0, won: 0, rev: 0 })), never = { label: 'Chưa gọi (quá 1 ngày)', n: 0, won: 0, rev: 0, never: true };
+    const now = Date.now();
+    // Khách gọi điện thì đã nói chuyện ngay → chỉ xét khách để lại thông tin (form, Zalo, nhập tay)
+    for (const l of db.prepare(`SELECT created_at, contacted_at, status, value FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK} AND COALESCE(source,'web') != 'call'`).all(R.since, R.until + 1)) {
+      let o = null;
+      if (l.contacted_at && l.contacted_at >= l.created_at) { const m = (l.contacted_at - l.created_at) / 60000; o = rows[B.findIndex(([a, b]) => m >= a && m < b)]; }
+      else if (!l.contacted_at && l.status === 'new' && l.created_at < now - DAY) o = never;
+      if (!o) continue;
+      o.n++; if (l.status === 'won') { o.won++; o.rev += l.value || 0; }
+    }
+    const all = [...rows, never].filter((x) => x.n);
+    for (const x of all) x.close = div(x.won, x.n);
+    const fastN = rows[0].n + rows[1].n, fastW = rows[0].won + rows[1].won, fastClose = fastN >= 5 ? fastW / fastN : null;
+    const wonAll = all.reduce((s, x) => s + x.won, 0), revAll = all.reduce((s, x) => s + x.rev, 0), aov = wonAll ? revAll / wonAll : null;
+    let lost = 0, slowN = 0;
+    for (const x of [...rows.slice(2), never]) { if (!x.n) continue; slowN += x.n; if (fastClose != null && x.n >= 3) lost += x.n * Math.max(0, fastClose - x.close) * 0.5; }
+    const total = all.reduce((s, x) => s + x.n, 0);
+    const loss = fastClose != null && lost > 0.2 ? { orders: Math.round(lost * scale * 10) / 10, money: aov ? Math.round(lost * scale * aov) : null, slowShare: div(slowN, total), fastClose } : null;
+    return { ready: total >= 5, rows: all, fastClose, aov, loss,
+      advice: loss ? `${pc(loss.slowShare)} khách được gọi lại sau 15 phút hoặc chưa gọi. Khách gọi trong 15 phút chốt ${pc(fastClose)} — nếu nhóm gọi chậm chốt được một nửa mức chênh đó, thêm ~${nf(loss.orders, 1)} đơn/tháng${loss.money ? ` (≈ ${money(loss.money)})` : ''}. Bật nhắc gọi qua Telegram/Zalo ở 💬 Khách tiềm năng → Sale.` : '' };
+  }
+
+  // ---------- 11. Tín hiệu chuyển đổi gửi cho Google ----------
+  function signalOf(R, journey, cost, leadsAll) {
+    const s0 = R.since, s1 = R.until + 1, checks = [];
+    const add = (id, name, status, value, detail, fix) => checks.push({ id, name, status, value, detail, fix });
+    // a. Khách gọi / Zalo không rõ đến từ đâu
+    const cz = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM((session_id IS NULL OR session_id = '') AND (gclid IS NULL OR gclid = '')),0) un FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK} AND source IN ('call','zalo')`).get(s0, s1);
+    if (cz.n >= 5) { const r = cz.un / cz.n; add('untracked', 'Khách gọi điện / Zalo biết được nguồn', r > 0.5 ? 'bad' : r > 0.25 ? 'warn' : 'ok', `${pc(1 - r)} biết nguồn`, `${cz.un}/${cz.n} khách gọi điện hoặc Zalo không gắn được với lượt click nào → Google không biết quảng cáo nào ra khách này.`, 'Bật số điện thoại theo nguồn (Cài đặt → Cuộc gọi) và dùng nút Zalo của Ads Guard thay cho link Zalo trực tiếp.'); }
+    else add('untracked', 'Khách gọi điện / Zalo biết được nguồn', 'na', '–', 'Chưa có đủ khách gọi điện / Zalo trong khoảng này.', '');
+    // b. Chuyển đổi đã gửi về Google Ads
+    const up = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(uploaded_to_ads = 1),0) ok FROM conversions WHERE created_at >= ? AND created_at < ? AND created_at < ? AND gclid IS NOT NULL AND gclid != '' AND suspicious = 0`).get(s0, s1, Date.now() - DAY);
+    if (up.n >= 5) { const r = up.ok / up.n; add('upload', 'Chuyển đổi đã lọc rác gửi về Google', r >= 0.9 ? 'ok' : r >= 0.6 ? 'warn' : 'bad', pc(r), `${up.ok}/${up.n} chuyển đổi có mã click (quá 1 ngày) đã gửi về Google Ads.`, r < 0.05 ? 'Chưa bật gửi chuyển đổi: Cài đặt → Google Ads → bật "Gửi chuyển đổi về Google Ads" và cài Google Ads Script.' : 'Xem lỗi gửi ở 📊 Tổng quan → Chuyển đổi; kiểm tra tên hành động chuyển đổi trùng khớp.'); }
+    else add('upload', 'Chuyển đổi đã lọc rác gửi về Google', 'na', '–', 'Chưa có đủ chuyển đổi có mã click Google.', '');
+    // c. Đơn chốt gửi về Google (để Google tìm người MUA chứ không chỉ người để lại số)
+    const wu = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(won_uploaded = 1),0) ok FROM leads WHERE created_at >= ? AND created_at < ? AND status = 'won' AND gclid IS NOT NULL AND gclid != ''`).get(s0, s1);
+    if (wu.n >= 3) { const r = wu.ok / wu.n; add('won', 'Đơn chốt (kèm giá trị) gửi về Google', r >= 0.8 ? 'ok' : r >= 0.4 ? 'warn' : 'bad', pc(r), `${wu.ok}/${wu.n} đơn chốt từ quảng cáo đã báo về Google kèm giá trị.`, 'Sale cập nhật "Đã chốt" + giá trị đơn trên Ads Guard; bật gửi đơn chốt trong Cài đặt → Google Ads, rồi chuyển chiến dịch sang tối ưu theo giá trị khi đủ ~30 đơn/tháng.'); }
+    else add('won', 'Đơn chốt (kèm giá trị) gửi về Google', 'na', '–', 'Chưa có đơn chốt có mã click Google trong khoảng này.', 'Sale cần cập nhật trạng thái "Đã chốt" và giá trị đơn.');
+    // d. Google đếm bao nhiêu so với khách thật
+    const gc = db.prepare('SELECT COALESCE(SUM(conversions),0) c FROM ads_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to).c;
+    if (cost.c > 0 && leadsAll >= 5) { const r = gc / leadsAll; add('gap', 'Google đếm so với khách thật', r > 1.4 ? 'bad' : r < 0.7 ? 'warn' : 'ok', `${nf(r, 2)} lần`, `Google Ads báo ${nf(gc, 1)} chuyển đổi, Ads Guard ghi nhận ${leadsAll} khách hợp lệ.`, r > 1.4 ? 'Google đang đếm cả lead rác / đếm trùng → giá thầu tự động bị "học" sai. Xem 🚀 Tăng trưởng → Đo lường để sửa cài đặt chuyển đổi.' : r < 0.7 ? 'Google thấy ít khách hơn thực tế (gọi điện, Zalo không được đếm) → bật gửi chuyển đổi offline.' : ''); }
+    else add('gap', 'Google đếm so với khách thật', 'na', '–', 'Cần dữ liệu Google Ads và ít nhất 5 khách hợp lệ.', '');
+    // e. Thời gian tính chuyển đổi so với thời gian khách cân nhắc thật
+    const lb = db.prepare("SELECT MIN(lookback) lb FROM ads_conv_actions WHERE status = 'ENABLED' AND primary_goal = 1 AND lookback > 0").get()?.lb;
+    if (journey?.p90Days != null && lb) { const bad = journey.p90Days > lb; add('lookback', 'Thời gian tính chuyển đổi đủ dài', bad ? 'warn' : 'ok', `${lb} ngày`, `90% khách liên hệ trong ${nf(journey.p90Days, 0)} ngày kể từ lần đầu ghé; Google Ads đang tính chuyển đổi trong ${lb} ngày sau click.`, bad ? `Tăng "khoảng thời gian chuyển đổi" của hành động chính lên ≥ ${Math.min(90, Math.ceil(journey.p90Days / 7) * 7)} ngày.` : ''); }
+    else add('lookback', 'Thời gian tính chuyển đổi đủ dài', 'na', '–', 'Cần danh sách hành động chuyển đổi (Google Ads Script bản 9 / API) và khách có mã theo dõi.', '');
+    // f. Đủ chuyển đổi để giá thầu tự động học (~30 / tháng / chiến dịch)
+    const days = Math.max(1, R.days), camps = db.prepare('SELECT campaign_name n, SUM(cost) c, SUM(conversions) v FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_id HAVING c > 0 ORDER BY c DESC').all(R.from, R.to);
+    if (camps.length) {
+      const tc = camps.reduce((a, x) => a + x.c, 0), thin = camps.filter((x) => x.c >= tc * 0.1 && (x.v * 30) / days < 15);
+      add('volume', 'Đủ chuyển đổi để Google tự tối ưu', thin.length ? 'warn' : 'ok', `${thin.length}/${camps.length} chiến dịch thiếu`, thin.length ? `${thin.slice(0, 3).map((x) => `"${x.n}" ~${nf((x.v * 30) / days, 0)}/tháng`).join(', ')} — dưới 15 chuyển đổi/tháng thì giá thầu tự động học chậm, dao động mạnh.` : 'Các chiến dịch chính đều có đủ chuyển đổi để tối ưu.', thin.length ? 'Gộp các chiến dịch nhỏ cùng mục tiêu, hoặc tạm dùng "Tối đa hóa lượt nhấp"/CPC thủ công đến khi đủ ~30 chuyển đổi/tháng.' : '');
+    } else add('volume', 'Đủ chuyển đổi để Google tự tối ưu', 'na', '–', 'Cần dữ liệu Google Ads.', '');
+    const scored = checks.filter((x) => x.status !== 'na');
+    return { checks, score: scored.length ? Math.round((scored.reduce((a, x) => a + (x.status === 'ok' ? 1 : x.status === 'warn' ? 0.5 : 0), 0) / scored.length) * 100) : null };
   }
   return { report };
 }

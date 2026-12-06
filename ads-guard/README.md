@@ -403,7 +403,7 @@ Nhân viên **ghi giờ** ở trang 📋 Việc cần làm (nút ⏱ Ghi giờ �
 
 ## 3u. 📐 Chỉ số Digital Marketing (theo từng khách)
 
-Nút **📐 Chỉ số** (65 chỉ số) trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
+Nút **📐 Chỉ số** (68 chỉ số) trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
 
 - **📊 Bảng chỉ số**: gần 50 chỉ số chia theo phễu — **Tiếp cận** (hiển thị, CPM, tỉ lệ hiển thị, mất do ngân sách / thứ hạng, SEO), **Thu hút** (CTR, CPC, lượt vào web, click về tới web, thoát nhanh, tương tác GA4, click ảo), **Chuyển đổi** (khách, tỉ lệ ra khách, CPL, Google đếm so với khách thật, lead rác, điền form), **Bán hàng** (thời gian gọi lại, % gọi trong 15 phút, tỉ lệ chốt, chi phí/đơn, giá trị đơn, số ngày chốt), **Doanh thu & lợi nhuận** (ROAS, POAS, lãi sau quảng cáo, MER mọi kênh, LTV, LTV ÷ CAC), **Sức khỏe kỹ thuật** (website hoạt động, tốc độ, quảng cáo bị từ chối, link lỗi, lỗi gửi chuyển đổi). Mỗi thẻ có: số kỳ này, ▲▼ so kỳ trước (xanh = tốt hơn), mục tiêu, đường xu hướng 8 tuần, nút ⓘ giải thích. **Điểm sức khỏe marketing** (0–100) và danh sách **Cần chú ý**.
 - **🌳 Vì sao tăng / giảm**: tách kết quả thành các chỉ số tạo nên nó (Khách = Hiển thị × CTR × Tỉ lệ ra khách; Chi phí/khách = Giá click ÷ Tỉ lệ ra khách; Doanh thu = Khách × Tỉ lệ chốt × Giá trị đơn) để biết nguyên nhân chính và việc nên làm.
@@ -428,6 +428,14 @@ Nâng cấp thêm:
 - **Ý định tìm kiếm**: gom cụm từ khách gõ thành thương hiệu / cần gấp / hỏi giá / địa điểm / so sánh / tìm hiểu / tìm việc — chi phí, tỉ lệ chuyển đổi, chi phí/chuyển đổi, đánh giá.
 - **Giờ & ngày ra khách** và **hành trình** (liên hệ ngay lần đầu bao nhiêu %, ghé mấy lần, sau bao nhiêu ngày) → gợi ý thời gian remarketing và thời gian tính chuyển đổi trên Google Ads.
 - Bảng chỉ số có thêm 5 chỉ số: **tỉ lệ xem kỹ trang, tỉ lệ bấm liên hệ / điền form, điện thoại so với máy tính, click bực bội / 100 lượt vào, khách liên hệ ngay lần đầu ghé**.
+- **Nâng cấp thêm:**
+  - **📞 Gọi lại nhanh → chốt nhiều hơn**: tỉ lệ chốt theo thời gian sale gọi lại (trong 5 phút, 5–15 phút, 15–60 phút, 1–4 giờ, sau 4 giờ, chưa gọi) và ước tính số đơn / tiền mất vì gọi chậm.
+  - **📡 Tín hiệu chuyển đổi cho Google** (chấm điểm /100): khách gọi/Zalo có biết nguồn không, chuyển đổi đã lọc rác gửi về Google, đơn chốt kèm giá trị gửi về Google, Google đếm so với khách thật, thời gian tính chuyển đổi có đủ dài, chiến dịch có đủ chuyển đổi để giá thầu tự động học.
+  - **🧮 Mô phỏng**: kéo thanh tỉ lệ ra khách / giá click / ngân sách → khách mỗi tháng, chi phí mỗi khách, so với mục tiêu tháng ở 💼 Kinh doanh (cần tỉ lệ ra khách bao nhiêu để đạt).
+  - **📏 Khách đọc tới đâu thì liên hệ**: tỉ lệ ra khách theo độ cuộn trang và thời gian ở lại → nên đặt nút liên hệ ở đâu; cảnh báo khi nhiều khách rời trang trong 10 giây.
+  - **🎯 Ý định × trang đích**: cùng nhóm từ khóa, trang nào ra khách tốt hơn → đề xuất đổi URL đích (cần `utm_term={keyword}` trong mẫu theo dõi Google Ads).
+  - Phễu đánh dấu **"thay đổi thật"** hoặc **"có thể do ngẫu nhiên"** (kiểm định thống kê) để không sửa vội vì số liệu ít.
+  - Bảng chỉ số có thêm: **khách gọi / Zalo không rõ nguồn, đơn chốt đã báo về Google, chuyển đổi Google / tháng** (68 chỉ số).
 
 ## 4. Cách chấm điểm click ảo
 
