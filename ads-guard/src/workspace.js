@@ -28,6 +28,7 @@ import { makeAnomaly } from './anomaly.js';
 import { makeBusiness } from './business.js';
 import { makeChannels } from './channels.js';
 import { makePrivacy } from './privacy.js';
+import { makeKpi } from './kpi.js';
 import { fetchKeywordHistory } from './google.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
@@ -77,6 +78,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       keywordHistory: (k) => (enabled.ads ? fetchKeywordHistory(k) : null) });
     const channels = makeChannels({ db, settings, webFetch: webFetch || ((...a) => fetch(...a)) });
     const privacy = makePrivacy({ db, settings });
+    const kpi = makeKpi({ db, settings, business, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '' });
     // Chất lượng lead theo từ khóa + đo lường nâng cao → góp vào trang Cơ hội
     insights.addSource((R) => channels.leadQuality(R, { margin: business.cfg().margin }).items.filter((x) => x.action !== 'keep').slice(0, 6).map((x) => ({
       key: `lq|${x.campaign}|${x.keyword}`, kind: 'quality', tab: 'quality', priority: x.action === 'fix' ? 4e5 : x.action === 'down' ? (x.cost || 0) * 0.3 + 2e5 : 2.5e5, money: x.action === 'down' && x.cost ? Math.round(x.cost * 0.2 * 30 / R.days) : undefined,
@@ -101,7 +103,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(30 * 60_000, () => { competitors.tick().catch((e) => console.error('[competitors]', e.message)); ai.tick().catch((e) => console.error('[ai]', e.message));
         lpaudit.tick().catch((e) => console.error('[lpaudit]', e.message)); });
       every(60 * 60_000, () => { abtest.tick().catch((e) => console.error('[abtest]', e.message)); insights.weekly(Date.now(), telegram.dashUrl() ? telegram.dashUrl() + '/growth' : '').catch((e) => console.error('[insights]', e.message)); });
-      every(60 * 60_000, () => { business.tick().catch((e) => console.error('[business]', e.message)); try { privacy.prune(); } catch (e) { console.error('[privacy]', e.message); } });
+      every(60 * 60_000, () => { business.tick().catch((e) => console.error('[business]', e.message)); try { privacy.prune(); } catch (e) { console.error('[privacy]', e.message); }
+        Promise.resolve().then(() => kpi.tick()).catch((e) => console.error('[kpi]', e.message)); });
       every(3 * 60 * 60_000, () => channels.sync().catch((e) => console.error('[channels]', e.message)));
       timers.push(...telegram.start());
       if (!monitorFetch) timers.push(...monitor.start());
@@ -109,7 +112,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy,
+      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

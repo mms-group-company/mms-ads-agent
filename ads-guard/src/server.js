@@ -37,7 +37,7 @@ const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), exec: () => file('exec.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), exec: () => file('exec.html') };
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
@@ -464,6 +464,22 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             const made = phase.items.map((it) => tasks.create(u, { ws_id: ws.id, title: String(it.title).slice(0, 200), detail: `${phase.name}\nNgười làm: ${it.owner}\nĐo bằng: ${it.kpi}`, priority: 'trung bình', link: '/business#ke-hoach', assignee: b.assignee ?? '', due }));
             return json(res, 200, { ok: true, count: made.length, message: `Đã tạo ${made.length} việc` });
           }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      // ----- 📐 Chỉ số Digital Marketing -----
+      if (req.method === 'GET' && url.pathname === '/kpi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.kpi()); }
+      if (url.pathname === '/api/kpi.csv' && req.method === 'GET') {
+        const R = rangeFromQuery(url.searchParams, { def: 30 });
+        res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="chi-so-${R.from}-${R.to}.csv"` });
+        return res.end(ws.kpi.csv(R, { cmp: url.searchParams.get('cmp') }));
+      }
+      if (url.pathname.startsWith('/api/kpi')) {
+        const p = url.pathname.slice(8), q = url.searchParams;
+        try {
+          if (req.method === 'GET' && (p === '' || p === '/')) return json(res, 200, ws.kpi.board(rangeFromQuery(q, { def: 30 }), { cmp: q.get('cmp'), trend: q.get('trend') !== '0' }));
+          if (req.method === 'GET' && p === '/glossary') return json(res, 200, { groups: ws.kpi.glossary() });
+          if (req.method === 'POST' && p === '/settings') return json(res, 200, { settings: ws.kpi.saveCfg(JSON.parse(await readBody(req, 65_536) || '{}')) });
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }
       }

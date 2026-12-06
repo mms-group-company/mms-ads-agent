@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chỉ số Digital Marketing</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+  .goal { border: 1px solid var(--line); border-radius: 8px; padding: 12px; } .goal + .goal { margin-top: 10px; }
+  .gbar { position: relative; height: 12px; background: var(--soft); border-radius: 6px; margin: 8px 0 6px; overflow: hidden; }
+  .gbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 6px; }
+  .gbar s { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: .6; }
+  .season { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; text-align: center; margin-top: 10px; }
+  .sm-bar { height: 120px; background: var(--soft); border-radius: 6px; display: flex; align-items: flex-end; overflow: hidden; }
+  .sm-bar i { display: block; width: 100%; background: var(--accent); opacity: .75; } .sm-bar i.hi { background: var(--green); opacity: 1; } .sm-bar i.lo { background: var(--amber); }
+  .phase { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-top: 10px; }
+
+  .score { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .ring { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; flex: none; background: conic-gradient(var(--c, var(--accent)) calc(var(--p, 0) * 1%), var(--soft) 0); }
+  .ring span { width: 72px; height: 72px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-size: 22px; font-weight: 700; }
+  .gchips { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 300px; }
+  .gchip { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; background: var(--card); cursor: pointer; text-align: left; }
+  .gchip b { font-size: 15px; }
+  .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .m { border: 1px solid var(--line); border-top: 3px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; min-width: 0; background: var(--card); }
+  .m.s-ok { border-top-color: var(--green); } .m.s-warn { border-top-color: var(--amber); } .m.s-bad { border-top-color: var(--red); }
+  .m.nodata { opacity: .7; }
+  .m .l { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; align-items: flex-start; }
+  .m .l button { border: 0; background: none; padding: 0 2px; color: var(--muted); font-size: 13px; line-height: 1.2; }
+  .m .v { font-size: 20px; font-weight: 650; overflow-wrap: anywhere; }
+  .m .d { font-size: 12px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .m .tip { font-size: 12px; background: var(--soft); border-radius: 6px; padding: 8px; display: grid; gap: 4px; }
+  .m .pin { cursor: pointer; }
+  .spark { width: 100%; height: 34px; display: block; }
+  .spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+  .spark circle { fill: var(--accent); }
+  .gsec { margin-top: 18px; } .gsec h2 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .drv { border: 1px solid var(--line); border-radius: 8px; padding: 14px; } .drv + .drv { margin-top: 12px; }
+  .fac { display: grid; grid-template-columns: 170px minmax(0, 1fr) 150px; gap: 10px; align-items: center; margin-top: 8px; font-size: 13px; }
+  .fac .bar { position: relative; height: 18px; background: var(--soft); border-radius: 4px; }
+  .fac .bar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+  .fac .bar .mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+  @media (max-width: 640px) { .fac { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+  .tg input[type=number] { width: 100px; }
+  .gl { border-bottom: 1px solid var(--line); padding: 10px 0; } .gl p { margin: 3px 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📐 Chỉ số Digital Marketing</h1>
+  <div class="row">
+    <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
+    <a href="/growth" style="text-decoration:none"><button>🔎 Cơ hội</button></a>
+    <a href="/business" style="text-decoration:none"><button>💼 Kinh doanh</button></a>
+  </div>
+</header>
+<main>
+  <div class="row" style="justify-content:space-between">
+    <div class="tabs" id="tabs">
+      <button data-t="bang" class="active">📊 Bảng chỉ số</button>
+      <button data-t="vi-sao">🌳 Vì sao tăng / giảm</button>
+      <button data-t="muc-tieu">🎯 Mục tiêu & cảnh báo</button>
+      <button data-t="giai-thich">📖 Giải thích chỉ số</button>
+    </div>
+    <div class="row"><div id="range"></div><button id="csv" title="Tải bảng chỉ số về máy (mở bằng Excel)">⬇️ Excel</button></div>
+  </div>
+
+  <section class="tab" id="tab-bang">
+    <div class="card">
+      <div class="score">
+        <div class="ring" id="ring"><span id="scoreV">–</span></div>
+        <div style="flex:1 1 220px;min-width:0">
+          <h2 style="margin-bottom:4px">Điểm sức khỏe marketing</h2>
+          <div class="muted small" id="scoreNote">Tỉ lệ chỉ số đạt mục tiêu (đạt = 1, gần đạt = ½). Chỉ tính chỉ số có mục tiêu và có dữ liệu.</div>
+        </div>
+        <div class="gchips" id="gchips"></div>
+      </div>
+      <div id="attention" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between"><h2>📌 Chỉ số ghim</h2><span class="muted small">Bấm ☆ trên thẻ để ghim / bỏ ghim (tối đa 12)</span></div>
+      <div class="mgrid" id="pinned"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Toàn bộ chỉ số theo phễu</h2>
+        <label class="small"><input type="checkbox" id="hideEmpty"> Ẩn chỉ số chưa có dữ liệu</label>
+      </div>
+      <p class="muted small" style="margin:6px 0 0">Mũi tên xanh = tốt hơn kỳ trước, đỏ = xấu hơn. Đường nhỏ = 8 tuần gần nhất. Bấm ⓘ để xem chỉ số là gì và cách cải thiện.</p>
+      <div id="groups"></div>
+    </div>
+  </section>
+
+  <section class="tab card" id="tab-vi-sao" hidden>
+    <h2>🌳 Vì sao kết quả tăng / giảm?</h2>
+    <p class="muted small" style="margin-top:0">So kỳ đang xem với kỳ trước. Mỗi kết quả được tách thành các chỉ số tạo nên nó:
+      <b>Khách = Hiển thị × CTR × Tỉ lệ ra khách</b> · <b>Chi phí/khách = Giá click ÷ Tỉ lệ ra khách</b> · <b>Doanh thu = Khách × Tỉ lệ chốt × Giá trị đơn</b>.
+      Thanh càng dài = ảnh hưởng càng lớn; xanh = kéo kết quả tốt lên, đỏ = kéo xuống.</p>
+    <div id="drivers"></div>
+  </section>
+
+  <section class="tab card" id="tab-muc-tieu" hidden>
+    <h2>🎯 Mục tiêu & cảnh báo</h2>
+    <div class="note" style="margin-bottom:10px">
+      Để trống = dùng <b>mức khuyến nghị</b> (hoặc mục tiêu tháng ở 💼 Kinh doanh cho khách, chi phí/khách, đơn, doanh thu — quy theo số ngày đang xem).
+      Chỉ số theo % thì nhập số phần trăm (ví dụ 5 = 5%).
+    </div>
+    <label class="row" style="margin-bottom:12px"><input type="checkbox" id="alertOn"> <span>Báo Telegram lúc 9h sáng khi chỉ số ghim / có mục tiêu / lỗi kỹ thuật <b>chưa đạt</b> (tính 7 ngày qua)</span></label>
+    <div class="tbl tg"><table>
+      <thead><tr><th>Ghim</th><th>Chỉ số</th><th class="num">Hiện tại</th><th>Mục tiêu đang dùng</th><th>Thấp nhất</th><th>Cao nhất</th><th></th></tr></thead>
+      <tbody id="tgRows"></tbody>
+    </table></div>
+  </section>
+
+  <section class="tab card" id="tab-giai-thich" hidden>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">📖 Giải thích chỉ số</h2><input id="q" class="text" placeholder="Tìm chỉ số… (ví dụ: CTR, ROAS, chốt)" style="max-width:320px"></div>
+    <div id="gloss"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="/range.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/kpi'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền làm việc này' : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+const ST = { ok: ['b-green', 'Đạt'], warn: ['b-amber', 'Gần đạt'], bad: ['b-red', 'Chưa đạt'], none: ['b-muted', ''] };
+const SRC = { user: 'Sếp đặt', goal: 'mục tiêu tháng', default: 'khuyến nghị' };
+let D = null, G = null, RP;
+const opened = new Set();
+
+function spark(arr) {
+  const pts = arr.map((v, i) => [i, v]).filter((p) => p[1] != null);
+  if (pts.length < 2) return '';
+  const vs = pts.map((p) => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), n = arr.length - 1 || 1;
+  const y = (v) => (hi === lo ? 17 : 30 - ((v - lo) / (hi - lo)) * 26);
+  const line = pts.map((p) => `${(p[0] / n * 100).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}"/></svg>`;
+}
+function glossOf(id) { for (const g of G?.groups || []) for (const x of g.items) if (x.id === id) return x; return null; }
+function card(x) {
+  const st = ST[x.status];
+  const ch = x.change == null ? '' : `<span class="${x.better == null ? '' : x.better ? 'up' : 'down'}">${x.change >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(x.change * 100))}%</span>`;
+  const gl = opened.has(x.id) ? glossOf(x.id) : null;
+  return `<div class="m s-${x.status}${x.value == null ? ' nodata' : ''}">
+    <div class="l"><span>${esc(x.label)}</span><span style="white-space:nowrap"><button class="pin" data-pin="${x.id}" title="${x.pinned ? 'Bỏ ghim' : 'Ghim'}">${x.pinned ? '★' : '☆'}</button><button data-tip="${x.id}" title="Giải thích">ⓘ</button></span></div>
+    <div class="v">${esc(x.text)}</div>
+    ${x.value == null ? `<div class="d">${esc(x.need || 'Chưa có dữ liệu')}</div>` : `<div class="d">${ch}${x.snap ? '<span>số hiện tại</span>' : `<span>kỳ trước ${esc(x.prevText)}</span>`}</div>`}
+    ${x.targetText ? `<div class="d">${st[1] ? `<span class="badge ${st[0]}">${st[1]}</span>` : ''}<span>mục tiêu ${esc(x.targetText)}${x.target?.source ? ` · ${SRC[x.target.source]}` : ''}</span></div>` : ''}
+    ${spark(x.trend || [])}
+    ${gl ? `<div class="tip"><div><b>Là gì:</b> ${esc(gl.what)}</div><div><b>Cách tính:</b> ${esc(gl.formula)}</div><div><b>Bao nhiêu là tốt:</b> ${esc(gl.good)}</div><div><b>Cải thiện:</b> ${esc(gl.improve)}</div></div>` : ''}
+  </div>`;
+}
+function renderBoard() {
+  const d = D, hide = $('#hideEmpty').checked;
+  const sc = d.score;
+  $('#scoreV').textContent = sc == null ? '–' : sc;
+  $('#ring').style.setProperty('--p', sc ?? 0);
+  $('#ring').style.setProperty('--c', sc == null ? 'var(--muted)' : sc >= 80 ? 'var(--green)' : sc >= 60 ? 'var(--amber)' : 'var(--red)');
+  $('#gchips').innerHTML = d.groups.map((g) => `<button class="gchip" data-go="${g.id}">${g.icon} ${esc(g.label)}<br><b>${g.score == null ? '–' : g.score + ' điểm'}</b> <span class="muted small">${g.bad ? `· ${g.bad} chưa đạt` : g.warn ? `· ${g.warn} gần đạt` : ''}</span></button>`).join('');
+  $('#attention').innerHTML = d.attention.length ? '<h3>⚠️ Cần chú ý</h3>' + d.attention.map((a) => `<div class="lvl ${a.status}"><b>${esc(a.label)}: ${esc(a.text)}</b> (mục tiêu ${esc(a.targetText)}) — ${esc(a.improve)}</div>`).join('')
+    : (d.score != null ? '<div class="lvl ok">Mọi chỉ số có mục tiêu đều đang đạt. 👍</div>' : '');
+  const pins = d.items.filter((x) => x.pinned);
+  $('#pinned').innerHTML = pins.length ? pins.map(card).join('') : '<div class="empty">Chưa ghim chỉ số nào.</div>';
+  $('#groups').innerHTML = d.groups.map((g) => {
+    const xs = d.items.filter((x) => x.group === g.id && (!hide || x.value != null));
+    if (!xs.length) return '';
+    return `<div class="gsec" id="g-${g.id}"><h2>${g.icon} ${esc(g.label)} <span class="muted small" style="font-weight:400">${esc(g.hint)}</span>${g.score != null ? `<span class="badge ${g.score >= 80 ? 'b-green' : g.score >= 60 ? 'b-amber' : 'b-red'}">${g.score} điểm</span>` : ''}</h2><div class="mgrid">${xs.map(card).join('')}</div></div>`;
+  }).join('');
+}
+function renderDrivers() {
+  const pc = (v) => v == null ? '–' : `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v * 100))}%`;
+  $('#drivers').innerHTML = `<p class="muted small">Kỳ này ${D.range.from} → ${D.range.to} · so với ${D.compare.from} → ${D.compare.to}</p>` + D.drivers.map((t) => {
+    const items = t.items.map((x) => {
+      const goodDir = t.target === 'cpl' ? -1 : 1, eff = x.effect == null ? null : x.effect * goodDir, w = x.share == null ? 0 : Math.min(50, Math.abs(x.share) * 50);
+      const bar = x.share == null ? '' : `<i style="${eff >= 0 ? 'left:50%' : `left:${50 - w}%`};width:${w}%;background:${eff >= 0 ? 'var(--green)' : 'var(--red)'}"></i>`;
+      return `<div class="fac"><span>${esc(x.label)}</span><div class="bar">${bar}<span class="mid"></span></div><span class="muted">${pc(x.change)}</span></div>`;
+    }).join('');
+    return `<div class="drv"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(t.label)}</h3><span class="badge ${t.change == null ? 'b-muted' : t.good ? 'b-green' : 'b-red'}">${pc(t.change)}</span></div>
+      <p style="margin:6px 0">${esc(t.text)}</p>${items}${t.advice ? `<div class="note" style="margin-top:10px">💡 ${esc(t.advice)}</div>` : ''}</div>`;
+  }).join('');
+}
+function renderTargets() {
+  $('#alertOn').checked = !!D.settings.alert;
+  const unit = (x) => x.fmt === 'pct' ? '%' : x.fmt === 'money' ? '₫' : '';
+  const show = (x, v) => v == null ? '' : x.fmt === 'pct' ? +(v * 100).toFixed(2) : +Number(v).toFixed(2);
+  let last = '';
+  $('#tgRows').innerHTML = D.items.map((x) => {
+    const g = D.groups.find((y) => y.id === x.group), head = g.id !== last ? `<tr><td colspan="7"><b>${g.icon} ${esc(g.label)}</b></td></tr>` : ''; last = g.id;
+    const u = D.settings.targets[x.id] || {};
+    return head + `<tr data-id="${x.id}"><td><input type="checkbox" class="tp" ${x.pinned ? 'checked' : ''} aria-label="Ghim"></td><td>${esc(x.label)}</td><td class="num">${esc(x.text)}</td>
+      <td class="small">${x.targetText ? `${esc(x.targetText)} <span class="muted">(${SRC[x.target.source]})</span>` : '<span class="muted">—</span>'}</td>
+      <td><input type="number" step="any" min="0" class="tmin" value="${show(x, u.min)}" placeholder="${unit(x)}"></td>
+      <td><input type="number" step="any" min="0" class="tmax" value="${show(x, u.max)}" placeholder="${unit(x)}"></td>
+      <td><button class="sm tsave">Lưu</button></td></tr>`;
+  }).join('');
+}
+function renderGloss() {
+  const q = $('#q').value.trim().toLowerCase();
+  $('#gloss').innerHTML = G.groups.map((g) => {
+    const xs = g.items.filter((x) => !q || (x.label + ' ' + x.what + ' ' + x.formula).toLowerCase().includes(q));
+    if (!xs.length) return '';
+    return `<div class="gsec"><h2>${g.icon} ${esc(g.label)} <span class="muted small" style="font-weight:400">${esc(g.hint)}</span></h2>` + xs.map((x) => `<div class="gl"><b>${esc(x.label)}</b>
+      ${x.lower == null ? '<span class="badge b-muted">theo dõi</span>' : x.lower ? '<span class="badge b-blue">càng thấp càng tốt</span>' : '<span class="badge b-blue">càng cao càng tốt</span>'}
+      <p><b>Là gì:</b> ${esc(x.what)}</p><p><b>Cách tính:</b> ${esc(x.formula)}</p><p><b>Bao nhiêu là tốt:</b> ${esc(x.good)}</p><p><b>Cải thiện:</b> ${esc(x.improve)}</p><p class="muted small">Nguồn: ${esc(x.need)}</p></div>`).join('') + '</div>';
+  }).join('') || '<div class="empty">Không tìm thấy chỉ số.</div>';
+}
+async function load() {
+  $('#groups').innerHTML = '<div class="empty">Đang tính…</div>';
+  D = await api('/api/kpi?' + RP.query());
+  renderBoard(); renderDrivers(); renderTargets();
+}
+async function save(body) { const j = await api('/api/kpi/settings', body); D.settings = j.settings; return j; }
+function showTab(t) {
+  if (!document.getElementById('tab-' + t)) t = 'bang';
+  document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+}
+document.querySelectorAll('#tabs button').forEach((b) => b.onclick = () => { location.hash = b.dataset.t; });
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+$('#hideEmpty').onchange = () => { localStorage.setItem('kpiHide', $('#hideEmpty').checked ? '1' : ''); renderBoard(); };
+$('#hideEmpty').checked = localStorage.getItem('kpiHide') === '1';
+$('#csv').onclick = () => { location.href = (window.BASE || '') + '/api/kpi.csv?' + RP.query(); };
+document.addEventListener('click', async (e) => {
+  const tip = e.target.closest('[data-tip]'), pin = e.target.closest('[data-pin]'), go = e.target.closest('[data-go]');
+  if (tip) { const id = tip.dataset.tip; opened.has(id) ? opened.delete(id) : opened.add(id); renderBoard(); return; }
+  if (go) { document.getElementById('g-' + go.dataset.go)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (pin) {
+    const id = pin.dataset.pin, cur = D.settings.pinned, next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    if (next.length > 12) return toast('Tối đa 12 chỉ số ghim');
+    try { await save({ pinned: next }); D.items.forEach((x) => x.pinned = D.settings.pinned.includes(x.id)); renderBoard(); renderTargets(); } catch (er) { if (er.message !== 'login') toast(er.message); }
+  }
+});
+$('#tgRows').addEventListener('click', async (e) => {
+  const b = e.target.closest('.tsave'); if (!b) return;
+  const tr = b.closest('tr'), id = tr.dataset.id;
+  b.disabled = true;
+  try { await save({ target: { id, min: tr.querySelector('.tmin').value, max: tr.querySelector('.tmax').value } }); toast('Đã lưu mục tiêu'); await load(); }
+  catch (er) { if (er.message !== 'login') toast(er.message); } finally { b.disabled = false; }
+});
+$('#tgRows').addEventListener('change', async (e) => {
+  if (!e.target.classList.contains('tp')) return;
+  const ids = [...document.querySelectorAll('#tgRows tr[data-id]')].filter((tr) => tr.querySelector('.tp').checked).map((tr) => tr.dataset.id);
+  if (ids.length > 12) { e.target.checked = false; return toast('Tối đa 12 chỉ số ghim'); }
+  try { await save({ pinned: ids }); D.items.forEach((x) => x.pinned = D.settings.pinned.includes(x.id)); renderBoard(); } catch (er) { if (er.message !== 'login') toast(er.message); }
+});
+$('#alertOn').onchange = async () => { try { await save({ alert: $('#alertOn').checked }); toast($('#alertOn').checked ? 'Đã bật cảnh báo Telegram' : 'Đã tắt cảnh báo'); } catch (er) { if (er.message !== 'login') toast(er.message); } };
+$('#q').oninput = () => G && renderGloss();
+
+RP = AGRange.mount($('#range'), { compare: true, onChange: () => load().catch((e) => e.message !== 'login' && toast(e.message)) });
+showTab(location.hash.slice(1) || 'bang');
+api('/api/kpi/glossary').then((j) => { G = j; renderGloss(); if (D) renderBoard(); }).catch(() => {});
+load().catch((e) => { if (e.message !== 'login') toast(e.message); });
+</script>
+</body>
+</html>

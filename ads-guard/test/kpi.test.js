@@ -1,0 +1,203 @@
+// 📐 Chỉ số Digital Marketing: bảng chỉ số theo phễu, mục tiêu, cây chỉ số, cảnh báo, trang & quyền
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+process.env.ENV_FILE = '/nonexistent';
+process.env.ADMIN_PASSWORD = 'matkhau-test-1';
+const { openDb } = await import('../src/db.js');
+const { makeSettings } = await import('../src/settings.js');
+const { makeBusiness } = await import('../src/business.js');
+const { makeKpi, METRICS, fmtValue } = await import('../src/kpi.js');
+const { makeRange, vnDate } = await import('../src/range.js');
+const { createServer } = await import('../src/server.js');
+
+const D = 86400_000, NOW = Date.now();
+const day = (n) => vnDate(NOW - n * D);
+const startOf = (d) => Date.parse(d + 'T00:00:00+07:00');
+const R30 = () => makeRange(day(29), day(0));
+
+// Kỳ trước (ngày 30–59): 50 click, 2 khách/ngày. Kỳ này (0–29): 40 click, 1 khách/ngày. Hiển thị như nhau.
+function seed(db) {
+  const ad = db.prepare('INSERT INTO ads_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+  const ld = db.prepare("INSERT INTO leads (created_at, quality, status, contacted_at, value, won_at) VALUES (?, 'ok', ?, ?, ?, ?)");
+  for (let i = 0; i < 60; i++) {
+    const cur = i < 30, s = startOf(day(i)) + 60_000;
+    ad.run(day(i), 'A', 'Search A', 'SEARCH', 'ENABLED', 1000, cur ? 40 : 50, 400_000, cur ? 1 : 2, 0, cur ? 2 : 0, 500_000);
+    const n = cur ? 1 : 2;
+    for (let k = 0; k < n; k++) {
+      const won = cur && i % 5 === 2; // kỳ này: 6 đơn, chốt sau 2 ngày
+      ld.run(s + k * 1000, won ? 'won' : 'contacted', s + k * 1000 + (i % 2 ? 5 : 40) * 60_000, won ? 5_000_000 : 0, won ? s + k * 1000 + 2 * D : null);
+    }
+  }
+  db.prepare('INSERT INTO ads_is_daily VALUES (?,?,?,?,?,?,?,?)').run(day(3), 'A', 1000, 0.4, 0.35, 0.25, 0.5, 0.2);
+}
+function fresh() {
+  const db = openDb(':memory:'), settings = makeSettings(db);
+  const business = makeBusiness({ db, settings });
+  return { db, settings, business };
+}
+
+test('bảng chỉ số: số liệu đúng công thức, chỉ số thiếu dữ liệu có hướng dẫn', () => {
+  const { db, settings, business } = fresh();
+  seed(db);
+  business.saveCfg({ margin: 50, repeat: 3 });
+  const k = makeKpi({ db, settings, business });
+  const b = k.board(R30());
+  const v = Object.fromEntries(b.items.map((x) => [x.id, x]));
+  assert.equal(b.groups.length, 6);
+  assert.equal(b.items.length, Object.keys(METRICS).length);
+  assert.equal(v.impressions.value, 30_000);
+  assert.equal(v.clicks.value, 1200);
+  assert.equal(v.ctr.value, 0.04);
+  assert.equal(v.leads.value, 30);
+  assert.equal(v.cpl.value, 400_000);
+  assert.equal(v.cvr.value, 30 / 1200);
+  assert.equal(v.won.value, 6);
+  assert.equal(v.revenue.value, 30_000_000);
+  assert.equal(v.roas.value, 30_000_000 / 12_000_000);
+  assert.equal(v.poas.value, 15_000_000 / 12_000_000);
+  assert.equal(v.profit.value, 3_000_000);
+  assert.equal(v.ltv.value, 5_000_000 * 3 * 0.5);
+  assert.equal(v.close_rate.value, 6 / 30);
+  assert.equal(v.fast_rate.value, 15 / 30, 'nửa số khách gọi trong 5 phút, nửa sau 40 phút');
+  assert.equal(v.contact_rate.value, 1);
+  assert.ok(Math.abs(v.cycle_days.value - 2) < 0.01);
+  assert.equal(v.invalid_rate.value, 60 / 1260);
+  assert.equal(v.search_is.value, 0.4);
+  assert.equal(v.lost_budget.value, 0.25);
+  // kỳ trước & chiều tốt/xấu
+  assert.equal(v.leads.prev, 60);
+  assert.equal(v.leads.change, -0.5);
+  assert.equal(v.leads.better, false);
+  assert.equal(v.cpl.prev, 200_000);
+  assert.equal(v.cpl.better, false, 'CPL tăng là xấu');
+  // ROAS hòa vốn = 1 / 50% = 2 → 2,5 đạt; lost_budget 25% > 10% → chưa đạt
+  assert.equal(v.roas.target.min, 2); assert.equal(v.roas.status, 'ok');
+  assert.equal(v.lost_budget.status, 'bad');
+  assert.equal(v.fast_rate.status, 'bad');
+  // chưa nối Search Console → không có số, có hướng dẫn
+  assert.equal(v.org_position.value, null);
+  assert.match(v.org_position.need, /Search Console/);
+  assert.equal(v.leads.trend.length, 8);
+  assert.equal(v.leads.trend[7], 7, 'tuần gần nhất 7 khách');
+  assert.ok(b.score >= 0 && b.score <= 100);
+  assert.ok(b.attention.some((a) => a.id === 'lost_budget'));
+  assert.equal(fmtValue('pct', 0.045), '4,5%');
+  assert.equal(fmtValue('min', 90), '1,5 giờ');
+});
+
+test('cây chỉ số: tách vì sao khách giảm và chi phí/khách tăng', () => {
+  const { db, settings, business } = fresh();
+  seed(db);
+  const k = makeKpi({ db, settings, business });
+  const dr = k.board(R30(), { trend: false }).drivers;
+  const leads = dr.find((t) => t.target === 'leads'), cpl = dr.find((t) => t.target === 'cpl');
+  assert.ok(leads.ok);
+  assert.ok(Math.abs(leads.change + 0.5) < 1e-9);
+  assert.equal(leads.main, 'cvr', 'tỉ lệ ra khách giảm 37,5% là nguyên nhân chính (CTR chỉ −20%)');
+  assert.equal(leads.items.find((x) => x.id === 'impressions').share, 0);
+  assert.match(leads.text, /giảm 50%.*tỉ lệ click → khách −38%/);
+  assert.match(leads.advice, /trang đích/);
+  assert.equal(cpl.good, false);
+  assert.ok(Math.abs(cpl.change - 1) < 1e-9, 'CPL gấp đôi');
+});
+
+test('mục tiêu: Sếp tự đặt, mục tiêu tháng ở Kinh doanh, ghim, kiểm tra số nhập', () => {
+  const { db, settings, business } = fresh();
+  seed(db);
+  const k = makeKpi({ db, settings, business });
+  // nhập % theo phần trăm
+  k.saveCfg({ target: { id: 'cvr', min: 5 } });
+  assert.equal(k.cfg().targets.cvr.min, 0.05);
+  let v = Object.fromEntries(k.board(R30(), { trend: false }).items.map((x) => [x.id, x]));
+  assert.equal(v.cvr.status, 'bad'); assert.equal(v.cvr.target.source, 'user');
+  assert.match(v.cvr.targetText, /≥ 5%/);
+  // để trống → xoá mục tiêu
+  k.saveCfg({ target: { id: 'cvr', min: '', max: '' } });
+  assert.equal(k.cfg().targets.cvr, undefined);
+  assert.throws(() => k.saveCfg({ target: { id: 'khong-co' } }), /Không có chỉ số/);
+  assert.throws(() => k.saveCfg({ target: { id: 'cpl', min: -1 } }), /không âm/);
+  assert.throws(() => k.saveCfg({ target: { id: 'cpl', min: 500, max: 100 } }), /nhỏ hơn/);
+  // ghim: bỏ chỉ số lạ, tối đa 12
+  k.saveCfg({ pinned: ['leads', 'xyz', 'roas', 'leads'] });
+  assert.deepEqual(k.cfg().pinned, ['leads', 'roas']);
+  k.saveCfg({ pinned: Object.keys(METRICS) });
+  assert.equal(k.cfg().pinned.length, 12);
+  // mục tiêu tháng (Kinh doanh) quy theo số ngày đang xem
+  const ym = day(0).slice(0, 7);
+  business.saveCfg({ goal: { month: ym, leads: 310, cpl: 300_000 } });
+  v = Object.fromEntries(k.board(makeRange(`${ym}-01`, `${ym}-10`), { trend: false }).items.map((x) => [x.id, x]));
+  const dim = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0)).getUTCDate();
+  assert.equal(v.leads.target.source, 'goal');
+  assert.ok(Math.abs(v.leads.target.min - 3100 / dim) < 1e-9);
+  assert.equal(v.cpl.target.max, 300_000);
+});
+
+test('cảnh báo Telegram 9h sáng: chỉ báo chỉ số chưa đạt, mỗi ngày 1 lần, tắt được', async () => {
+  const { db, settings, business } = fresh();
+  seed(db);
+  const sent = [];
+  const k = makeKpi({ db, settings, business, telegram: { enabled: () => true, send: async (t) => sent.push(t) }, dashUrl: () => 'https://ag.example.vn' });
+  const at = (h) => startOf(vnDate(NOW)) + h * 3600_000;
+  assert.equal(await k.tick(at(7)), null, 'trước 9h chưa gửi');
+  const r = await k.tick(at(10));
+  assert.ok(r.sent);
+  assert.match(sent[0], /Chỉ số cần chú ý/);
+  assert.match(sent[0], /Khách được gọi trong 15 phút/, 'chỉ số ghim mặc định chưa đạt');
+  assert.match(sent[0], /ag\.example\.vn\/kpi/);
+  assert.doesNotMatch(sent[0], /Mất hiển thị do ngân sách/, 'không ghim, không tự đặt → không báo');
+  assert.equal(await k.tick(at(11)), null, 'đã gửi hôm nay');
+  k.saveCfg({ alert: false });
+  db.exec('DELETE FROM alerts_sent');
+  assert.equal(await k.tick(at(12)), null);
+  assert.equal(sent.length, 1);
+});
+
+// ---------- Trang & API qua máy chủ ----------
+let server, base, db, owner;
+const login = async (user, password) => (await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user, password }) })).headers.get('set-cookie').split(';')[0];
+const call = (cookie, p, b) => fetch(base + p, b === undefined ? { headers: { cookie } } : { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(b) });
+before(async () => {
+  db = openDb(':memory:');
+  seed(db);
+  server = createServer(db, { sync: async () => {}, background: false });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${server.address().port}`;
+  owner = await login('admin', 'matkhau-test-1');
+});
+after(() => server.close());
+
+test('trang /kpi, API, file Excel và phân quyền', async () => {
+  const page = await call(owner, '/kpi');
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /Chỉ số Digital Marketing/);
+  assert.match(html, /Vì sao tăng \/ giảm/);
+  const j = await (await call(owner, `/api/kpi?from=${day(29)}&to=${day(0)}`)).json();
+  assert.equal(j.items.find((x) => x.id === 'leads').value, 30);
+  assert.equal(j.range.days, 30);
+  assert.equal(j.compare.to, day(30));
+  const g = await (await call(owner, '/api/kpi/glossary')).json();
+  assert.equal(g.groups.length, 6);
+  assert.ok(g.groups.every((x) => x.items.every((m) => m.what && m.formula && m.good && m.improve)));
+  let r = await call(owner, '/api/kpi/settings', { target: { id: 'ctr', min: 6 } });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).settings.targets.ctr.min, 0.06);
+  r = await call(owner, '/api/kpi/settings', { target: { id: 'ctr', min: 'abc' } });
+  assert.equal(r.status, 400);
+  const csv = await call(owner, `/api/kpi.csv?from=${day(29)}&to=${day(0)}`);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  const bytes = Buffer.from(await csv.arrayBuffer()), text = bytes.toString('utf8');
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'có BOM để Excel đọc đúng tiếng Việt');
+  assert.match(text, /"Nhóm","Chỉ số","Kỳ này"/);
+  assert.match(text, /"Khách tiềm năng hợp lệ","30","60","-50%"/);
+  // Nút trên Dashboard
+  assert.match(await (await call(owner, '/')).text(), /href="\/kpi"/);
+  // Tài khoản "Chỉ xem": xem được, không sửa được mục tiêu
+  await call(owner, '/api/users', { name: 'Xem', username: 'xemkpi', role: 'viewer', clients: 'all', password: 'matkhau-xem-1', mustChange: false });
+  const viewer = await login('xemkpi', 'matkhau-xem-1');
+  assert.equal((await call(viewer, '/api/kpi')).status, 200);
+  assert.equal((await call(viewer, '/kpi')).status, 200);
+  assert.equal((await call(viewer, '/api/kpi/settings', { alert: false })).status, 403);
+  const me = await (await call(viewer, '/api/me')).json();
+  assert.equal(me.pages['/kpi'], true);
+});

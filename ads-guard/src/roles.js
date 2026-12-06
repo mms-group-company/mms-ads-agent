@@ -37,7 +37,7 @@ export const canWs = (u, wsId) => !!u && (u.role === 'owner' || u.clients === 'a
 export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
-  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/settings': 'settings' };
+  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
@@ -53,6 +53,7 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/cv/')) return GET ? 'convert.view' : 'convert.edit';
   if (p.startsWith('/api/growth/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p.startsWith('/api/biz/')) return GET ? 'optimize.view' : 'ads.edit';
+  if (p === '/api/kpi' || p === '/api/kpi.csv' || p.startsWith('/api/kpi/')) return GET ? 'dashboard.view' : 'ads.edit';
   if (p.startsWith('/api/channels/')) return 'settings';
   if (p === '/api/privacy' || p.startsWith('/api/privacy/')) return 'settings';
   if (p === '/api/telegram/token' || p === '/api/google/disconnect' || p === '/api/account') return 'system';

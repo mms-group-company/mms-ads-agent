@@ -401,6 +401,17 @@ Nhân viên **ghi giờ** ở trang 📋 Việc cần làm (nút ⏱ Ghi giờ �
 - Nhật ký ai đã xem / xuất danh sách khách.
 - Bản sao lưu không chứa mật khẩu và token (Google, Facebook, TikTok, AI...).
 
+## 3u. 📐 Chỉ số Digital Marketing (theo từng khách)
+
+Nút **📐 Chỉ số** trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội / Kinh doanh. Chọn khoảng ngày và kỳ so sánh như Google Ads; nút **⬇️ Excel** tải bảng về máy.
+
+- **📊 Bảng chỉ số**: gần 50 chỉ số chia theo phễu — **Tiếp cận** (hiển thị, CPM, tỉ lệ hiển thị, mất do ngân sách / thứ hạng, SEO), **Thu hút** (CTR, CPC, lượt vào web, click về tới web, thoát nhanh, tương tác GA4, click ảo), **Chuyển đổi** (khách, tỉ lệ ra khách, CPL, Google đếm so với khách thật, lead rác, điền form), **Bán hàng** (thời gian gọi lại, % gọi trong 15 phút, tỉ lệ chốt, chi phí/đơn, giá trị đơn, số ngày chốt), **Doanh thu & lợi nhuận** (ROAS, POAS, lãi sau quảng cáo, MER mọi kênh, LTV, LTV ÷ CAC), **Sức khỏe kỹ thuật** (website hoạt động, tốc độ, quảng cáo bị từ chối, link lỗi, lỗi gửi chuyển đổi). Mỗi thẻ có: số kỳ này, ▲▼ so kỳ trước (xanh = tốt hơn), mục tiêu, đường xu hướng 8 tuần, nút ⓘ giải thích. **Điểm sức khỏe marketing** (0–100) và danh sách **Cần chú ý**.
+- **🌳 Vì sao tăng / giảm**: tách kết quả thành các chỉ số tạo nên nó (Khách = Hiển thị × CTR × Tỉ lệ ra khách; Chi phí/khách = Giá click ÷ Tỉ lệ ra khách; Doanh thu = Khách × Tỉ lệ chốt × Giá trị đơn) để biết nguyên nhân chính và việc nên làm.
+- **🎯 Mục tiêu & cảnh báo**: ghim tối đa 12 chỉ số, tự đặt mức thấp nhất / cao nhất cho từng chỉ số (để trống = mức khuyến nghị hoặc mục tiêu tháng ở 💼 Kinh doanh). Bật **báo Telegram 9h sáng** khi chỉ số ghim / có mục tiêu / lỗi kỹ thuật chưa đạt (7 ngày qua).
+- **📖 Giải thích chỉ số**: từ điển — là gì, cách tính, bao nhiêu là tốt, làm sao cải thiện, cần nối dữ liệu gì.
+
+Chỉ số chưa có dữ liệu sẽ ghi rõ cần kết nối gì (Search Console, GA4, tổng đài, sale cập nhật trạng thái lead...). Biên lãi và số lần mua lại lấy từ 💼 Kinh doanh.
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),
