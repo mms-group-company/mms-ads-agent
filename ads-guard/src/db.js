@@ -106,6 +106,8 @@ export function openDb(file = config.dbPath) {
     );
     CREATE INDEX IF NOT EXISTS idx_leads_time ON leads(created_at);
     CREATE INDEX IF NOT EXISTS idx_leads_phone ON leads(phone);
+    CREATE INDEX IF NOT EXISTS idx_leads_session ON leads(session_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at);
     -- GCLID → chiến dịch / từ khóa (lấy từ click_view của Google Ads)
     CREATE TABLE IF NOT EXISTS gclid_map (
       gclid TEXT PRIMARY KEY, date TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_name TEXT, keyword TEXT, match_type TEXT
