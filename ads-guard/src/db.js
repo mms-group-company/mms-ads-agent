@@ -271,6 +271,15 @@ export function openDb(file = config.dbPath) {
     CREATE INDEX IF NOT EXISTS idx_calls_session ON calls(session_id, started_at);
     CREATE INDEX IF NOT EXISTS idx_calls_lead ON calls(lead_id, status);
     CREATE INDEX IF NOT EXISTS idx_number_leases_sid ON number_leases(sid);
+    -- IP đang bị loại trừ trên Google Ads (ảnh chụp mới nhất từ API / Script) + hàng chờ bỏ chặn qua Script
+    CREATE TABLE IF NOT EXISTS ads_ip_blocks (
+      campaign_id TEXT, campaign_name TEXT, channel TEXT, status TEXT, ip TEXT, criterion_id TEXT, seen_at INTEGER,
+      PRIMARY KEY (campaign_id, ip)
+    );
+    CREATE INDEX IF NOT EXISTS idx_ads_ip_blocks_ip ON ads_ip_blocks(ip);
+    CREATE TABLE IF NOT EXISTS ip_unblock_queue (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, campaign_id TEXT, status TEXT DEFAULT 'queued', result TEXT, by TEXT, prev TEXT, created_at INTEGER, done_at INTEGER
+    );
   `);
   return db;
 }

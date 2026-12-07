@@ -49,6 +49,8 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/ai/settings') return 'system';
   if (p === '/api/ai/run') return 'ads.edit';
   if (p.startsWith('/api/rules') || p.startsWith('/api/opt/') || p.startsWith('/api/competitors') || p === '/api/ai') return GET ? 'optimize.view' : 'ads.edit';
+  if (p === '/api/ip-blocks') return GET ? 'dashboard.view' : 'ads.edit';
+  if (p.startsWith('/api/ip-blocks/')) return 'ads.edit';
   if (p.startsWith('/api/flags/') || p === '/api/negatives' || p === '/api/sync' || p === '/api/monitor/check') return 'ads.edit';
   if (p.startsWith('/api/cv/')) return GET ? 'convert.view' : 'convert.edit';
   if (p.startsWith('/api/growth/')) return GET ? 'optimize.view' : 'ads.edit';
@@ -89,7 +91,7 @@ const ACTIONS = [
   [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
   [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
   [/^\/api\/flags\/.+\/approve$/, 'Chặn IP'], [/^\/api\/flags\/.+\/(reject|reset)$/, 'Bỏ chặn / bỏ qua IP'],
-  [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
+  [/^\/api\/ip-blocks\/unblock$/, 'Bỏ chặn IP trên Google Ads'], [/^\/api\/ip-blocks\/queue\/\d+\/cancel$/, 'Huỷ bỏ chặn IP'], [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
   [/^\/api\/opt\/budget$/, 'Sửa ngân sách tháng'], [/^\/api\/opt\/rsa\/\d+\/push$/, 'Đẩy mẫu quảng cáo lên Google Ads'], [/^\/api\/opt\/rsa/, 'Mẫu quảng cáo AI'],
   [/^\/api\/opt\/health/, 'Kiểm tra link quảng cáo'], [/^\/api\/opt\/changes\/.+\/revert$/, 'Hoàn tác thay đổi Google Ads'], [/^\/api\/opt\/watch\/check$/, 'Kiểm tra bất thường'], [/^\/api\/opt\/watch$/, 'Cài đặt cảnh báo bất thường'], [/^\/api\/competitors/, 'Dữ liệu đối thủ'], [/^\/api\/ai\/run$/, 'Chạy phân tích AI'],
   [/^\/api\/biz\/settings$/, 'Sửa mục tiêu / biên lợi nhuận'], [/^\/api\/biz\/allocation\/apply$/, 'Đề xuất chia lại ngân sách'], [/^\/api\/biz\/experiments/, 'Sổ thí nghiệm'],

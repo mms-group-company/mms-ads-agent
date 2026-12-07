@@ -472,6 +472,12 @@ cùng thiết bị click từ ≥3 IP — dấu hiệu đổi IP/4G (+30), thờ
 Khi Sếp bấm **Duyệt chặn**: IP được thêm vào loại trừ IP của mọi campaign Search/Display/Video đang bật
 (Google giới hạn 500 IP/campaign, hệ thống tự bỏ qua campaign đã đầy). Performance Max không hỗ trợ loại trừ IP cấp campaign.
 
+**🚫 IP đang chặn trên Google Ads — xem & bỏ chặn** (Dashboard, ngay dưới "IP nghi click ảo"): danh sách mọi IP / dải IP đang bị loại trừ trên các chiến dịch,
+kể cả IP thêm tay hoặc do công cụ khác thêm (cột "Ai chặn"), số IP / chiến dịch so với giới hạn 500 của Google (đỏ khi ≥ 450), số click quảng cáo 30 ngày từ IP đó.
+Bỏ chặn từng IP hoặc chọn nhiều IP (nút **Chọn IP không còn click 30 ngày** để dọn chỗ), ở mọi chiến dịch hoặc chỉ 1 chiến dịch (chọn ở ô "Mọi chiến dịch").
+Dùng Google Ads API thì gỡ ngay; dùng Google Ads Script thì cần **dán lại Script bản 11** — lệnh bỏ chặn được làm trong lần Script chạy tới (tối đa 1 giờ), có thể huỷ khi đang chờ.
+IP bỏ chặn ở mọi chiến dịch chuyển sang tab "Bỏ qua" để hệ thống không tự đề xuất chặn lại (bấm "Xem xét lại" nếu muốn). Ai bấm bỏ chặn được ghi trong nhật ký thao tác.
+
 **Lưu ý thực tế ở Việt Nam:** mạng 4G (Viettel/Vina/Mobi) dùng chung IP cho nhiều người (CGNAT) và đổi IP liên tục,
 nên chặn IP chỉ hiệu quả với click ảo dùng wifi/IP cố định/datacenter. Vì vậy hệ thống để **Sếp duyệt** chứ không tự chặn.
 Thêm IP văn phòng/nhân viên vào `WHITELIST_IPS`. Google vẫn tự lọc và hoàn tiền click không hợp lệ (cột *Click không hợp lệ*).

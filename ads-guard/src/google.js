@@ -237,6 +237,24 @@ export async function excludeIpInAds(ip) {
   };
 }
 
+// Danh sách IP / dải IP đang bị loại trừ trên mọi chiến dịch (kể cả IP thêm tay hoặc do công cụ khác thêm)
+export async function listIpBlocksInAds() {
+  const rows = await adsQuery(`
+    SELECT campaign.id, campaign.name, campaign.advertising_channel_type, campaign.status,
+      campaign_criterion.criterion_id, campaign_criterion.ip_block.ip_address
+    FROM campaign_criterion WHERE campaign_criterion.type = 'IP_BLOCK' AND campaign.status != 'REMOVED'`);
+  return rows.map((r) => ({ campaign_id: String(r.campaign?.id ?? ''), campaign_name: r.campaign?.name || '', channel: r.campaign?.advertisingChannelType || '',
+    status: r.campaign?.status || '', ip: r.campaignCriterion?.ipBlock?.ipAddress || '', criterion_id: String(r.campaignCriterion?.criterionId ?? '') }))
+    .filter((x) => x.ip && x.campaign_id && x.criterion_id);
+}
+
+// Bỏ loại trừ IP: items = [{ campaign_id, criterion_id }] (cùng 1 IP) — 1 lần gọi, lỗi thì không gỡ cái nào
+export async function removeIpBlocksInAds(items) {
+  if (!items.length) return;
+  const cid = config.ads.customerId;
+  await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: items.map((b) => ({ remove: `customers/${cid}/campaignCriteria/${b.campaign_id}~${b.criterion_id}` })) }, adsHeaders());
+}
+
 // Đẩy chuyển đổi website về Google Ads theo GCLID
 export async function uploadClickConversions(convs, action = config.ads.conversionAction) {
   const fmt = (ms) => {

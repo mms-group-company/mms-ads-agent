@@ -4,6 +4,7 @@ import { tenantStore, enabled } from './config.js';
 import { makeZalo } from './zalo.js';
 import { makeCollector } from './collector.js';
 import { makeActions } from './actions.js';
+import { makeIpBlocks } from './ipblocks.js';
 import { makeTelegram } from './telegram.js';
 import { makeAdsScript } from './adsScript.js';
 import { makeLeads } from './leads.js';
@@ -41,6 +42,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
   return run(() => {
     const adsScript = makeAdsScript({ db, settings });
     const actions = makeActions({ db, adsScript });
+    const ipBlocks = makeIpBlocks({ db, settings, adsScript });
     let sales = null;
     let zalo = null;
     const leads = makeLeads(db, { onLead: (lid, q) => { try { sales?.assign(lid, q); } catch (e) { console.error('[sales]', e.message); }
@@ -115,7 +117,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi,
+      adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

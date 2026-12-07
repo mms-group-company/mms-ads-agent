@@ -596,6 +596,22 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const r = await actions.decideFlag(normalizeIp(decodeURIComponent(m[1])), m[2]);
         return json(res, r.status ? 200 : 404, r);
       }
+      // 🚫 IP đang chặn trên Google Ads + bỏ chặn
+      if (url.pathname === '/api/ip-blocks' && req.method === 'GET') {
+        const ib = ws.ipBlocks, at = Number(ws.settings.get('_ipBlocksAt') || 0);
+        let warn = null;
+        if (ib.mode() === 'api' && (url.searchParams.get('refresh') === '1' || Date.now() - at > 10 * 60_000)) {
+          try { await ib.refresh(); } catch (e) { warn = `Chưa đọc được từ Google Ads: ${String(e.message || '').slice(0, 200)}`; }
+        }
+        return json(res, 200, { ...ib.list(), warn });
+      }
+      if (url.pathname === '/api/ip-blocks/unblock' && req.method === 'POST') {
+        const b = JSON.parse(await readBody(req, 200_000) || '{}');
+        const r = await ws.ipBlocks.unblock({ ips: b.ips, campaignId: b.campaign_id || null, by: req.user?.name || '' });
+        return json(res, r.ok ? 200 : 400, r);
+      }
+      const cm2 = /^\/api\/ip-blocks\/queue\/(\d+)\/cancel$/.exec(url.pathname);
+      if (cm2 && req.method === 'POST') { const r = ws.ipBlocks.cancel(cm2[1]); return json(res, r.ok ? 200 : 404, r); }
       if (req.method === 'POST' && url.pathname === '/api/negatives') {
         const b = JSON.parse(await readBody(req, 200_000) || '{}');
         if (!Array.isArray(b.items) || !b.items.length) return json(res, 400, { message: 'Không có từ nào' });

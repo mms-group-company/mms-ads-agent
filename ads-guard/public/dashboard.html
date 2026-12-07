@@ -114,6 +114,23 @@
     <div class="tbl"><table><thead><tr><th>IP</th><th class="num">Điểm</th><th class="num">Click QC 24h</th><th>Lý do</th><th>Lần cuối</th><th></th></tr></thead><tbody id="flags"></tbody></table></div>
   </section>
 
+  <section class="card" id="ipbCard">
+    <h2>🚫 IP đang chặn trên Google Ads <span class="muted" id="ipbSum"></span></h2>
+    <p class="muted" style="font-size:12px;margin:-4px 0 8px">Mọi IP / dải IP đang bị loại trừ trên các chiến dịch — kể cả IP thêm tay hoặc do công cụ khác thêm. Bỏ chặn khi chặn nhầm khách thật, hoặc để dọn IP cũ khi chiến dịch gần đủ giới hạn 500 IP của Google.</p>
+    <div id="ipbNote"></div>
+    <div class="row" id="ipbCamps" style="margin-bottom:8px"></div>
+    <div class="row" style="margin-bottom:8px">
+      <select id="ipbCamp" aria-label="Chiến dịch"><option value="">Mọi chiến dịch</option></select>
+      <input id="ipbQ" placeholder="Tìm IP…" style="font:inherit;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);width:150px">
+      <button id="ipbOld" title="Chọn IP không có click quảng cáo nào trong 30 ngày qua">Chọn IP không còn click 30 ngày</button>
+      <button id="ipbGo" class="primary" disabled>Bỏ chặn IP đã chọn</button>
+      <button id="ipbRefresh">Cập nhật</button>
+    </div>
+    <div class="tbl"><table><thead><tr><th><input type="checkbox" id="ipbAll" aria-label="Chọn tất cả"></th><th>IP</th><th>Chặn ở chiến dịch</th><th>Ai chặn</th><th class="num">Click QC 30 ngày</th><th>Click QC gần nhất</th><th></th></tr></thead><tbody id="ipbBody"><tr><td colspan="7" class="empty">Đang tải…</td></tr></tbody></table></div>
+    <div id="ipbMore"></div>
+    <div id="ipbQueue"></div>
+  </section>
+
   <section class="card">
     <h2>Chiến dịch</h2>
     <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Loại</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CTR</th><th class="num">CPC</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th><th class="num">Click không hợp lệ</th></tr></thead><tbody id="camps"></tbody></table></div>
@@ -339,6 +356,85 @@ function drawCharts() {
     { label: 'Hiển thị', data: data.gscDaily.map((r) => r.impressions), borderColor: css('--amber'), backgroundColor: css('--amber'), pointRadius: 0, tension: .3, yAxisID: 'y1' },
   ] }, options: opts(true) });
 }
+
+// ===== 🚫 IP đang chặn trên Google Ads =====
+let ipb = null, ipbSel = new Set(), ipbShow = 30;
+async function loadIpb(refresh) {
+  try {
+    const r = await fetch('/api/ip-blocks' + (refresh ? '?refresh=1' : ''));
+    if (!r.ok) { $('#ipbCard').style.display = 'none'; return; }
+    ipb = await r.json(); ipbSel = new Set([...ipbSel].filter((ip) => ipb.ips.some((x) => x.ip === ip)));
+    renderIpb();
+  } catch { $('#ipbBody').innerHTML = '<tr><td colspan="7" class="empty">Chưa tải được danh sách.</td></tr>'; }
+}
+function ipbRows() {
+  const c = $('#ipbCamp').value, q = $('#ipbQ').value.trim();
+  return ipb.ips.filter((x) => (!c || x.campaigns.some((k) => k.id === c)) && (!q || x.ip.includes(q)));
+}
+// IP đã chọn VÀ đang hiện theo bộ lọc (chiến dịch / ô tìm) — chỉ những IP này được gửi đi
+const ipbPicked = () => ipbRows().filter((x) => !x.pending && ipbSel.has(x.ip)).map((x) => x.ip);
+function renderIpb() {
+  const d = ipb, src = d.source === 'api' ? 'Google Ads API' : d.source === 'script' ? 'Google Ads Script' : '';
+  $('#ipbSum').textContent = d.total ? `· ${n(d.ips.length)} IP trên ${n(d.campaigns.length)} chiến dịch${d.at ? ` · cập nhật ${dt(d.at)}${src ? ` (${src})` : ''}` : ''}` : '';
+  const notes = [];
+  if (d.mode === 'none') notes.push(['warning', 'Chưa kết nối Google Ads — vào <a href="/settings" style="color:inherit;font-weight:600">Cài đặt → Google Ads</a> để xem và bỏ chặn IP.']);
+  if (d.mode === 'script_old') notes.push(['warning', `Google Ads Script đang ở bản ${n(d.scriptVersion)} — dán lại bản mới (bản ${d.need}) ở <a href="/settings" style="color:inherit;font-weight:600">Cài đặt → Google Ads</a> để xem danh sách và bỏ chặn IP.`]);
+  if (d.mode === 'script') notes.push(['', 'Kết nối bằng Google Ads Script: danh sách cập nhật mỗi lần Script chạy (mỗi giờ); lệnh bỏ chặn được thực hiện trong lần chạy tới.']);
+  if (d.warn) notes.push(['warning', esc(d.warn)]);
+  $('#ipbNote').innerHTML = notes.map(([c, t]) => `<div class="alert ${c}" style="${c ? '' : 'background:var(--bg);color:var(--muted);font-size:12px'}">${t}</div>`).join('');
+  $('#ipbCamps').innerHTML = d.campaigns.map((c) => `<span class="badge ${c.n >= 450 ? 'b-red' : c.n >= 350 ? 'b-amber' : 'b-muted'}" title="${esc(c.channel)} · ${esc(c.status)}">${esc(c.name)}: ${n(c.n)}/${d.limit}</span>`).join(' ');
+  const cur = $('#ipbCamp').value;
+  $('#ipbCamp').innerHTML = '<option value="">Mọi chiến dịch</option>' + d.campaigns.map((c) => `<option value="${esc(c.id)}"${c.id === cur ? ' selected' : ''}>${esc(c.name)} (${n(c.n)})</option>`).join('');
+  const can = d.mode === 'api' || d.mode === 'script';
+  ['#ipbOld', '#ipbAll'].forEach((s) => { $(s).disabled = !can; });
+  const rows = ipbRows(), show = rows.slice(0, ipbShow), camp = $('#ipbCamp').value;
+  $('#ipbBody').innerHTML = show.length ? show.map((x) => {
+    const names = x.campaigns.map((k) => k.name);
+    const who = x.by === 'adsguard' ? `<span class="badge b-green">Ads Guard</span>${x.score != null ? ` <span class="muted" style="font-size:12px">điểm ${n(x.score)}${x.blockedAt ? ` · ${dt(x.blockedAt).split(' ').pop()}` : ''}</span>` : ''}` : '<span class="badge b-muted">Thêm tay / công cụ khác</span>';
+    const act = x.pending ? `<span class="badge b-amber">Chờ Script bỏ chặn</span>` : can ? `<button data-unb="${esc(x.ip)}">Bỏ chặn${camp ? ' ở chiến dịch này' : ''}</button>` : '';
+    return `<tr><td><input type="checkbox" data-sel="${esc(x.ip)}"${ipbSel.has(x.ip) ? ' checked' : ''}${!can || x.pending ? ' disabled' : ''} aria-label="Chọn ${esc(x.ip)}"></td>
+      <td><b>${esc(x.ip)}</b>${x.kind === 'range' ? ' <span class="badge b-amber">Cả dải IP</span>' : ''}</td>
+      <td title="${esc(names.join(', '))}">${names.length === 1 ? esc(names[0]) : `${n(names.length)} chiến dịch`}</td>
+      <td>${who}</td><td class="num">${x.adClicks30 ? n(x.adClicks30) : '<span class="muted">0</span>'}</td><td>${x.lastAdClick ? dt(x.lastAdClick) : '<span class="muted">–</span>'}</td><td>${act}</td></tr>`;
+  }).join('') : `<tr><td colspan="7" class="empty">${d.total ? 'Không có IP nào khớp.' : d.at ? 'Chưa có IP nào bị chặn trên Google Ads.' : 'Chưa có danh sách từ Google Ads.'}</td></tr>`;
+  $('#ipbMore').innerHTML = rows.length > show.length ? `<button id="ipbMoreBtn" style="margin-top:8px">Hiện thêm (${n(rows.length - show.length)} IP)</button>` : '';
+  $('#ipbAll').checked = show.length > 0 && show.every((x) => x.pending || ipbSel.has(x.ip));
+  const eff = ipbPicked();
+  $('#ipbGo').disabled = !can || !eff.length;
+  $('#ipbGo').textContent = eff.length ? `Bỏ chặn ${n(eff.length)} IP đã chọn${camp ? ' ở chiến dịch này' : ''}` : 'Bỏ chặn IP đã chọn';
+  const st = { queued: '<span class="badge b-amber">Chờ Script</span>', done: '<span class="badge b-green">Đã bỏ chặn</span>', failed: '<span class="badge b-red">Lỗi</span>', cancelled: '<span class="badge b-muted">Đã huỷ</span>' };
+  const qs = d.queue;
+  $('#ipbQueue').innerHTML = qs.length ? `<details style="margin-top:10px"${qs.some((q) => q.status === 'queued') ? ' open' : ''}><summary class="muted" style="cursor:pointer">Lệnh bỏ chặn gần đây (${n(qs.length)})</summary><div class="tbl"><table><thead><tr><th>IP</th><th>Phạm vi</th><th>Trạng thái</th><th>Người bấm</th><th>Lúc</th><th></th></tr></thead><tbody>${qs.map((q) => `<tr>
+    <td>${esc(q.ip)}</td><td>${q.campaign_id ? esc(d.campaigns.find((c) => c.id === q.campaign_id)?.name || 'Chiến dịch ' + q.campaign_id) : 'Mọi chiến dịch'}</td>
+    <td>${st[q.status] || esc(q.status)}${q.result ? `<div class="muted" style="font-size:12px;white-space:normal">${esc(q.result)}</div>` : ''}</td><td>${esc(q.by || '–')}</td><td>${dt(q.created_at)}</td>
+    <td>${q.status === 'queued' ? `<button data-cancel="${q.id}">Huỷ</button>` : ''}</td></tr>`).join('')}</tbody></table></div></details>` : '';
+}
+async function ipbUnblock(ips) {
+  const camp = $('#ipbCamp').value, cname = camp ? $('#ipbCamp').selectedOptions[0].textContent.replace(/ \(\d[\d.]*\)$/, '') : '';
+  const where = camp ? `ở chiến dịch "${cname}"` : 'ở mọi chiến dịch';
+  const what = ips.length === 1 ? `IP ${ips[0]}` : `${ips.length} IP`;
+  if (!confirm(`Bỏ chặn ${what} ${where}?\n\nIP sẽ thấy lại quảng cáo.${camp ? '' : ' Ads Guard sẽ chuyển IP sang "Bỏ qua" và không tự đề xuất chặn lại (bấm "Xem xét lại" nếu muốn).'}`)) return;
+  $('#ipbGo').disabled = true;
+  const r = await fetch('/api/ip-blocks/unblock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ips, campaign_id: camp || null }) });
+  const j = await r.json().catch(() => ({})); toast(j.message || j.error || (r.ok ? 'Đã cập nhật' : 'Có lỗi'));
+  if (r.ok) ips.forEach((ip) => ipbSel.delete(ip));
+  await loadIpb(); load();
+}
+$('#ipbBody').addEventListener('change', (e) => { const ip = e.target.dataset.sel; if (!ip) return; e.target.checked ? ipbSel.add(ip) : ipbSel.delete(ip); renderIpb(); });
+$('#ipbBody').addEventListener('click', (e) => { const b = e.target.closest('button[data-unb]'); if (b) ipbUnblock([b.dataset.unb]); });
+$('#ipbAll').addEventListener('change', (e) => { for (const x of ipbRows().slice(0, ipbShow)) if (!x.pending) e.target.checked ? ipbSel.add(x.ip) : ipbSel.delete(x.ip); renderIpb(); });
+$('#ipbOld').addEventListener('click', () => { const old = ipbRows().filter((x) => !x.pending && !x.adClicks30); old.forEach((x) => ipbSel.add(x.ip)); toast(old.length ? `Đã chọn ${old.length} IP không có click quảng cáo trong 30 ngày` : 'Không có IP nào như vậy'); renderIpb(); });
+$('#ipbGo').addEventListener('click', () => { const ips = ipbPicked(); if (ips.length) ipbUnblock(ips); });
+$('#ipbRefresh').addEventListener('click', async (e) => { e.target.disabled = true; try { await loadIpb(true); } finally { e.target.disabled = false; } });
+$('#ipbCamp').addEventListener('change', () => { ipbShow = 30; renderIpb(); });
+$('#ipbQ').addEventListener('input', () => { ipbShow = 30; renderIpb(); });
+$('#ipbMore').addEventListener('click', (e) => { if (e.target.id === 'ipbMoreBtn') { ipbShow += 100; renderIpb(); } });
+$('#ipbQueue').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-cancel]'); if (!b) return; b.disabled = true;
+  const r = await fetch(`/api/ip-blocks/queue/${b.dataset.cancel}/cancel`, { method: 'POST' }); const j = await r.json().catch(() => ({}));
+  toast(j.message || 'Đã cập nhật'); loadIpb(); load();
+});
+loadIpb();
 
 $('#flagTabs').addEventListener('click', (e) => { if (e.target.dataset.s) { flagStatus = e.target.dataset.s; renderFlags(); } });
 $('#flags').addEventListener('click', async (e) => {

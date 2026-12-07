@@ -6,8 +6,9 @@ import { config } from './config.js';
 import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare, saveAdsDevice, saveConvActions, saveAdsTracking } from './sync.js';
 import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
+import { saveIpBlocks, applyUnblockResults, queuedUnblocks } from './ipblocks.js';
 
-export const SCRIPT_VERSION = 10;
+export const SCRIPT_VERSION = 11;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -99,6 +100,10 @@ export function makeAdsScript({ db, settings }) {
       }
       json(res, 200, { ok: true }); return true;
     }
+    // Bản 11: danh sách IP đang chặn + lệnh bỏ chặn
+    if (url.pathname === '/api/ads-script/ip-unblocks' && req.method === 'GET') { json(res, 200, { items: queuedUnblocks(db) }); return true; }
+    if (url.pathname === '/api/ads-script/ip-unblock-result' && req.method === 'POST') { json(res, 200, { ok: true, n: applyUnblockResults(db, b.results) }); return true; }
+    if (url.pathname === '/api/ads-script/ip-blocks' && req.method === 'POST') { json(res, 200, { ok: true, n: saveIpBlocks(db, settings, b.blocks, 'script') }); return true; }
     if (url.pathname === '/api/ads-script/negatives' && req.method === 'GET') {
       json(res, 200, { items: db.prepare("SELECT id, campaign_id, text, match_type FROM neg_queue WHERE status = 'approved' LIMIT 200").all() }); return true;
     }
@@ -174,7 +179,7 @@ const SCRIPT = `/**
  * Ads Guard — kết nối Google Ads (không cần developer token)   Phiên bản ${SCRIPT_VERSION}
  * Lịch chạy khuyến nghị: Hàng giờ.
  * - Gửi số liệu 30 ngày của các chiến dịch + cụm từ tìm kiếm về Ads Guard
- * - Chặn (loại trừ) các IP / dải IP click ảo đã được duyệt
+ * - Chặn (loại trừ) các IP / dải IP click ảo đã được duyệt; bỏ chặn IP theo lệnh từ Ads Guard và gửi danh sách IP đang chặn
  * - Thêm từ khóa phủ định đã được duyệt
  * - Tải chuyển đổi website và đơn chốt kèm doanh thu (theo GCLID) về Google Ads nếu đã bật trong Ads Guard
  * - Gửi GCLID → chiến dịch / từ khóa để biết lead đến từ từ khóa nào
@@ -192,7 +197,7 @@ var VERSION = ${SCRIPT_VERSION};
 var IP_CAMPAIGN_TYPES = ['SEARCH', 'DISPLAY', 'VIDEO']; // Google chỉ cho chặn IP ở các loại này
 
 function main() {
-  var steps = [sendReport, sendInventory, sendChanges, blockApprovedIps, addNegatives, uploadConversions, runRuleActions];
+  var steps = [sendReport, sendInventory, sendChanges, blockApprovedIps, syncIpBlocks, addNegatives, uploadConversions, runRuleActions];
   for (var i = 0; i < steps.length; i++) {
     try { steps[i](); } catch (e) { Logger.log('LỖI ở bước ' + steps[i].name + ': ' + e); }
   }
@@ -487,6 +492,41 @@ function blockApprovedIps() {
   }
   call('/api/ads-script/ip-result', 'post', { results: results });
   Logger.log('Đã xử lý ' + results.length + ' IP');
+}
+
+// Bỏ chặn IP theo lệnh từ Ads Guard, rồi gửi danh sách IP đang bị loại trừ trên mọi chiến dịch
+function syncIpBlocks() {
+  var cid = customerId(), blocks = [], byIp = {};
+  var it = AdsApp.search("SELECT campaign.id, campaign.name, campaign.advertising_channel_type, campaign.status, campaign_criterion.criterion_id, campaign_criterion.ip_block.ip_address " +
+    "FROM campaign_criterion WHERE campaign_criterion.type = 'IP_BLOCK' AND campaign.status != 'REMOVED'");
+  while (it.hasNext()) {
+    var r = it.next();
+    var b = { campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, channel: r.campaign.advertisingChannelType, status: r.campaign.status,
+      ip: r.campaignCriterion.ipBlock.ipAddress, criterion_id: String(r.campaignCriterion.criterionId) };
+    blocks.push(b); (byIp[b.ip] = byIp[b.ip] || []).push(b);
+  }
+  var items = call('/api/ads-script/ip-unblocks', 'get').items || [];
+  if (items.length) {
+    var results = [], gone = {};
+    for (var i = 0; i < items.length; i++) {
+      var q = items[i], list = [], removed = [], errors = [];
+      var all = byIp[q.ip] || [];
+      for (var j = 0; j < all.length; j++) if (!q.campaign_id || all[j].campaign_id === String(q.campaign_id)) list.push(all[j]);
+      if (!list.length) { results.push({ id: q.id, ok: true, removed: [], message: 'IP không còn bị chặn trên Google Ads' }); continue; }
+      for (var k = 0; k < list.length; k++) {
+        var m = AdsApp.mutate({ campaignCriterionOperation: { remove: 'customers/' + cid + '/campaignCriteria/' + list[k].campaign_id + '~' + list[k].criterion_id } });
+        if (m.isSuccessful()) { removed.push(list[k].campaign_id); gone[list[k].campaign_id + '|' + q.ip] = true; }
+        else errors.push(list[k].campaign_name + ': ' + m.getErrorMessages().join('; '));
+      }
+      results.push({ id: q.id, ok: !errors.length, removed: removed, message: 'Đã bỏ chặn trên ' + removed.length + '/' + list.length + ' chiến dịch (Google Ads Script)' + (errors.length ? '. Lỗi: ' + errors.join(' | ') : '') });
+    }
+    call('/api/ads-script/ip-unblock-result', 'post', { results: results });
+    var keep = [];
+    for (var n = 0; n < blocks.length; n++) if (!gone[blocks[n].campaign_id + '|' + blocks[n].ip]) keep.push(blocks[n]);
+    blocks = keep;
+    Logger.log('Đã xử lý ' + results.length + ' lệnh bỏ chặn IP');
+  }
+  call('/api/ads-script/ip-blocks', 'post', { blocks: blocks });
 }
 
 function addNegatives() {
