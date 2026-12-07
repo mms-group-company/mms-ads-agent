@@ -6,9 +6,9 @@ import { config } from './config.js';
 import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare, saveAdsDevice, saveConvActions, saveAdsTracking } from './sync.js';
 import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
-import { saveIpBlocks, applyUnblockResults, queuedUnblocks } from './ipblocks.js';
+import { saveIpBlocks, applyUnblockResults, queuedUnblocks, queueRotation } from './ipblocks.js';
 
-export const SCRIPT_VERSION = 11;
+export const SCRIPT_VERSION = 12;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -101,7 +101,7 @@ export function makeAdsScript({ db, settings }) {
       json(res, 200, { ok: true }); return true;
     }
     // Bản 11: danh sách IP đang chặn + lệnh bỏ chặn
-    if (url.pathname === '/api/ads-script/ip-unblocks' && req.method === 'GET') { json(res, 200, { items: queuedUnblocks(db), sig: settings.get('_ipBlocksSig') || '' }); return true; }
+    if (url.pathname === '/api/ads-script/ip-unblocks' && req.method === 'GET') { try { queueRotation(db, settings); } catch (e) { console.error('[rotate]', e.message); } json(res, 200, { items: queuedUnblocks(db), sig: settings.get('_ipBlocksSig') || '' }); return true; }
     if (url.pathname === '/api/ads-script/ip-unblock-result' && req.method === 'POST') { json(res, 200, { ok: true, n: applyUnblockResults(db, b.results) }); return true; }
     if (url.pathname === '/api/ads-script/ip-blocks' && req.method === 'POST') {
       // Script chỉ gửi "same" khi dấu vân tay trùng với bản server đang giữ → chỉ cập nhật giờ
@@ -206,7 +206,7 @@ var TIME_BUDGET_MS = 20 * 60 * 1000; // dừng việc IP sau 20 phút, chừa th
 
 function main() {
   START = Date.now();
-  var steps = [sendReport, sendInventory, sendChanges, blockApprovedIps, syncIpBlocks, addNegatives, uploadConversions, runRuleActions];
+  var steps = [sendReport, sendInventory, sendChanges, unblockIps, blockApprovedIps, sendIpBlocks, addNegatives, uploadConversions, runRuleActions];
   for (var i = 0; i < steps.length; i++) {
     try { steps[i](); } catch (e) { Logger.log('LỖI ở bước ' + steps[i].name + ': ' + e); }
   }
@@ -557,10 +557,15 @@ function blockApprovedIps() {
 }
 
 // Bỏ chặn IP theo lệnh từ Ads Guard, rồi gửi danh sách IP đang chặn (chỉ gửi khi khác lần trước)
-function syncIpBlocks() {
+function syncIpBlocks() { unblockIps(); sendIpBlocks(); }
+
+// Bỏ chặn trước (kể cả IP cũ do "tự xoay vòng" chọn) → chiến dịch có chỗ cho IP mới ở bước chặn
+var IPB_SIG = null;
+function unblockIps() {
   var cid = customerId(), blocks = loadIpBlocks(), byIp = {};
   for (var i = 0; i < blocks.length; i++) (byIp[blocks[i].ip] = byIp[blocks[i].ip] || []).push(blocks[i]);
   var got = call('/api/ads-script/ip-unblocks', 'get'), items = got.items || [];
+  IPB_SIG = got.sig || '';
   if (items.length) {
     var results = [], gone = {}, pend = [], nOps = 0;
     var flush = function () {
@@ -593,6 +598,11 @@ function syncIpBlocks() {
     blocks = IPB = keep;
     Logger.log('Đã xử lý ' + results.length + ' lệnh bỏ chặn IP');
   }
+}
+
+function sendIpBlocks() {
+  var blocks = loadIpBlocks(), got = { sig: IPB_SIG };
+  if (IPB_SIG === null) got = call('/api/ads-script/ip-unblocks', 'get');
   // Gọn: gom theo chiến dịch; dấu vân tay để bỏ qua khi không có gì thay đổi
   var camps = {}, order = [], keys = [];
   for (var t = 0; t < blocks.length; t++) {

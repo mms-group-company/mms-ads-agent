@@ -41,8 +41,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
   return run(() => {
     const adsScript = makeAdsScript({ db, settings });
-    const actions = makeActions({ db, adsScript });
     const ipBlocks = makeIpBlocks({ db, settings, adsScript });
+    const actions = makeActions({ db, adsScript, ipBlocks });
     let sales = null;
     let zalo = null;
     const leads = makeLeads(db, { onLead: (lid, q) => { try { sales?.assign(lid, q); } catch (e) { console.error('[sales]', e.message); }

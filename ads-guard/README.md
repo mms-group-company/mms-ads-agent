@@ -479,6 +479,8 @@ Dùng Google Ads API thì gỡ ngay; dùng Google Ads Script thì cần **dán l
 Tài khoản lớn (vd. 99 chiến dịch × 500 IP ≈ 50.000 dòng): Script gửi lệnh theo lô 2.000, đọc danh sách 1 lần, chỉ gửi danh sách về khi có thay đổi, và tự dừng sau 20 phút (phần còn lại làm ở lần chạy sau) để không vượt giới hạn 30 phút của Google.
 IP bỏ chặn ở mọi chiến dịch chuyển sang tab "Bỏ qua" để hệ thống không tự đề xuất chặn lại (bấm "Xem xét lại" nếu muốn). Ai bấm bỏ chặn được ghi trong nhật ký thao tác.
 
+**🔄 Tự xoay vòng khi chiến dịch đủ 500 IP (mặc định bật, tắt ở thẻ "IP đang chặn trên Google Ads"):** khi có IP click ảo mới mà chiến dịch đã đủ 500 IP, hệ thống tự gỡ IP cũ nhất — đã chặn từ 14 ngày trước và không có click quảng cáo trong 30 ngày — để có chỗ chặn IP mới. Không gỡ dải IP. IP bị gỡ nếu quay lại click ảo sẽ được phát hiện và chặn lại. Google Ads Script bản 12 gỡ và chặn trong cùng một lần chạy (bản 11 cần 2 lần chạy). IP trước đây không chặn được vì chiến dịch đầy sẽ được tự chặn lại khi đã có chỗ. Huỷ một lệnh xoay vòng thì IP đó không bị chọn lại trong 30 ngày.
+
 **Lưu ý thực tế ở Việt Nam:** mạng 4G (Viettel/Vina/Mobi) dùng chung IP cho nhiều người (CGNAT) và đổi IP liên tục,
 nên chặn IP chỉ hiệu quả với click ảo dùng wifi/IP cố định/datacenter. Vì vậy hệ thống để **Sếp duyệt** chứ không tự chặn.
 Thêm IP văn phòng/nhân viên vào `WHITELIST_IPS`. Google vẫn tự lọc và hoàn tiền click không hợp lệ (cột *Click không hợp lệ*).

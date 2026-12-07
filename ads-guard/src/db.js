@@ -281,5 +281,6 @@ export function openDb(file = config.dbPath) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, campaign_id TEXT, status TEXT DEFAULT 'queued', result TEXT, by TEXT, prev TEXT, created_at INTEGER, done_at INTEGER
     );
   `);
+  add('ads_ip_blocks', 'first_seen', 'INTEGER');      // ngày IP xuất hiện lần đầu (tự xoay vòng gỡ IP cũ nhất)
   return db;
 }

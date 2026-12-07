@@ -3,7 +3,7 @@ import { enabled } from './config.js';
 import { excludeIpInAds, addCampaignNegatives } from './google.js';
 import { queueNegatives } from './terms.js';
 
-export function makeActions({ db, adsScript }) {
+export function makeActions({ db, adsScript, ipBlocks = null }) {
   const getFlag = (ip) => db.prepare('SELECT * FROM ip_flags WHERE ip = ?').get(ip);
   const setFlag = (ip, status, note) => db.prepare('UPDATE ip_flags SET status=?, decided_at=?, push_result=? WHERE ip=?').run(status, Date.now(), note, ip);
 
@@ -15,6 +15,8 @@ export function makeActions({ db, adsScript }) {
       return { ok: true, status: 'approved', message: viaScript ? `Đã duyệt. Google Ads Script sẽ chặn ${ip} trong lần chạy tới (tối đa 1 giờ).` : `Đã duyệt. ${note}.` };
     }
     try {
+      // chiến dịch đã đủ 500 IP → tự gỡ IP cũ không còn click (nếu đang bật tự xoay vòng)
+      if (ipBlocks) await ipBlocks.rotateFor([ip]).catch((e) => console.error('[rotate]', e.message));
       const r = await excludeIpInAds(ip);
       setFlag(ip, r.ok ? 'pushed' : 'push_failed', r.message);
       return { ok: r.ok, status: r.ok ? 'pushed' : 'push_failed', message: r.message };
