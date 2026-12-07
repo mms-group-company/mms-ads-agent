@@ -476,6 +476,7 @@ Khi Sếp bấm **Duyệt chặn**: IP được thêm vào loại trừ IP của
 kể cả IP thêm tay hoặc do công cụ khác thêm (cột "Ai chặn"), số IP / chiến dịch so với giới hạn 500 của Google (đỏ khi ≥ 450), số click quảng cáo 30 ngày từ IP đó.
 Bỏ chặn từng IP hoặc chọn nhiều IP (nút **Chọn IP không còn click 30 ngày** để dọn chỗ), ở mọi chiến dịch hoặc chỉ 1 chiến dịch (chọn ở ô "Mọi chiến dịch").
 Dùng Google Ads API thì gỡ ngay; dùng Google Ads Script thì cần **dán lại Script bản 11** — lệnh bỏ chặn được làm trong lần Script chạy tới (tối đa 1 giờ), có thể huỷ khi đang chờ.
+Tài khoản lớn (vd. 99 chiến dịch × 500 IP ≈ 50.000 dòng): Script gửi lệnh theo lô 2.000, đọc danh sách 1 lần, chỉ gửi danh sách về khi có thay đổi, và tự dừng sau 20 phút (phần còn lại làm ở lần chạy sau) để không vượt giới hạn 30 phút của Google.
 IP bỏ chặn ở mọi chiến dịch chuyển sang tab "Bỏ qua" để hệ thống không tự đề xuất chặn lại (bấm "Xem xét lại" nếu muốn). Ai bấm bỏ chặn được ghi trong nhật ký thao tác.
 
 **Lưu ý thực tế ở Việt Nam:** mạng 4G (Viettel/Vina/Mobi) dùng chung IP cho nhiều người (CGNAT) và đổi IP liên tục,

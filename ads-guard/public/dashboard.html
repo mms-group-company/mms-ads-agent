@@ -382,7 +382,12 @@ function renderIpb() {
   if (d.mode === 'script') notes.push(['', 'Kết nối bằng Google Ads Script: danh sách cập nhật mỗi lần Script chạy (mỗi giờ); lệnh bỏ chặn được thực hiện trong lần chạy tới.']);
   if (d.warn) notes.push(['warning', esc(d.warn)]);
   $('#ipbNote').innerHTML = notes.map(([c, t]) => `<div class="alert ${c}" style="${c ? '' : 'background:var(--bg);color:var(--muted);font-size:12px'}">${t}</div>`).join('');
-  $('#ipbCamps').innerHTML = d.campaigns.map((c) => `<span class="badge ${c.n >= 450 ? 'b-red' : c.n >= 350 ? 'b-amber' : 'b-muted'}" title="${esc(c.channel)} · ${esc(c.status)}">${esc(c.name)}: ${n(c.n)}/${d.limit}</span>`).join(' ');
+  const chip = (c) => `<span class="badge ${c.n >= 450 ? 'b-red' : c.n >= 350 ? 'b-amber' : 'b-muted'}" title="${esc(c.channel)} · ${esc(c.status)}">${esc(c.name)}: ${n(c.n)}/${d.limit}</span>`;
+  const full = d.campaigns.filter((c) => c.n >= d.limit).length, near = d.campaigns.filter((c) => c.n >= 450 && c.n < d.limit).length;
+  // nhiều chiến dịch (vd. 99) → 1 dòng tóm tắt + 8 chiến dịch đầy nhất
+  $('#ipbCamps').innerHTML = d.campaigns.length > 10
+    ? `<span class="muted" style="font-size:13px">${n(d.campaigns.length)} chiến dịch có chặn IP${full ? ` · <b style="color:var(--red)">${n(full)} đã đủ ${d.limit} IP</b> (không chặn thêm được — nên dọn IP cũ)` : ''}${near ? ` · ${n(near)} gần đủ (≥ 450)` : ''}:</span> ${d.campaigns.slice(0, 8).map(chip).join(' ')} <span class="muted" style="font-size:12px">… xem từng chiến dịch ở ô chọn bên dưới</span>`
+    : d.campaigns.map(chip).join(' ');
   const cur = $('#ipbCamp').value;
   $('#ipbCamp').innerHTML = '<option value="">Mọi chiến dịch</option>' + d.campaigns.map((c) => `<option value="${esc(c.id)}"${c.id === cur ? ' selected' : ''}>${esc(c.name)} (${n(c.n)})</option>`).join('');
   const can = d.mode === 'api' || d.mode === 'script';

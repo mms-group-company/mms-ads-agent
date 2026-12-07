@@ -7,12 +7,12 @@ import { listIpBlocksInAds, removeIpBlocksInAds } from './google.js';
 import { normalizeIp, makeCidrMatcher } from './fraud.js';
 
 export const UNBLOCK_SCRIPT_VERSION = 11;
-const D = 86400_000;
+const D = 86400_000, MAX_IPS = 2000;
 const AD = '(gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL)';
 const short = (m) => String(m || '').replace(/\s+/g, ' ').slice(0, 300);
 
 // Lưu ảnh chụp mới nhất (thay toàn bộ) — dùng chung cho API và Script
-export function saveIpBlocks(db, settings, rows, source) {
+export function saveIpBlocks(db, settings, rows, source, sig = '') {
   const now = Date.now(), list = (Array.isArray(rows) ? rows : []).slice(0, 100_000);
   const ins = db.prepare('INSERT OR REPLACE INTO ads_ip_blocks (campaign_id, campaign_name, channel, status, ip, criterion_id, seen_at) VALUES (?,?,?,?,?,?,?)');
   db.exec('BEGIN');
@@ -25,7 +25,7 @@ export function saveIpBlocks(db, settings, rows, source) {
     }
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
-  settings.set({ _ipBlocksAt: String(now), _ipBlocksSrc: source });
+  settings.set({ _ipBlocksAt: String(now), _ipBlocksSrc: source, _ipBlocksSig: String(sig || '').slice(0, 60) });
   return list.length;
 }
 
@@ -101,22 +101,28 @@ export function makeIpBlocks({ db, settings, adsScript }) {
 
   // ips: danh sách IP / dải; campaignId: chỉ gỡ ở 1 chiến dịch (bỏ trống = mọi chiến dịch)
   async function unblock({ ips, campaignId = null, by = '' } = {}) {
-    const want = [...new Set((Array.isArray(ips) ? ips : []).map((x) => normalizeIp(x)).filter((x) => x && x.length <= 60))].slice(0, 500);
+    const all = [...new Set((Array.isArray(ips) ? ips : []).map((x) => normalizeIp(x)).filter((x) => x && x.length <= 60))];
+    const want = all.slice(0, MAX_IPS), cut = all.length > MAX_IPS ? ` Mỗi lần tối đa ${MAX_IPS} IP — bấm lại để làm tiếp ${all.length - MAX_IPS} IP còn lại.` : '';
     if (!want.length) return { ok: false, message: 'Chưa chọn IP nào' };
     const cid = campaignId ? String(campaignId).replace(/\D/g, '') : null;
     const rowsOf = (ip) => (cid ? db.prepare('SELECT * FROM ads_ip_blocks WHERE ip = ? AND campaign_id = ?').all(ip, cid) : db.prepare('SELECT * FROM ads_ip_blocks WHERE ip = ?').all(ip));
     const m = mode();
     if (m === 'api') {
       let done = 0, camps = 0; const errs = [];
-      for (const ip of want) {
-        const rows = rowsOf(ip);
-        if (!rows.length) continue;
-        try { await removeIpBlocksInAds(rows); afterRemoved(db, ip, rows.map((r) => r.campaign_id), by); done++; camps += rows.length; }
-        catch (e) { errs.push(`${ip}: ${short(e.message).slice(0, 160)}`); }
+      // Gom nhiều IP vào 1 lần gọi (≤ 2.000 lệnh, vd. 20 IP × 99 chiến dịch); lô lỗi thì thử lại từng IP để IP hỏng không kéo theo IP khác
+      const jobs = want.map((ip) => ({ ip, rows: rowsOf(ip) })).filter((j) => j.rows.length);
+      const ok = (j) => { afterRemoved(db, j.ip, j.rows.map((r) => r.campaign_id), by); done++; camps += j.rows.length; };
+      const one = async (j) => { try { await removeIpBlocksInAds(j.rows); ok(j); } catch (e) { errs.push(`${j.ip}: ${short(e.message).slice(0, 160)}`); } };
+      for (let i = 0; i < jobs.length;) {
+        const batch = []; let n = 0;
+        while (i < jobs.length && (!batch.length || n + jobs[i].rows.length <= 2000)) { batch.push(jobs[i]); n += jobs[i].rows.length; i++; }
+        if (batch.length === 1) { await one(batch[0]); continue; }
+        try { await removeIpBlocksInAds(batch.flatMap((j) => j.rows)); batch.forEach(ok); }
+        catch { for (const j of batch) await one(j); }
       }
       try { await refresh(); } catch { /* giữ ảnh chụp cũ */ }
       if (!done && !errs.length) return { ok: false, message: 'Các IP này không còn bị chặn trên Google Ads' };
-      return { ok: done > 0, done, message: `${done ? `Đã bỏ chặn ${done} IP (${camps} lượt chiến dịch) trên Google Ads.` : 'Chưa bỏ chặn được IP nào.'}${errs.length ? ` Lỗi: ${errs.slice(0, 3).join(' | ')}` : ''}` };
+      return { ok: done > 0, done, message: `${done ? `Đã bỏ chặn ${done} IP (${camps} lượt chiến dịch) trên Google Ads.` : 'Chưa bỏ chặn được IP nào.'}${errs.length ? ` Lỗi: ${errs.slice(0, 3).join(' | ')}` : ''}${cut}` };
     }
     if (m === 'none') return { ok: false, message: 'Chưa kết nối Google Ads — vào Cài đặt → Google Ads' };
     if (m === 'script_old') return { ok: false, message: `Cần dán lại Google Ads Script bản mới (bản ${UNBLOCK_SCRIPT_VERSION}) ở Cài đặt → Google Ads để bỏ chặn IP` };
@@ -131,7 +137,7 @@ export function makeIpBlocks({ db, settings, adsScript }) {
       if (!cid) db.prepare("UPDATE ip_flags SET status = 'rejected', decided_at = ?, push_result = ? WHERE ip = ?").run(Date.now(), 'Đang chờ Google Ads Script bỏ chặn', ip);
     }
     if (!n) return { ok: false, message: 'Các IP này không còn bị chặn hoặc đã chờ bỏ chặn' };
-    return { ok: true, queued: n, message: `Đã xếp ${n} IP chờ bỏ chặn — Google Ads Script sẽ gỡ trong lần chạy tới (tối đa 1 giờ).` };
+    return { ok: true, queued: n, message: `Đã xếp ${n} IP chờ bỏ chặn — Google Ads Script sẽ gỡ trong lần chạy tới (tối đa 1 giờ; nhiều IP thì có thể cần 2–3 lần chạy).${cut}` };
   }
 
   // Huỷ lệnh bỏ chặn đang chờ Script

@@ -101,9 +101,14 @@ export function makeAdsScript({ db, settings }) {
       json(res, 200, { ok: true }); return true;
     }
     // Bản 11: danh sách IP đang chặn + lệnh bỏ chặn
-    if (url.pathname === '/api/ads-script/ip-unblocks' && req.method === 'GET') { json(res, 200, { items: queuedUnblocks(db) }); return true; }
+    if (url.pathname === '/api/ads-script/ip-unblocks' && req.method === 'GET') { json(res, 200, { items: queuedUnblocks(db), sig: settings.get('_ipBlocksSig') || '' }); return true; }
     if (url.pathname === '/api/ads-script/ip-unblock-result' && req.method === 'POST') { json(res, 200, { ok: true, n: applyUnblockResults(db, b.results) }); return true; }
-    if (url.pathname === '/api/ads-script/ip-blocks' && req.method === 'POST') { json(res, 200, { ok: true, n: saveIpBlocks(db, settings, b.blocks, 'script') }); return true; }
+    if (url.pathname === '/api/ads-script/ip-blocks' && req.method === 'POST') {
+      // Script chỉ gửi "same" khi dấu vân tay trùng với bản server đang giữ → chỉ cập nhật giờ
+      if (b.same && b.sig && b.sig === settings.get('_ipBlocksSig')) { settings.set({ _ipBlocksAt: String(Date.now()) }); json(res, 200, { ok: true, same: true }); return true; }
+      const rows = Array.isArray(b.camps) ? b.camps.flatMap((c) => (Array.isArray(c?.ips) ? c.ips : []).map((x) => ({ campaign_id: c.id, campaign_name: c.name, channel: c.channel, status: c.status, ip: x?.[0], criterion_id: x?.[1] }))) : b.blocks;
+      json(res, 200, { ok: true, n: saveIpBlocks(db, settings, rows, 'script', b.sig) }); return true;
+    }
     if (url.pathname === '/api/ads-script/negatives' && req.method === 'GET') {
       json(res, 200, { items: db.prepare("SELECT id, campaign_id, text, match_type FROM neg_queue WHERE status = 'approved' LIMIT 200").all() }); return true;
     }
@@ -196,7 +201,11 @@ var KEY = '__KEY__';
 var VERSION = ${SCRIPT_VERSION};
 var IP_CAMPAIGN_TYPES = ['SEARCH', 'DISPLAY', 'VIDEO']; // Google chỉ cho chặn IP ở các loại này
 
+var START = Date.now();
+var TIME_BUDGET_MS = 20 * 60 * 1000; // dừng việc IP sau 20 phút, chừa thời gian cho các bước khác
+
 function main() {
+  START = Date.now();
   var steps = [sendReport, sendInventory, sendChanges, blockApprovedIps, syncIpBlocks, addNegatives, uploadConversions, runRuleActions];
   for (var i = 0; i < steps.length; i++) {
     try { steps[i](); } catch (e) { Logger.log('LỖI ở bước ' + steps[i].name + ': ' + e); }
@@ -458,75 +467,145 @@ function geoRows(range) {
   return rows;
 }
 
-function blockApprovedIps() {
-  var ips = call('/api/ads-script/ips', 'get').ips;
-  if (!ips.length) { Logger.log('Không có IP mới cần chặn'); return; }
-
-  var camps = [];
-  var it = AdsApp.search("SELECT campaign.resource_name, campaign.name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'");
-  while (it.hasNext()) {
-    var c = it.next().campaign;
-    if (IP_CAMPAIGN_TYPES.indexOf(c.advertisingChannelType) >= 0) camps.push(c);
-  }
-  var existing = {}, count = {};
-  var ex = AdsApp.search("SELECT campaign.resource_name, campaign_criterion.ip_block.ip_address FROM campaign_criterion WHERE campaign_criterion.type = 'IP_BLOCK'");
-  while (ex.hasNext()) {
-    var e = ex.next();
-    existing[e.campaign.resourceName + '|' + e.campaignCriterion.ipBlock.ipAddress] = true;
-    count[e.campaign.resourceName] = (count[e.campaign.resourceName] || 0) + 1;
-  }
-
-  var results = [];
-  for (var i = 0; i < ips.length; i++) {
-    var ip = ips[i], done = 0, errors = [];
-    if (!camps.length) { results.push({ ip: ip, ok: false, message: 'Không có chiến dịch Search/Display/Video đang chạy' }); continue; }
-    for (var j = 0; j < camps.length; j++) {
-      var rn = camps[j].resourceName;
-      if (existing[rn + '|' + ip]) { done++; continue; }
-      if ((count[rn] || 0) >= 500) { errors.push(camps[j].name + ': đã đủ 500 IP'); continue; }
-      var m = AdsApp.mutate({ campaignCriterionOperation: { create: { campaign: rn, negative: true, ipBlock: { ipAddress: ip } } } });
-      if (m.isSuccessful()) { done++; count[rn] = (count[rn] || 0) + 1; }
-      else errors.push(camps[j].name + ': ' + m.getErrorMessages().join('; '));
-    }
-    results.push({ ip: ip, ok: done > 0, message: 'Đã chặn trên ' + done + '/' + camps.length + ' chiến dịch (Google Ads Script)' + (errors.length ? '. Lỗi: ' + errors.join(' | ') : '') });
-  }
-  call('/api/ads-script/ip-result', 'post', { results: results });
-  Logger.log('Đã xử lý ' + results.length + ' IP');
-}
-
-// Bỏ chặn IP theo lệnh từ Ads Guard, rồi gửi danh sách IP đang bị loại trừ trên mọi chiến dịch
-function syncIpBlocks() {
-  var cid = customerId(), blocks = [], byIp = {};
+// ---- IP: tài khoản lớn (vd. 99 chiến dịch × 500 IP ≈ 50.000 dòng) ----
+// Đọc danh sách IP đang chặn 1 lần / lần chạy; gửi lệnh theo LÔ (mutateAll), không gọi từng lệnh;
+// gần hết giờ thì dừng — phần còn lại để lần chạy sau (Google cho Script tối đa 30 phút).
+var IPB = null;
+function loadIpBlocks() {
+  if (IPB) return IPB;
+  IPB = [];
   var it = AdsApp.search("SELECT campaign.id, campaign.name, campaign.advertising_channel_type, campaign.status, campaign_criterion.criterion_id, campaign_criterion.ip_block.ip_address " +
     "FROM campaign_criterion WHERE campaign_criterion.type = 'IP_BLOCK' AND campaign.status != 'REMOVED'");
   while (it.hasNext()) {
-    var r = it.next();
-    var b = { campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, channel: r.campaign.advertisingChannelType, status: r.campaign.status,
-      ip: r.campaignCriterion.ipBlock.ipAddress, criterion_id: String(r.campaignCriterion.criterionId) };
-    blocks.push(b); (byIp[b.ip] = byIp[b.ip] || []).push(b);
+    var r = it.next(), c = r.campaign || {};
+    var id = c.id ? String(c.id) : String(c.resourceName || '').split('/').pop();
+    IPB.push({ campaign_id: id, campaign_name: c.name || '', channel: c.advertisingChannelType || '', status: c.status || '',
+      ip: r.campaignCriterion.ipBlock.ipAddress, criterion_id: String(r.campaignCriterion.criterionId || '') });
   }
-  var items = call('/api/ads-script/ip-unblocks', 'get').items || [];
-  if (items.length) {
-    var results = [], gone = {};
-    for (var i = 0; i < items.length; i++) {
-      var q = items[i], list = [], removed = [], errors = [];
-      var all = byIp[q.ip] || [];
-      for (var j = 0; j < all.length; j++) if (!q.campaign_id || all[j].campaign_id === String(q.campaign_id)) list.push(all[j]);
-      if (!list.length) { results.push({ id: q.id, ok: true, removed: [], message: 'IP không còn bị chặn trên Google Ads' }); continue; }
-      for (var k = 0; k < list.length; k++) {
-        var m = AdsApp.mutate({ campaignCriterionOperation: { remove: 'customers/' + cid + '/campaignCriteria/' + list[k].campaign_id + '~' + list[k].criterion_id } });
-        if (m.isSuccessful()) { removed.push(list[k].campaign_id); gone[list[k].campaign_id + '|' + q.ip] = true; }
-        else errors.push(list[k].campaign_name + ': ' + m.getErrorMessages().join('; '));
+  return IPB;
+}
+function timeOk() { return Date.now() - START < TIME_BUDGET_MS; }
+// Chạy danh sách lệnh theo lô 2.000; trả về [{ ok, err, rn }] cùng thứ tự
+function runOps(ops) {
+  var out = [];
+  for (var i = 0; i < ops.length; i += 2000) {
+    var part = ops.slice(i, i + 2000);
+    if (typeof AdsApp.mutateAll === 'function') {
+      var rs = AdsApp.mutateAll(part, { partialFailure: true });
+      for (var j = 0; j < part.length; j++) {
+        var x = rs[j], ok = !!(x && x.isSuccessful());
+        out.push({ ok: ok, err: ok ? '' : (x ? x.getErrorMessages().join('; ') : 'không có kết quả'), rn: ok && x.getResourceName ? x.getResourceName() : '' });
       }
-      results.push({ id: q.id, ok: !errors.length, removed: removed, message: 'Đã bỏ chặn trên ' + removed.length + '/' + list.length + ' chiến dịch (Google Ads Script)' + (errors.length ? '. Lỗi: ' + errors.join(' | ') : '') });
+    } else {
+      for (var k = 0; k < part.length; k++) {
+        var m = AdsApp.mutate(part[k]), ok2 = m.isSuccessful();
+        out.push({ ok: ok2, err: ok2 ? '' : m.getErrorMessages().join('; '), rn: ok2 && m.getResourceName ? m.getResourceName() : '' });
+      }
     }
-    call('/api/ads-script/ip-unblock-result', 'post', { results: results });
+  }
+  return out;
+}
+
+function blockApprovedIps() {
+  var ips = call('/api/ads-script/ips', 'get').ips;
+  if (!ips.length) { Logger.log('Không có IP mới cần chặn'); return; }
+  var camps = [], cid = customerId();
+  var it = AdsApp.search("SELECT campaign.id, campaign.resource_name, campaign.name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'");
+  while (it.hasNext()) {
+    var c = it.next().campaign;
+    if (IP_CAMPAIGN_TYPES.indexOf(c.advertisingChannelType) >= 0) camps.push({ id: c.id ? String(c.id) : String(c.resourceName).split('/').pop(), rn: c.resourceName, name: c.name });
+  }
+  var rows = loadIpBlocks(), existing = {}, count = {};
+  for (var e = 0; e < rows.length; e++) { existing[rows[e].campaign_id + '|' + rows[e].ip] = true; count[rows[e].campaign_id] = (count[rows[e].campaign_id] || 0) + 1; }
+
+  var results = [], pend = [], nOps = 0, added = false;
+  var flush = function () {
+    var ops = [];
+    for (var a = 0; a < pend.length; a++) for (var b = 0; b < pend[a].ops.length; b++) ops.push(pend[a].ops[b].op);
+    var rs = runOps(ops), idx = 0;
+    for (var p = 0; p < pend.length; p++) {
+      var q = pend[p];
+      for (var o = 0; o < q.ops.length; o++) {
+        var r = rs[idx++], t = q.ops[o];
+        if (r.ok) { q.done++; added = true; } else { count[t.id] = (count[t.id] || 1) - 1; q.errors.push(t.name + ': ' + r.err); }
+      }
+      results.push({ ip: q.ip, ok: q.done > 0, message: 'Đã chặn trên ' + q.done + '/' + camps.length + ' chiến dịch (Google Ads Script)' + (q.errors.length ? '. Lỗi: ' + q.errors.slice(0, 5).join(' | ') + (q.errors.length > 5 ? ' … và ' + (q.errors.length - 5) + ' lỗi khác' : '') : '') });
+    }
+    pend = []; nOps = 0;
+  };
+  for (var i = 0; i < ips.length; i++) {
+    if (!timeOk()) { Logger.log('Sắp hết giờ — còn ' + (ips.length - i) + ' IP để lần chạy sau'); break; }
+    var ip = ips[i];
+    if (!camps.length) { results.push({ ip: ip, ok: false, message: 'Không có chiến dịch Search/Display/Video đang chạy' }); continue; }
+    var job = { ip: ip, ops: [], done: 0, errors: [] }, full = 0;
+    for (var j = 0; j < camps.length; j++) {
+      var cp = camps[j];
+      if (existing[cp.id + '|' + ip]) { job.done++; continue; }
+      if ((count[cp.id] || 0) >= 500) { full++; continue; }
+      count[cp.id] = (count[cp.id] || 0) + 1;
+      job.ops.push({ id: cp.id, name: cp.name, op: { campaignCriterionOperation: { create: { campaign: cp.rn || ('customers/' + cid + '/campaigns/' + cp.id), negative: true, ipBlock: { ipAddress: ip } } } } });
+    }
+    if (full) job.errors.push(full + ' chiến dịch đã đủ 500 IP');
+    if (!job.ops.length) { results.push({ ip: ip, ok: job.done > 0, message: 'Đã chặn trên ' + job.done + '/' + camps.length + ' chiến dịch (Google Ads Script)' + (job.errors.length ? '. ' + job.errors.join(' | ') : '') }); continue; }
+    if (pend.length && nOps + job.ops.length > 2000) flush(); // đóng lô trước khi vượt 2.000 lệnh
+    pend.push(job); nOps += job.ops.length;
+  }
+  if (pend.length) flush();
+  if (added) IPB = null; // đọc lại danh sách ở bước gửi về
+  if (results.length) call('/api/ads-script/ip-result', 'post', { results: results });
+  Logger.log('Đã xử lý ' + results.length + ' IP');
+}
+
+// Bỏ chặn IP theo lệnh từ Ads Guard, rồi gửi danh sách IP đang chặn (chỉ gửi khi khác lần trước)
+function syncIpBlocks() {
+  var cid = customerId(), blocks = loadIpBlocks(), byIp = {};
+  for (var i = 0; i < blocks.length; i++) (byIp[blocks[i].ip] = byIp[blocks[i].ip] || []).push(blocks[i]);
+  var got = call('/api/ads-script/ip-unblocks', 'get'), items = got.items || [];
+  if (items.length) {
+    var results = [], gone = {}, pend = [], nOps = 0;
+    var flush = function () {
+      var ops = [];
+      for (var a = 0; a < pend.length; a++) for (var b = 0; b < pend[a].list.length; b++)
+        ops.push({ campaignCriterionOperation: { remove: 'customers/' + cid + '/campaignCriteria/' + pend[a].list[b].campaign_id + '~' + pend[a].list[b].criterion_id } });
+      var rs = runOps(ops), idx = 0;
+      for (var p = 0; p < pend.length; p++) {
+        var q = pend[p], removed = [], errors = [];
+        for (var k = 0; k < q.list.length; k++) {
+          var r = rs[idx++], x = q.list[k];
+          if (r.ok) { removed.push(x.campaign_id); gone[x.campaign_id + '|' + x.ip] = true; } else errors.push(x.campaign_name + ': ' + r.err);
+        }
+        results.push({ id: q.id, ok: !errors.length, removed: removed, message: 'Đã bỏ chặn trên ' + removed.length + '/' + q.list.length + ' chiến dịch (Google Ads Script)' + (errors.length ? '. Lỗi: ' + errors.slice(0, 5).join(' | ') + (errors.length > 5 ? ' … và ' + (errors.length - 5) + ' lỗi khác' : '') : '') });
+      }
+      pend = []; nOps = 0;
+    };
+    for (var j = 0; j < items.length; j++) {
+      if (!timeOk()) { Logger.log('Sắp hết giờ — còn ' + (items.length - j) + ' lệnh bỏ chặn để lần chạy sau'); break; }
+      var q = items[j], all = byIp[q.ip] || [], list = [];
+      for (var n = 0; n < all.length; n++) if (!q.campaign_id || all[n].campaign_id === String(q.campaign_id)) list.push(all[n]);
+      if (!list.length) { results.push({ id: q.id, ok: true, removed: [], message: 'IP không còn bị chặn trên Google Ads' }); continue; }
+      if (pend.length && nOps + list.length > 2000) flush();
+      pend.push({ id: q.id, list: list }); nOps += list.length;
+    }
+    if (pend.length) flush();
+    if (results.length) call('/api/ads-script/ip-unblock-result', 'post', { results: results });
     var keep = [];
-    for (var n = 0; n < blocks.length; n++) if (!gone[blocks[n].campaign_id + '|' + blocks[n].ip]) keep.push(blocks[n]);
-    blocks = keep;
+    for (var m = 0; m < blocks.length; m++) if (!gone[blocks[m].campaign_id + '|' + blocks[m].ip]) keep.push(blocks[m]);
+    blocks = IPB = keep;
     Logger.log('Đã xử lý ' + results.length + ' lệnh bỏ chặn IP');
   }
-  call('/api/ads-script/ip-blocks', 'post', { blocks: blocks });
+  // Gọn: gom theo chiến dịch; dấu vân tay để bỏ qua khi không có gì thay đổi
+  var camps = {}, order = [], keys = [];
+  for (var t = 0; t < blocks.length; t++) {
+    var x2 = blocks[t], c = camps[x2.campaign_id];
+    if (!c) { c = camps[x2.campaign_id] = { id: x2.campaign_id, name: x2.campaign_name, channel: x2.channel, status: x2.status, ips: [] }; order.push(c); }
+    c.ips.push([x2.ip, x2.criterion_id]); keys.push(x2.campaign_id + '~' + x2.criterion_id + '~' + x2.ip + '~' + x2.status + '~' + x2.campaign_name);
+  }
+  keys.sort();
+  var h = 5381, str = keys.join('|');
+  for (var u = 0; u < str.length; u++) h = ((h * 33) ^ str.charCodeAt(u)) >>> 0;
+  var sig = keys.length + '-' + h.toString(16);
+  if (got.sig && got.sig === sig) { call('/api/ads-script/ip-blocks', 'post', { same: true, sig: sig }); return; }
+  call('/api/ads-script/ip-blocks', 'post', { camps: order, sig: sig });
 }
 
 function addNegatives() {
