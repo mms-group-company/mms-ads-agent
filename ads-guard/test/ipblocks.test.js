@@ -161,6 +161,19 @@ test('Google Ads API: đọc danh sách trực tiếp, bỏ chặn mọi chiến
   u = await req('/api/ip-blocks/unblock', { method: 'POST', body: { ips: ['1.1.1.1'] } });
   assert.equal(u.r.status, 400); assert.match(u.j.message, /không còn bị chặn/);
   assert.equal(mutations.length, n0);
+  // 🗑 bỏ chặn TẤT CẢ (API): gỡ hết trong 1 lần gọi, lỗi 1 IP thì thử lại từng IP
+  blocks.push({ c: '22', cn: 'Search Y', k: '6', ip: '5.5.5.5' }, { c: '23', cn: 'Search Z', k: '7', ip: '10.1.1.0/24' });
+  failIp = '3.3.3.3';
+  u = await req('/api/ip-blocks/unblock-all', { method: 'POST', body: {} });
+  assert.equal(u.r.status, 200);
+  assert.match(u.j.message, /Đã bỏ chặn 3 IP \(3 lượt chiến dịch\).*3\.3\.3\.3/);
+  failIp = null;
+  u = await req('/api/ip-blocks/unblock-all', { method: 'POST', body: {} });
+  assert.equal(u.j.done, 1);
+  assert.equal(blocks.length, 0);
+  assert.equal((await req('/api/ip-blocks')).j.total, 0);
+  u = await req('/api/ip-blocks/unblock-all', { method: 'POST', body: {} });
+  assert.equal(u.r.status, 400); assert.match(u.j.message, /Không còn IP/);
 });
 
 test('Script bản mới có bước đồng bộ IP và gỡ đúng tên tài nguyên', async () => {

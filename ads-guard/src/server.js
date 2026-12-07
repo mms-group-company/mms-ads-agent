@@ -610,6 +610,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const r = await ws.ipBlocks.unblock({ ips: b.ips, campaignId: b.campaign_id || null, by: req.user?.name || '' });
         return json(res, r.ok ? 200 : 400, r);
       }
+      if (url.pathname === '/api/ip-blocks/unblock-all' && req.method === 'POST') {
+        const b = JSON.parse(await readBody(req, 10_000) || '{}');
+        const r = await ws.ipBlocks.unblockAll({ campaignId: b.campaign_id || null, by: req.user?.name || '' });
+        return json(res, r.ok ? 200 : 400, r);
+      }
       if (url.pathname === '/api/ip-blocks/rotate' && req.method === 'POST') {
         const b = JSON.parse(await readBody(req, 10_000) || '{}');
         return json(res, 200, ws.ipBlocks.setRotate(!!b.on));
