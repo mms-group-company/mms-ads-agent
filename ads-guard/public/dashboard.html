@@ -122,11 +122,12 @@
     <div class="row" style="margin-bottom:8px">
       <select id="ipbCamp" aria-label="Chiến dịch"><option value="">Mọi chiến dịch</option></select>
       <input id="ipbQ" placeholder="Tìm IP…" style="font:inherit;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);width:150px">
+      <button id="ipbSelAll">Chọn tất cả</button>
       <button id="ipbOld" title="Chọn IP không có click quảng cáo nào trong 30 ngày qua">Chọn IP không còn click 30 ngày</button>
       <button id="ipbGo" class="primary" disabled>Bỏ chặn IP đã chọn</button>
-      <button id="ipbRefresh">Cập nhật</button>
+      <button id="ipbRefresh">🔄 Tải lại</button>
     </div>
-    <div class="tbl"><table><thead><tr><th><input type="checkbox" id="ipbAll" aria-label="Chọn tất cả"></th><th>IP</th><th>Chặn ở chiến dịch</th><th>Ai chặn</th><th class="num">Click QC 30 ngày</th><th>Click QC gần nhất</th><th></th></tr></thead><tbody id="ipbBody"><tr><td colspan="7" class="empty">Đang tải…</td></tr></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th><input type="checkbox" id="ipbAll" aria-label="Chọn tất cả" title="Chọn tất cả IP (theo chiến dịch / ô tìm đang chọn)"></th><th>IP</th><th>Chặn ở chiến dịch</th><th>Ai chặn</th><th class="num">Click QC 30 ngày</th><th>Click QC gần nhất</th><th></th></tr></thead><tbody id="ipbBody"><tr><td colspan="7" class="empty">Đang tải…</td></tr></tbody></table></div>
     <div id="ipbMore"></div>
     <div id="ipbQueue"></div>
   </section>
@@ -391,7 +392,11 @@ function renderIpb() {
   const cur = $('#ipbCamp').value;
   $('#ipbCamp').innerHTML = '<option value="">Mọi chiến dịch</option>' + d.campaigns.map((c) => `<option value="${esc(c.id)}"${c.id === cur ? ' selected' : ''}>${esc(c.name)} (${n(c.n)})</option>`).join('');
   const can = d.mode === 'api' || d.mode === 'script';
-  ['#ipbOld', '#ipbAll'].forEach((s) => { $(s).disabled = !can; });
+  ['#ipbOld', '#ipbAll', '#ipbSelAll'].forEach((s) => { $(s).disabled = !can; });
+  // Nút tải lại: API → đọc lại ngay từ Google Ads; Script → chỉ lấy bản Script gửi về gần nhất (Script gửi mỗi giờ)
+  $('#ipbRefresh').textContent = d.mode === 'api' ? '🔄 Đọc lại từ Google Ads' : '🔄 Tải lại';
+  $('#ipbRefresh').title = d.mode === 'api' ? 'Đọc ngay danh sách IP đang chặn từ Google Ads (thấy cả IP vừa thêm / gỡ tay trong Google Ads)'
+    : 'Tải lại danh sách và trạng thái lệnh bỏ chặn. Danh sách IP do Google Ads Script gửi về mỗi giờ — muốn có ngay thì vào Google Ads bấm Chạy Script.';
   const rows = ipbRows(), show = rows.slice(0, ipbShow), camp = $('#ipbCamp').value;
   $('#ipbBody').innerHTML = show.length ? show.map((x) => {
     const names = x.campaigns.map((k) => k.name);
@@ -403,7 +408,10 @@ function renderIpb() {
       <td>${who}</td><td class="num">${x.adClicks30 ? n(x.adClicks30) : '<span class="muted">0</span>'}</td><td>${x.lastAdClick ? dt(x.lastAdClick) : '<span class="muted">–</span>'}</td><td>${act}</td></tr>`;
   }).join('') : `<tr><td colspan="7" class="empty">${d.total ? 'Không có IP nào khớp.' : d.at ? 'Chưa có IP nào bị chặn trên Google Ads.' : 'Chưa có danh sách từ Google Ads.'}</td></tr>`;
   $('#ipbMore').innerHTML = rows.length > show.length ? `<button id="ipbMoreBtn" style="margin-top:8px">Hiện thêm (${n(rows.length - show.length)} IP)</button>` : '';
-  $('#ipbAll').checked = show.length > 0 && show.every((x) => x.pending || ipbSel.has(x.ip));
+  const pick = rows.filter((x) => !x.pending), allOn = pick.length > 0 && pick.every((x) => ipbSel.has(x.ip));
+  $('#ipbAll').checked = allOn;
+  $('#ipbAll').indeterminate = !allOn && pick.some((x) => ipbSel.has(x.ip));
+  $('#ipbSelAll').textContent = allOn ? 'Bỏ chọn tất cả' : `Chọn tất cả ${n(pick.length)} IP`;
   const eff = ipbPicked();
   $('#ipbGo').disabled = !can || !eff.length;
   $('#ipbGo').textContent = eff.length ? `Bỏ chặn ${n(eff.length)} IP đã chọn${camp ? ' ở chiến dịch này' : ''}` : 'Bỏ chặn IP đã chọn';
@@ -427,7 +435,10 @@ async function ipbUnblock(ips) {
 }
 $('#ipbBody').addEventListener('change', (e) => { const ip = e.target.dataset.sel; if (!ip) return; e.target.checked ? ipbSel.add(ip) : ipbSel.delete(ip); renderIpb(); });
 $('#ipbBody').addEventListener('click', (e) => { const b = e.target.closest('button[data-unb]'); if (b) ipbUnblock([b.dataset.unb]); });
-$('#ipbAll').addEventListener('change', (e) => { for (const x of ipbRows().slice(0, ipbShow)) if (!x.pending) e.target.checked ? ipbSel.add(x.ip) : ipbSel.delete(x.ip); renderIpb(); });
+// Chọn / bỏ chọn TẤT CẢ IP theo bộ lọc hiện tại (kể cả IP chưa hiện trên trang)
+const ipbToggleAll = (on) => { for (const x of ipbRows()) if (!x.pending) on ? ipbSel.add(x.ip) : ipbSel.delete(x.ip); renderIpb(); };
+$('#ipbAll').addEventListener('change', (e) => ipbToggleAll(e.target.checked));
+$('#ipbSelAll').addEventListener('click', () => { const pick = ipbRows().filter((x) => !x.pending); ipbToggleAll(!(pick.length && pick.every((x) => ipbSel.has(x.ip)))); });
 $('#ipbOld').addEventListener('click', () => { const old = ipbRows().filter((x) => !x.pending && !x.adClicks30); old.forEach((x) => ipbSel.add(x.ip)); toast(old.length ? `Đã chọn ${old.length} IP không có click quảng cáo trong 30 ngày` : 'Không có IP nào như vậy'); renderIpb(); });
 $('#ipbGo').addEventListener('click', () => { const ips = ipbPicked(); if (ips.length) ipbUnblock(ips); });
 $('#ipbRefresh').addEventListener('click', async (e) => { e.target.disabled = true; try { await loadIpb(true); } finally { e.target.disabled = false; } });
