@@ -79,6 +79,7 @@ export function rootPermFor(method, p) {
   if (p === '/tasks' || p === '/api/tasks' || p.startsWith('/api/tasks/')) return 'login'; // tự lọc theo người
   if (p === '/api/time' || p.startsWith('/api/time/')) return 'login'; // ghi giờ công của chính mình
   if (p === '/exec' || p.startsWith('/api/exec')) return 'clients.manage';
+  if (p === '/mcc' || p.startsWith('/api/mcc')) return 'clients.manage'; // mcc.js kiểm tra thêm: chủ / quản lý toàn bộ khách
   if (p === '/saas' || p.startsWith('/api/saas')) return 'system';
   if (p === '/billing' || p.startsWith('/api/billing')) return 'system';
   if (p === '/clients' || p.startsWith('/api/clients') || p === '/status' || p.startsWith('/api/status') || p === '/audits' || p.startsWith('/api/audits')) return 'clients.manage';
@@ -98,7 +99,7 @@ const ACTIONS = [
   [/^\/api\/leads\/\d+$/, 'Cập nhật lead'], [/^\/api\/leads$/, 'Thêm lead'],
   [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
   [/^\/api\/adsplus\/settings$/, 'Cài đặt Ads nâng cao (EC for Leads, Customer Match)'], [/^\/api\/adsplus\/negatives/, 'Sửa danh sách phủ định chung'], [/^\/api\/adsplus\/ideas\/add$/, 'Thêm từ khóa từ Keyword Planner'],
-  [/^\/api\/adsplus\/assets\/\d+\/rewrite$/, 'AI viết lại tiêu đề / mô tả yếu'], [/^\/api\/adsplus\/cm$/, 'Gửi danh sách khách đã mua (Customer Match)'], [/^\/api\/adsplus\//, 'Ads nâng cao'],
+  [/^\/api\/adsplus\/assets\/\d+\/rewrite$/, 'AI viết lại tiêu đề / mô tả yếu'], [/^\/api\/adsplus\/cm$/, 'Gửi danh sách khách đã mua (Customer Match)'], [/^\/api\/adsplus\/recs\/apply$/, 'Áp dụng gợi ý của Google'], [/^\/api\/adsplus\/recs\/dismiss$/, 'Bỏ qua gợi ý của Google'], [/^\/api\/adsplus\/experiments\/\d+\/promote$/, 'Áp dụng bản thử nghiệm vào chiến dịch'], [/^\/api\/adsplus\/experiments\/\d+\/end$/, 'Kết thúc thử nghiệm chiến dịch'], [/^\/api\/adsplus\/experiments$/, 'Tạo thử nghiệm chiến dịch'], [/^\/api\/adsplus\//, 'Ads nâng cao'],
   [/^\/api\/settings\/campaigns$/, 'Chọn chiến dịch thuộc dự án'], [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
   [/^\/api\/flags\/.+\/approve$/, 'Chặn IP'], [/^\/api\/flags\/.+\/(reject|reset)$/, 'Bỏ chặn / bỏ qua IP'],
   [/^\/api\/ip-blocks\/unblock$/, 'Bỏ chặn IP trên Google Ads'], [/^\/api\/ip-blocks\/queue\/\d+\/cancel$/, 'Huỷ bỏ chặn IP'], [/^\/api\/ip-blocks\/rotate$/, 'Bật/tắt tự xoay vòng IP'], [/^\/api\/ip-blocks\/unblock-all$/, 'Bỏ chặn TẤT CẢ IP trên Google Ads'], [/^\/api\/saas\/config$/, 'Sửa cài đặt bán phần mềm (gói, thanh toán)'], [/^\/api\/saas\/orders\/[\w-]+\/paid$/, 'Xác nhận đã nhận tiền thuê phần mềm'], [/^\/api\/saas\/extend$/, 'Gia hạn thêm ngày cho khách thuê'], [/^\/api\/rules\/nl\/apply$/, 'Áp dụng quy tắc viết bằng lời'], [/^\/api\/open\/(enable|rotate|disable)$/, 'Bật / đổi / tắt khoá dữ liệu (MCP, Google Sheets)'], [/^\/api\/protect\/settings$/, 'Đổi cài đặt Bảo vệ nâng cao'], [/^\/api\/protect\/preset$/, 'Áp dụng mẫu bảo vệ theo ngành'], [/^\/api\/protect\/retract-done$/, 'Đánh dấu đã rút chuyển đổi'], [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
@@ -114,7 +115,7 @@ const ACTIONS = [
   [/^\/api\/cv\/calls/, 'Theo dõi cuộc gọi'], [/^\/api\/cv\/revenue/, 'Nhập doanh thu'], [/^\/api\/cv\//, 'Cài đặt Chuyển đổi'],
   [/^\/api\/zalo/, 'Cài đặt Zalo'], [/^\/api\/settings/, 'Sửa cài đặt'], [/^\/api\/telegram\//, 'Cài đặt Telegram'], [/^\/api\/script-key/, 'Đổi khóa Ads Script'], [/^\/api\/ads\//, 'Tạo hành động chuyển đổi'],
   [/^\/api\/status\/\d+\/tg-test$/, 'Gửi Telegram thử'], [/^\/api\/status\/\d+\/owner$/, 'Chọn người phụ trách khách'], [/^\/api\/clients\/\d+\/send-report$/, 'Gửi báo cáo cho khách'], [/^\/api\/clients\/\d+$/, 'Sửa khách hàng'], [/^\/api\/clients$/, 'Thêm khách hàng'],
-  [/^\/api\/agency/, 'Sửa thương hiệu / email'], [/^\/api\/backup\/restore$/, 'KHÔI PHỤC dữ liệu'], [/^\/api\/backup\/run$/, 'Sao lưu'], [/^\/api\/backup/, 'Cài đặt sao lưu'],
+  [/^\/api\/mcc\/\d+\/project$/, 'Tạo dự án từ tài khoản MCC'], [/^\/api\/mcc\/refresh$/, 'Quét tài khoản MCC'], [/^\/api\/agency/, 'Sửa thương hiệu / email'], [/^\/api\/backup\/restore$/, 'KHÔI PHỤC dữ liệu'], [/^\/api\/backup\/run$/, 'Sao lưu'], [/^\/api\/backup/, 'Cài đặt sao lưu'],
   [/^\/api\/portal\/\d+\/approve\/\d+$/, 'Khách duyệt đề xuất'], [/^\/api\/portal\/\d+\/reject\/\d+$/, 'Khách từ chối đề xuất'], [/^\/api\/portal\/\d+\/request$/, 'Khách gửi yêu cầu'],
   [/^\/api\/audits\/\d+\/delete$/, 'Xoá báo cáo audit'], [/^\/api\/audits$/, 'Tạo báo cáo audit khách tiềm năng'],
   [/^\/api\/tasks\/config$/, 'Cài đặt giao việc'], [/^\/api\/tasks\/\d+\/delete$/, 'Xoá / huỷ việc'], [/^\/api\/tasks\/\d+$/, 'Cập nhật việc'], [/^\/api\/tasks$/, 'Giao việc'],

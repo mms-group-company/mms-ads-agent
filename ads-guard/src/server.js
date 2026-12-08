@@ -24,6 +24,7 @@ import { makeAudits } from './audit.js';
 import { makeBackup } from './backup.js';
 import { makeTeam } from './team.js';
 import { makeExec } from './exec.js';
+import { makeMcc } from './mcc.js';
 import { sendMail } from './mailer.js';
 import { can } from './roles.js';
 import { publicBaseUrl } from './auth.js';
@@ -50,7 +51,7 @@ const file = (f) => {
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
@@ -82,6 +83,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     sendMail: (c, m) => (c.user && c.pass ? sendMail(c, m) : Promise.reject(new Error('Chưa cài email gửi (SMTP)'))), smtp: smtpOf,
     notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : Promise.reject(new Error('Chưa kết nối Telegram cho agency'))) });
   if (background && !monitorFetch) exec.start();
+  // 🏢 Quản lý cả MCC
+  const mcc = makeMcc({ rootDb: db, rootSettings, clients, root, auth,
+    notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : null) });
+  if (background && !monitorFetch) mcc.start();
 
   // 12. Bán phần mềm: tự đăng ký, dùng thử, gói, thanh toán VNPay / MoMo / chuyển khoản
   const saas = makeSaas({ rootDb: db, rootSettings, clients, auth, notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : null) });
@@ -147,10 +152,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       <a href="/clients" id="agClients" style="color:#9cc0ff">${others ? '⇄ Đổi khách hàng / Báo cáo' : '+ Quản lý nhiều khách hàng'}</a>
       <span id="agMe" style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap"></span></div>`;
     const script = `<script>(function(){var B=window.BASE=${B};if(!B)return;var f=window.fetch;
-      var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency|backup|me|users|audit|tasks|billing|status|portal|audits|exec|time)(\\/|\\?|$)/.test(u)?B+u:u};
+      var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency|backup|me|users|audit|tasks|billing|status|portal|audits|exec|time|mcc)(\\/|\\?|$)/.test(u)?B+u:u};
       window.fetch=function(u,o){return f.call(this,fix(u),o)};
       document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a)return;var h=a.getAttribute('href');
-        if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|team|tasks|billing|status|portal|audits?|exec|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
+        if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|team|tasks|billing|status|portal|audits?|exec|mcc|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
     return String(html).replace('<head>', () => '<head>' + script).replace('<body>', () => '<body>' + bar).replace('</body>', () => ME_SCRIPT + '</body>');
   }
 
@@ -192,6 +197,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (await benchmark.handle(req, res, raw)) return;
       if (await checkup.handle(req, res, raw, pages)) return;
       if (await exec.handle(req, res, raw, pages)) return;
+      if (await mcc.handle(req, res, raw, pages)) return;
       if (await portal.handle(req, res, raw, pages)) return;
       if (await audits.handle(req, res, raw, pages)) return;
       if (await agency.handle(req, res, raw)) return;
@@ -212,7 +218,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       console.error(e);
       if (!res.headersSent) return json(res, 400, { error: 'bad request' });
     }
-  }), { clients, root, agency, backup, team, auth, tasks, billing, benchmark, checkup, portal, audits, exec, saas });
+  }), { clients, root, agency, backup, team, auth, tasks, billing, benchmark, checkup, portal, audits, exec, saas, mcc });
 
   async function handleSaasPublic(req, res, raw) {
     const p = raw.pathname, q = Object.fromEntries(raw.searchParams);
@@ -630,6 +636,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/negatives') return json(res, 200, await ap.negatives());
             if (p === '/adgroups') return json(res, 200, ap.adGroups());
             if (p === '/diagnostics') return json(res, 200, await ap.diagnostics({ refresh: q.get('refresh') === '1' }));
+            if (p === '/recs') return json(res, 200, await ap.recommendations({ refresh: q.get('refresh') === '1' }));
+            if (p === '/experiments') return json(res, 200, ap.experiments());
           } else if (req.method === 'POST') {
             if (p === '/settings') return json(res, 200, { ok: true, cfg: ap.save(await b()), status: ap.status() });
             if (p === '/sync') { const r = await ap.tick({ force: true }); return json(res, 200, { ok: true, result: r, status: ap.status() }); }
@@ -639,6 +647,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/ideas') return json(res, 200, await ap.ideas(await b()));
             if (p === '/ideas/add') return json(res, 200, await ap.addIdeas(await b()));
             if (p === '/cm') return json(res, 200, await ap.customerMatch({ force: true }));
+            if (p === '/recs/apply' || p === '/recs/dismiss') return json(res, 200, await ap.recAction(String((await b()).rn || ''), p.endsWith('apply') ? 'apply' : 'dismiss'));
+            if (p === '/experiments') return json(res, 200, await ap.createExperiment(await b()));
+            const em = /^\/experiments\/(\d+)\/(promote|end|refresh)$/.exec(p);
+            if (em) return json(res, 200, await ap.expAction(em[1], em[2]));
             const rw = /^\/assets\/(\d+)\/rewrite$/.exec(p);
             if (rw) return json(res, 200, { ok: true, draft: await ap.aiRewrite(rw[1]), message: 'AI đã viết bộ mới — xem và đẩy lên ở Tối ưu → Mẫu quảng cáo AI (tạo ở trạng thái TẠM DỪNG).' });
           }

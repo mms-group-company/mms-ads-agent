@@ -122,6 +122,8 @@
     <button data-t="neg">🚫 Phủ định chung</button>
     <button data-t="ideas">💡 Gợi ý từ khóa</button>
     <button data-t="diag">🩺 Chẩn đoán chuyển đổi</button>
+    <button data-t="recs">🧠 Gợi ý của Google</button>
+    <button data-t="exp">🧪 Thử nghiệm chiến dịch</button>
     <button data-t="data">🔐 Khớp khách hàng</button>
   </div>
 
@@ -166,6 +168,30 @@
     <div class="note">Vì sao số chuyển đổi trên Google Ads khác số khách thật? Google có nhận được chuyển đổi Ads Guard gửi lên không? Mục này đối chiếu cả hai phía và chỉ ra chỗ cần sửa.</div>
     <div class="row" style="margin-top:8px"><button id="dgRefresh">🔄 Hỏi lại Google</button></div>
     <div id="dgOut" style="margin-top:10px"><div class="empty">Đang tải…</div></div>
+  </section>
+
+
+  <section class="tab card" id="t-recs" hidden>
+    <h2>🧠 Gợi ý của Google — đã lọc</h2>
+    <div class="note">Google hay gợi ý tăng ngân sách, đổi sang đối sánh rộng, bật mạng Hiển thị… — nhiều gợi ý chỉ làm <b>tiêu thêm tiền</b>. Ads Guard xét từng gợi ý theo số liệu thật của dự án (CPA từng chiến dịch, đo chuyển đổi có chuẩn không) rồi chia: <span class="badge b-green">Nên làm</span> <span class="badge b-amber">Cân nhắc</span> <span class="badge b-red">Không nên</span>.</div>
+    <div class="row" style="margin-top:8px"><button id="recRefresh">🔄 Tải lại từ Google</button><label class="small"><input type="checkbox" id="recHideSkip"> Ẩn gợi ý "Không nên"</label></div>
+    <div id="recOut" style="margin-top:10px"><div class="empty">Đang tải…</div></div>
+  </section>
+
+  <section class="tab card" id="t-exp" hidden>
+    <h2>🧪 Thử nghiệm chiến dịch (chính chủ Google)</h2>
+    <div class="note">Google tạo bản sao của chiến dịch, chia lượt hiển thị (mặc định 50/50) giữa bản gốc và bản thử. Hai bên chạy cùng lúc nên so sánh công bằng. Hệ thống theo dõi và <b>báo Telegram khi có bên thắng</b> (cần ≥ 14 ngày, ≥ 100 click mỗi bên, độ tin cậy ≥ 95%). Bấm "Áp dụng bản thử" để đưa thay đổi vào chiến dịch gốc.</div>
+    <div class="rule" style="margin-top:12px">
+      <div class="head"><h3>Tạo thử nghiệm mới</h3></div>
+      <div class="row">Chiến dịch <select id="exCamp"></select></div>
+      <div class="row" style="margin-top:6px">Thử thay đổi <select id="exType"><option value="bidding">Cách đặt giá thầu</option><option value="url">Trang đích</option></select></div>
+      <div class="row" id="exBid" style="margin-top:6px"><select id="exStrat"><option value="tcpa">Tối đa hoá chuyển đổi, CPA mục tiêu (₫)</option><option value="maxclicks">Tối đa hoá lượt click, trần giá click (₫)</option><option value="troas">Tối đa hoá giá trị, ROAS mục tiêu (vd 3 = 300%)</option></select><input type="number" id="exVal" min="0" step="any" placeholder="Giá trị"></div>
+      <div class="row" id="exUrl" style="margin-top:6px" hidden><input class="text" id="exUrlV" placeholder="https://… trang đích mới"></div>
+      <div class="row" style="margin-top:6px">Phần trăm lượt hiển thị cho bản thử <select id="exSplit"><option>50</option><option>30</option><option>20</option></select>%</div>
+      <div class="row" style="margin-top:8px"><button class="primary" id="exCreate">🧪 Bắt đầu thử nghiệm</button></div>
+      <div class="muted small" id="exHint"></div>
+    </div>
+    <div id="exOut" style="margin-top:12px"></div>
   </section>
 
   <section class="tab card" id="t-data" hidden>
@@ -215,7 +241,7 @@ const loaded = {};
 function tab(t) {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.id !== 't-' + t; });
-  if (!loaded[t]) { loaded[t] = true; ({ qs: loadQs, assets: loadAssets, neg: loadNeg, ideas: () => {}, diag: () => loadDiag(false), data: renderData })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ qs: loadQs, assets: loadAssets, neg: loadNeg, ideas: () => {}, diag: () => loadDiag(false), data: renderData, recs: () => loadRecs(false), exp: loadExp })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
   history.replaceState(null, '', '#' + t);
 }
 $('#tabs').addEventListener('click', (e) => { if (e.target.dataset.t) tab(e.target.dataset.t); });
@@ -326,6 +352,70 @@ async function loadDiag(refresh) {
 }
 $('#dgRefresh').addEventListener('click', (e) => busy(e.target, () => loadDiag(true)));
 
+
+const VD = { do: ['b-green', 'Nên làm'], consider: ['b-amber', 'Cân nhắc'], skip: ['b-red', 'Không nên'] };
+let RECS = null;
+async function loadRecs(refresh) {
+  RECS = await api('/api/adsplus/recs' + (refresh ? '?refresh=1' : ''));
+  renderRecs();
+}
+function renderRecs() {
+  const c = RECS.counts, hide = $('#recHideSkip').checked;
+  const imp = (i) => { const x = i.impact || {}; const a = [];
+    if (x.conv) a.push(`${x.conv > 0 ? '+' : ''}${Math.round(x.conv * 10) / 10} chuyển đổi/tuần`); if (x.clicks) a.push(`${x.clicks > 0 ? '+' : ''}${num(x.clicks)} click`); if (x.cost) a.push(`${x.cost > 0 ? '+' : ''}${money(x.cost)} chi phí`);
+    return a.length ? `<div class="small muted">Google ước tính: ${a.join(' · ')}</div>` : ''; };
+  $('#recOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Nên làm</div><div class="v up">${c.do}</div></div><div class="kpi"><div class="l">Cân nhắc</div><div class="v">${c.consider}</div></div><div class="kpi"><div class="l">Không nên (chỉ tốn tiền)</div><div class="v down">${c.skip}</div></div></div>`
+    + (RECS.items.filter((i) => !hide || i.verdict !== 'skip').map((i, n) => `<div class="prop"><div class="row" style="justify-content:space-between"><div><span class="badge ${VD[i.verdict][0]}">${VD[i.verdict][1]}</span> <b>${esc(i.name)}</b>${i.keyword ? ` "<b>${esc(i.keyword.text)}</b>"` : ''}${i.campaign_name ? ` <span class="muted small">· ${esc(i.campaign_name)}</span>` : ''}</div>
+      <div class="row"><button class="sm ${i.verdict === 'do' ? 'ok' : ''}" data-ra="${n}">✓ Áp dụng</button><button class="sm" data-rd="${n}">Bỏ qua</button></div></div>
+      ${i.budget ? `<div class="small">Ngân sách ngày: ${money(i.budget.cur)} → <b>${money(i.budget.rec)}</b></div>` : ''}<div class="small">${esc(i.why)}</div>${imp(i)}</div>`).join('') || '<div class="empty">Google không có gợi ý nào cho dự án này.</div>')
+    + `<div class="muted small" style="margin-top:6px">Lấy từ Google lúc ${dt(RECS.at)}</div>`;
+}
+$('#recHideSkip').addEventListener('change', () => RECS && renderRecs());
+$('#recRefresh').addEventListener('click', (e) => busy(e.target, () => loadRecs(true)));
+$('#recOut').addEventListener('click', (e) => { const a = e.target.dataset.ra, d = e.target.dataset.rd; if (a == null && d == null) return;
+  const it = RECS.items[Number(a ?? d)];
+  busy(e.target, async () => {
+    if (a != null && !confirm(it.verdict === 'skip' ? `Ads Guard KHÔNG khuyên làm gợi ý này:\n${it.why}\n\nVẫn áp dụng trên Google Ads?` : `Áp dụng "${it.name}" trên Google Ads?`)) return;
+    const r = await api('/api/adsplus/recs/' + (a != null ? 'apply' : 'dismiss'), { rn: it.rn }); toast(r.message); await loadRecs(false);
+  }); });
+
+const STRAT = { tcpa: 'CPA mục tiêu', maxclicks: 'Tối đa click, trần', troas: 'ROAS mục tiêu' };
+const EXS = { SCHEDULED: ['b-blue', 'Đã lên lịch'], INITIATED: ['b-blue', 'Đang khởi tạo'], ENABLED: ['b-green', 'Đang chạy'], SETUP: ['b-muted', 'Bản nháp'], ENDED: ['b-muted', 'Đã kết thúc'], PROMOTED: ['b-green', 'Đã áp dụng'], REMOVED: ['b-muted', 'Đã xoá'], HALTED: ['b-red', 'Bị dừng'] };
+let EX = null;
+async function loadExp() {
+  EX = await api('/api/adsplus/experiments');
+  $('#exCamp').innerHTML = EX.campaigns.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} — ${money(c.cost)}/30n, CPA ${c.cpa ? money(c.cpa) : '–'}</option>`).join('') || '<option value="">Chưa có chiến dịch Tìm kiếm</option>';
+  showHint();
+  $('#exOut').innerHTML = !EX.items.length ? '<div class="empty">Chưa có thử nghiệm nào.</div>' : EX.items.map((x) => {
+    const v = x.verdict || {}, st = EXS[x.status] || ['b-muted', x.status], live = !['ENDED', 'PROMOTED', 'REMOVED', 'HALTED'].includes(x.status);
+    const what = x.change.type === 'url' ? `Trang đích → ${esc(x.change.url)}` : `Giá thầu → ${STRAT[x.change.strategy]} ${x.change.strategy === 'troas' ? x.change.value : money(x.change.value)}`;
+    const arm = (a, l) => a ? `<tr><td>${l}</td><td class="num">${num(a.clicks)}</td><td class="num">${num(a.conv)}</td><td class="num">${(a.cvr * 100).toFixed(1)}%</td><td class="num">${a.cpa ? money(a.cpa) : '–'}</td><td class="num">${money(a.cost)}</td></tr>` : '';
+    return `<div class="rule"><div class="head"><div><b>${esc(x.name)}</b> <span class="badge ${st[0]}">${st[1]}</span><div class="small muted">${esc(x.campaign_name)} · ${what} · ${x.change.split}% cho bản thử</div></div>
+      <div class="row">${live ? `<button class="sm" data-ex="${x.id}" data-a="refresh">🔄</button>${v.state === 'winner' && v.winner === 'trial' ? `<button class="sm ok" data-ex="${x.id}" data-a="promote">✓ Áp dụng bản thử</button>` : ''}<button class="sm" data-ex="${x.id}" data-a="end">⏹ Kết thúc</button>` : ''}</div></div>
+      ${v.text ? `<div class="lvl ${v.state === 'winner' ? 'ok' : v.state === 'nodiff' ? 'warn' : 'info'}">${esc(v.text)}</div>` : '<div class="muted small">Chưa có số liệu — Google cần vài giờ để bắt đầu.</div>'}
+      ${v.control ? `<div class="tbl"><table><tr><th></th><th class="num">Click</th><th class="num">Chuyển đổi</th><th class="num">Tỷ lệ CĐ</th><th class="num">CPA</th><th class="num">Chi phí</th></tr>${arm(v.control, 'Bản gốc')}${arm(v.trial, 'Bản thử')}</table></div><div class="muted small">${v.days} ngày · p = ${v.p}</div>` : ''}
+      ${x.error ? `<div class="lvl warn">Lỗi lần kiểm tra gần nhất: ${esc(x.error)}</div>` : ''}</div>`;
+  }).join('');
+}
+function showHint() {
+  const t = $('#exType').value; $('#exBid').hidden = t !== 'bidding'; $('#exUrl').hidden = t !== 'url';
+  const c = EX?.campaigns.find((x) => x.id === $('#exCamp').value);
+  $('#exHint').textContent = !c ? '' : t === 'bidding' ? (c.conv < 15 ? `⚠️ Chiến dịch mới có ${num(c.conv)} chuyển đổi/30 ngày — giá thầu tự động cần ≥ 15 để học ổn định.` : c.cpa ? `Gợi ý: CPA mục tiêu bằng CPA hiện tại (${money(c.cpa)}) để so sánh công bằng.` : '')
+    : 'Mọi quảng cáo trong bản thử sẽ dẫn về trang đích mới; bản gốc giữ nguyên.';
+}
+['#exType', '#exCamp', '#exStrat'].forEach((s) => $(s).addEventListener('change', showHint));
+$('#exCreate').addEventListener('click', (e) => busy(e.target, async () => {
+  const b = { campaign_id: $('#exCamp').value, type: $('#exType').value, strategy: $('#exStrat').value, value: Number($('#exVal').value), url: $('#exUrlV').value.trim(), split: Number($('#exSplit').value) };
+  if (!confirm(`Tạo thử nghiệm trên Google Ads? ${b.split}% lượt hiển thị của chiến dịch sẽ chuyển sang bản thử, tổng ngân sách không đổi.`)) return;
+  const r = await api('/api/adsplus/experiments', b); toast(r.message); await loadExp();
+}));
+$('#exOut').addEventListener('click', (e) => { const id = e.target.dataset.ex, a = e.target.dataset.a; if (!id) return;
+  busy(e.target, async () => {
+    if (a === 'promote' && !confirm('Áp dụng thay đổi của bản thử vào chiến dịch gốc và kết thúc thử nghiệm?')) return;
+    if (a === 'end' && !confirm('Kết thúc thử nghiệm? Chiến dịch gốc nhận lại 100% lượt hiển thị, thay đổi của bản thử KHÔNG được áp dụng.')) return;
+    const r = await api(`/api/adsplus/experiments/${id}/${a}`, {}); toast(r.message); await loadExp();
+  }); });
+
 function renderData() {
   const c = S.cfg, t = S.tracking || {};
   $('#cEcl').checked = !!c.ecl; $('#cCm').checked = !!c.cm; $('#cCmEx').checked = !!c.cmExclude;
@@ -345,7 +435,7 @@ $('#syncNow').addEventListener('click', (e) => busy(e.target, async () => { cons
   toast(r.result.skipped ? 'Cần kết nối Google Ads API.' : `Đã lấy ${num(r.result.qs || 0)} từ khóa, ${num(r.result.assets || 0)} tiêu đề / mô tả.`);
   for (const k of Object.keys(loaded)) loaded[k] = false; tab(location.hash.slice(1) || 'qs'); }));
 
-loadStatus().then(() => tab(['qs', 'assets', 'neg', 'ideas', 'diag', 'data'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'qs')).catch((e) => { if (e.message !== 'login') toast(e.message); });
+loadStatus().then(() => tab(['qs', 'assets', 'neg', 'ideas', 'diag', 'recs', 'exp', 'data'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'qs')).catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>
 </body>
 </html>

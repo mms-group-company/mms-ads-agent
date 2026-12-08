@@ -930,3 +930,122 @@ export async function uploadCustomerMatch(listRn, people) {
   await gfetch(`${ADS_ROOT()}/${rn}:run`, {}, adsHeaders());
   return { sent: ops.length, job: rn };
 }
+
+// ================= 🚀 Nhóm 3: MCC, gợi ý của Google, thử nghiệm chiến dịch =================
+const quoteGaql = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+
+// 8. Sức khỏe từng tài khoản trong MCC (cả tài khoản bị tạm ngưng / huỷ)
+export async function listMccClients() {
+  const j = await gfetch(`${ADS_ROOT()}/customers:listAccessibleCustomers`, undefined, { 'developer-token': config.ads.developerToken });
+  const ids = (j.resourceNames || []).map((r) => r.split('/')[1]);
+  const seen = new Map();
+  for (const id of ids.slice(0, 30)) {
+    let info;
+    try { [info] = await adsQuery('SELECT customer.id, customer.descriptive_name, customer.manager, customer.status, customer.currency_code FROM customer LIMIT 1', { customerId: id, loginCustomerId: id }); } catch { continue; }
+    const c = info?.customer; if (!c) continue;
+    if (!c.manager) { if (!seen.has(id)) seen.set(id, { id, name: c.descriptiveName || id, login: id, via: '', status: c.status || 'ENABLED', currency: c.currencyCode }); continue; }
+    const kids = await adsQuery(`SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status, customer_client.currency_code
+      FROM customer_client WHERE customer_client.level <= 3 AND customer_client.manager = FALSE`, { customerId: id, loginCustomerId: id }).catch(() => []);
+    for (const k of kids) { const cc = k.customerClient, cid = String(cc.id);
+      if (!seen.has(cid)) seen.set(cid, { id: cid, name: cc.descriptiveName || cid, login: id, via: c.descriptiveName || id, status: cc.status || 'ENABLED', currency: cc.currencyCode }); }
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+export async function fetchAccountHealth(acc) {
+  const o = { customerId: acc.id, loginCustomerId: acc.login };
+  const daily = await adsQuery(`SELECT segments.date, metrics.cost_micros, metrics.conversions, metrics.clicks FROM customer WHERE segments.date DURING LAST_7_DAYS`, o);
+  const camps = await adsQuery(`SELECT campaign.id, campaign_budget.amount_micros, campaign_budget.explicitly_shared, campaign_budget.id FROM campaign
+    WHERE campaign.status = 'ENABLED' AND campaign.serving_status = 'SERVING'`, o).catch(() => []);
+  const budgets = new Map(); for (const c of camps) if (c.campaignBudget) budgets.set(String(c.campaignBudget.id), micros(c.campaignBudget.amountMicros));
+  const dis = await adsQuery(`SELECT ad_group_ad.ad.id FROM ad_group_ad WHERE ad_group_ad.policy_summary.approval_status = 'DISAPPROVED'
+    AND ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`, o).catch(() => []);
+  const ab = await adsQuery(`SELECT account_budget.status, account_budget.approved_spending_limit_micros, account_budget.approved_spending_limit_type,
+    account_budget.amount_served_micros, account_budget.approved_end_date_time, account_budget.approved_end_time_type FROM account_budget WHERE account_budget.status = 'APPROVED'`, o).catch(() => []);
+  const days = daily.map((r) => ({ date: r.segments.date, cost: micros(r.metrics.costMicros), conv: Number(r.metrics.conversions || 0), clicks: Number(r.metrics.clicks || 0) })).sort((a, b) => a.date.localeCompare(b.date));
+  const b = ab.map((r) => r.accountBudget).find((x) => x) || null;
+  return { days, campaigns: camps.length, dailyBudget: [...budgets.values()].reduce((s, v) => s + v, 0), disapproved: dis.length,
+    accountBudget: b ? { limit: b.approvedSpendingLimitType === 'INFINITE' ? null : micros(b.approvedSpendingLimitMicros), served: micros(b.amountServedMicros),
+      end: b.approvedEndTimeType === 'FOREVER' ? null : (b.approvedEndDateTime || null) } : null };
+}
+
+// 9. Gợi ý của Google (Recommendations)
+export async function fetchRecommendations() {
+  const base = 'recommendation.resource_name, recommendation.type, recommendation.campaign, recommendation.ad_group';
+  const rich = `${base}, recommendation.impact.base_metrics.cost_micros, recommendation.impact.potential_metrics.cost_micros,
+    recommendation.impact.base_metrics.conversions, recommendation.impact.potential_metrics.conversions, recommendation.impact.base_metrics.clicks,
+    recommendation.impact.potential_metrics.clicks, recommendation.campaign_budget_recommendation.current_budget_amount_micros,
+    recommendation.campaign_budget_recommendation.recommended_budget_amount_micros, recommendation.keyword_recommendation.keyword.text,
+    recommendation.keyword_recommendation.keyword.match_type`;
+  let rows;
+  try { rows = await adsQuery(`SELECT ${rich} FROM recommendation WHERE recommendation.dismissed = FALSE`); }
+  catch { rows = await adsQuery(`SELECT ${base} FROM recommendation WHERE recommendation.dismissed = FALSE`); }
+  return rows.filter((r) => !r.recommendation.campaign || inScope(r.recommendation.campaign)).map((r) => { const x = r.recommendation, im = x.impact || {}, bm = im.baseMetrics || {}, pm = im.potentialMetrics || {};
+    const cb = x.campaignBudgetRecommendation, kw = x.keywordRecommendation?.keyword;
+    return { rn: x.resourceName, type: x.type, campaign_id: String(x.campaign || '').split('/').pop(), ad_group_id: String(x.adGroup || '').split('/').pop(),
+      impact: { cost: micros(pm.costMicros) - micros(bm.costMicros), conv: Number(pm.conversions || 0) - Number(bm.conversions || 0), clicks: Number(pm.clicks || 0) - Number(bm.clicks || 0) },
+      budget: cb ? { cur: micros(cb.currentBudgetAmountMicros), rec: micros(cb.recommendedBudgetAmountMicros) } : null,
+      keyword: kw ? { text: kw.text, match: kw.matchType } : null }; });
+}
+export async function applyRecommendation(rn) {
+  const j = await gfetch(`${adsBase()}/recommendations:apply`, { operations: [{ resourceName: rn }], partialFailure: true }, adsHeaders());
+  const err = j.partialFailureError?.message; if (err) throw new Error(err);
+  return { ok: true };
+}
+export async function dismissRecommendation(rn) {
+  await gfetch(`${adsBase()}/recommendations:dismiss`, { operations: [{ resourceName: rn }], partialFailure: true }, adsHeaders());
+  return { ok: true };
+}
+
+// 10. Thử nghiệm chiến dịch của Google (Experiments): chia 50/50 lượt xem giữa chiến dịch gốc và bản thử
+export async function createCampaignExperiment({ name, campaignId, split = 50 }) {
+  const cid = config.ads.customerId, camp = `customers/${cid}/campaigns/${Number(campaignId)}`;
+  const e = await gfetch(`${adsBase()}/experiments:mutate`, { operations: [{ create: { name, suffix: '[thử nghiệm]', type: 'SEARCH_CUSTOM', status: 'SETUP' } }] }, adsHeaders());
+  const rn = e.results?.[0]?.resourceName; if (!rn) throw new Error('Google không tạo được thử nghiệm');
+  await gfetch(`${adsBase()}/experimentArms:mutate`, { operations: [
+    { create: { experiment: rn, name: 'Gốc', control: true, trafficSplit: 100 - split, campaigns: [camp] } },
+    { create: { experiment: rn, name: 'Bản thử', control: false, trafficSplit: split } }] }, adsHeaders());
+  const arm = (await adsQuery(`SELECT experiment_arm.in_design_campaigns FROM experiment_arm WHERE experiment_arm.experiment = ${quoteGaql(rn)} AND experiment_arm.control = FALSE`))[0];
+  const draft = arm?.experimentArm?.inDesignCampaigns?.[0];
+  if (!draft) throw new Error('Google chưa tạo bản nháp của chiến dịch thử nghiệm');
+  return { rn, draft };
+}
+// Đổi cách đặt giá thầu của bản nháp
+export async function setDraftBidding(draftRn, { strategy, value }) {
+  const v = Math.round(Number(value || 0) * 1e6);
+  const spec = { tcpa: [{ maximizeConversions: { targetCpaMicros: v } }, 'maximize_conversions.target_cpa_micros'],
+    maxclicks: [{ targetSpend: { cpcBidCeilingMicros: v } }, 'target_spend.cpc_bid_ceiling_micros'],
+    troas: [{ maximizeConversionValue: { targetRoas: Number(value) } }, 'maximize_conversion_value.target_roas'] }[strategy];
+  if (!spec) throw new Error('Cách đặt giá thầu không hợp lệ');
+  await gfetch(`${adsBase()}/campaigns:mutate`, { operations: [{ update: { resourceName: draftRn, ...spec[0] }, updateMask: spec[1] }] }, adsHeaders());
+}
+// Đổi trang đích của mọi quảng cáo trong bản nháp
+export async function setDraftFinalUrl(draftRn, url) {
+  const ads = await adsQuery(`SELECT ad_group_ad.ad.resource_name FROM ad_group_ad WHERE campaign.resource_name = ${quoteGaql(draftRn)} AND ad_group_ad.status != 'REMOVED'`);
+  const ops = ads.map((r) => ({ update: { resourceName: r.adGroupAd.ad.resourceName, finalUrls: [url] }, updateMask: 'final_urls' }));
+  if (!ops.length) throw new Error('Bản nháp không có quảng cáo nào để đổi trang đích');
+  await gfetch(`${adsBase()}/ads:mutate`, { operations: ops, partialFailure: true }, adsHeaders());
+  return ops.length;
+}
+export const scheduleExperiment = (rn) => gfetch(`${ADS_ROOT()}/${rn}:scheduleExperiment`, {}, adsHeaders());
+export const endExperiment = (rn) => gfetch(`${ADS_ROOT()}/${rn}:endExperiment`, {}, adsHeaders());
+export const promoteExperiment = (rn) => gfetch(`${ADS_ROOT()}/${rn}:promoteExperiment`, {}, adsHeaders());
+export async function removeExperiment(rn) { await gfetch(`${adsBase()}/experiments:mutate`, { operations: [{ remove: rn }] }, adsHeaders()); }
+// Tình trạng + số liệu 2 nhánh từ ngày bắt đầu
+export async function fetchExperiment(rn) {
+  const ex = (await adsQuery(`SELECT experiment.status, experiment.start_date, experiment.end_date FROM experiment WHERE experiment.resource_name = ${quoteGaql(rn)}`))[0]?.experiment;
+  if (!ex) return null;
+  const arms = await adsQuery(`SELECT experiment_arm.control, experiment_arm.campaigns, experiment_arm.traffic_split FROM experiment_arm WHERE experiment_arm.experiment = ${quoteGaql(rn)}`);
+  const out = { status: ex.status, start: ex.startDate || null, end: ex.endDate || null, arms: [] };
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  for (const a of arms) {
+    const camp = a.experimentArm.campaigns?.[0] || '';
+    let m = { impressions: 0, clicks: 0, cost: 0, conv: 0 };
+    if (camp && out.start && out.start <= today) {
+      const rows = await adsQuery(`SELECT metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign
+        WHERE campaign.resource_name = ${quoteGaql(camp)} AND segments.date BETWEEN '${out.start}' AND '${today}'`).catch(() => []);
+      for (const r of rows) { m.impressions += Number(r.metrics.impressions || 0); m.clicks += Number(r.metrics.clicks || 0); m.cost += micros(r.metrics.costMicros); m.conv += Number(r.metrics.conversions || 0); }
+    }
+    out.arms.push({ control: !!a.experimentArm.control, campaign: camp, campaign_id: camp.split('/').pop(), split: Number(a.experimentArm.trafficSplit || 0), ...m });
+  }
+  return out;
+}

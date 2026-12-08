@@ -34,6 +34,28 @@ export const NEG_PRESETS = {
 const LEAD_CATS = new Set(['SUBMIT_LEAD_FORM', 'CONTACT', 'PHONE_CALL_LEAD', 'IMPORTED_LEAD', 'QUALIFIED_LEAD', 'CONVERTED_LEAD', 'BOOK_APPOINTMENT', 'REQUEST_QUOTE', 'SIGNUP', 'GET_DIRECTIONS', 'OUTBOUND_CLICK']);
 const WEAK_CATS = new Set(['PAGE_VIEW', 'ENGAGEMENT', 'DEFAULT', 'OUTBOUND_CLICK', 'GET_DIRECTIONS', 'STORE_VISIT']);
 
+
+// Gợi ý của Google: nhóm theo tác động tới chi tiêu
+const REC_SPEND = new Set(['CAMPAIGN_BUDGET', 'FORECASTING_CAMPAIGN_BUDGET', 'MARGINAL_ROI_CAMPAIGN_BUDGET', 'RAISE_TARGET_CPA', 'RAISE_TARGET_CPA_BID_TOO_LOW', 'LOWER_TARGET_ROAS', 'SET_TARGET_CPA', 'SET_TARGET_ROAS']);
+const REC_REACH = new Set(['USE_BROAD_MATCH_KEYWORD', 'KEYWORD_MATCH_TYPE', 'DISPLAY_EXPANSION_OPT_IN', 'SEARCH_PARTNERS_OPT_IN', 'PERFORMANCE_MAX_OPT_IN', 'MAXIMIZE_CLICKS_OPT_IN',
+  'ENHANCED_CPC_OPT_IN', 'OPTIMIZE_AD_ROTATION', 'UPGRADE_SMART_SHOPPING_CAMPAIGN_TO_PERFORMANCE_MAX', 'UPGRADE_LOCAL_CAMPAIGN_TO_PERFORMANCE_MAX', 'DYNAMIC_IMAGE_EXTENSION_OPT_IN', 'PERFORMANCE_MAX_FINAL_URL_OPT_IN']);
+const REC_SMART = new Set(['MAXIMIZE_CONVERSIONS_OPT_IN', 'TARGET_CPA_OPT_IN', 'MAXIMIZE_CONVERSION_VALUE_OPT_IN', 'TARGET_ROAS_OPT_IN']);
+const REC_DO = new Set(['TEXT_AD', 'RESPONSIVE_SEARCH_AD', 'RESPONSIVE_SEARCH_AD_ASSET', 'RESPONSIVE_SEARCH_AD_IMPROVE_AD_STRENGTH', 'SITELINK_ASSET', 'CALLOUT_ASSET', 'CALL_ASSET',
+  'SITELINK_EXTENSION', 'CALLOUT_EXTENSION', 'CALL_EXTENSION', 'LEAD_FORM_ASSET', 'IMPROVE_GOOGLE_TAG_COVERAGE', 'UPGRADE_CONVERSION_TRACKING', 'MOVE_UNUSED_BUDGET']);
+export const REC_LABEL = { CAMPAIGN_BUDGET: 'Tăng ngân sách chiến dịch', FORECASTING_CAMPAIGN_BUDGET: 'Tăng ngân sách (dự báo mùa vụ)', MARGINAL_ROI_CAMPAIGN_BUDGET: 'Tăng ngân sách',
+  RAISE_TARGET_CPA: 'Nâng CPA mục tiêu', RAISE_TARGET_CPA_BID_TOO_LOW: 'Nâng CPA mục tiêu (đang quá thấp)', LOWER_TARGET_ROAS: 'Hạ ROAS mục tiêu', SET_TARGET_CPA: 'Đặt CPA mục tiêu', SET_TARGET_ROAS: 'Đặt ROAS mục tiêu',
+  USE_BROAD_MATCH_KEYWORD: 'Dùng từ khóa đối sánh rộng', KEYWORD_MATCH_TYPE: 'Đổi kiểu khớp từ khóa', DISPLAY_EXPANSION_OPT_IN: 'Mở rộng sang mạng Hiển thị', SEARCH_PARTNERS_OPT_IN: 'Bật đối tác tìm kiếm',
+  PERFORMANCE_MAX_OPT_IN: 'Tạo chiến dịch Performance Max', MAXIMIZE_CLICKS_OPT_IN: 'Chuyển sang Tối đa hoá lượt click', ENHANCED_CPC_OPT_IN: 'Bật CPC nâng cao', OPTIMIZE_AD_ROTATION: 'Tối ưu xoay vòng quảng cáo',
+  MAXIMIZE_CONVERSIONS_OPT_IN: 'Chuyển sang Tối đa hoá chuyển đổi', TARGET_CPA_OPT_IN: 'Dùng CPA mục tiêu', MAXIMIZE_CONVERSION_VALUE_OPT_IN: 'Tối đa hoá giá trị chuyển đổi', TARGET_ROAS_OPT_IN: 'Dùng ROAS mục tiêu',
+  KEYWORD: 'Thêm từ khóa', TEXT_AD: 'Thêm quảng cáo', RESPONSIVE_SEARCH_AD: 'Thêm quảng cáo thích ứng', RESPONSIVE_SEARCH_AD_ASSET: 'Thêm tiêu đề / mô tả', RESPONSIVE_SEARCH_AD_IMPROVE_AD_STRENGTH: 'Cải thiện độ mạnh quảng cáo',
+  SITELINK_ASSET: 'Thêm đường liên kết trang web', CALLOUT_ASSET: 'Thêm chú thích', CALL_ASSET: 'Thêm số điện thoại', SITELINK_EXTENSION: 'Thêm đường liên kết trang web', CALLOUT_EXTENSION: 'Thêm chú thích',
+  CALL_EXTENSION: 'Thêm số điện thoại', LEAD_FORM_ASSET: 'Thêm biểu mẫu khách hàng tiềm năng', MOVE_UNUSED_BUDGET: 'Chuyển ngân sách chưa dùng', IMPROVE_GOOGLE_TAG_COVERAGE: 'Gắn thẻ Google lên thêm trang' };
+// Hàm phân phối chuẩn (cho kiểm định A/B)
+export function normCdf(x) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2);
+  return 0.5 * (1 + Math.sign(x) * y);
+}
+
 export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = () => '', api = g, now = () => Date.now() }) {
   db.exec(`CREATE TABLE IF NOT EXISTS qs_daily (date TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_id TEXT, ad_group_name TEXT, criterion_id TEXT,
       keyword TEXT, match_type TEXT, qs INTEGER, ctr INTEGER, rel INTEGER, lp INTEGER, impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL,
@@ -41,7 +63,9 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
     CREATE INDEX IF NOT EXISTS idx_qs_crit ON qs_daily(ad_group_id, criterion_id);
     CREATE TABLE IF NOT EXISTS asset_perf (ad_id TEXT, field TEXT, text TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_id TEXT, ad_group_name TEXT, final_url TEXT,
       label TEXT, impressions INTEGER, clicks INTEGER, conversions REAL, seen_at INTEGER, PRIMARY KEY (ad_id, field, text));
-    CREATE TABLE IF NOT EXISTS cm_sent (lead_id INTEGER PRIMARY KEY, at INTEGER);`);
+    CREATE TABLE IF NOT EXISTS cm_sent (lead_id INTEGER PRIMARY KEY, at INTEGER);
+    CREATE TABLE IF NOT EXISTS ads_experiments (id INTEGER PRIMARY KEY AUTOINCREMENT, rn TEXT, name TEXT, campaign_id TEXT, campaign_name TEXT, change TEXT,
+      status TEXT, created_at INTEGER, checked_at INTEGER, data TEXT, verdict TEXT, notified INTEGER DEFAULT 0, error TEXT);`);
   const getJ = (k, d) => { try { return JSON.parse(settings.get(k) || '') ?? d; } catch { return d; } };
   const setJ = (k, v) => settings.set({ [k]: JSON.stringify(v) });
   const cfg = () => ({ ...DEF, ...getJ('adsplus', {}) });
@@ -308,10 +332,157 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
     return { ok: true, sent, list, excluded, message: `Đã gửi ${sent} khách mới (email / SĐT đã mã hoá) vào danh sách "${CM_LIST}".` + (excluded ? ` Loại trừ khỏi ${excluded.total} chiến dịch.` : '') };
   }
 
+
+  // ---------- 9. Gợi ý của Google, đã lọc ----------
+  function campStats(days = 30) {
+    const from = vnDate(now() - days * DAY);
+    const rows = db.prepare(`SELECT campaign_id, MAX(campaign_name) AS name, MAX(channel) AS channel, SUM(cost) AS cost, SUM(conversions) AS conv, SUM(clicks) AS clicks
+      FROM ads_daily WHERE date >= ? GROUP BY campaign_id`).all(from).filter((r) => inScope(r.campaign_id));
+    const tot = rows.reduce((a, r) => ({ cost: a.cost + r.cost, conv: a.conv + r.conv }), { cost: 0, conv: 0 });
+    return { by: new Map(rows.map((r) => [String(r.campaign_id), r])), cpa: tot.conv ? tot.cost / tot.conv : null, rows };
+  }
+  function judge(r, ctx) {
+    const t = r.type || '', c = ctx.camps.by.get(r.campaign_id), cpa = c && c.conv ? c.cost / c.conv : null;
+    const name = REC_LABEL[t] || t.toLowerCase().replace(/_/g, ' ');
+    const trackBad = ctx.ratio != null && ctx.ratio > 2;
+    if (REC_SPEND.has(t)) {
+      if (trackBad) return { verdict: 'skip', name, why: `Số chuyển đổi Google đang đếm gấp ${ctx.ratio} lần khách thật → Google tưởng chiến dịch hiệu quả hơn thực tế. Sửa đo lường trước (tab Chẩn đoán).` };
+      if (!c || !c.conv) return { verdict: 'skip', name, why: 'Chiến dịch chưa ra chuyển đổi trong 30 ngày → thêm tiền chưa chắc thêm khách.' };
+      if (ctx.camps.cpa && cpa > ctx.camps.cpa * 1.2) return { verdict: 'skip', name, why: `CPA chiến dịch ${Math.round(cpa).toLocaleString('vi-VN')} ₫ cao hơn trung bình tài khoản (${Math.round(ctx.camps.cpa).toLocaleString('vi-VN')} ₫) → nên dồn tiền cho chiến dịch rẻ hơn.` };
+      return { verdict: 'consider', name, why: `Chiến dịch có CPA ${Math.round(cpa).toLocaleString('vi-VN')} ₫ (≤ trung bình). Tăng có thể thêm khách — tăng từng bước 20%, theo dõi 1 tuần.` };
+    }
+    if (REC_REACH.has(t)) return { verdict: 'skip', name, why: 'Mở rộng nơi / cách hiển thị → thường tốn thêm tiền cho lượt click kém chất lượng. Chỉ làm khi đã có đủ ngân sách dư và đo lường chuẩn.' };
+    if (REC_SMART.has(t)) {
+      if (trackBad) return { verdict: 'skip', name, why: `Đo chuyển đổi đang lệch (Ads gấp ${ctx.ratio} lần khách thật) → giá thầu tự động sẽ học sai. Sửa đo lường trước.` };
+      if (!c || c.conv < 15) return { verdict: 'skip', name, why: `Chiến dịch mới có ${c ? Math.round(c.conv) : 0} chuyển đổi / 30 ngày — cần ≥ 15 để giá thầu tự động học ổn định.` };
+      return { verdict: 'consider', name, why: `Chiến dịch đủ ${Math.round(c.conv)} chuyển đổi / 30 ngày. Nên thử bằng tab 🧪 Thử nghiệm (chia 50/50) thay vì đổi thẳng.` };
+    }
+    if (t === 'KEYWORD' && r.keyword) {
+      const kw = ` ${String(r.keyword.text).toLowerCase()} `;
+      if (Object.values(NEG_PRESETS).some((p) => p.words.some((w) => kw.includes(` ${w} `)))) return { verdict: 'skip', name, why: 'Từ khóa có chữ hay ra khách rác (việc làm, miễn phí…).' };
+      if (r.keyword.match === 'BROAD') return { verdict: 'consider', name, why: 'Từ khóa đối sánh rộng — dễ khớp tìm kiếm không liên quan. Nên thêm ở dạng Cụm từ.' };
+      return { verdict: 'do', name, why: 'Từ khóa liên quan, không tự làm tăng ngân sách.' };
+    }
+    if (REC_DO.has(t) || /ASSET|EXTENSION|AD_STRENGTH|RESPONSIVE_SEARCH_AD|CONVERSION|TAG/.test(t)) return { verdict: 'do', name, why: 'Cải thiện quảng cáo / đo lường, không làm tăng chi tiêu.' };
+    return { verdict: 'consider', name, why: 'Loại gợi ý này cần người xem xét — mở Google Ads để xem chi tiết trước khi áp dụng.' };
+  }
+  let recCache = null;
+  async function recommendations({ refresh = false } = {}) {
+    need();
+    if (refresh || !recCache || now() - recCache.at > 30 * 60_000) recCache = { at: now(), list: await api.fetchRecommendations() };
+    const ctx = { camps: campStats(), ratio: localDiagnostics().ratio };
+    const items = recCache.list.map((r) => ({ ...r, campaign_name: ctx.camps.by.get(r.campaign_id)?.name || '', ...judge(r, ctx) }));
+    const order = { do: 0, consider: 1, skip: 2 };
+    items.sort((a, b) => order[a.verdict] - order[b.verdict] || (b.impact?.conv || 0) - (a.impact?.conv || 0));
+    return { at: recCache.at, items, counts: { do: items.filter((i) => i.verdict === 'do').length, consider: items.filter((i) => i.verdict === 'consider').length, skip: items.filter((i) => i.verdict === 'skip').length } };
+  }
+  async function recAction(rn, act) {
+    need();
+    const it = recCache?.list.find((x) => x.rn === rn);
+    if (!it) throw new Error('Gợi ý không còn — bấm tải lại');
+    if (act === 'apply') await api.applyRecommendation(rn); else await api.dismissRecommendation(rn);
+    recCache.list = recCache.list.filter((x) => x.rn !== rn);
+    return { ok: true, message: act === 'apply' ? 'Đã áp dụng trên Google Ads' : 'Đã bỏ qua gợi ý' };
+  }
+
+  // ---------- 10. Thử nghiệm chiến dịch (Google Experiments) ----------
+  const expRow = (r) => r && ({ ...r, change: JSON.parse(r.change || '{}'), data: JSON.parse(r.data || 'null'), verdict: JSON.parse(r.verdict || 'null') });
+  function expCampaigns() {
+    return campStats().rows.filter((r) => (r.channel || 'SEARCH') === 'SEARCH').map((r) => ({ id: String(r.campaign_id), name: r.name, cost: Math.round(r.cost), conv: r.conv, clicks: r.clicks,
+      cpa: r.conv ? Math.round(r.cost / r.conv) : null })).sort((a, b) => b.cost - a.cost);
+  }
+  async function createExperiment(b = {}) {
+    need();
+    const camp = expCampaigns().find((c) => c.id === String(b.campaign_id));
+    if (!camp) throw new Error('Chọn chiến dịch Tìm kiếm thuộc dự án này');
+    if (db.prepare(`SELECT 1 FROM ads_experiments WHERE campaign_id = ? AND status IN ('SETUP', 'INITIATED', 'ENABLED', 'SCHEDULED')`).get(camp.id)) throw new Error('Chiến dịch này đang có thử nghiệm chạy');
+    const split = Math.min(80, Math.max(20, Math.round(Number(b.split) || 50)));
+    let change;
+    if (b.type === 'url') {
+      const url = String(b.url || '').trim();
+      if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new Error('Nhập link trang đích mới (http:// hoặc https://)');
+      change = { type: 'url', url };
+    } else if (b.type === 'bidding') {
+      const strategy = ['tcpa', 'maxclicks', 'troas'].includes(b.strategy) ? b.strategy : '';
+      const value = Number(b.value);
+      if (!strategy) throw new Error('Chọn cách đặt giá thầu');
+      if (!(value > 0)) throw new Error(strategy === 'troas' ? 'Nhập ROAS mục tiêu (vd 3 = 300%)' : 'Nhập số tiền (₫)');
+      change = { type: 'bidding', strategy, value };
+    } else throw new Error('Chọn thứ cần thử: giá thầu hoặc trang đích');
+    const name = String(b.name || '').trim().slice(0, 80) || `Ads Guard thử ${change.type === 'url' ? 'trang đích' : 'giá thầu'} — ${camp.name}`.slice(0, 120);
+    const ex = await api.createCampaignExperiment({ name: `${name} #${now() % 100000}`, campaignId: camp.id, split });
+    try {
+      if (change.type === 'url') await api.setDraftFinalUrl(ex.draft, change.url); else await api.setDraftBidding(ex.draft, change);
+      await api.scheduleExperiment(ex.rn);
+    } catch (e) { await api.removeExperiment(ex.rn).catch(() => {}); throw e; }
+    const id = Number(db.prepare(`INSERT INTO ads_experiments (rn, name, campaign_id, campaign_name, change, status, created_at) VALUES (?,?,?,?,?,?,?)`)
+      .run(ex.rn, name, camp.id, camp.name, JSON.stringify({ ...change, split }), 'SCHEDULED', now()).lastInsertRowid);
+    return { ok: true, id, message: `Đã tạo thử nghiệm: ${split}% lượt hiển thị chuyển sang bản thử. Google cần vài giờ để bắt đầu; hệ thống tự báo khi có bên thắng.` };
+  }
+  // So sánh tỷ lệ chuyển đổi 2 nhánh (kiểm định 2 tỷ lệ). Cần ≥ 14 ngày và ≥ 100 click mỗi bên.
+  function judgeExperiment(d, t = now()) {
+    if (!d || !d.arms?.length) return { state: 'waiting', text: 'Chưa có số liệu' };
+    const A = d.arms.find((a) => a.control), B = d.arms.find((a) => !a.control);
+    if (!A || !B) return { state: 'waiting', text: 'Chưa có số liệu' };
+    const days = d.start ? Math.max(0, Math.floor((t - Date.parse(d.start + 'T00:00:00+07:00')) / DAY)) : 0;
+    const cvr = (x) => (x.clicks ? x.conv / x.clicks : 0), cpa = (x) => (x.conv ? x.cost / x.conv : null);
+    const p1 = cvr(A), p2 = cvr(B), n1 = A.clicks, n2 = B.clicks;
+    const pp = n1 + n2 ? (A.conv + B.conv) / (n1 + n2) : 0, se = Math.sqrt(pp * (1 - pp) * (1 / (n1 || 1) + 1 / (n2 || 1)));
+    const z = se ? (p2 - p1) / se : 0, pval = 2 * (1 - normCdf(Math.abs(z)));
+    const base = { days, control: { ...A, cvr: p1, cpa: cpa(A) }, trial: { ...B, cvr: p2, cpa: cpa(B) }, p: Math.round(pval * 1000) / 1000, lift: p1 ? Math.round((p2 / p1 - 1) * 1000) / 10 : null };
+    if (days < 14 || Math.min(n1, n2) < 100) return { ...base, state: 'waiting', text: `Đang thu số liệu: ${days}/14 ngày, click ít nhất ${Math.min(n1, n2)}/100 mỗi bên.` };
+    if (pval < 0.05 && A.conv + B.conv >= 10) {
+      const win = p2 > p1 ? 'trial' : 'control';
+      return { ...base, state: 'winner', winner: win, text: win === 'trial' ? `Bản thử thắng: tỷ lệ chuyển đổi ${base.lift > 0 ? '+' : ''}${base.lift}% (độ tin cậy ${Math.round((1 - pval) * 100)}%). Nên áp dụng bản thử.`
+        : `Bản gốc tốt hơn (bản thử ${base.lift}% tỷ lệ chuyển đổi). Nên kết thúc thử nghiệm, giữ bản gốc.` };
+    }
+    if (days >= 42) return { ...base, state: 'nodiff', text: 'Sau 6 tuần chưa thấy khác biệt rõ → kết thúc, giữ bản gốc.' };
+    return { ...base, state: 'waiting', text: `Chưa đủ chắc chắn (độ tin cậy ${Math.round((1 - pval) * 100)}%, cần ≥ 95%). Chờ thêm.` };
+  }
+  async function refreshExperiments({ force = false } = {}) {
+    if (!on()) return 0;
+    const list = db.prepare(`SELECT * FROM ads_experiments WHERE status NOT IN ('ENDED', 'PROMOTED', 'REMOVED', 'HALTED')`).all();
+    let n = 0;
+    for (const r of list) {
+      if (!force && r.checked_at && now() - r.checked_at < 3 * 3600_000) continue;
+      try {
+        const d = await api.fetchExperiment(r.rn);
+        if (!d) { db.prepare(`UPDATE ads_experiments SET status = 'REMOVED', checked_at = ? WHERE id = ?`).run(now(), r.id); continue; }
+        // Dự án chỉ giữ chiến dịch đã chọn → thêm chiến dịch bản thử vào phạm vi để số liệu không bị lọc mất
+        const camps = config.ads.campaigns || [];
+        if (camps.length && camps.includes(r.campaign_id)) {
+          const extra = d.arms.map((a) => a.campaign_id).filter((x) => x && /^\d+$/.test(x) && !camps.includes(x));
+          if (extra.length) settings.set({ 'ads.campaigns': [...camps, ...extra].join(',') });
+        }
+        const v = judgeExperiment(d);
+        db.prepare('UPDATE ads_experiments SET status = ?, data = ?, verdict = ?, checked_at = ?, error = NULL WHERE id = ?').run(d.status || r.status, JSON.stringify(d), JSON.stringify(v), now(), r.id);
+        if ((v.state === 'winner' || v.state === 'nodiff') && !r.notified && send) {
+          await send(`🧪 Thử nghiệm "${r.name}": ${v.text}\nXem / áp dụng: ${dashUrl() ? dashUrl() + '/adsplus#exp' : 'trang 🚀 Ads nâng cao'}`).catch(() => {});
+          db.prepare('UPDATE ads_experiments SET notified = 1 WHERE id = ?').run(r.id);
+        }
+        n++;
+      } catch (e) { db.prepare('UPDATE ads_experiments SET error = ?, checked_at = ? WHERE id = ?').run(String(e.message).slice(0, 300), now(), r.id); }
+    }
+    return n;
+  }
+  const experiments = () => ({ items: db.prepare('SELECT * FROM ads_experiments ORDER BY id DESC LIMIT 50').all().map(expRow), campaigns: expCampaigns() });
+  async function expAction(id, act) {
+    need();
+    const r = db.prepare('SELECT * FROM ads_experiments WHERE id = ?').get(Number(id));
+    if (!r) throw new Error('Không tìm thấy thử nghiệm');
+    if (act === 'promote') { await api.promoteExperiment(r.rn); db.prepare(`UPDATE ads_experiments SET status = 'PROMOTED' WHERE id = ?`).run(r.id);
+      return { ok: true, message: 'Đã áp dụng bản thử vào chiến dịch gốc. Google cần vài phút để hoàn tất.' }; }
+    if (act === 'end') { await api.endExperiment(r.rn); db.prepare(`UPDATE ads_experiments SET status = 'ENDED' WHERE id = ?`).run(r.id);
+      return { ok: true, message: 'Đã kết thúc thử nghiệm, chiến dịch gốc nhận lại 100% lượt hiển thị.' }; }
+    if (act === 'refresh') { db.prepare('UPDATE ads_experiments SET checked_at = 0 WHERE id = ?').run(r.id); await refreshExperiments({ force: true }); return { ok: true, message: 'Đã cập nhật số liệu' }; }
+    throw new Error('Thao tác không hợp lệ');
+  }
+
   // ---------- Đồng bộ hằng ngày ----------
   async function tick({ force = false } = {}) {
     if (!on()) return { skipped: true };
     const day = vnDate(now()), st = state(), out = {};
+    try { out.experiments = await refreshExperiments({ force }); } catch (e) { out.expError = e.message; }
     if (force || st.day !== day) {
       try { out.qs = saveQs(await api.fetchKeywordQuality(), day); } catch (e) { out.qsError = e.message; }
       try { out.assets = saveAssets(await api.fetchAssetLabels()); } catch (e) { out.assetsError = e.message; }
@@ -335,5 +506,5 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
   }
 
   return { cfg, save, status, tick, saveQs, qsView, qsHistory, qsDrops, saveAssets, assetsView, aiRewrite, negatives, addNegatives, removeNegatives, attachNegatives,
-    ideas, addIdeas, adGroups, diagnostics, localDiagnostics, customerMatch };
+    ideas, addIdeas, adGroups, diagnostics, localDiagnostics, customerMatch, recommendations, recAction, judge, experiments, createExperiment, refreshExperiments, judgeExperiment, expAction };
 }
