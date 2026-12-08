@@ -1,0 +1,304 @@
+// 🔌 Kết nối mở:
+//  8. Máy chủ MCP (Claude, ChatGPT, Cursor… hỏi số liệu Ads Guard) — Streamable HTTP, JSON-RPC, CHỈ ĐỌC
+//  9. Xuất CSV cho Google Sheets (=IMPORTDATA) / Looker Studio (qua Google Sheets) — số tổng hợp, không có thông tin khách
+// 10. Plugin WordPress (.zip) + mẫu thẻ Google Tag Manager (.tpl) gắn mã theo dõi 1 lần bấm
+// Cả 8 và 9 dùng chung 1 "khoá dữ liệu" nằm trong đường dẫn; đổi khoá là link cũ hết hiệu lực.
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import { config } from './config.js';
+import { rangeFromQuery, compareRange } from './range.js';
+
+const DAY = 86400_000;
+const VN = "date(started_at / 1000 + 25200, 'unixepoch')";
+const r0 = (x) => Math.round(x || 0);
+const r1 = (x) => Math.round((x || 0) * 10) / 10;
+const maskIp = (ip) => String(ip || '').replace(/\.\d+$/, '.x').replace(/(:[0-9a-f]*){1,4}$/i, ':…');
+const safeTerm = (t) => !/\d{7,}|@/.test(String(t).replace(/[\s.-]/g, ''));
+export const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+
+// ---------- CSV ----------
+const cell = (v) => { if (v == null) return ''; const s = String(v); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : s; };
+export const toCsv = (cols, rows) => [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n') + '\n';
+
+// ---------- ZIP (không nén, đủ cho WordPress) ----------
+export function zip(files) {
+  const parts = [], central = []; let off = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const data = Buffer.from(content), nm = Buffer.from(name), crc = zlib.crc32(data);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(0, 8);
+    h.writeUInt32LE(0, 10); h.writeUInt32LE(crc, 14); h.writeUInt32LE(data.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(nm.length, 26); h.writeUInt16LE(0, 28);
+    parts.push(h, nm, data);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(0, 10);
+    c.writeUInt32LE(0, 12); c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(nm.length, 28);
+    c.writeUInt32LE(name.endsWith('/') ? 0x10 : 0, 38); c.writeUInt32LE(off, 42);
+    central.push(c, nm);
+    off += h.length + nm.length + data.length;
+  }
+  const cd = Buffer.concat(central), n = Object.keys(files).length;
+  const e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(n, 8); e.writeUInt16LE(n, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, e]);
+}
+
+const cleanUrl = (u) => String(u).replace(/['"\\<>\s]/g, '');
+
+export function wpPlugin(scriptUrl) {
+  const u = cleanUrl(scriptUrl);
+  const php = `<?php
+/**
+ * Plugin Name: MMS Ads Guard
+ * Description: Gắn mã theo dõi MMS Ads Guard (chống click ảo, đo chuyển đổi, bảo vệ quảng cáo) lên mọi trang của website.
+ * Version: 1.0.0
+ * Author: MMS Group
+ * License: GPLv2 or later
+ */
+if (!defined('ABSPATH')) { exit; }
+define('MMS_AG_DEFAULT_URL', '${u}');
+
+function mms_ag_url() {
+  $u = get_option('mms_ag_url');
+  return $u ? $u : MMS_AG_DEFAULT_URL;
+}
+
+add_action('wp_head', function () {
+  if (is_admin()) { return; }
+  echo '<script src="' . esc_url(mms_ag_url()) . '" async></script>' . "\\n";
+}, 1);
+
+add_action('admin_init', function () {
+  register_setting('mms_ag', 'mms_ag_url', array('sanitize_callback' => 'esc_url_raw'));
+});
+
+add_action('admin_menu', function () {
+  add_options_page('MMS Ads Guard', 'MMS Ads Guard', 'manage_options', 'mms-ads-guard', 'mms_ag_settings_page');
+});
+
+add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($links) {
+  array_unshift($links, '<a href="' . esc_url(admin_url('options-general.php?page=mms-ads-guard')) . '">Cài đặt</a>');
+  return $links;
+});
+
+function mms_ag_settings_page() {
+  if (!current_user_can('manage_options')) { return; } ?>
+  <div class="wrap">
+    <h1>MMS Ads Guard</h1>
+    <p>Mã theo dõi đã tự gắn vào mọi trang. Không cần làm gì thêm.</p>
+    <form method="post" action="options.php">
+      <?php settings_fields('mms_ag'); ?>
+      <p><label for="mms_ag_url"><b>Địa chỉ mã theo dõi</b> (chỉ đổi khi Ads Guard đổi địa chỉ):</label><br>
+      <input type="url" id="mms_ag_url" name="mms_ag_url" class="regular-text" style="width:100%;max-width:640px" value="<?php echo esc_attr(mms_ag_url()); ?>"></p>
+      <?php submit_button('Lưu'); ?>
+    </form>
+    <p>Kiểm tra: mở Ads Guard → Cài đặt → mục "Gắn mã theo dõi" sẽ báo website đã gửi dữ liệu.</p>
+  </div>
+<?php }
+`;
+  const readme = `=== MMS Ads Guard ===
+Stable tag: 1.0.0
+License: GPLv2 or later
+
+Gắn mã theo dõi MMS Ads Guard lên mọi trang (chống click ảo Google Ads, đo chuyển đổi).
+
+== Cài đặt ==
+1. WordPress → Plugin → Cài mới → Tải plugin lên → chọn file .zip này → Cài đặt → Kích hoạt.
+2. Xong. Mã theo dõi tự gắn vào mọi trang.
+`;
+  return zip({ 'mms-ads-guard/': '', 'mms-ads-guard/mms-ads-guard.php': php, 'mms-ads-guard/readme.txt': readme });
+}
+
+export function gtmTemplate(scriptUrl) {
+  const u = cleanUrl(scriptUrl);
+  const origin = (() => { try { const x = new URL(u); return `${x.protocol}//${x.host}/*`; } catch { return u; } })();
+  const info = { type: 'TAG', id: 'cvt_temp_public_id', version: 1, securityGroups: [], displayName: 'MMS Ads Guard', brand: { id: 'brand_dummy', displayName: 'MMS Group' },
+    description: 'Gắn mã theo dõi MMS Ads Guard (chống click ảo, đo chuyển đổi). Kích hoạt: All Pages.', containerContexts: ['WEB'] };
+  const params = [{ type: 'TEXT', name: 'scriptUrl', displayName: 'Địa chỉ mã theo dõi', simpleValueType: true, defaultValue: u, valueValidators: [{ type: 'NON_EMPTY' }] }];
+  const perms = [{ instance: { key: { publicId: 'inject_script', versionId: '1' }, param: [{ key: 'urls', value: { type: 2, listItem: [{ type: 1, string: origin }] } }] },
+    clientAnnotations: { isEditedByUser: true }, isRequired: true }];
+  return `___TERMS_OF_SERVICE___
+
+By creating or modifying this file you agree to Google Tag Manager's Community
+Template Gallery Developer Terms of Service available at
+https://developers.google.com/tag-manager/gallery-tos (or such other URL as
+Google may provide), as modified from time to time.
+
+
+___INFO___
+
+${JSON.stringify(info, null, 2)}
+
+
+___TEMPLATE_PARAMETERS___
+
+${JSON.stringify(params, null, 2)}
+
+
+___SANDBOXED_JS_FOR_WEB_TEMPLATE___
+
+const injectScript = require('injectScript');
+injectScript(data.scriptUrl, data.gtmOnSuccess, data.gtmOnFailure, 'mmsAdsGuard');
+
+
+___WEB_PERMISSIONS___
+
+${JSON.stringify(perms, null, 2)}
+
+
+___TESTS___
+
+scenarios: []
+
+
+___NOTES___
+
+MMS Ads Guard
+`;
+}
+
+export function makeOpen({ db, settings, whyCpa }) {
+  const key = () => settings.get('openKey') || '';
+  const ensureKey = () => { let k = key(); if (!k) { k = crypto.randomBytes(18).toString('base64url'); settings.set({ openKey: k }); } return k; };
+  const rotateKey = () => { settings.set({ openKey: crypto.randomBytes(18).toString('base64url') }); return key(); };
+  const disable = () => settings.set({ openKey: '' });
+  const check = (k) => { const a = Buffer.from(key()), b = Buffer.from(String(k || '')); return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
+  const thr = () => config.fraudThreshold;
+
+  // ---------- Bộ dữ liệu (tổng hợp, không có SĐT / tên / email / IP đầy đủ) ----------
+  const DATASETS = {
+    daily: { label: 'Tổng hợp theo ngày', cols: ['date', 'cost', 'clicks', 'impressions', 'conversions', 'conv_value', 'cpc', 'cpa', 'google_invalid_clicks', 'fraud_clicks', 'leads', 'leads_ok', 'won', 'revenue'],
+      rows(R) {
+        const ads = new Map(db.prepare(`SELECT date, SUM(cost) cost, SUM(clicks) clicks, SUM(impressions) imp, SUM(conversions) conv, SUM(conv_value) val, SUM(invalid_clicks) inv
+          FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY date`).all(R.from, R.to).map((x) => [x.date, x]));
+        const fr = new Map(db.prepare(`SELECT ${VN} d, COUNT(*) n FROM sessions WHERE started_at >= ? AND started_at < ? AND gclid IS NOT NULL AND fraud_score >= ? GROUP BY d`)
+          .all(R.since, R.until + DAY, thr()).map((x) => [x.d, x.n]));
+        const ld = new Map(db.prepare(`SELECT date(created_at / 1000 + 25200, 'unixepoch') d, COUNT(*) n, SUM(quality IN ('ok','suspect') AND status != 'junk') ok,
+          SUM(status = 'won') won, COALESCE(SUM(CASE WHEN status = 'won' THEN value END), 0) rev FROM leads WHERE created_at >= ? AND created_at < ? GROUP BY d`)
+          .all(R.since, R.until + DAY).map((x) => [x.d, x]));
+        const out = [];
+        for (let t = R.since; t <= R.until; t += DAY) {
+          const d = new Date(t + 7 * 3600_000).toISOString().slice(0, 10), a = ads.get(d) || {}, l = ld.get(d) || {};
+          out.push({ date: d, cost: r0(a.cost), clicks: a.clicks || 0, impressions: a.imp || 0, conversions: r1(a.conv), conv_value: r0(a.val),
+            cpc: a.clicks ? r0(a.cost / a.clicks) : '', cpa: a.conv ? r0(a.cost / a.conv) : '', google_invalid_clicks: a.inv || 0, fraud_clicks: fr.get(d) || 0,
+            leads: l.n || 0, leads_ok: l.ok || 0, won: l.won || 0, revenue: r0(l.rev) });
+        }
+        return out;
+      } },
+    campaigns: { label: 'Theo chiến dịch, theo ngày', cols: ['date', 'campaign', 'type', 'status', 'cost', 'clicks', 'impressions', 'conversions', 'conv_value', 'budget'],
+      rows: (R) => db.prepare(`SELECT date, campaign_name campaign, channel type, status, ROUND(cost) cost, clicks, impressions, ROUND(conversions, 1) conversions, ROUND(conv_value) conv_value, ROUND(budget) budget
+        FROM ads_daily WHERE date BETWEEN ? AND ? ORDER BY date, cost DESC`).all(R.from, R.to) },
+    devices: { label: 'Theo thiết bị, theo ngày', cols: ['date', 'campaign', 'device', 'cost', 'clicks', 'impressions', 'conversions'],
+      rows: (R) => db.prepare(`SELECT date, campaign_name campaign, device, ROUND(cost) cost, clicks, impressions, ROUND(conversions, 1) conversions FROM ads_device_daily WHERE date BETWEEN ? AND ? ORDER BY date`).all(R.from, R.to) },
+    terms: { label: 'Cụm từ tìm kiếm (cộng cả kỳ)', cols: ['term', 'campaign', 'cost', 'clicks', 'impressions', 'conversions', 'cpa'],
+      rows: (R) => db.prepare(`SELECT term, MAX(campaign_name) campaign, ROUND(SUM(cost)) cost, SUM(clicks) clicks, SUM(impressions) impressions, ROUND(SUM(conversions), 1) conversions
+        FROM search_terms_daily WHERE date BETWEEN ? AND ? GROUP BY term ORDER BY SUM(cost) DESC LIMIT 5000`).all(R.from, R.to)
+        .filter((x) => safeTerm(x.term)).map((x) => ({ ...x, cpa: x.conversions ? r0(x.cost / x.conversions) : '' })) },
+    fraud: { label: 'Click ảo theo ngày', cols: ['date', 'ad_clicks', 'fraud_clicks', 'fraud_pct', 'ips_flagged', 'ips_blocked'],
+      rows(R) {
+        const s = new Map(db.prepare(`SELECT ${VN} d, COUNT(*) n, SUM(fraud_score >= ?) f FROM sessions WHERE started_at >= ? AND started_at < ? AND gclid IS NOT NULL GROUP BY d`)
+          .all(thr(), R.since, R.until + DAY).map((x) => [x.d, x]));
+        const fl = new Map(db.prepare(`SELECT date(first_seen / 1000 + 25200, 'unixepoch') d, COUNT(*) n, SUM(status = 'pushed') b FROM ip_flags WHERE first_seen >= ? AND first_seen < ? GROUP BY d`)
+          .all(R.since, R.until + DAY).map((x) => [x.d, x]));
+        const out = [];
+        for (let t = R.since; t <= R.until; t += DAY) {
+          const d = new Date(t + 7 * 3600_000).toISOString().slice(0, 10), a = s.get(d) || {}, f = fl.get(d) || {};
+          out.push({ date: d, ad_clicks: a.n || 0, fraud_clicks: a.f || 0, fraud_pct: a.n ? r1(a.f / a.n * 100) : 0, ips_flagged: f.n || 0, ips_blocked: f.b || 0 });
+        }
+        return out;
+      } },
+  };
+  const csv = (name, R) => { const d = DATASETS[name]; if (!d) return null; return toCsv(d.cols, d.rows(R)); };
+
+  function status(base) {
+    const k = key();
+    return { on: !!k, mcpUrl: k ? `${base}/mcp/${k}` : '', datasets: Object.entries(DATASETS).map(([id, d]) => ({ id, label: d.label, url: k ? `${base}/x/${k}/${id}.csv?days=90` : '' })),
+      scriptUrl: `${base}/t.js` };
+  }
+
+  // ---------- MCP: công cụ chỉ đọc ----------
+  const rangeOf = (a) => rangeFromQuery(new URLSearchParams({ days: String(Math.min(365, Math.max(1, Number(a?.days) || 30))) }));
+  const TOOLS = [
+    { name: 'overview', description: 'Tổng quan quảng cáo Google Ads + click ảo + khách tiềm năng trong N ngày gần nhất (mặc định 30). Tiền là VND.',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
+      run(a) {
+        const R = rangeOf(a), rows = DATASETS.daily.rows(R);
+        const s = rows.reduce((t, x) => { for (const k of ['cost', 'clicks', 'impressions', 'conversions', 'conv_value', 'google_invalid_clicks', 'fraud_clicks', 'leads', 'leads_ok', 'won', 'revenue']) t[k] = (t[k] || 0) + (Number(x[k]) || 0); return t; }, {});
+        return { from: R.from, to: R.to, ...s, conversions: r1(s.conversions), cpc: s.clicks ? r0(s.cost / s.clicks) : null, cpa: s.conversions ? r0(s.cost / s.conversions) : null,
+          cost_per_lead: s.leads_ok ? r0(s.cost / s.leads_ok) : null, roas: s.cost ? r1(s.revenue / s.cost) : null,
+          ips_blocked_total: db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pushed'").get().n,
+          ips_waiting_approval: db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n };
+      } },
+    { name: 'daily', description: 'Số liệu theo từng ngày: chi phí, click, chuyển đổi, click ảo, khách tiềm năng, doanh thu.',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } }, run: (a) => ({ rows: DATASETS.daily.rows(rangeOf(a)) }) },
+    { name: 'campaigns', description: 'Kết quả từng chiến dịch Google Ads (cộng cả kỳ): chi phí, click, chuyển đổi, CPA.',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
+      run(a) {
+        const R = rangeOf(a);
+        return { rows: db.prepare(`SELECT campaign_name campaign, MAX(channel) type, MAX(status) status, ROUND(SUM(cost)) cost, SUM(clicks) clicks, ROUND(SUM(conversions), 1) conversions,
+          ROUND(SUM(conv_value)) conv_value FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_id ORDER BY SUM(cost) DESC LIMIT 100`).all(R.from, R.to)
+          .map((x) => ({ ...x, cpa: x.conversions ? r0(x.cost / x.conversions) : null })) };
+      } },
+    { name: 'why_cpa', description: 'Vì sao chi phí/chuyển đổi (CPA) tăng hoặc giảm so với kỳ trước: do giá click hay tỉ lệ chuyển đổi, chiến dịch / thiết bị / cụm từ nào góp nhiều nhất.',
+      input: { days: { type: 'integer', description: 'Độ dài mỗi kỳ, ngày (1–180)' } },
+      run(a) { const R = rangeOf({ days: Math.min(180, Number(a?.days) || 7) }); return whyCpa.report(R, compareRange(R, 'prev')); } },
+    { name: 'fraud_ips', description: 'IP nghi click ảo gần đây (đã che số cuối), điểm nghi ngờ, lý do và trạng thái chặn.',
+      input: { limit: { type: 'integer', description: 'Tối đa (1–200)' }, status: { type: 'string', enum: ['pending', 'pushed', 'approved', 'rejected', 'all'], description: 'Lọc theo trạng thái' } },
+      run(a) {
+        const lim = Math.min(200, Math.max(1, Number(a?.limit) || 50)), st = a?.status && a.status !== 'all' ? a.status : null;
+        return { rows: db.prepare(`SELECT ip, score, reasons, ad_clicks, sessions, status, last_seen FROM ip_flags ${st ? 'WHERE status = ?' : ''} ORDER BY last_seen DESC LIMIT ?`)
+          .all(...(st ? [st, lim] : [lim])).map((x) => ({ ip: maskIp(x.ip), score: x.score, reasons: (() => { try { return JSON.parse(x.reasons); } catch { return []; } })(),
+            ad_clicks: x.ad_clicks, sessions: x.sessions, status: x.status, last_seen: new Date(x.last_seen).toISOString() })) };
+      } },
+    { name: 'wasted_terms', description: 'Cụm từ tìm kiếm tốn tiền nhưng không ra chuyển đổi (gợi ý từ khóa phủ định).',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' }, limit: { type: 'integer', description: 'Tối đa (1–100)' } },
+      run(a) {
+        const R = rangeOf(a), lim = Math.min(100, Math.max(1, Number(a?.limit) || 30));
+        return { rows: DATASETS.terms.rows(R).filter((x) => !x.conversions && x.cost > 0).slice(0, lim) };
+      } },
+    { name: 'leads_summary', description: 'Khách tiềm năng theo nguồn, chất lượng và trạng thái (chỉ số đếm, không có thông tin cá nhân).',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
+      run(a) {
+        const R = rangeOf(a), w = [R.since, R.until + DAY];
+        const by = (col) => Object.fromEntries(db.prepare(`SELECT COALESCE(${col}, 'khác') k, COUNT(*) n FROM leads WHERE created_at >= ? AND created_at < ? GROUP BY k`).all(...w).map((x) => [x.k, x.n]));
+        return { from: R.from, to: R.to, by_source: by('source'), by_quality: by('quality'), by_status: by('status'),
+          by_campaign: db.prepare(`SELECT COALESCE(utm_campaign, '(không rõ)') campaign, COUNT(*) leads, SUM(status = 'won') won FROM leads WHERE created_at >= ? AND created_at < ? GROUP BY campaign ORDER BY leads DESC LIMIT 30`).all(...w) };
+      } },
+    { name: 'pending_actions', description: 'Việc đang chờ Sếp duyệt: đề xuất quy tắc tự động và số IP chờ chặn.',
+      input: {},
+      run: () => ({ rules: db.prepare("SELECT id, kind, campaign_name, reason, created_at FROM rule_actions WHERE status = 'pending' ORDER BY created_at DESC LIMIT 50").all()
+        .map((x) => ({ ...x, created_at: new Date(x.created_at).toISOString() })), ips_waiting_approval: db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n }) },
+  ];
+
+  const rpcErr = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+  function rpc(m) {
+    if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return rpcErr(m?.id, -32600, 'Invalid Request');
+    const isNote = !('id' in m);
+    if (isNote) return null; // notifications/initialized, cancelled…
+    const p = m.params || {};
+    switch (m.method) {
+      case 'initialize':
+        return { jsonrpc: '2.0', id: m.id, result: { protocolVersion: MCP_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : MCP_VERSIONS[0],
+          capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'mms-ads-guard', title: 'MMS Ads Guard', version: '1.0.0' },
+          instructions: 'Số liệu quảng cáo Google Ads, click ảo và khách tiềm năng của Ads Guard. Chỉ đọc. Tiền là VND. Trả lời người dùng bằng tiếng Việt.' } };
+      case 'ping': return { jsonrpc: '2.0', id: m.id, result: {} };
+      case 'tools/list':
+        return { jsonrpc: '2.0', id: m.id, result: { tools: TOOLS.map((t) => ({ name: t.name, description: t.description,
+          inputSchema: { type: 'object', properties: t.input, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } })) } };
+      case 'tools/call': {
+        const t = TOOLS.find((x) => x.name === p.name);
+        if (!t) return rpcErr(m.id, -32602, `Không có công cụ "${p.name}"`);
+        try {
+          const out = t.run(p.arguments || {});
+          return { jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: false } };
+        } catch (e) { return { jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: 'Lỗi: ' + e.message }], isError: true } }; }
+      }
+      default: return rpcErr(m.id, -32601, `Không hỗ trợ "${m.method}"`);
+    }
+  }
+  // Trả { status, body } — body null = 202 Accepted (chỉ có thông báo)
+  function mcp(raw) {
+    let msg; try { msg = JSON.parse(raw); } catch { return { status: 400, body: rpcErr(null, -32700, 'Parse error') }; }
+    if (Array.isArray(msg)) { const out = msg.map(rpc).filter(Boolean); return { status: out.length ? 200 : 202, body: out.length ? out : null }; }
+    const out = rpc(msg);
+    return { status: out ? 200 : 202, body: out };
+  }
+
+  return { key, ensureKey, rotateKey, disable, check, status, csv, DATASETS, mcp, tools: TOOLS };
+}

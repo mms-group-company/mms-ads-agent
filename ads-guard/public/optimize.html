@@ -112,6 +112,14 @@
       <div id="pending"></div>
     </div>
 
+    <div class="card" style="margin-top:16px" id="nlCard">
+      <h2>✍️ Viết quy tắc bằng lời</h2>
+      <p class="muted small" style="margin-top:-4px">Gõ điều Sếp muốn, AI đổi thành cài đặt quy tắc bên dưới. <b>Chưa có gì thay đổi</b> cho tới khi Sếp xem bảng "trước → sau" và bấm <b>Áp dụng</b>. Cần API key Claude trong tab Trợ lý AI.</p>
+      <textarea id="nlText" rows="2" placeholder="Ví dụ: Chiến dịch nào CPA trên 300k trong 7 ngày thì tự tạm dừng. Không bao giờ tự động đụng chiến dịch Thương hiệu."></textarea>
+      <div class="row" style="margin-top:8px"><button class="primary" id="nlGo">✨ Soạn quy tắc</button></div>
+      <div id="nlOut" style="margin-top:10px"></div>
+    </div>
+
     <div class="card" style="margin-top:16px">
       <h2>Cài đặt quy tắc</h2>
       <p class="muted small" style="margin-top:-4px">Hệ thống kiểm tra mỗi 10 phút. <b>Đề xuất</b>: gửi Telegram kèm nút Áp dụng / Bỏ qua. <b>Tự động</b>: làm luôn rồi báo Telegram.</p>
@@ -462,6 +470,24 @@ $('#pending').onclick = (e) => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   busy(b, async () => { const r = await api(`/api/rules/${b.dataset.id}/${b.dataset.a}`, {}); toast(r.message); renderRules(r.state); });
 };
+let NL = null;
+$('#nlGo').onclick = (e) => busy(e.target, async () => {
+  $('#nlOut').innerHTML = '<div class="muted small">AI đang soạn… (khoảng 10–30 giây)</div>';
+  NL = await api('/api/rules/nl', { text: $('#nlText').value });
+  const fmt = (v) => typeof v === 'number' && v >= 1000 ? new Intl.NumberFormat('vi-VN').format(v) : esc(String(v ?? '–'));
+  let h = NL.explain ? `<p>${esc(NL.explain)}</p>` : '';
+  if (NL.unsupported) h += `<div class="note warn" style="margin-bottom:8px">⚠️ Chưa làm được: ${esc(NL.unsupported)}</div>`;
+  if (NL.error) h += `<div class="note warn">${esc(NL.error)}</div>`;
+  if (NL.ok) h += `<div class="tbl"><table><tr><th>Quy tắc</th><th>Mục</th><th class="num">Trước</th><th class="num">Sau</th></tr>${NL.diff.map((d) =>
+    `<tr><td>${esc(d.ruleLabel)}</td><td>${esc(d.label)}</td><td class="num muted">${fmt(d.beforeTxt)}</td><td class="num"><b>${fmt(d.afterTxt)}</b></td></tr>`).join('')}</table></div>
+    <div class="row" style="margin-top:8px"><button class="ok" id="nlApply">✓ Áp dụng</button><button id="nlCancel">Bỏ</button></div>`;
+  else if (!NL.error) h += '<div class="muted small">Không có gì cần đổi (cài đặt hiện tại đã đúng như vậy).</div>';
+  $('#nlOut').innerHTML = h;
+});
+$('#nlOut').addEventListener('click', (e) => {
+  if (e.target.id === 'nlCancel') { NL = null; $('#nlOut').innerHTML = ''; }
+  if (e.target.id === 'nlApply') busy(e.target, async () => { const r = await api('/api/rules/nl/apply', { changes: NL.changes }); renderRules(r.state); $('#nlOut').innerHTML = ''; $('#nlText').value = ''; toast(`Đã áp dụng ${r.diff.length} thay đổi.`); });
+});
 $('#checkNow').onclick = (e) => busy(e.target, async () => { const r = await api('/api/rules/check', {}); renderRules(r); toast(r.created ? `Có ${r.created} đề xuất mới` : 'Đã kiểm tra — không có đề xuất mới'); });
 $('#saveRules').onclick = (e) => busy(e.target, async () => {
   const body = {};

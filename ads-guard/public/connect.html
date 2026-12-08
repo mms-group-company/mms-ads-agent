@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kết nối</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+  .copy { display: flex; gap: 6px; align-items: center; min-width: 0; } .copy code { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; background: var(--soft); padding: 6px 8px; border-radius: 6px; font-size: 12px; }
+  .copy button { flex: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔌 Kết nối</h1>
+  <div class="row">
+    <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
+    <a href="/protect" style="text-decoration:none"><button>🛡 Bảo vệ</button></a>
+    <a href="/settings" style="text-decoration:none"><button>⚙️ Cài đặt</button></a>
+  </div>
+</header>
+<main>
+  <section class="card" id="sInstall">
+    <h2>🧩 Gắn mã theo dõi 1 lần bấm</h2>
+    <p class="muted small" style="margin-top:0">Không cần sửa code website. Chọn cách phù hợp, mã đã điền sẵn địa chỉ của Sếp.</p>
+    <div class="grid2">
+      <div class="prop">
+        <h3>WordPress</h3>
+        <ol class="steps small">
+          <li>Bấm <b>Tải plugin</b> bên dưới.</li>
+          <li>WordPress → <b>Plugin → Cài mới → Tải plugin lên</b> → chọn file vừa tải → <b>Cài đặt</b> → <b>Kích hoạt</b>.</li>
+          <li>Xong. Mã tự gắn vào mọi trang.</li>
+        </ol>
+        <div><a href="/api/open/wp-plugin.zip" id="wpDl"><button class="primary">⬇️ Tải plugin WordPress</button></a></div>
+      </div>
+      <div class="prop">
+        <h3>Google Tag Manager</h3>
+        <ol class="steps small">
+          <li>Bấm <b>Tải mẫu thẻ</b> bên dưới.</li>
+          <li>GTM → <b>Mẫu (Templates) → Mẫu thẻ → Mới</b> → nút ⋮ → <b>Nhập (Import)</b> → chọn file → <b>Lưu</b>.</li>
+          <li><b>Thẻ → Mới</b> → chọn mẫu <b>MMS Ads Guard</b> → Kích hoạt: <b>All Pages</b> → Lưu → <b>Gửi (Publish)</b>.</li>
+        </ol>
+        <div><a href="/api/open/gtm-template.tpl" id="gtmDl"><button class="primary">⬇️ Tải mẫu thẻ GTM</button></a></div>
+      </div>
+    </div>
+    <p class="muted small">Website khác: dán đoạn mã này trước thẻ <code>&lt;/head&gt;</code>:</p>
+    <div class="copy"><code id="snippet"></code><button class="sm" data-copy="#snippet">Sao chép</button></div>
+    <p class="muted small">Nhớ thêm tên website vào <a href="/settings">Cài đặt → Gắn mã theo dõi → Website chạy quảng cáo</a>.</p>
+  </section>
+
+  <section class="card" id="sKey">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">🔑 Khoá dữ liệu</h2><span id="keyState"></span></div>
+    <p class="muted small">Dùng chung cho trợ lý AI (MCP) và Google Sheets / Looker Studio. Chỉ cho <b>xem</b> số liệu tổng hợp — không có SĐT, tên, email khách; IP bị che số cuối.
+      Ai có đường dẫn đều xem được, nên chỉ đưa cho người tin tưởng. Lộ thì bấm <b>Đổi khoá</b> — đường dẫn cũ hết hiệu lực ngay.</p>
+    <div class="row">
+      <button class="primary" id="kOn">Bật khoá dữ liệu</button>
+      <button id="kRotate" hidden>🔄 Đổi khoá</button>
+      <button id="kOff" hidden>Tắt</button>
+    </div>
+  </section>
+
+  <section class="card" id="sMcp">
+    <h2>🤖 Hỏi số liệu bằng trợ lý AI (MCP)</h2>
+    <p class="muted small" style="margin-top:0">Kết nối Ads Guard với Claude, ChatGPT, Cursor… rồi hỏi bằng tiếng Việt: <i>"Tuần này CPA tăng vì sao?"</i>, <i>"Từ khóa nào tốn tiền mà không ra đơn?"</i>. Chỉ đọc, AI không sửa được gì.</p>
+    <div id="mcpOff" class="note">Bật <b>Khoá dữ liệu</b> ở trên để lấy đường dẫn.</div>
+    <div id="mcpOn" hidden>
+      <div class="copy"><code id="mcpUrl"></code><button class="sm" data-copy="#mcpUrl">Sao chép</button></div>
+      <ol class="steps small">
+        <li><b>Claude</b> (claude.ai hoặc ứng dụng): Cài đặt → <b>Connectors → Thêm connector tuỳ chỉnh</b> → dán đường dẫn trên.</li>
+        <li><b>ChatGPT</b>: Cài đặt → Connectors → bật chế độ nhà phát triển → <b>Tạo connector</b> → dán đường dẫn, xác thực: Không.</li>
+        <li><b>Cursor / Claude Code / phần mềm khác</b>: thêm máy chủ MCP kiểu <b>HTTP</b> với đường dẫn trên.</li>
+      </ol>
+      <p class="muted small">Các công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), việc chờ duyệt.</p>
+    </div>
+  </section>
+
+  <section class="card" id="sSheets">
+    <h2>📊 Google Sheets / Looker Studio</h2>
+    <p class="muted small" style="margin-top:0">Số liệu tự cập nhật mỗi khi Google Sheets tải lại (khoảng 1 giờ/lần). Looker Studio đọc qua Google Sheets.</p>
+    <div id="shOff" class="note">Bật <b>Khoá dữ liệu</b> ở trên để lấy đường dẫn.</div>
+    <div id="shOn" hidden>
+      <ol class="steps small">
+        <li>Mở Google Sheets mới → ô <b>A1</b> → dán công thức của bảng cần lấy (mỗi bảng 1 trang tính).</li>
+        <li>Muốn lấy nhiều ngày hơn: sửa <code>days=90</code> thành số ngày cần (tối đa 730).</li>
+        <li><b>Looker Studio</b>: Tạo → Nguồn dữ liệu → <b>Google Sheets</b> → chọn bảng tính vừa tạo → Kết nối.</li>
+      </ol>
+      <div class="tbl"><table id="dsTbl"></table></div>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/connect'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền làm việc này' : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
+let S = null;
+function render() {
+  $('#snippet').textContent = `<script src="${S.scriptUrl}" async><\/script>`;
+  $('#keyState').innerHTML = S.on ? '<span class="badge b-green">Đang bật</span>' : '<span class="badge b-muted">Đang tắt</span>';
+  $('#kOn').hidden = S.on; $('#kRotate').hidden = $('#kOff').hidden = !S.on;
+  $('#mcpOff').hidden = $('#shOff').hidden = S.on; $('#mcpOn').hidden = $('#shOn').hidden = !S.on;
+  $('#mcpUrl').textContent = S.mcpUrl;
+  $('#dsTbl').innerHTML = '<tr><th>Bảng</th><th>Công thức dán vào ô A1</th><th></th></tr>' + S.datasets.map((d, i) =>
+    `<tr><td>${esc(d.label)}</td><td class="wrap"><code id="ds${i}">=IMPORTDATA("${esc(d.url)}")</code></td><td><button class="sm" data-copy="#ds${i}">Sao chép</button></td></tr>`).join('');
+}
+async function load() { S = await api('/api/open'); render(); }
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  const t = $(b.dataset.copy).textContent;
+  try { await navigator.clipboard.writeText(t); toast('Đã sao chép'); } catch { prompt('Sao chép:', t); }
+});
+$('#kOn').addEventListener('click', (e) => busy(e.target, async () => { S = await api('/api/open/enable', {}); render(); toast('Đã bật khoá dữ liệu.'); }));
+$('#kRotate').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Đổi khoá? Trợ lý AI và Google Sheets đang dùng đường dẫn cũ sẽ ngừng lấy được số liệu — Sếp phải dán đường dẫn mới.')) return; S = await api('/api/open/rotate', {}); render(); toast('Đã đổi khoá.'); }));
+$('#kOff').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Tắt khoá dữ liệu? Trợ lý AI và Google Sheets sẽ ngừng lấy được số liệu.')) return; S = await api('/api/open/disable', {}); render(); toast('Đã tắt.'); }));
+load().catch((e) => { if (e.message !== 'login') toast(e.message); });
+</script>
+</body>
+</html>

@@ -37,7 +37,7 @@ export const canWs = (u, wsId) => !!u && (u.role === 'owner' || u.clients === 'a
 export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
-  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/protect': 'dashboard.view', '/settings': 'settings' };
+  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/protect': 'dashboard.view', '/connect': 'settings', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
@@ -57,6 +57,7 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/biz/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/protect' || p.startsWith('/api/protect/')) return GET ? (p === '/api/protect/refund.csv' || p === '/api/protect/retract.csv' ? 'ads.edit' : 'dashboard.view') : 'ads.edit';
   if (p === '/api/kpi' || p === '/api/kpi.csv' || p.startsWith('/api/kpi/')) return GET ? 'dashboard.view' : 'ads.edit';
+  if (p === '/api/open' || p.startsWith('/api/open/')) return 'settings';
   if (p.startsWith('/api/channels/')) return 'settings';
   if (p === '/api/privacy' || p.startsWith('/api/privacy/')) return 'settings';
   if (p === '/api/telegram/token' || p === '/api/google/disconnect' || p === '/api/account') return 'system';
@@ -92,7 +93,7 @@ const ACTIONS = [
   [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
   [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
   [/^\/api\/flags\/.+\/approve$/, 'Chặn IP'], [/^\/api\/flags\/.+\/(reject|reset)$/, 'Bỏ chặn / bỏ qua IP'],
-  [/^\/api\/ip-blocks\/unblock$/, 'Bỏ chặn IP trên Google Ads'], [/^\/api\/ip-blocks\/queue\/\d+\/cancel$/, 'Huỷ bỏ chặn IP'], [/^\/api\/ip-blocks\/rotate$/, 'Bật/tắt tự xoay vòng IP'], [/^\/api\/ip-blocks\/unblock-all$/, 'Bỏ chặn TẤT CẢ IP trên Google Ads'], [/^\/api\/protect\/settings$/, 'Đổi cài đặt Bảo vệ nâng cao'], [/^\/api\/protect\/preset$/, 'Áp dụng mẫu bảo vệ theo ngành'], [/^\/api\/protect\/retract-done$/, 'Đánh dấu đã rút chuyển đổi'], [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
+  [/^\/api\/ip-blocks\/unblock$/, 'Bỏ chặn IP trên Google Ads'], [/^\/api\/ip-blocks\/queue\/\d+\/cancel$/, 'Huỷ bỏ chặn IP'], [/^\/api\/ip-blocks\/rotate$/, 'Bật/tắt tự xoay vòng IP'], [/^\/api\/ip-blocks\/unblock-all$/, 'Bỏ chặn TẤT CẢ IP trên Google Ads'], [/^\/api\/rules\/nl\/apply$/, 'Áp dụng quy tắc viết bằng lời'], [/^\/api\/open\/(enable|rotate|disable)$/, 'Bật / đổi / tắt khoá dữ liệu (MCP, Google Sheets)'], [/^\/api\/rules\/nl\/apply$/, 'Áp dụng quy tắc viết bằng lời'], [/^\/api\/open\/(enable|rotate|disable)$/, 'Bật / đổi / tắt khoá dữ liệu (MCP, Google Sheets)'], [/^\/api\/protect\/settings$/, 'Đổi cài đặt Bảo vệ nâng cao'], [/^\/api\/protect\/preset$/, 'Áp dụng mẫu bảo vệ theo ngành'], [/^\/api\/protect\/retract-done$/, 'Đánh dấu đã rút chuyển đổi'], [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
   [/^\/api\/opt\/budget$/, 'Sửa ngân sách tháng'], [/^\/api\/opt\/rsa\/\d+\/push$/, 'Đẩy mẫu quảng cáo lên Google Ads'], [/^\/api\/opt\/rsa/, 'Mẫu quảng cáo AI'],
   [/^\/api\/opt\/health/, 'Kiểm tra link quảng cáo'], [/^\/api\/opt\/changes\/.+\/revert$/, 'Hoàn tác thay đổi Google Ads'], [/^\/api\/opt\/watch\/check$/, 'Kiểm tra bất thường'], [/^\/api\/opt\/watch$/, 'Cài đặt cảnh báo bất thường'], [/^\/api\/competitors/, 'Dữ liệu đối thủ'], [/^\/api\/ai\/run$/, 'Chạy phân tích AI'],
   [/^\/api\/biz\/settings$/, 'Sửa mục tiêu / biên lợi nhuận'], [/^\/api\/biz\/allocation\/apply$/, 'Đề xuất chia lại ngân sách'], [/^\/api\/biz\/experiments/, 'Sổ thí nghiệm'],

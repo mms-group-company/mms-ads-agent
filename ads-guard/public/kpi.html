@@ -202,6 +202,10 @@
       <b>Khách = Hiển thị × CTR × Tỉ lệ ra khách</b> · <b>Chi phí/khách = Giá click ÷ Tỉ lệ ra khách</b> · <b>Doanh thu = Khách × Tỉ lệ chốt × Giá trị đơn</b>.
       Thanh càng dài = ảnh hưởng càng lớn; xanh = kéo kết quả tốt lên, đỏ = kéo xuống.</p>
     <div id="drivers"></div>
+    <h2 style="margin-top:22px">🔎 Vì sao chi phí mỗi chuyển đổi (CPA) tăng / giảm?</h2>
+    <p class="muted small" style="margin-top:0">Tách mức thay đổi CPA theo chiến dịch, thiết bị và cụm từ tìm kiếm. Cột <b>Góp vào CPA</b> cộng lại đúng bằng mức thay đổi:
+      số dương (đỏ) = làm CPA tăng, số âm (xanh) = làm CPA giảm. Chuyển đổi lấy theo Google Ads.</p>
+    <div id="whyCpa"><div class="empty">Đang tính…</div></div>
   </section>
 
   <section class="tab" id="tab-cro" hidden>
@@ -584,10 +588,29 @@ async function loadBd() {
 }
 document.querySelectorAll('#dims button').forEach((b) => b.onclick = () => { DIM = b.dataset.dim; loadBd().catch((e) => e.message !== 'login' && toast(e.message)); });
 $('#brandSave').onclick = async () => { try { await save({ brand: $('#brand').value }); toast('Đã lưu tên thương hiệu'); await load(); } catch (er) { if (er.message !== 'login') toast(er.message); } };
+function renderWhy(w) {
+  const el = $('#whyCpa'), mn = (v) => v == null ? '–' : new Intl.NumberFormat('vi-VN').format(Math.round(v)) + ' ₫';
+  if (!w.ok) { el.innerHTML = `<div class="empty">${esc(w.summary)}</div>`; return; }
+  const sg = (v) => `<b style="color:${v > 0 ? 'var(--red)' : 'var(--green)'}">${v > 0 ? '+' : '−'}${mn(Math.abs(v))}</b>`;
+  const unit = w.unit === 'cpa' ? 'Góp vào CPA' : 'Chi thêm';
+  const tbl = (title, part) => {
+    if (!part) return '';
+    const rows = [...part.worse, ...part.better];
+    if (!rows.length) return '';
+    return `<h3 style="margin-top:16px">${title}</h3><div class="tbl"><table><tr><th>Tên</th><th class="num">${unit}</th><th>Vì sao</th><th class="num">CPA trước → nay</th><th class="num">Chi phí nay</th></tr>` +
+      rows.map((x) => `<tr><td class="wrap">${esc(x.name)}${x.camp ? `<div class="muted small">${esc(x.camp)}</div>` : ''}</td><td class="num">${sg(x.impact)}</td><td style="min-width:170px">${esc(x.why)}</td>
+        <td class="num">${mn(x.prev.cpa)} → ${mn(x.cur.cpa)}</td><td class="num">${mn(x.cur.cost)}</td></tr>`).join('') + '</table></div>';
+  };
+  const f = w.factors ? `<div class="kpis">${w.factors.map((x) => `<div class="kpi"><div class="l">${esc(x.label)} · ảnh hưởng ${x.share}%</div>
+    <div class="v ${x.up ? 'down' : 'up'}">${x.pct > 0 ? '+' : ''}${x.pct}%</div><div class="muted small">${x.key === 'cpc' ? mn(x.prev) + ' → ' + mn(x.cur) : x.prev + '% → ' + x.cur + '%'}</div></div>`).join('')}</div>` : '';
+  el.innerHTML = `<div class="note">${esc(w.summary)}</div>${f}${tbl('Theo chiến dịch', w.campaigns)}${tbl('Theo thiết bị', w.devices)}${tbl('Theo cụm từ tìm kiếm', w.terms)}`;
+}
+async function loadWhy() { renderWhy(await api('/api/kpi/why-cpa?' + RP.query())); }
 async function load() {
   $('#groups').innerHTML = '<div class="empty">Đang tính…</div>';
   D = await api('/api/kpi?' + RP.query());
   renderBoard(); renderDrivers(); renderTargets();
+  loadWhy().catch((e) => { $('#whyCpa').innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   if (!$('#tab-chia').hidden) loadBd().catch(() => {}); else bdStale = true;
   if (!$('#tab-cro').hidden) loadCro().catch(() => {}); else croStale = true;
 }

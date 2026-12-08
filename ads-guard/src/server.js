@@ -30,6 +30,7 @@ import { publicBaseUrl } from './auth.js';
 import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues } from './values.js';
 import { rangeFromQuery, compareRange } from './range.js';
+import { wpPlugin, gtmTemplate } from './open.js';
 import { maskEmail } from './revenue.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,7 +38,7 @@ const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), exec: () => file('exec.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), connect: () => file('connect.html'), exec: () => file('exec.html') };
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
@@ -234,6 +235,27 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         let body; try { body = JSON.parse(raw); } catch { body = Object.fromEntries(new URLSearchParams(raw)); }
         try { return json(res, 200, revenue.webhook(body)); } catch (e) { return json(res, 400, { error: e.message }); }
       }
+      // 🔌 9. Google Sheets / Looker Studio lấy số liệu (khoá dữ liệu nằm trong đường dẫn, chỉ số tổng hợp)
+      const xk = /^\/x\/([\w-]{10,})\/([a-z]+)\.csv$/.exec(url.pathname);
+      if (xk && req.method === 'GET') {
+        if (!ws.open.check(xk[1])) return json(res, 403, { error: 'Sai khoá dữ liệu' });
+        const out = ws.open.csv(xk[2], rangeFromQuery(url.searchParams, { def: 90, maxDays: 730 }));
+        if (out == null) return json(res, 404, { error: 'Không có bộ dữ liệu này' });
+        res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
+        return res.end(out);
+      }
+      // 🔌 8. Máy chủ MCP cho trợ lý AI (Streamable HTTP, chỉ đọc). Khoá trong đường dẫn hoặc "Authorization: Bearer <khoá>"
+      const mk = /^\/mcp(?:\/([\w-]{10,}))?$/.exec(url.pathname);
+      if (mk) {
+        res.setHeader('access-control-allow-origin', '*');
+        if (req.method === 'OPTIONS') { res.setHeader('access-control-allow-methods', 'POST, GET, DELETE'); res.setHeader('access-control-allow-headers', 'content-type, authorization, mcp-protocol-version, mcp-session-id'); res.writeHead(204); return res.end(); }
+        const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '')?.[1];
+        if (!ws.open.check(mk[1] || bearer)) { res.setHeader('www-authenticate', 'Bearer'); return json(res, 401, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Sai khoá dữ liệu' } }); }
+        if (req.method !== 'POST') { res.setHeader('allow', 'POST'); return json(res, 405, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Chỉ hỗ trợ POST' } }); }
+        const r = ws.open.mcp(await readBody(req, 262_144));
+        if (!r.body) { res.writeHead(202); return res.end(); }
+        return json(res, r.status, r.body);
+      }
       if (url.pathname === '/collect') {
         if (req.method === 'OPTIONS') { cors(req, res); res.setHeader('access-control-allow-methods', 'POST'); res.setHeader('access-control-allow-headers', 'content-type'); res.writeHead(204); return res.end(); }
         if (req.method !== 'POST') return json(res, 405, {});
@@ -316,6 +338,13 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'POST' && url.pathname === '/api/rules/config') {
         try { rules.saveConfig(JSON.parse(await readBody(req) || '{}')); } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 200, rules.list());
+      }
+      // 7. Quy tắc bằng lời: AI soạn → Sếp xem trước → Áp dụng
+      if (req.method === 'POST' && url.pathname === '/api/rules/nl') {
+        try { return json(res, 200, await ws.nlRules.draft(JSON.parse(await readBody(req) || '{}').text)); } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/rules/nl/apply') {
+        try { const r = ws.nlRules.apply(JSON.parse(await readBody(req) || '{}').changes); return json(res, 200, { ...r, state: rules.list() }); } catch (e) { return json(res, 400, { error: e.message }); }
       }
       if (req.method === 'POST' && url.pathname === '/api/rules/check') {
         const ids = await rules.tick();
@@ -497,6 +526,20 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
       }
+      // ----- 🔌 Kết nối: MCP, Google Sheets / Looker Studio, plugin WordPress, mẫu thẻ GTM -----
+      if (req.method === 'GET' && url.pathname === '/connect') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.connect()); }
+      if (url.pathname === '/api/open' || url.pathname.startsWith('/api/open/')) {
+        const p = url.pathname.slice(9), base = publicBaseUrl(req) + ws.prefix, op = ws.open;
+        try {
+          if (req.method === 'GET' && !p) return json(res, 200, op.status(base));
+          if (req.method === 'GET' && p === '/wp-plugin.zip') { res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="mms-ads-guard.zip"' }); return res.end(wpPlugin(base + '/t.js')); }
+          if (req.method === 'GET' && p === '/gtm-template.tpl') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="mms-ads-guard.tpl"' }); return res.end(gtmTemplate(base + '/t.js')); }
+          if (req.method === 'POST' && p === '/enable') { op.ensureKey(); return json(res, 200, op.status(base)); }
+          if (req.method === 'POST' && p === '/rotate') { op.rotateKey(); return json(res, 200, op.status(base)); }
+          if (req.method === 'POST' && p === '/disable') { op.disable(); return json(res, 200, op.status(base)); }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
       if (req.method === 'GET' && url.pathname === '/kpi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.kpi()); }
       if (url.pathname === '/api/kpi.csv' && req.method === 'GET') {
         const R = rangeFromQuery(url.searchParams, { def: 30 });
@@ -516,6 +559,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && p === '/changes/delete') return json(res, 200, { changes: ws.kpi.delCroChange(JSON.parse(await readBody(req, 1024) || '{}').id) });
           if (req.method === 'GET' && p === '/cro') return json(res, 200, ws.kpi.cro(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/breakdown') return json(res, 200, ws.kpi.breakdown(rangeFromQuery(q, { def: 30 }), q.get('dim') || 'campaign'));
+          if (req.method === 'GET' && p === '/why-cpa') { const R = rangeFromQuery(q, { def: 7 }); return json(res, 200, ws.whyCpa.report(R, compareRange(R, q.get('cmp') === 'year' ? 'year' : 'prev'))); }
           if (req.method === 'GET' && p === '/glossary') return json(res, 200, { groups: ws.kpi.glossary() });
           if (req.method === 'POST' && p === '/settings') return json(res, 200, { settings: ws.kpi.saveCfg(JSON.parse(await readBody(req, 65_536) || '{}')) });
           return json(res, 404, { error: 'not found' });

@@ -493,6 +493,23 @@ IP bỏ chặn ở mọi chiến dịch chuyển sang tab "Bỏ qua" để hệ 
 - **Hồ sơ đòi hoàn tiền:** tổng hợp click ảo theo khoảng thời gian, so với số click Google đã tự loại, ước tính chi phí. Trang tạo sẵn file CSV chi tiết và nội dung thư gửi Google (Trợ giúp → Liên hệ với chúng tôi → Click không hợp lệ).
 - Cần **dán lại Google Ads Script bản 14** để Script tự đồng bộ IP cấp tài khoản và danh sách đối tượng.
 
+### 🔎 Vì sao CPA tăng? (trang 📐 Chỉ số → tab "Vì sao")
+
+So kỳ đang xem với kỳ trước, tách mức thay đổi chi phí mỗi chuyển đổi (CPA) thành:
+- **Do giá click hay do tỉ lệ chuyển đổi**, kèm phần trăm ảnh hưởng của mỗi yếu tố.
+- **Chiến dịch, thiết bị, cụm từ tìm kiếm nào** góp bao nhiêu đồng vào mức tăng. Các con số cộng lại đúng bằng mức tăng CPA, kèm lý do dễ hiểu (ví dụ "giá click +50%", "hết ra chuyển đổi", "mới chạy").
+
+### ✍️ Viết quy tắc bằng lời (trang 🎯 Tối ưu → Quy tắc)
+
+Sếp gõ yêu cầu, ví dụ *"Chiến dịch nào CPA trên 300k trong 7 ngày thì tự tạm dừng, không đụng chiến dịch Thương hiệu"*. AI đổi yêu cầu thành cài đặt quy tắc và hiện bảng **trước → sau**. **Chưa có gì thay đổi** cho tới khi Sếp bấm **Áp dụng**; giá trị ngoài ngưỡng cho phép sẽ bị chặn. Tính năng cần API key Claude. Chỉ câu Sếp gõ và cài đặt quy tắc được gửi cho AI, không gửi dữ liệu khách.
+
+### 🔌 Kết nối (trang `/connect`, cần quyền Cài đặt)
+
+- **Gắn mã 1 lần bấm:** tải **plugin WordPress** (.zip, địa chỉ điền sẵn: Plugin → Cài mới → Tải plugin lên → Kích hoạt) hoặc **mẫu thẻ Google Tag Manager** (.tpl: Mẫu → Mẫu thẻ → Mới → Nhập → tạo thẻ, kích hoạt All Pages).
+- **Khoá dữ liệu:** dùng chung cho 2 mục dưới. Khoá chỉ cho xem số tổng hợp: không có SĐT, tên hay email khách, IP bị che số cuối. Bấm **Đổi khoá** thì link cũ hết hiệu lực ngay.
+- **Trợ lý AI (MCP):** dán đường dẫn `…/mcp/<khoá>` vào Claude (Connectors → Thêm connector tuỳ chỉnh), ChatGPT, Cursor hoặc Claude Code, rồi hỏi bằng tiếng Việt. Máy chủ chỉ cho đọc, gồm 8 công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), việc chờ duyệt.
+- **Google Sheets / Looker Studio:** dán `=IMPORTDATA("…/x/<khoá>/daily.csv?days=90")` vào ô A1. Có 5 bảng: theo ngày, chiến dịch, thiết bị, cụm từ tìm kiếm, click ảo. Looker Studio đọc dữ liệu qua Google Sheets.
+
 **Lưu ý thực tế ở Việt Nam:** mạng 4G (Viettel/Vina/Mobi) dùng chung IP cho nhiều người (CGNAT) và đổi IP liên tục,
 nên chặn IP chỉ hiệu quả với click ảo dùng wifi/IP cố định/datacenter. Vì vậy hệ thống để **Sếp duyệt** chứ không tự chặn.
 Thêm IP văn phòng/nhân viên vào `WHITELIST_IPS`. Google vẫn tự lọc và hoàn tiền click không hợp lệ (cột *Click không hợp lệ*).

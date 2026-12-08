@@ -32,6 +32,9 @@ import { makePrivacy } from './privacy.js';
 import { MODS } from './cro5/index.js';
 import { makeKpi } from './kpi.js';
 import { makeProtect } from './protect.js';
+import { makeWhyCpa } from './whycpa.js';
+import { makeNlRules } from './nlrules.js';
+import { makeOpen } from './open.js';
 import { fetchKeywordHistory } from './google.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
@@ -91,6 +94,9 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       title: `${x.action === 'up' ? 'Tăng' : x.action === 'down' ? 'Giảm' : 'Sửa'} từ khóa "${x.keyword}"`, detail: `${x.campaign}: ${x.leads} khách, ${x.won} chốt. ${x.advice}.`, impact: x.action === 'up' ? 'Thêm khách chất lượng' : 'Bớt tiền cho khách không chốt', actions: ['task', 'dismiss'] })));
     // Các mục 🔬 đợt 5 có cơ hội riêng (vd chiến dịch Google học sai) → góp vào trang Cơ hội
     insights.addSource((R) => MODS.filter((m) => m.insights).flatMap((m) => { try { return m.insights(kpi.croModuleOnly(m.KEY, R), R) || []; } catch (e) { console.error('[cro5]', m.KEY, e.message); return []; } }));
+    const whyCpa = makeWhyCpa({ db });
+    const nlRules = makeNlRules({ settings, rules, fetchImpl: aiFetch || undefined });
+    const open = makeOpen({ db, settings, whyCpa });
     const ai = makeAi({ db, settings, leads, competitors, rules, send: tgSend, dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
     const collector = makeCollector(db, {
@@ -121,7 +127,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect,
+      adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };
