@@ -628,3 +628,8 @@ Tạo mỗi website 1 dự án (trang Khách hàng), cả các dự án dùng **
 - Chặn IP: chỉ trên chiến dịch của dự án (mặc định) hoặc toàn tài khoản. Khi chỉ chặn trong dự án, IP cấp tài khoản tự tắt (vì ảnh hưởng mọi website). Giá thầu theo thiết bị / khung giờ chỉ áp vào chiến dịch của dự án.
 - Google Ads Script bản 15 nhận phạm vi từ `/api/ads-script/scope`. Mỗi dự án dán script riêng thành 1 tập lệnh trong cùng tài khoản.
 - Không tick gì = cả tài khoản (như trước).
+
+## 🔑 Ưu tiên Google Ads API · Script cho khách dùng thử
+
+- Dự án của agency: mặc định kết nối bằng **Google Ads API** (tab "Cách 1" trong Cài đặt) — dùng đăng nhập Google + developer token chung của agency.
+- Khách tự đăng ký (dùng thử / thuê phần mềm): dự án được đặt `ads.mode = script` → chỉ thấy hướng dẫn **Google Ads Script**; không thấy email Google / token của agency, không gọi được các API dò tài khoản, không chọn được tài khoản Ads / GA4 / Search Console qua đăng nhập chung (chặn cả ở máy chủ), và đồng bộ API không chạy cho dự án đó.

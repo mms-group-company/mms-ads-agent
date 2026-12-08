@@ -172,3 +172,20 @@ test('12e. MoMo: tạo thanh toán đúng chữ ký; IPN chữ ký sai bị bỏ
   assert.equal(rootPermFor('GET', '/saas'), 'system'); assert.equal(permFor('POST', '/api/subscribe/order'), 'login');
   assert.ok(!ROLES.subscriber.perms.includes('clients.manage') && ROLES.subscriber.perms.includes('ads.edit'));
 });
+
+test('khách dùng thử chỉ kết nối bằng Script: không thấy / không dùng đăng nhập Google chung của agency', async () => {
+  rootS.set({ 'google.clientId': 'x.apps.googleusercontent.com', 'google.clientSecret': 's', 'google.refreshToken': 'rt', 'google.email': 'agency@mmsgroup.vn', 'ads.developerToken': 'dev-token-xyz' });
+  const ws = server.clients.all().find((e) => e.ws && e.ws.settings.get('ads.mode') === 'script');
+  assert.ok(ws, 'workspace tự đăng ký được đặt chế độ Script');
+  const pre = ws.ws.prefix;
+  const st = (await req(pre + '/api/settings', { cookie: sub })).j;
+  assert.equal(st.scriptOnly, true); assert.equal(st.google.email, ''); assert.equal(st.ads.hasDevToken, false);
+  assert.ok(!st.checklist.some((c) => c.key === 'google'));
+  assert.equal((await req(pre + '/api/discover/ads', { cookie: sub })).r.status, 403);
+  assert.equal((await req(pre + '/api/settings', { method: 'POST', body: { adsAccount: { id: '1234567890' } }, cookie: sub })).r.status, 403);
+  // chủ agency vào workspace đó cũng thấy chế độ Script (không lỡ tay dùng tài khoản Google chung)
+  assert.equal((await req(pre + '/api/settings')).j.scriptOnly, true);
+  // dự án của agency vẫn dùng API
+  const own = (await req('/api/settings')).j;
+  assert.equal(own.scriptOnly, false); assert.equal(own.ads.hasDevToken, true);
+});

@@ -104,6 +104,7 @@ export function makeSaas({ rootDb, rootSettings, clients, auth, notify = () => {
     if (ip && rootDb.prepare('SELECT COUNT(*) n FROM saas_subs WHERE signup_ip = ? AND created_at >= ?').get(ip, now - DAY).n >= 3) throw new Error('Đăng ký quá nhiều lần từ mạng này. Thử lại sau.');
     const plan = planOf(b.plan) ? b.plan : (planOf(c.defaultPlan) ? c.defaultPlan : c.plans[0].key);
     const ws = clients.create({ name: company, website: s(b.website, 200) });
+    ws.settings.set({ 'ads.mode': 'script' }); // khách tự đăng ký: kết nối Google Ads bằng Script, không dùng tài khoản Google chung của agency
     let user;
     try { user = auth.createUser({ username: phone, name: contact, role: 'subscriber', clients: [ws.id], password: b.password, mustChange: false, note: `Tự đăng ký: ${company}` }); }
     catch (e) { clients.update(ws.id, { archived: true }); throw e; }

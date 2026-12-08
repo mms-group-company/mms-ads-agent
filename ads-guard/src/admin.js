@@ -40,6 +40,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       redirectUri: redirectUri(req),
       account: { user: auth.adminUser() },
       me: req.user ? { name: req.user.name, role: req.user.role, owner: req.user.role === 'owner' } : { owner: true },
+      scriptOnly: config.ads.mode === 'script' || req.user?.role === 'subscriber',
       google: { clientId: config.google.clientId, hasSecret: !!config.google.clientSecret, secretMasked: mask(config.google.clientSecret), connected: !!config.google.refreshToken, email: config.google.email || '' },
       ga4: { id: config.ga4PropertyId, name: config.ga4PropertyName || '' },
       gsc: { url: config.gscSiteUrl },
@@ -54,6 +55,10 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       myIp: clientIp(req),
       tenant: ws.id ? { name: ws.name, prefix: ws.prefix } : null,
     };
+    if (s.scriptOnly) { // không lộ đăng nhập Google / token chung của agency cho khách dùng thử
+      s.google = { clientId: '', hasSecret: false, secretMasked: '', connected: false, email: '' };
+      s.ads = { ...s.ads, hasDevToken: false, devTokenMasked: '' };
+    }
     s.checklist = [
       { key: 'google', label: 'Đăng nhập Google', done: s.google.connected },
       { key: 'tracking', label: 'Gắn mã theo dõi lên website', done: sites.length > 0 },
@@ -61,6 +66,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       { key: 'gsc', label: 'Chọn Search Console', done: !!s.gsc.url },
       { key: 'ads', label: 'Kết nối Google Ads', done: !!(s.ads.hasDevToken && s.ads.customerId) || s.adsScript.connected },
     ];
+    if (s.scriptOnly) s.checklist = s.checklist.filter((c) => !['google', 'ga4', 'gsc'].includes(c.key));
     return s;
   }
 
@@ -225,6 +231,9 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
         const b = await readJson(req);
         // Mã dùng chung cả agency (Google Client, developer token) chỉ chủ agency được đổi
         if (req.user && req.user.role !== 'owner' && ['clientId', 'clientSecret', 'developerToken'].some((k) => k in b)) { json(res, 403, { error: 'Chỉ chủ agency được đổi mã Google dùng chung', code: 'FORBIDDEN' }); return true; }
+        if ((config.ads.mode === 'script' || req.user?.role === 'subscriber') && ['clientId', 'clientSecret', 'developerToken', 'ga4', 'gscSiteUrl', 'adsAccount', 'conversionAction', 'wonConversionAction'].some((k) => k in b)) {
+          json(res, 403, { error: 'Gói dùng thử kết nối Google Ads bằng Google Ads Script (không dùng tài khoản Google chung).', code: 'SCRIPT_ONLY' }); return true;
+        }
         saveSettings(b);
       } catch (e) { json(res, 400, { error: e.message }); return true; }
       json(res, 200, state(req)); return true;
@@ -260,6 +269,9 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
         redirect(res, '/settings?connected=1' + (missing.length ? '&missing=' + encodeURIComponent(missing.join(',')) : ''));
       } catch (e) { redirect(res, '/settings?err=' + encodeURIComponent(e.message)); }
       return true;
+    }
+    if ((p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p === '/api/google/disconnect') && (config.ads.mode === 'script' || req.user?.role === 'subscriber')) {
+      json(res, 403, { error: 'Gói dùng thử kết nối Google Ads bằng Google Ads Script.', code: 'SCRIPT_ONLY' }); return true;
     }
     if (p === '/api/google/disconnect' && req.method === 'POST') {
       if (config.google.refreshToken) await g.revokeToken(config.google.refreshToken);

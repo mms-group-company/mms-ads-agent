@@ -177,10 +177,10 @@
   <!-- 5. ADS -->
   <section class="card" id="sec-ads">
     <h2><span class="num" data-step="ads">5</span> Google Ads</h2>
-    <p class="desc">Chọn <b>1 trong 2 cách</b>. Chưa có developer token thì dùng <b>Cách 1</b>.</p>
-    <div class="tabs">
-      <button class="btn sm" data-adstab="script">Cách 1: Google Ads Script (không cần token)</button>
-      <button class="btn sm" data-adstab="api">Cách 2: Google Ads API (cần developer token)</button>
+    <p class="desc" id="adsDesc">Khuyến nghị <b>Cách 1: Google Ads API</b> — đồng bộ tự động, chặn IP ngay. <b>Cách 2: Script</b> dành cho khách dùng thử hoặc tài khoản Google Ads chưa cấp quyền cho agency.</p>
+    <div class="tabs" id="adsTabs">
+      <button class="btn sm" data-adstab="api">Cách 1: Google Ads API (khuyến nghị)</button>
+      <button class="btn sm" data-adstab="script">Cách 2: Google Ads Script (khách dùng thử)</button>
     </div>
 
     <div id="adsScriptPane">
@@ -516,7 +516,12 @@ function render() {
   $('#tgHour').innerHTML = '<option value="-1">Không gửi báo cáo</option>' + Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === tg.dailyHour ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
   if (tg.dailyHour === -1) $('#tgHour').value = '-1';
 
-  if (!adsTab) setAdsTab(S.ads.hasDevToken && S.ads.customerId && !sc.connected ? 'api' : 'script');
+  // Ưu tiên Google Ads API; khách dùng thử (gói tự đăng ký) chỉ dùng Script
+  if (S.scriptOnly) {
+    ['#sec-google', '#sec-ga4', '#sec-gsc', '#adsTabs'].forEach((q) => { const el = $(q); if (el) el.hidden = true; });
+    $('#adsDesc').innerHTML = 'Kết nối tài khoản Google Ads của bạn bằng <b>Google Ads Script</b> theo các bước dưới đây (không cần cấp quyền đăng nhập Google).';
+    setAdsTab('script');
+  } else if (!adsTab) setAdsTab(sc.connected && !S.ads.customerId ? 'script' : 'api');
 
   // fraud
   $('#thr').value = S.fraud.threshold; $('#thrVal').textContent = S.fraud.threshold;
