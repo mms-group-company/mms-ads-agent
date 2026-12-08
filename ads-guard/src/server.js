@@ -32,7 +32,7 @@ import { publicBaseUrl } from './auth.js';
 import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues } from './values.js';
 import { rangeFromQuery, compareRange } from './range.js';
-import { wpPlugin, gtmTemplate } from './open.js';
+import { wpPlugin, gtmTemplate, claudeSkillZip } from './open.js';
 import { makeSaas } from './saas.js';
 import { legalPage, langOf } from './legal.js';
 import { catalogView, applyScope } from './scope.js';
@@ -772,6 +772,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         try {
           if (req.method === 'GET' && !p) return json(res, 200, op.status(base));
           if (req.method === 'GET' && p === '/wp-plugin.zip') { res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="mms-ads-guard.zip"' }); return res.end(wpPlugin(base + '/t.js')); }
+          if (req.method === 'GET' && p === '/claude-skill.zip') { res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="mms-ads-guard-skill.zip"' }); return res.end(claudeSkillZip()); }
           if (req.method === 'GET' && p === '/gtm-template.tpl') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="mms-ads-guard.tpl"' }); return res.end(gtmTemplate(base + '/t.js')); }
           if (req.method === 'POST' && p === '/enable') { op.ensureKey(); return json(res, 200, op.status(base)); }
           if (req.method === 'POST' && p === '/rotate') { op.rotateKey(); return json(res, 200, op.status(base)); }

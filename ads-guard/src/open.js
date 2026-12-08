@@ -42,6 +42,59 @@ export function zip(files) {
   return Buffer.concat([...parts, cd, e]);
 }
 
+
+// ---------- Skill cho Claude: hướng dẫn Claude dùng connector MCP của Ads Guard ----------
+export const SKILL_MD = `---
+name: mms-ads-guard
+description: Phân tích và giao việc quảng cáo Google Ads bằng dữ liệu của MMS Ads Guard (connector MCP "MMS ADS GUARD"). Dùng khi người dùng hỏi về chi phí, CPA, chiến dịch, từ khóa lãng phí, click ảo / IP đáng ngờ, khách tiềm năng (lead), chuyển đổi, dựng chiến dịch mới, việc cần làm hôm nay, báo cáo sáng / tuần, hoặc muốn chia việc tối ưu quảng cáo cho nhân viên.
+---
+
+# MMS Ads Guard — trợ lý phân tích & giao việc Google Ads
+
+Dữ liệu lấy từ connector MCP **MMS ADS GUARD** (chỉ đọc). Nếu không thấy các công cụ bên dưới, nhắc người dùng bật connector trong ô chat (nút + hoặc biểu tượng công cụ → bật MMS ADS GUARD) hoặc thêm connector ở Cài đặt → Connectors với đường dẫn MCP lấy ở trang Kết nối của Ads Guard.
+
+## Quy tắc
+- Trả lời bằng **tiếng Việt**, ngắn gọn, dễ hiểu cho người không chuyên. Tiền là **VND** (viết 1.250.000 ₫).
+- Luôn gọi công cụ để lấy số thật trước khi kết luận; không đoán số. Ghi rõ khoảng thời gian của số liệu.
+- Connector **chỉ đọc**: không hứa đã sửa Google Ads. Mỗi đề xuất phải nói rõ *làm ở đâu* (trang của Ads Guard hoặc Google Ads) và *ai làm*.
+- Không hỏi / không ghi tên, số điện thoại, email khách hàng. Dữ liệu đã ẩn những thông tin này; IP đã che số cuối.
+- Thay đổi trên Google Ads chỉ thực hiện sau khi người dùng bấm xác nhận trong Ads Guard.
+
+## Công cụ & khi nào dùng
+| Câu hỏi | Công cụ |
+|---|---|
+| Tình hình chung, chi tiêu, CPA, so với kỳ trước | \`overview\` (có thể kèm \`daily\` để xem xu hướng từng ngày) |
+| Chiến dịch nào tốt / tệ | \`campaigns\` |
+| Vì sao CPA tăng | \`why_cpa\` |
+| Click ảo, IP đáng ngờ, đã chặn chưa | \`fraud_ips\` |
+| Từ khóa / cụm tìm kiếm tốn tiền không ra khách | \`wasted_terms\` |
+| Số khách tiềm năng, chất lượng, nguồn | \`leads_summary\` |
+| Chuyển đổi: loại, hợp lệ / đáng ngờ / trùng, đã đẩy về Ads chưa | \`conversions_summary\`, chi tiết từng dòng \`conversions\` |
+| Dựng chiến dịch mới, ngân sách, đo lường, trang đích, giai đoạn học, lộ trình giá thầu, việc hôm nay | \`setup_status\` |
+| Các thay đổi đang chờ duyệt | \`pending_actions\` |
+
+## Quy trình mẫu
+
+### Báo cáo sáng (khi được hỏi "hôm nay thế nào", "báo cáo sáng")
+1. \`overview\` (hôm qua + 7 ngày) → \`campaigns\` → \`fraud_ips\` → \`pending_actions\`.
+2. Trả lời theo khung: **Tóm tắt 3 dòng** → **Bất thường** (CPA, chi tiêu, click ảo) → **Việc cần làm hôm nay** (tối đa 5, xếp theo tiền tiết kiệm / khách tăng thêm).
+
+### Giao việc cho nhân viên
+Khi người dùng muốn chia việc: lấy số liệu cần thiết rồi lập bảng
+| # | Việc | Vì sao (số liệu) | Làm ở đâu | Người làm | Hạn | Mức ưu tiên |
+Mỗi việc phải cụ thể, kiểm tra được (vd. "Phủ định 6 cụm từ: …" thay vì "tối ưu từ khóa"). Nếu người dùng chưa nêu tên nhân viên thì để cột Người làm trống. Gợi ý tạo việc ở mục **Việc cần làm** của Ads Guard để theo dõi.
+
+### CPA tăng / lãng phí
+\`why_cpa\` → \`wasted_terms\` → \`campaigns\`. Nêu nguyên nhân chính bằng số (giá click, tỉ lệ ra khách, click ảo, từ khóa lạ), rồi 3 việc sửa.
+
+### Người mới dựng chiến dịch
+\`setup_status\`: nhắc CPA tối đa chịu được, mức ngân sách "Đủ để Google học", lỗi đo lường / trang đích còn đỏ, chiến dịch đang học (khuyên hạn chế sửa), việc trễ trong lịch 30 ngày. Hướng dẫn làm tiếp ở trang **Dựng chiến dịch** của Ads Guard.
+
+## Trang trong Ads Guard để dẫn người dùng tới
+Dựng chiến dịch (/setup) · Tối ưu tự động (/optimize) · Ads nâng cao (/adsplus) · Chống click ảo (/protect) · Khách hàng (/leads) · Danh sách chuyển đổi (/conversions) · Chỉ số (/kpi) · Việc cần làm (/tasks).
+`;
+export const claudeSkillZip = () => zip({ 'mms-ads-guard/': '', 'mms-ads-guard/SKILL.md': SKILL_MD });
+
 const cleanUrl = (u) => String(u).replace(/['"\\<>\s]/g, '');
 
 export function wpPlugin(scriptUrl) {

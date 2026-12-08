@@ -197,3 +197,12 @@ test('8b. MCP: danh sách chuyển đổi (tổng hợp + từng dòng) — có 
   const all = JSON.stringify(await call('conversions', { days: 7 }));
   assert.ok(!/0987654321|Bình|khach@x|9\.8\.7\.6/.test(all), 'không lộ tên / SĐT / email / IP đầy đủ');
 });
+
+test('Skill cho Claude: file zip có SKILL.md đúng định dạng (name, description) và nhắc đủ công cụ MCP', async () => {
+  const { SKILL_MD, claudeSkillZip } = await import('../src/open.js');
+  const fm = /^---\nname: ([a-z0-9-]+)\ndescription: (.+)\n---\n/.exec(SKILL_MD);
+  assert.ok(fm, 'thiếu phần đầu name / description'); assert.equal(fm[1], 'mms-ads-guard'); assert.ok(fm[2].length <= 1024);
+  for (const t of ['overview', 'daily', 'campaigns', 'why_cpa', 'fraud_ips', 'wasted_terms', 'leads_summary', 'conversions_summary', 'conversions', 'setup_status', 'pending_actions']) assert.ok(SKILL_MD.includes('`' + t + '`'), 'thiếu ' + t);
+  const z = claudeSkillZip();
+  assert.equal(z.readUInt32LE(0), 0x04034b50); assert.ok(z.includes(Buffer.from('mms-ads-guard/SKILL.md')));
+});
