@@ -79,9 +79,11 @@ test('sale: chia lead lần lượt, nhắc gọi, báo quản lý, chăm sóc l
     assert.match(sent[0].t, /chưa được gọi/);
     assert.match(sent[0].t, /@lan_sale|@hung/);
     assert.match(JSON.stringify(sent[0].x), /ld\|\d+\|contacted/);
-    const r2 = await sales.tick(now + 20 * MIN);
-    assert.ok(r2.reminded >= 1);
-    assert.ok(sent.some((s) => /Báo quản lý @sep_mms/.test(s.t)));
+    if (inWork(now + 20 * MIN, sales.config().work)) { // lần nhắc thứ 2 cũng phải còn trong giờ làm (chạy test sát giờ nghỉ thì bỏ qua)
+      const r2 = await sales.tick(now + 20 * MIN);
+      assert.ok(r2.reminded >= 1);
+      assert.ok(sent.some((s) => /Báo quản lý @sep_mms/.test(s.t)));
+    }
   }
 
   // Đã liên hệ → 1 ngày sau (trong giờ làm) nhắc chăm sóc lại kèm gợi ý câu nói

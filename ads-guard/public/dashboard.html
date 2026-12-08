@@ -56,6 +56,39 @@
   .empty { color: var(--muted); padding: 12px 0; }
   .setup { background: var(--amber-bg); border-color: transparent; }
   .setup a { color: inherit; font-weight: 600; }
+  /* Việc cần làm hôm nay */
+  .today-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .today-h h2 { margin: 0; font-size: 17px; }
+  .todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .todo li { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 12px 12px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; }
+  .todo li::before { content: ""; align-self: stretch; margin: -12px 0; background: var(--accent); opacity: .7; }
+  .todo li.critical::before { background: var(--red); opacity: 1; } .todo li.warning::before { background: var(--amber); opacity: 1; }
+  .todo b { display: block; font-weight: 600; } .todo .d { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .todo .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; margin-bottom: 2px; }
+  .todo li.critical .tag { color: var(--red); } .todo li.warning .tag { color: var(--amber); } .todo li.info .tag { color: var(--accent); }
+  .todo a.go { white-space: nowrap; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); color: var(--accent); background: var(--card); font-weight: 600; font-size: 13px; }
+  .todo li.critical a.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .todo-more { margin-top: 10px; }
+  .all-ok { padding: 14px 16px; border-radius: 10px; background: var(--green-bg); color: var(--green); font-weight: 600; }
+  @media (max-width: 560px) { .todo li { grid-template-columns: 4px minmax(0, 1fr); row-gap: 8px; } .todo a.go { grid-column: 2; justify-self: start; } }
+  /* 4 số chính */
+  .hero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1100px) { .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .hero .kpi .val { font-size: 26px; }
+  .spark { display: block; width: 100%; height: 32px; margin-top: 8px; color: var(--accent); overflow: visible; }
+  .more-kpis > summary, .sect > summary { cursor: pointer; list-style: none; }
+  .more-kpis > summary::-webkit-details-marker, .sect > summary::-webkit-details-marker { display: none; }
+  .more-kpis > summary { display: inline-block; color: var(--accent); font-weight: 600; padding: 2px 0; }
+  .more-kpis[open] > summary { margin-bottom: 12px; }
+  /* Nhóm phần chi tiết thu gọn được */
+  .sect { border: 1px solid var(--line); border-radius: 14px; background: var(--card); min-width: 0; }
+  .sect > summary { display: flex; align-items: center; gap: 10px; padding: 16px; font-weight: 650; font-size: 16px; border-radius: 14px; }
+  .sect > summary:hover { background: var(--soft, var(--bg)); }
+  .sect > summary .muted { font-weight: 400; font-size: 13px; }
+  .sect > summary::after { content: ""; margin-left: auto; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+  .sect[open] > summary::after { transform: rotate(45deg); }
+  .sect[open] > summary { border-bottom: 1px solid var(--line); border-radius: 14px 14px 0 0; }
+  .sect > .body { padding: 16px; display: grid; gap: 16px; background: var(--bg); border-radius: 0 0 14px 14px; min-width: 0; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
 </style>
 </head>
@@ -80,35 +113,33 @@
 </header>
 <main>
   <section class="card setup" id="setupBanner" hidden></section>
+  <section class="card" id="todayCard" aria-labelledby="todayH">
+    <div class="today-h"><h2 id="todayH">Việc cần làm hôm nay</h2><span class="muted" id="todayCount"></span></div>
+    <div id="today"><div class="empty">Đang tải…</div></div>
+  </section>
   <div id="cmpNote" class="muted small" style="font-size:12px"></div>
-  <section class="kpis" id="kpis"></section>
+  <section class="hero" id="kpis" aria-label="Số liệu chính"></section>
+  <details class="more-kpis" id="moreKpis"><summary>Xem thêm chỉ số</summary><section class="kpis" id="kpis2"></section></details>
+
+  <details class="sect" id="sAds" data-def="1"><summary>Google Ads <span class="muted" id="sAdsSum"></span></summary><div class="body">
   <section class="card" id="alertsCard"><h2>Cảnh báo Google Ads</h2><div id="alerts"></div></section>
-
-  <section class="card" id="healthCard">
-    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Sức khỏe website & tracking</h2><button id="checkNow">Kiểm tra ngay</button></div>
-    <div id="healthIssues"></div>
-    <div class="tbl"><table><thead><tr><th>Trang theo dõi</th><th>Trạng thái</th><th class="num">Hoạt động 24h</th><th class="num">Tốc độ TB</th><th>Kiểm tra lúc</th></tr></thead><tbody id="healthSites"></tbody></table></div>
-    <h2 style="margin-top:18px">Đối chiếu chuyển đổi: Google Ads ↔ GA4 ↔ website</h2>
-    <div id="recVerdicts"></div>
-    <details><summary class="muted" style="cursor:pointer">Xem chi tiết từng ngày</summary>
-      <div class="tbl"><table><thead><tr><th>Ngày</th><th class="num">Click Ads</th><th class="num">Click về web</th><th class="num">CĐ Google Ads</th><th class="num">CĐ web từ Ads</th><th class="num">CĐ web (tất cả)</th><th class="num">Sự kiện chính GA4</th><th class="num">Lead hợp lệ</th><th class="num">Lead rác</th></tr></thead><tbody id="recRows"></tbody></table></div>
-    </details>
-  </section>
-
-  <section class="grid2">
-    <div class="card"><h2>Chi phí & click Google Ads</h2><div class="chart"><canvas id="cAds"></canvas></div></div>
-    <div class="card"><h2>Click quảng cáo về web: thật vs nghi ảo</h2><div class="chart"><canvas id="cFraud"></canvas></div></div>
-  </section>
-
-  <section class="grid2">
-    <div class="card"><h2>Click quảng cáo theo khung giờ</h2><div class="chart"><canvas id="cHour"></canvas></div></div>
-    <div class="card"><h2>Click quảng cáo theo thiết bị</h2>
-      <div class="tbl"><table><thead><tr><th>Thiết bị</th><th class="num">Click QC</th><th class="num">Nghi ảo</th><th class="num">Tỷ lệ ảo</th><th class="num">Ở lại TB</th></tr></thead><tbody id="devices"></tbody></table></div>
-      <p class="muted" style="font-size:12px;margin:10px 0 0">Thiết bị/khung giờ có tỷ lệ ảo cao bất thường: cân nhắc giảm giá thầu hoặc tắt quảng cáo theo lịch.</p>
-    </div>
-  </section>
-
+  <section class="card"><div class="card"><h2>Chi phí & click Google Ads</h2><div class="chart"><canvas id="cAds"></canvas></div></div></section>
   <section class="card">
+    <h2>Chiến dịch</h2>
+    <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Loại</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CTR</th><th class="num">CPC</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th><th class="num">Click không hợp lệ</th></tr></thead><tbody id="camps"></tbody></table></div>
+  </section>
+  <section class="card" id="wasteCard">
+    <h2>Từ khóa lãng phí tiền <span class="muted" id="wasteSum"></span></h2>
+    <p class="muted" id="wasteNote" style="font-size:12px;margin:-4px 0 8px"></p>
+    <div class="tabs" id="wasteTabs">
+      <button data-w="terms" class="active">Cụm từ khách gõ</button><button data-w="ngrams">Từ lặp lại nhiều lần</button><button data-w="queue">Đã phủ định</button>
+    </div>
+    <div class="tbl" id="wasteBody"></div>
+  </section>
+  </div></details>
+
+  <details class="sect" id="sFraud"><summary>Chống click ảo <span class="muted" id="sFraudSum"></span></summary><div class="body">
+  <section class="card" id="flagsCard">
     <h2>IP nghi click ảo <span class="muted" id="thr"></span></h2>
     <div class="tabs" id="flagTabs">
       <button data-s="pending" class="active">Chờ duyệt</button><button data-s="pushed">Đã chặn</button>
@@ -116,7 +147,6 @@
     </div>
     <div class="tbl"><table><thead><tr><th>IP</th><th class="num">Điểm</th><th class="num">Click QC 24h</th><th>Lý do</th><th>Lần cuối</th><th></th></tr></thead><tbody id="flags"></tbody></table></div>
   </section>
-
   <section class="card" id="ipbCard">
     <h2>🚫 IP đang chặn trên Google Ads <span class="muted" id="ipbSum"></span></h2>
     <p class="muted" style="font-size:12px;margin:-4px 0 8px">Mọi IP / dải IP đang bị loại trừ trên các chiến dịch — kể cả IP thêm tay hoặc do công cụ khác thêm. Bỏ chặn khi chặn nhầm khách thật, hoặc để dọn IP cũ khi chiến dịch gần đủ giới hạn 500 IP của Google.</p>
@@ -140,21 +170,27 @@
     <div id="ipbMore"></div>
     <div id="ipbQueue"></div>
   </section>
-
-  <section class="card">
-    <h2>Chiến dịch</h2>
-    <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Loại</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CTR</th><th class="num">CPC</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th><th class="num">Click không hợp lệ</th></tr></thead><tbody id="camps"></tbody></table></div>
+  <section class="grid2">
+    <div class="card"><h2>Click quảng cáo về web: thật vs nghi ảo</h2><div class="chart"><canvas id="cFraud"></canvas></div></div>
+    <div class="card"><h2>Click quảng cáo theo khung giờ</h2><div class="chart"><canvas id="cHour"></canvas></div></div>
   </section>
+  <section class="card" style="padding:0;border:0;background:none"><div class="card"><h2>Click quảng cáo theo thiết bị</h2>
+      <div class="tbl"><table><thead><tr><th>Thiết bị</th><th class="num">Click QC</th><th class="num">Nghi ảo</th><th class="num">Tỷ lệ ảo</th><th class="num">Ở lại TB</th></tr></thead><tbody id="devices"></tbody></table></div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Thiết bị/khung giờ có tỷ lệ ảo cao bất thường: cân nhắc giảm giá thầu hoặc tắt quảng cáo theo lịch.</p>
+    </div></section>
+  </div></details>
 
-  <section class="card" id="wasteCard">
-    <h2>Từ khóa lãng phí tiền <span class="muted" id="wasteSum"></span></h2>
-    <p class="muted" id="wasteNote" style="font-size:12px;margin:-4px 0 8px"></p>
-    <div class="tabs" id="wasteTabs">
-      <button data-w="terms" class="active">Cụm từ khách gõ</button><button data-w="ngrams">Từ lặp lại nhiều lần</button><button data-w="queue">Đã phủ định</button>
-    </div>
-    <div class="tbl" id="wasteBody"></div>
+  <details class="sect" id="sWeb"><summary>Website & tracking <span class="muted" id="sWebSum"></span></summary><div class="body">
+  <section class="card" id="healthCard">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Sức khỏe website & tracking</h2><button id="checkNow">Kiểm tra ngay</button></div>
+    <div id="healthIssues"></div>
+    <div class="tbl"><table><thead><tr><th>Trang theo dõi</th><th>Trạng thái</th><th class="num">Hoạt động 24h</th><th class="num">Tốc độ TB</th><th>Kiểm tra lúc</th></tr></thead><tbody id="healthSites"></tbody></table></div>
+    <h2 style="margin-top:18px">Đối chiếu chuyển đổi: Google Ads ↔ GA4 ↔ website</h2>
+    <div id="recVerdicts"></div>
+    <details><summary class="muted" style="cursor:pointer">Xem chi tiết từng ngày</summary>
+      <div class="tbl"><table><thead><tr><th>Ngày</th><th class="num">Click Ads</th><th class="num">Click về web</th><th class="num">CĐ Google Ads</th><th class="num">CĐ web từ Ads</th><th class="num">CĐ web (tất cả)</th><th class="num">Sự kiện chính GA4</th><th class="num">Lead hợp lệ</th><th class="num">Lead rác</th></tr></thead><tbody id="recRows"></tbody></table></div>
+    </details>
   </section>
-
   <section class="grid2">
     <div class="card"><h2>Chuyển đổi website (tracker riêng)</h2>
       <div class="tbl"><table><thead><tr><th>Loại</th><th class="num">Số lượng</th><th class="num">Từ Ads</th><th class="num">Nghi ảo</th><th class="num">Đã đẩy về Ads</th></tr></thead><tbody id="convNames"></tbody></table></div>
@@ -163,20 +199,18 @@
       <div class="tbl"><table><thead><tr><th>Kênh</th><th class="num">Phiên</th><th class="num">Tương tác</th><th class="num">Sự kiện chính</th><th class="num">Doanh thu</th></tr></thead><tbody id="ga4"></tbody></table></div>
     </div>
   </section>
-
   <section class="grid2">
     <div class="card"><h2>Search Console — click & hiển thị</h2><div class="chart"><canvas id="cGsc"></canvas></div></div>
     <div class="card"><h2>Từ khóa tự nhiên hàng đầu (28 ngày)</h2>
       <div class="tbl"><table><thead><tr><th>Từ khóa</th><th class="num">Click</th><th class="num">Hiển thị</th><th class="num">CTR</th><th class="num">Vị trí</th></tr></thead><tbody id="gscq"></tbody></table></div>
     </div>
   </section>
-
   <section class="card">
     <h2>Chuyển đổi gần đây</h2>
     <div class="tbl"><table><thead><tr><th>Thời gian</th><th>Loại</th><th class="num">Giá trị</th><th>Nguồn</th><th>IP</th><th>Trạng thái</th><th>Trang</th></tr></thead><tbody id="convs"></tbody></table></div>
   </section>
-
   <section class="card"><h2>Trạng thái đồng bộ</h2><div id="sync"></div></section>
+  </div></details>
 </main>
 <div id="toast"></div>
 <script>
@@ -208,20 +242,35 @@ function delta(cur, prev, dir) {
   const ch = cur / prev - 1, cls = Math.abs(ch) < 0.005 || !dir ? 'd-flat' : (ch > 0) === (dir > 0) ? 'd-good' : 'd-bad';
   return `<span class="delta ${cls}" title="Kỳ so sánh: ${n(prev, 2)}">${ch > 0 ? '▲' : ch < 0 ? '▼' : ''} ${Math.abs(ch * 100).toFixed(Math.abs(ch) < 0.1 ? 1 : 0)}%</span>`;
 }
-function kpi(label, val, sub, d = '') { return `<div class="card kpi"><div class="label">${label}${d}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`; }
+function spark(vals) {
+  const v = (vals || []).map((x) => (x == null || !isFinite(x) ? null : x));
+  const ok = v.filter((x) => x != null);
+  if (v.length < 3 || ok.length < 2) return '';
+  const lo = Math.min(...ok), hi = Math.max(...ok), W = 100, H = 30, step = W / (v.length - 1);
+  let d = '', pen = false;
+  v.forEach((x, i) => { if (x == null) { pen = false; return; } const y = hi === lo ? H / 2 : H - 2 - (x - lo) / (hi - lo) * (H - 4); d += (pen ? 'L' : 'M') + (i * step).toFixed(1) + ' ' + y.toFixed(1); pen = true; });
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+function kpi(label, val, sub, d = '', trend) { return `<div class="card kpi"><div class="label">${label}${d}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}${trend ? spark(trend) : ''}</div>`; }
 
 function render() {
   const k = data.kpi, L = data.leadStats || {}, P = data.compare?.kpi || {}, PL = data.compare?.leadStats || {};
   $('#cmpNote').innerHTML = data.compare ? `So với ${fmtD(data.compare.range.from)} – ${fmtD(data.compare.range.to)} (▲▼ màu xanh = tốt hơn, đỏ = kém hơn)` : '';
   $('#freshBadge').innerHTML = L.fresh ? ` <span class="badge b-red">${n(L.fresh)}</span>` : '';
   renderHealth();
+  const T = data.trend || [];
+  const cpl = T.map((d, i) => { // trung bình 7 ngày gần nhất cho đường mượt, không đứt quãng
+    const w = T.slice(Math.max(0, i - 6), i + 1), c = w.reduce((a, x) => a + x.cost, 0), l = w.reduce((a, x) => a + x.adsLeads, 0);
+    return l ? c / l : null; });
   $('#kpis').innerHTML = [
-    kpi('Chi phí Ads', money(k.cost), `${n(k.clicks)} click · CPC ${money(k.avgCpc)}`, delta(k.cost, P.cost, 0)),
+    kpi('Chi phí quảng cáo', money(k.cost), `${n(k.clicks)} click · CPC ${money(k.avgCpc)}`, delta(k.cost, P.cost, 0), T.map((d) => d.cost)),
+    kpi('Khách hàng hợp lệ', n(L.valid), `${n(L.spam)} rác/ảo${L.fresh ? ` · <b>${n(L.fresh)} chưa liên hệ</b>` : ''}`, delta(L.valid, PL.valid, 1), T.map((d) => d.leads)),
+    kpi('Chi phí / khách từ quảng cáo', L.costPerLead ? money(L.costPerLead) : '–', `${n(L.ads_valid)} khách hợp lệ từ Google Ads`, delta(L.costPerLead, PL.costPerLead, -1), cpl),
+    kpi('Doanh thu chốt', money(L.revenue), `${n(L.won)} đơn${L.roas ? ` · ROAS ${n(L.roas, 2)}` : ''}`, delta(L.revenue, PL.revenue, 1), T.map((d) => d.revenue)),
+  ].join('');
+  $('#kpis2').innerHTML = [
     kpi('Chuyển đổi (Ads)', n(k.adsConversions, 1), k.adsConversions ? 'CPA ' + money(k.cost / k.adsConversions) : '', delta(k.adsConversions, P.adsConversions, 1)),
     kpi('Chuyển đổi website', n(k.siteConversions), 'đã loại chuyển đổi nghi ảo', delta(k.siteConversions, P.siteConversions, 1)),
-    kpi('Lead hợp lệ', n(L.valid), `${n(L.spam)} rác/ảo${L.dup ? ` · ${n(L.dup)} trùng` : ''}${L.fresh ? ` · <b>${n(L.fresh)} chưa liên hệ</b>` : ''}`, delta(L.valid, PL.valid, 1)),
-    kpi('Chi phí / lead QC', L.costPerLead ? money(L.costPerLead) : '–', `${n(L.ads_valid)} lead hợp lệ từ Google Ads`, delta(L.costPerLead, PL.costPerLead, -1)),
-    kpi('Doanh thu chốt', money(L.revenue), `${n(L.won)} đơn${L.roas ? ` · ROAS QC ${n(L.roas, 2)}` : ''}${L.costPerWon ? ` · ${money(L.costPerWon)}/đơn` : ''}`, delta(L.revenue, PL.revenue, 1)),
     kpi('Click QC nghi ảo', n(k.suspiciousAdSessions), `${pct(k.suspiciousRate)} số click về web`, delta(k.suspiciousAdSessions, P.suspiciousAdSessions, -1)),
     kpi('Ước tính tiền mất', money(k.estWasted), 'click nghi ảo × CPC TB', delta(k.estWasted, P.estWasted, -1)),
     kpi('IP chờ duyệt', n(k.pendingFlags), `${n(k.blockedIps)} IP đã chặn`),
@@ -229,6 +278,10 @@ function render() {
     kpi('Search Console', n(k.gscClicks) + ' click', n(k.gscImpressions) + ' lượt hiển thị', delta(k.gscClicks, P.gscClicks, 1)),
     kpi('GA4 phiên', n(k.ga4Sessions), '', delta(k.ga4Sessions, P.ga4Sessions, 1)),
   ].join('');
+  $('#sAdsSum').textContent = [data.alerts.length ? `${data.alerts.length} cảnh báo` : '', `${data.campaigns.length} chiến dịch`, data.wasted.terms.length ? `${data.wasted.terms.length} cụm từ lãng phí` : ''].filter(Boolean).join(' · ');
+  $('#sFraudSum').textContent = [k.pendingFlags ? `${n(k.pendingFlags)} IP chờ duyệt` : '', `${n(k.blockedIps)} IP đã chặn`, k.suspiciousAdSessions ? `${pct(k.suspiciousRate)} click nghi ảo` : ''].filter(Boolean).join(' · ');
+  const hIss = (data.health?.issues || []).length + (data.health?.sites || []).filter((x) => !x.up).length;
+  $('#sWebSum').textContent = hIss ? `${hIss} vấn đề cần xem` : 'Tracking bình thường';
   $('#thr').textContent = `(ngưỡng ${data.threshold} điểm)`;
 
   $('#alerts').innerHTML = data.alerts.length
@@ -532,12 +585,40 @@ $('#syncBtn').addEventListener('click', async () => {
   $('#syncBtn').disabled = false; $('#syncInfo').textContent = ''; toast(j.message || j.error || 'Đồng bộ xong'); load();
 });
 load(); setInterval(load, 60_000);
+// ----- Việc cần làm hôm nay -----
+const LV = { critical: 'Gấp', warning: 'Nên làm', info: 'Gợi ý' };
+let setupItem = null, todayItems = null, todayAll = false;
+function renderToday() {
+  if (!todayItems) return;
+  const crit = todayItems.filter((x) => x.level === 'critical');
+  const items = crit.concat(setupItem ? [setupItem] : [], todayItems.filter((x) => x.level !== 'critical'));
+  const urgent = items.filter((x) => x.level === 'critical').length;
+  $('#todayCount').textContent = items.length ? `${items.length} việc${urgent ? ` · ${urgent} gấp` : ''}` : '';
+  if (!items.length) { $('#today').innerHTML = '<div class="all-ok">✓ Mọi thứ đang ổn. Hôm nay không có việc gấp.</div>'; return; }
+  const max = todayAll ? items.length : innerWidth < 600 ? 3 : 5;
+  $('#today').innerHTML = '<ul class="todo">' + items.slice(0, max).map((x) => `<li class="${x.level}">
+      <div><span class="tag">${LV[x.level]}</span><b>${esc(x.title)}</b>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
+      <a class="go" href="${esc(x.href)}">${esc(x.cta)} →</a></li>`).join('') + '</ul>'
+    + (items.length > max ? `<div class="todo-more"><button id="todayAll">Xem thêm ${items.length - max} việc</button></div>` : '');
+  const more = $('#todayAll'); if (more) more.onclick = () => { todayAll = true; renderToday(); };
+}
+async function loadToday() {
+  const r = await fetch('/api/today'); if (!r.ok) { $('#todayCard').hidden = true; return; }
+  todayItems = (await r.json()).items || []; renderToday();
+}
+loadToday().catch(() => {}); setInterval(() => loadToday().catch(() => {}), 120_000);
 fetch('/api/settings').then((r) => r.ok ? r.json() : null).then((s) => {
   if (!s) return;
   const left = s.checklist.filter((c) => !c.done);
   if (!left.length) return;
-  const b = $('#setupBanner'); b.hidden = false;
-  b.innerHTML = `<b>Hoàn tất cài đặt (${s.checklist.length - left.length}/${s.checklist.length})</b> — còn: ${left.map((c) => esc(c.label)).join(' · ')}. <a href="/settings">Mở Cài đặt →</a>`;
+  setupItem = { level: 'warning', title: `Hoàn tất cài đặt (${s.checklist.length - left.length}/${s.checklist.length})`, detail: 'Còn: ' + left.map((c) => c.label).join(' · '), href: '/settings', cta: 'Mở Cài đặt' };
+  renderToday();
+});
+// Nhóm thu gọn: nhớ trạng thái mở / đóng
+document.querySelectorAll('details.sect, details.more-kpis').forEach((d) => {
+  const k = 'dash.' + d.id; let v = null; try { v = localStorage.getItem(k); } catch { /* */ }
+  d.open = v == null ? d.dataset.def === '1' && innerWidth > 760 : v === '1';
+  d.addEventListener('toggle', () => { try { localStorage.setItem(k, d.open ? '1' : '0'); } catch { /* */ } });
 });
 </script>
 </body>

@@ -22,6 +22,7 @@ import { makeLpAudit } from './lpaudit.js';
 import { makeAudience } from './audience.js';
 import { makeBudget } from './budget.js';
 import { makeAdHealth } from './adHealth.js';
+import { makeToday } from './today.js';
 import { makeRsa } from './rsa.js';
 import { makeRevenue } from './revenue.js';
 import { makeChanges } from './changes.js';
@@ -73,6 +74,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const adHealth = makeAdHealth({ db, send: tgSend, dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     const rsa = makeRsa({ db, rules, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
     const adsplus = makeAdsPlus({ db, settings, rsa, send: tgSend, dashUrl: telegram.dashUrl });
+    const today = makeToday({ db, budget, adHealth, adsplus });
     const revenue = makeRevenue({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     let anomaly = null;
     const changes = makeChanges({ db, settings, send: tgSend, dashUrl: telegram.dashUrl, config: () => anomaly.config() });
@@ -130,7 +132,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus,
+      adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

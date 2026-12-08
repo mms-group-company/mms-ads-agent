@@ -46,6 +46,7 @@ export function permFor(method, p, wsId = 0) {
   if (!p.startsWith('/api/')) return 'public';
   if (p.startsWith('/api/ads-script/')) return 'public';
   if (p === '/api/summary') return 'dashboard.view';
+  if (p === '/api/today') return 'login'; // tự lọc theo quyền từng việc
   if (p === '/api/leads.csv' || p === '/api/cv/audience.csv') return 'leads.export';
   if (p === '/api/leads') return GET ? 'leads.view' : 'leads.edit';
   if (/^\/api\/leads\/\d+$/.test(p)) return 'leads.edit';

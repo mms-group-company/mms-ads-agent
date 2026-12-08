@@ -124,6 +124,27 @@ body.ag-app > header { top: 0; }
   .ag-note.info { background: #173226; color: #7fe0a8; }
 }
 
+/* Nút tìm nhanh + hộp tìm */
+.ag-find { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; width: calc(100% - 24px); padding: 7px 10px; min-height: 34px; border-radius: 8px;
+  border: 1px solid #263142; background: transparent; color: var(--ui-side-muted); font: 13px var(--ui-font); cursor: pointer; text-align: left; }
+.ag-find:hover { color: #fff; border-color: #3a4a63 !important; }
+.ag-find span { flex: 1; }
+.ag-find kbd, .ag-pal kbd { font: 11px var(--ui-font); padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; opacity: .7; }
+.ag-pal { position: fixed; inset: 0; z-index: 60; background: rgba(10, 14, 20, .45); display: flex; justify-content: center; align-items: flex-start; padding: 10vh 12px 12px; }
+.ag-pal[hidden] { display: none; }
+.ag-pal-box { width: min(600px, 100%); background: var(--card); color: var(--text); border-radius: 14px; box-shadow: var(--ui-shadow-lg); overflow: hidden; font-family: var(--ui-font); }
+.ag-pal-in { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.ag-pal-in input { flex: 1; border: 0 !important; box-shadow: none !important; background: transparent; font: 16px var(--ui-font); color: var(--text); padding: 4px 0; outline: none; min-height: 0; }
+.ag-pal ul { list-style: none; margin: 0; padding: 6px; max-height: min(60vh, 440px); overflow-y: auto; }
+.ag-pal li { display: flex; flex-direction: column; gap: 1px; padding: 9px 12px; border-radius: 8px; cursor: pointer; }
+.ag-pal li b { font-weight: 600; }
+.ag-pal li small { color: var(--muted); font-size: 12px; }
+.ag-pal li[aria-selected="true"] { background: var(--blue-bg); }
+.ag-pal li[aria-selected="true"] b { color: var(--accent); }
+.ag-pal li.none { color: var(--muted); cursor: default; }
+
+[id] { scroll-margin-top: 84px; }
+
 /* Thanh dưới đáy + nhóm trang con (chỉ điện thoại / máy tính bảng) */
 .ag-bottom, .ag-sub, .ag-mtop, .ag-scrim { display: none; }
 
@@ -163,6 +184,18 @@ body.ag-app > header { top: 0; }
   header h1 { font-size: 18px; }
 }
 @media (max-width: 560px) {
+  /* Bảng nhiều cột → thẻ */
+  table.ag-stack thead { display: none; }
+  table.ag-stack, table.ag-stack tbody, table.ag-stack tr, table.ag-stack td { display: block; width: 100%; }
+  table.ag-stack tr { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; background: var(--card); }
+  table.ag-stack tbody tr:hover td { background: none; }
+  table.ag-stack td { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border: 0 !important; padding: 5px 0 !important; text-align: right !important; white-space: normal !important; }
+  table.ag-stack td::before { content: attr(data-label); color: var(--muted); font-size: 12px; text-align: left; flex: none; max-width: 45%; }
+  table.ag-stack td[data-label=""]::before, table.ag-stack td[colspan]::before { display: none; }
+  table.ag-stack td[data-label=""], table.ag-stack td[colspan] { justify-content: flex-start; text-align: left !important; }
+  table.ag-stack td { padding: 3px 0 !important; font-size: 14px; }
+  table.ag-stack td:first-child { display: block; font-weight: 600; text-align: left !important; padding: 4px 0 6px !important; margin-bottom: 2px; border-bottom: 1px solid var(--line) !important; }
+  table.ag-stack td:first-child::before { display: none; }
   main { padding: 12px !important; gap: 12px !important; }
   .card { padding: 14px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }

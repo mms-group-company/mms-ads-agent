@@ -141,7 +141,7 @@
     var side = doc.createElement('aside');
     side.className = 'ag-side'; side.id = 'agSide'; side.setAttribute('aria-label', 'Menu chính');
     side.innerHTML = '<a class="ag-brand" href="' + e(wsHref('/')) + '">' + brand + '<span>' + e(AG.app || 'Ads Guard') + '</span></a>' +
-      '<div class="ag-ws">' + wsBox + '</div><nav class="ag-scroll">' + html + '</nav>' +
+      '<div class="ag-ws">' + wsBox + '</div><button type="button" class="ag-find" data-ag-search>' + ico('search') + '<span>Tìm nhanh…</span><kbd>Ctrl K</kbd></button><nav class="ag-scroll">' + html + '</nav>' +
       '<div class="ag-foot"><div class="ag-user"><span class="ag-ava">' + e(initials) + '</span><div><b>' + e(me.name) + '</b><small>' + e(me.roleLabel || '') + '</small></div></div>' +
       link('/team', me.role === 'owner' ? 'Tài khoản & nhân viên' : 'Tài khoản của tôi', 'team', cur === '/team') +
       '<a class="ag-link" href="#" id="agOut">' + ico('out') + '<span>Đăng xuất</span></a></div>';
@@ -153,7 +153,7 @@
 
     // --- Điện thoại: thanh trên mỏng + thanh 5 nút dưới đáy + nhóm trang con ---
     var mtop = doc.createElement('div'); mtop.className = 'ag-mtop';
-    mtop.innerHTML = '<button type="button" id="agMenu" aria-label="Mở menu" aria-controls="agSide" aria-expanded="false">' + ico('menu') + '</button><b>' + e(wsName) + '</b><small>' + e(me.name) + '</small>';
+    mtop.innerHTML = '<button type="button" id="agMenu" aria-label="Mở menu" aria-controls="agSide" aria-expanded="false">' + ico('menu') + '</button><b>' + e(wsName) + '</b><button type="button" data-ag-search aria-label="Tìm nhanh">' + ico('search') + '</button>';
     shell.appendChild(mtop);
     var scrim = doc.createElement('div'); scrim.className = 'ag-scrim'; shell.appendChild(scrim);
 
@@ -178,6 +178,8 @@
         header.after(sub);
       }
     }
+    buildIndex(me, ok, wsHref, agency);
+    doc.querySelectorAll('[data-ag-search]').forEach(function (b) { b.onclick = function () { openPal(); }; });
     doc.body.classList.add('ag-app');
     var act = side.querySelector('.ag-scroll [aria-current="page"]'), sc = side.querySelector('.ag-scroll');
     if (act && sc && act.offsetTop + act.offsetHeight > sc.clientHeight) sc.scrollTop = act.offsetTop - sc.clientHeight / 2;
@@ -274,7 +276,107 @@
   });
   queueFit();
 
-  window.UI = { icon: ico, compact: compact };
+
+  // ---------- Đường dẫn #id: mở nhóm đang thu gọn chứa phần đó rồi cuộn tới ----------
+  function reveal() {
+    var id = location.hash.slice(1); if (!/^[A-Za-z][\w-]*$/.test(id)) return;
+    var el = doc.getElementById(id); if (!el) return;
+    for (var d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+    setTimeout(function () { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
+  }
+  window.addEventListener('hashchange', reveal);
+  if (doc.readyState === 'complete') reveal(); else window.addEventListener('load', reveal);
+
+  // ---------- Bảng nhiều cột → dạng thẻ trên điện thoại (gắn nhãn cột cho từng ô) ----------
+  function stack(t) {
+    var ths = t.tHead ? t.tHead.rows[0] && t.tHead.rows[0].cells : null;
+    if (!ths || ths.length < 4) return;
+    t.classList.add('ag-stack');
+    var labels = []; for (var i = 0; i < ths.length; i++) { var sp = ths[i].colSpan || 1, tx = ths[i].textContent.trim(); while (sp--) labels.push(tx); }
+    for (var b = 0; b < t.tBodies.length; b++) for (var r = 0; r < t.tBodies[b].rows.length; r++) {
+      var cells = t.tBodies[b].rows[r].cells;
+      for (var c = 0, col = 0; c < cells.length; c++) { if (!cells[c].hasAttribute('data-label')) cells[c].setAttribute('data-label', labels[col] || ''); col += cells[c].colSpan || 1; }
+    }
+  }
+  var stackQ = null;
+  function stackAll() { stackQ = null; doc.querySelectorAll('table').forEach(stack); }
+  function queueStack() { if (!stackQ) stackQ = setTimeout(stackAll, 60); }
+  new MutationObserver(function (ms) {
+    for (var i = 0; i < ms.length; i++) { var t = ms[i].target; if (t.nodeType === 1 && (t.tagName === 'TBODY' || t.tagName === 'TABLE' || t.querySelector('table'))) { queueStack(); return; } }
+  }).observe(doc.body, { childList: true, subtree: true });
+  queueStack();
+
+  // ---------- Tìm nhanh (Ctrl + K): trang, tab, phần trong trang, khách hàng ----------
+  var TABS = {
+    '/': [['flagsCard', 'IP nghi click ảo chờ duyệt', 'click ảo chặn ip'], ['ipbCard', 'IP đang chặn trên Google Ads', 'bỏ chặn ip 500'], ['wasteCard', 'Từ khóa lãng phí tiền', 'phủ định từ khóa rác cụm từ tìm kiếm negative'], ['healthCard', 'Sức khỏe website & tracking', 'web sập gclid đối chiếu']],
+    '/optimize': [['quy-tac', 'Quy tắc tự động', 'đề xuất duyệt rule'], ['ngan-sach', 'Ngân sách', 'dự báo cuối tháng chi tiêu'], ['suc-khoe', 'Sức khỏe quảng cáo', 'từ chối link lỗi disapproved'], ['bien-dong', 'Bất thường & thay đổi', 'cảnh báo'], ['mau-qc', 'AI viết quảng cáo', 'tiêu đề rsa'], ['doi-thu', 'Đối thủ', 'auction insights'], ['ai', 'Trợ lý AI', 'phân tích tuần']],
+    '/adsplus': [['qs', 'Điểm chất lượng', 'quality score qs'], ['assets', 'Tiêu đề & mô tả', 'asset'], ['neg', 'Phủ định chung', 'danh sách phủ định'], ['ideas', 'Gợi ý từ khóa', 'keyword planner'], ['diag', 'Chẩn đoán chuyển đổi', 'theo dõi từ khóa'], ['recs', 'Gợi ý của Google', 'recommendation'], ['exp', 'Thử nghiệm chiến dịch', 'a/b experiment'], ['data', 'Khớp khách hàng', 'customer match ecl']],
+    '/convert': [['sale', 'Sale & gọi khách', 'chia lead'], ['gia-tri', 'Giá trị chuyển đổi', ''], ['pheu', 'Phễu & form', 'bỏ dở form'], ['ban-do', 'Bản đồ click', 'heatmap'], ['trang-dich', 'Trang đích AI', 'landing page'], ['ab', 'A/B & tiêu đề', 'thử nghiệm'], ['nut', 'Nút liên hệ', 'zalo gọi'], ['goi', 'Theo dõi cuộc gọi', ''], ['remarketing', 'Remarketing', 'tiếp thị lại'], ['doanh-thu', 'Nhập doanh thu', 'đơn chốt']],
+    '/growth': [['co-hoi', 'Cơ hội tuần này', ''], ['pheu', 'Phễu & thiết bị', ''], ['seo', 'Quảng cáo × SEO', 'search console'], ['trang-dich', 'Trang đích', ''], ['do-luong', 'Đo lường chuyển đổi', ''], ['hanh-trinh', 'Hành trình khách', 'điểm chạm'], ['da-kenh', 'Đa kênh', 'facebook zalo tiktok'], ['chat-luong', 'Chất lượng lead', '']],
+    '/business': [['muc-tieu', 'Mục tiêu tháng', ''], ['loi-nhuan', 'Lợi nhuận thật', ''], ['ngan-sach', 'Chia ngân sách', ''], ['mua-vu', 'Mùa vụ', ''], ['thi-nghiem', 'Thí nghiệm', ''], ['ke-hoach', 'Kế hoạch 90 ngày', '']],
+    '/kpi': [['bang', 'Bảng chỉ số', ''], ['vi-sao', 'Vì sao tăng / giảm', 'cpa tăng nguyên nhân'], ['cro', 'Nên sửa gì trước', 'tối ưu chuyển đổi cro'], ['chia', 'Theo chiến dịch / thiết bị / kênh', ''], ['muc-tieu', 'Mục tiêu & cảnh báo', ''], ['giai-thich', 'Giải thích chỉ số', '']]
+  };
+  function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); }
+  var idx = [], pal = null, palSel = 0, palHits = [];
+  function buildIndex(me, ok, wsHrefFn, labelOf) {
+    idx = [];
+    var add = function (t, sub, href, k) { idx.push({ t: t, sub: sub, href: href, n: norm(t + ' ' + sub + ' ' + (k || '')) }); };
+    GROUPS.concat([{ t: 'Thiết lập', items: SETUP }]).forEach(function (g) {
+      g.items.forEach(function (it) {
+        if (!ok(it[0])) return;
+        add(it[1], g.t, wsHrefFn(it[0]), it[0] === '/' ? 'dashboard trang chủ hôm nay' : '');
+        (TABS[it[0]] || []).forEach(function (tb) { add(tb[1], it[1], wsHrefFn(it[0]) + '#' + tb[0], tb[2]); });
+      });
+    });
+    labelOf.forEach(function (it) { add(it[1], 'Agency', it[0], ''); });
+    add(me.role === 'owner' ? 'Tài khoản & nhân viên' : 'Tài khoản của tôi', 'Tài khoản', '/team', 'mật khẩu đăng nhập 2 lớp phân quyền');
+    (me.clients || []).forEach(function (c) { add(c.name, 'Chuyển sang khách hàng', (c.prefix || '') + '/', 'khach hang doi'); });
+  }
+  function search(q) {
+    var toks = norm(q).split(/\s+/).filter(Boolean);
+    if (!toks.length) return idx.slice(0, 8);
+    return idx.filter(function (x) { return toks.every(function (t) { return x.n.indexOf(t) >= 0; }); })
+      .sort(function (a, b) { var A = norm(a.t).indexOf(toks[0]), Bb = norm(b.t).indexOf(toks[0]); return (A < 0 ? 99 : A) - (Bb < 0 ? 99 : Bb); }).slice(0, 12);
+  }
+  function drawPal() {
+    var list = pal.querySelector('ul'), q = pal.querySelector('input').value;
+    palHits = search(q); palSel = Math.min(palSel, Math.max(0, palHits.length - 1));
+    list.innerHTML = palHits.length ? palHits.map(function (h, i) {
+      return '<li role="option" id="agP' + i + '" aria-selected="' + (i === palSel) + '" data-i="' + i + '"><b>' + e(h.t) + '</b><small>' + e(h.sub) + '</small></li>';
+    }).join('') : '<li class="none">Không tìm thấy. Thử từ khác, vd. "phủ định", "click ảo", "ngân sách".</li>';
+    pal.querySelector('input').setAttribute('aria-activedescendant', palHits.length ? 'agP' + palSel : '');
+    var cur = list.querySelector('[aria-selected="true"]'); if (cur) cur.scrollIntoView({ block: 'nearest' });
+  }
+  function go(h) { if (!h) return; closePal(); location.href = h.href; if (h.href.indexOf('#') > 0 && h.href.split('#')[0] === location.pathname) reveal(); }
+  function openPal() {
+    if (!idx.length) return;
+    if (!pal) {
+      pal = doc.createElement('div'); pal.className = 'ag-pal'; pal.hidden = true;
+      pal.innerHTML = '<div class="ag-pal-box" role="dialog" aria-modal="true" aria-label="Tìm nhanh"><div class="ag-pal-in">' + ico('search') +
+        '<input type="search" placeholder="Tìm trang, chức năng, khách hàng…" role="combobox" aria-expanded="true" aria-controls="agPalList" autocomplete="off"><kbd>Esc</kbd></div><ul id="agPalList" role="listbox"></ul></div>';
+      doc.body.appendChild(pal);
+      var inp = pal.querySelector('input');
+      inp.addEventListener('input', function () { palSel = 0; drawPal(); });
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowDown') { palSel = Math.min(palSel + 1, palHits.length - 1); drawPal(); ev.preventDefault(); }
+        else if (ev.key === 'ArrowUp') { palSel = Math.max(palSel - 1, 0); drawPal(); ev.preventDefault(); }
+        else if (ev.key === 'Enter') { go(palHits[palSel]); ev.preventDefault(); }
+        else if (ev.key === 'Escape') closePal();
+      });
+      pal.addEventListener('mousedown', function (ev) { if (ev.target === pal) closePal(); });
+      pal.querySelector('ul').addEventListener('click', function (ev) { var li = ev.target.closest('li[data-i]'); if (li) go(palHits[+li.dataset.i]); });
+    }
+    pal.hidden = false; doc.body.classList.remove('ag-open');
+    var inp2 = pal.querySelector('input'); inp2.value = ''; palSel = 0; drawPal(); inp2.focus();
+  }
+  function closePal() { if (pal) pal.hidden = true; }
+  doc.addEventListener('keydown', function (ev) {
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((ev.target.tagName || '')) || ev.target.isContentEditable;
+    if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'k' || ev.key === 'K')) { ev.preventDefault(); if (pal && !pal.hidden) closePal(); else openPal(); }
+    else if (ev.key === '/' && !typing) { ev.preventDefault(); openPal(); }
+  });
+
+  window.UI = { icon: ico, compact: compact, search: function () { openPal(); } };
 
   fetch('/api/me?ws=' + encodeURIComponent(B.replace(/^\/c\//, ''))).then(function (r) { return r.ok ? r.json() : null; }).then(function (me) {
     if (!me) return;

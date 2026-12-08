@@ -73,6 +73,26 @@ Mọi trang làm việc dùng chung một bộ giao diện (`public/ui.css`) và
 - Nhân viên chỉ thấy những mục mình có quyền vào.
 - Số tiền quá dài trong ô số liệu tự thu nhỏ chữ. Nếu vẫn không vừa thì viết gọn (vd. `51,5 tr ₫`); bấm vào để xem số đầy đủ.
 - Các đường dẫn cũ vẫn dùng được như trước.
+- **Tìm nhanh:** bấm `Ctrl + K` (hoặc phím `/`, hoặc kính lúp trên điện thoại), gõ không dấu cũng được (vd. `phu dinh`, `click ao`, `ngan sach`). Kết quả gồm trang, tab trong trang, và tên khách hàng để chuyển nhanh.
+- **Trên điện thoại**, bảng nhiều cột tự đổi thành dạng thẻ dễ đọc.
+
+**Trang Tổng quan:**
+- **Việc cần làm hôm nay** ở trên cùng, việc gấp đứng đầu, mỗi việc có nút bấm làm luôn. Danh sách gom từ:
+  - cảnh báo Google Ads (CPA tăng, chuyển đổi giảm, ngừng tiêu tiền…)
+  - website không vào được, tracking lỗi
+  - quảng cáo bị từ chối, link quảng cáo lỗi
+  - khách chưa được gọi (chờ quá 2 giờ thì đánh dấu gấp)
+  - đề xuất tối ưu chờ duyệt
+  - ngân sách tháng lệch kế hoạch
+  - IP nghi click ảo chờ duyệt
+  - cụm từ tìm kiếm lãng phí
+  - Điểm chất lượng tụt
+  - lỗi lấy dữ liệu
+  - cài đặt chưa xong
+
+  Mỗi người chỉ thấy việc mình có quyền làm, vd. sale chỉ thấy "khách chưa được gọi".
+- **4 số chính:** Chi phí, Khách hợp lệ, Chi phí / khách, Doanh thu. Mỗi số có đường xu hướng theo ngày; các số còn lại nằm trong "Xem thêm chỉ số".
+- Phần chi tiết gom thành 3 nhóm bấm để mở: **Google Ads**, **Chống click ảo**, **Website & tracking**. Hệ thống nhớ nhóm nào đang mở.
 
 ## 3a. Chọn khoảng thời gian
 

@@ -392,9 +392,13 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/api/summary') {
         const r = rangeFromQuery(url.searchParams);
         const cr = compareRange(r, url.searchParams.get('cmp'));
-        const out = { ...summary(db, r), leadStats: leads.stats(r), health: healthSummary(db) };
+        const out = { ...summary(db, r), leadStats: leads.stats(r), health: healthSummary(db), trend: ws.today.trend(r) };
         if (cr) { const p = summary(db, cr); out.compare = { range: p.range, kpi: p.kpi, leadStats: leads.stats(cr) }; }
         return json(res, 200, out);
+      }
+      // Việc cần làm hôm nay: chỉ hiện việc mà người đang xem có quyền làm
+      if (req.method === 'GET' && url.pathname === '/api/today') {
+        return json(res, 200, { items: ws.today.list().filter((x) => !req.user || can(req.user, x.perm)) });
       }
       // ----- Khách hàng tiềm năng -----
       if (req.method === 'GET' && url.pathname === '/leads') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.leads()); }
