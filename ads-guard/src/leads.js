@@ -174,7 +174,9 @@ export function makeLeads(db, hooks = {}) {
     if (quality === 'valid') where.push("l.quality IN ('ok','suspect')");
     else if (quality) { where.push('l.quality = ?'); args.push(quality); }
     if (onlySale) { where.push("(l.assigned_to = ? OR l.assigned_to IS NULL OR l.assigned_to = '')"); args.push(onlySale); }
-    if (q) { where.push('(l.name LIKE ? OR l.phone LIKE ? OR l.email LIKE ? OR l.message LIKE ?)'); const k = `%${q}%`; args.push(k, k, k, k); }
+    const byId = /^#(\d+)$/.exec(String(q || '').trim());
+    if (byId) { where.push('l.id = ?'); args.push(Number(byId[1])); }
+    else if (q) { where.push('(l.name LIKE ? OR l.phone LIKE ? OR l.email LIKE ? OR l.message LIKE ?)'); const k = `%${q}%`; args.push(k, k, k, k); }
     const items = db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY l.created_at ${old ? 'ASC' : 'DESC'} LIMIT ?`).all(...args, limit).map(shape);
     return { items, stats: stats(days), byCampaign: byCampaign(days) };
   }

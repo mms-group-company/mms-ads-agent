@@ -16,6 +16,7 @@
     rocket: 'M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M9 15l-3-3c1-3 3.5-7 9-8 1.5 0 3 0 4 1 1 1 1 2.5 1 4-1 5.5-5 8-8 9zM15 9.5a1 1 0 1 0 0-.01',
     shield: 'M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3zM9 12l2 2 4-4',
     lead: 'M4 5h16v11H8l-4 4V5zM8 9h8M8 12h5',
+    list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
     funnel: 'M3 5h18l-7 8v6l-4 2v-8L3 5z',
     gauge: 'M4 19a9 9 0 1 1 16 0M12 14l4-5M12 15a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
     bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
@@ -42,7 +43,7 @@
   var GROUPS = [
     { k: 'home', t: 'Tổng quan', i: 'home', items: [['/', 'Tổng quan', 'home']] },
     { k: 'ads', t: 'Quảng cáo', i: 'ads', items: [['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/protect', 'Chống click ảo', 'shield']] },
-    { k: 'cus', t: 'Khách hàng', i: 'users', items: [['/leads', 'Khách hàng (lead)', 'lead'], ['/convert', 'Chuyển đổi website', 'funnel']] },
+    { k: 'cus', t: 'Khách hàng', i: 'users', items: [['/leads', 'Khách hàng (lead)', 'lead'], ['/conversions', 'Danh sách chuyển đổi', 'list'], ['/convert', 'Chuyển đổi website', 'funnel']] },
     { k: 'rep', t: 'Báo cáo', i: 'chart', items: [['/kpi', 'Chỉ số', 'gauge'], ['/growth', 'Cơ hội', 'bulb'], ['/business', 'Kinh doanh', 'wallet']] }
   ];
   var SETUP = [['/connect', 'Kết nối', 'plug'], ['/settings', 'Cài đặt', 'gear']];

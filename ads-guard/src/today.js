@@ -78,6 +78,11 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null }
     if (syncs.length) add({ key: 'sync', level: 'warning', perm: 'settings', n: syncs.length, title: `Không lấy được dữ liệu: ${syncs.map((s) => SYNC_NAME[s.source] || s.source).join(', ')}`,
       detail: String(syncs[0].message || '').slice(0, 200), href: '/settings', cta: 'Mở Cài đặt' });
 
+    // 11. Chuyển đổi không đẩy được về Google Ads (7 ngày) → Google tối ưu sai vì thiếu số
+    const upErr = safe(() => db.prepare("SELECT COUNT(*) n, MAX(upload_error) e FROM conversions WHERE uploaded_to_ads = -1 AND created_at > ?").get(now - 7 * 86_400_000), null);
+    if (upErr?.n) add({ key: 'conv_upload', level: 'warning', perm: 'dashboard.view', n: upErr.n, title: `${upErr.n} chuyển đổi không đẩy được về Google Ads`,
+      detail: `Google Ads thiếu số này nên tối ưu sai. Lỗi: ${String(upErr.e || '').slice(0, 160)}`, href: '/conversions?upload=error', cta: 'Xem danh sách' });
+
     return out.sort((a, b) => LEVEL[a.level] - LEVEL[b.level]);
   }
 

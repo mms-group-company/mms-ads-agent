@@ -128,6 +128,7 @@ const QUAL = { ok: ['Tốt', 'b-green'], suspect: ['Nghi ngờ', 'b-amber'], spa
 const QS = new URLSearchParams(location.search), OLD = QS.get('order') === 'old';
 let status = ['new', 'contacted', 'won', 'lost', 'junk'].includes(QS.get('status')) ? QS.get('status') : '', data = null;
 const RANGE = AGRange.mount($('#range'), { onChange: () => load(), ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
+if (QS.get('q')) $('#q').value = QS.get('q'); // vd. ?q=%23123 từ Danh sách chuyển đổi
 if (status) document.querySelectorAll('#statusTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === status));
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }

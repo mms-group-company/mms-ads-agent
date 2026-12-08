@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Danh sách chuyển đổi</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  a { color: var(--accent); }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .kpi { text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--card); cursor: pointer; }
+  .kpi:hover { border-color: var(--accent); }
+  .kpi.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--blue-bg); }
+  .kpi .label { color: var(--muted); font-size: 12px; }
+  .kpi .val { font-size: 21px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .kpi.warn .val { color: var(--red); } .kpi.ok .val { color: var(--green); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 13px; background: var(--card); }
+  .chip.on { border-color: var(--accent); color: var(--accent); background: var(--blue-bg); font-weight: 600; }
+  .chip b { font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 10px; }
+  .filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .filters select, .filters input { width: 100%; min-width: 0; }
+  .active { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .active:empty { display: none; }
+  .active .chip { cursor: pointer; }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  tbody tr { cursor: pointer; } tbody tr:hover td { background: var(--soft); }
+  tr.bad td:first-child { box-shadow: inset 3px 0 var(--red); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .url { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .empty { color: var(--muted); padding: 16px 0; }
+  .more { display: flex; justify-content: center; margin-top: 12px; }
+  /* Chi tiết: bảng bên phải (máy tính) / trượt từ đáy (điện thoại) */
+  .scrim { position: fixed; inset: 0; background: rgba(10, 14, 20, .45); z-index: 80; }
+  .panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); background: var(--card); z-index: 81; overflow-y: auto; box-shadow: -8px 0 28px rgba(0,0,0,.18); overscroll-behavior: contain; }
+  .panel[hidden], .scrim[hidden] { display: none; }
+  .panel .ph { position: sticky; top: 0; background: var(--card); display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .panel .pb { padding: 12px 16px 24px; display: grid; gap: 14px; }
+  .panel dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; margin: 0; }
+  .panel dt { color: var(--muted); font-size: 13px; } .panel dd { margin: 0; word-break: break-word; }
+  .panel ol { margin: 0; padding-left: 20px; } .panel li { margin-bottom: 6px; word-break: break-all; }
+  .panel h3 { font-size: 14px; margin: 0 0 6px; }
+  .x { border: 0; background: none; font-size: 22px; line-height: 1; padding: 4px 8px; color: var(--muted); }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 90; }
+  @media (max-width: 640px) {
+    header { position: static; }
+    .panel { top: auto; left: 0; width: auto; max-height: 88vh; max-height: 88dvh; border-radius: 16px 16px 0 0; }
+    .panel .pb { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+    .panel dl { grid-template-columns: 105px 1fr; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .filters input, .filters select { font-size: 16px; }
+    #fBox:not([open]) .filters { display: none; }
+  }
+  @media (min-width: 641px) { #fBox > summary { display: none; } }
+  #fBox > summary { cursor: pointer; font-weight: 600; list-style: none; padding: 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Danh sách chuyển đổi</h1>
+  <div class="row">
+    <div id="range"></div>
+    <button id="csv">⬇ Tải Excel</button>
+  </div>
+</header>
+<main>
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Theo loại chuyển đổi</h2><span class="small muted">Bấm để lọc</span></div>
+    <div class="chips" id="names" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <input id="q" style="flex:1 1 220px" placeholder="Tìm trang, IP, chiến dịch, từ khóa, mã lead #…" autocomplete="off">
+      <select id="sort" title="Sắp xếp"><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="value">Giá trị cao nhất</option></select>
+    </div>
+    <details id="fBox" open><summary>Bộ lọc <span id="fCount" class="badge b-blue" hidden></span></summary>
+      <div class="filters">
+        <label>Loại<select id="f-name"><option value="">Tất cả</option></select></label>
+        <label>Nguồn<select id="f-group"><option value="">Tất cả</option><option value="ads">Google Ads</option><option value="organic">Google tự nhiên</option><option value="social">Mạng xã hội</option><option value="direct">Truy cập trực tiếp</option><option value="other">Nguồn khác</option></select></label>
+        <label>Chiến dịch<select id="f-campaign"><option value="">Tất cả</option></select></label>
+        <label>Đẩy về Google Ads<select id="f-upload"><option value="">Tất cả</option><option value="sent">Đã đẩy</option><option value="pending">Chờ đẩy</option><option value="error">Lỗi đẩy</option><option value="skipped">Không đẩy (có lý do)</option><option value="none">Không có mã click Google</option><option value="retracted">Đã rút khỏi Ads</option></select></label>
+        <label>Chất lượng<select id="f-quality"><option value="">Tất cả</option><option value="valid">Hợp lệ</option><option value="suspicious">Đáng ngờ (click ảo)</option><option value="repeat">Cùng IP nhiều lần</option></select></label>
+        <label>Lead<select id="f-lead"><option value="">Tất cả</option><option value="yes">Có lead</option><option value="no">Không có lead</option><option value="new">Lead mới</option><option value="contacted">Đã liên hệ</option><option value="won">Chốt đơn</option><option value="lost">Không mua</option><option value="junk">Rác</option></select></label>
+        <label>Thiết bị<select id="f-device"><option value="">Tất cả</option></select></label>
+      </div>
+    </details>
+    <div class="active" id="active"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0" id="listTitle">Chuyển đổi</h2><span class="small muted">Bấm một dòng để xem chi tiết</span></div>
+    <div class="tbl" style="margin-top:8px"><table>
+      <thead><tr><th>Thời gian</th><th>Loại</th><th>Nguồn · chiến dịch · từ khóa</th><th>Thiết bị</th><th>Trang</th><th>Đẩy về Ads</th><th>Lead</th><th>Kiểm tra</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="more" id="more"></div>
+  </section>
+</main>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="panel" id="panel" hidden><div class="ph"><b>Chi tiết chuyển đổi</b><button class="x" id="pClose" aria-label="Đóng">×</button></div><div class="pb" id="pBody"></div></aside>
+<div id="toast"></div>
+<script src="/range.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const money = (v) => nf.format(Math.round(v || 0)) + ' ₫';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dt = (ms) => { if (!ms) return '–'; const d = new Date(ms), p = (x) => String(x).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const hostOf = (u) => { if (!u) return 'Truy cập trực tiếp'; try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+const path = (u) => { try { const x = new URL(u); return (x.pathname + x.search).slice(0, 200) || '/'; } catch { return u || ''; } };
+const UP = { sent: ['Đã đẩy', 'b-green'], pending: ['Chờ đẩy', 'b-blue'], error: ['Lỗi đẩy', 'b-red'], skipped: ['Không đẩy', 'b-amber'], none: ['Không có mã Google', 'b-muted'], retracted: ['Đã rút', 'b-amber'] };
+const LST = { new: ['Mới', 'b-blue'], contacted: ['Đã liên hệ', 'b-muted'], won: ['Chốt đơn', 'b-green'], lost: ['Không mua', 'b-muted'], junk: ['Rác', 'b-red'] };
+const LQ = { ok: 'Tốt', suspect: 'Nghi ngờ', spam: 'Rác/ảo', dup: 'Trùng' };
+const GRP = { ads: 'Google Ads', organic: 'Google tự nhiên', social: 'Mạng xã hội', direct: 'Truy cập trực tiếp', other: 'Nguồn khác' };
+const KEYS = ['name', 'group', 'campaign', 'upload', 'quality', 'lead', 'device'];
+const LBL = { name: 'Loại', group: 'Nguồn', campaign: 'Chiến dịch', upload: 'Đẩy về Ads', quality: 'Chất lượng', lead: 'Lead', device: 'Thiết bị' };
+
+// Bộ lọc lấy từ đường link (?upload=error…) để các trang khác / tin nhắn nhắc việc mở thẳng đúng danh sách
+const QS = new URLSearchParams(location.search);
+const F = {}; KEYS.forEach((k) => { F[k] = QS.get(k) || ''; });
+$('#q').value = QS.get('q') || '';
+let data = null, items = [], offset = 0;
+const RANGE = AGRange.mount($('#range'), { key: 'conv', onChange: () => load(), ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
+if (matchMedia('(max-width:640px)').matches) $('#fBox').open = false;
+
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
+async function api(p) {
+  const r = await fetch(p);
+  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/conversions'; throw new Error('login'); }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || 'Có lỗi');
+  return j;
+}
+const params = (extra = {}) => { const p = new URLSearchParams({ from: RANGE.value().from, to: RANGE.value().to, sort: $('#sort').value, ...extra });
+  KEYS.forEach((k) => F[k] && p.set(k, F[k])); const q = $('#q').value.trim(); if (q) p.set('q', q); return p; };
+function syncUrl() { const p = new URLSearchParams(); KEYS.forEach((k) => F[k] && p.set(k, F[k])); const q = $('#q').value.trim(); if (q) p.set('q', q);
+  history.replaceState(null, '', location.pathname + (p.toString() ? '?' + p : '') + location.hash); }
+
+async function load(append = false) {
+  offset = append ? offset + 50 : 0;
+  const j = await api('/api/conversions?' + params({ offset, limit: 50 }));
+  data = j; items = append ? items.concat(j.items) : j.items;
+  syncUrl(); render();
+}
+
+function setF(k, v) { F[k] = F[k] === v ? '' : v; load().catch((e) => e.message !== 'login' && toast(e.message)); }
+function kpi(label, val, sub, k, v, cls = '') {
+  const on = k && F[k] === v;
+  return `<button class="kpi ${cls} ${on ? 'on' : ''}" ${k ? `data-k="${k}" data-v="${v}"` : 'data-k="" '}><div class="label">${label}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</button>`;
+}
+function fillSelect(sel, list, cur, label = (x) => x) {
+  sel.innerHTML = '<option value="">Tất cả</option>' + list.map((x) => `<option value="${esc(x)}">${esc(label(x))}</option>`).join('')
+    + (cur && !list.includes(cur) ? `<option value="${esc(cur)}">${esc(label(cur))}</option>` : '');
+  sel.value = cur || '';
+}
+
+const LB = (k) => (data && data.options.labels[k]) || String(k || '').replace(/_/g, ' ');
+function render() {
+  const S = data.summary, U = S.upload, ads = S.ads || 0;
+  const sentPct = ads ? Math.round((U.sent / Math.max(1, U.sent + U.error + U.pending)) * 100) : null;
+  $('#kpis').innerHTML = [
+    kpi('Tổng chuyển đổi', nf.format(S.total), S.value ? 'Giá trị ' + money(S.value) : 'trong khoảng ngày đã chọn', '', ''),
+    kpi('Đáng ngờ (click ảo)', nf.format(S.suspicious), 'không đẩy về Google Ads', 'quality', 'suspicious', S.suspicious ? 'warn' : ''),
+    kpi('Lỗi đẩy về Ads', nf.format(U.error), U.error ? 'bấm để xem lý do' : 'không có lỗi', 'upload', 'error', U.error ? 'warn' : 'ok'),
+    kpi('Cùng IP nhiều lần', nf.format(S.repeat), 'một IP chuyển đổi ≥ 2 lần', 'quality', 'repeat', S.repeat ? 'warn' : ''),
+    kpi('Từ Google Ads', nf.format(ads), S.total ? Math.round(ads / S.total * 100) + '% tổng' : '', 'group', 'ads'),
+    kpi('Đã đẩy về Google Ads', nf.format(U.sent), sentPct != null ? sentPct + '% số cần đẩy' : '', 'upload', 'sent', 'ok'),
+    kpi('Chờ đẩy', nf.format(U.pending), 'gửi ở lần đồng bộ tới', 'upload', 'pending'),
+    kpi('Hợp lệ', nf.format(S.valid), S.total ? Math.round(S.valid / S.total * 100) + '% tổng' : '', 'quality', 'valid', 'ok'),
+    kpi('Có lead đi kèm', nf.format(S.withLead), 'khách để lại thông tin', 'lead', 'yes'),
+  ].join('');
+  $('#names').innerHTML = S.byName.map((x) => `<button class="chip ${F.name === x.key ? 'on' : ''}" data-k="name" data-v="${esc(x.key)}">${esc(LB(x.key))}<b>${nf.format(x.n)}</b></button>`).join('')
+    + S.byGroup.map((x) => `<button class="chip ${F.group === x.key ? 'on' : ''}" data-k="group" data-v="${esc(x.key)}">${esc(GRP[x.key] || x.key)}<b>${nf.format(x.n)}</b></button>`).join('')
+    || '<span class="muted">Chưa có chuyển đổi trong khoảng ngày này.</span>';
+  fillSelect($('#f-name'), data.options.names, F.name, LB);
+  fillSelect($('#f-campaign'), data.options.campaigns, F.campaign);
+  fillSelect($('#f-device'), data.options.devices, F.device);
+  ['group', 'upload', 'quality', 'lead'].forEach((k) => { $('#f-' + k).value = F[k]; });
+  const act = KEYS.filter((k) => F[k]);
+  const txt = (k) => { const o = $('#f-' + k).selectedOptions[0]; return o && o.value ? o.textContent : F[k]; };
+  $('#active').innerHTML = act.length ? act.map((k) => `<span class="chip on" data-clear="${k}" title="Bỏ lọc">${LBL[k]}: ${esc(txt(k))} ×</span>`).join('') + '<button class="chip" id="clearAll">Xóa tất cả bộ lọc</button>' : '';
+  $('#fCount').hidden = !act.length; $('#fCount').textContent = act.length;
+  const Fd = data.filtered;
+  $('#listTitle').textContent = act.length || $('#q').value.trim() ? `Đang lọc: ${nf.format(data.total)} chuyển đổi${Fd.value ? ' · ' + money(Fd.value) : ''}` : `${nf.format(data.total)} chuyển đổi`;
+
+  $('#rows').innerHTML = items.length ? items.map((r) => {
+    const u = UP[r.upload] || ['–', 'b-muted'];
+    const src = [r.channel, r.campaign && r.campaign !== '(Google Ads)' ? r.campaign : '', r.keyword ? `“${r.keyword}”` : ''].filter(Boolean);
+    const chk = [r.suspicious ? '<span class="badge b-red">Đáng ngờ</span>' : '', r.repeat_ip >= 2 ? `<span class="badge b-amber">IP ×${r.repeat_ip}</span>` : ''].filter(Boolean).join(' ') || '<span class="badge b-green">Ổn</span>';
+    return `<tr data-id="${r.id}" class="${r.suspicious ? 'bad' : ''}">
+      <td data-label="Thời gian">${dt(r.at)}</td>
+      <td data-label="Loại"><span><b>${esc(r.label)}</b>${r.value ? ` <span class="small">${money(r.value)}</span>` : ''}</span></td>
+      <td data-label="Nguồn"><span>${esc(src[0] || '')}${src.length > 1 ? `<span class="small muted" style="display:block">${esc(src.slice(1).join(' · '))}</span>` : ''}</span></td>
+      <td data-label="Thiết bị">${esc(r.device)}</td>
+      <td data-label="Trang"><span class="url small" title="${esc(r.page)}">${esc(path(r.page))}</span></td>
+      <td data-label="Đẩy về Ads"><span><span class="badge ${u[1]}" ${r.upload_error ? `title="${esc(r.upload_error)}"` : ''}>${u[0]}</span>${r.upload_error && r.upload !== 'sent' ? `<span class="small muted" style="display:block">${esc(r.upload_error.slice(0, 80))}</span>` : ''}</span></td>
+      <td data-label="Lead">${r.lead ? `<span>#${r.lead.id} <span class="badge ${(LST[r.lead.status] || ['', 'b-muted'])[1]}">${(LST[r.lead.status] || [r.lead.status])[0]}</span></span>` : '<span class="muted">–</span>'}</td>
+      <td data-label="Kiểm tra"><span>${chk}</span></td></tr>`; }).join('')
+    : `<tr><td colspan="8" class="empty">${data.summary.total ? 'Không có chuyển đổi nào khớp bộ lọc. <a href="#" id="clear2">Xóa bộ lọc</a>' : 'Chưa có chuyển đổi trong khoảng ngày này. Nếu chắc chắn đã có khách, kiểm tra mã theo dõi website ở trang Kết nối.'}</td></tr>`;
+  $('#more').innerHTML = items.length < data.total ? `<button id="moreBtn">Xem thêm (${nf.format(data.total - items.length)} dòng)</button>` : '';
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-k]');
+  if (b && b.dataset.k) return setF(b.dataset.k, b.dataset.v);
+  const c = e.target.closest('[data-clear]');
+  if (c) { F[c.dataset.clear] = ''; return load().catch((er) => toast(er.message)); }
+  if (e.target.id === 'clearAll' || e.target.id === 'clear2') { e.preventDefault(); KEYS.forEach((k) => { F[k] = ''; }); $('#q').value = ''; return load().catch((er) => toast(er.message)); }
+  if (e.target.id === 'moreBtn') { e.target.disabled = true; return load(true).catch((er) => toast(er.message)); }
+  const tr = e.target.closest('#rows tr[data-id]');
+  if (tr) openDetail(tr.dataset.id);
+});
+KEYS.forEach((k) => { const s = $('#f-' + k); if (s) s.onchange = () => { F[k] = s.value; load().catch((e) => toast(e.message)); }; });
+$('#sort').onchange = () => load().catch((e) => toast(e.message));
+let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => load().catch((e) => toast(e.message)), 350); };
+$('#csv').onclick = () => { location.href = (window.BASE || '') + '/api/conversions.csv?' + params(); };
+
+function closeDetail() { $('#panel').hidden = true; $('#scrim').hidden = true; document.documentElement.style.overflow = ''; }
+$('#pClose').onclick = closeDetail; $('#scrim').onclick = closeDetail;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+async function openDetail(id) {
+  $('#pBody').innerHTML = '<div class="muted">Đang tải…</div>'; $('#panel').hidden = false; $('#scrim').hidden = false; $('#panel').scrollTop = 0;
+  if (matchMedia('(max-width:640px)').matches) document.documentElement.style.overflow = 'hidden';
+  let d; try { d = await api('/api/conversions/' + id); } catch (e) { $('#pBody').innerHTML = `<div class="muted">${esc(e.message)}</div>`; return; }
+  const u = UP[d.upload] || ['–', 'b-muted'], s = d.session;
+  const row = (k, v) => v === '' || v == null ? '' : `<dt>${k}</dt><dd>${v}</dd>`;
+  $('#pBody').innerHTML = `
+    <div><div class="row"><b style="font-size:16px">${esc(d.label)}</b>${d.value ? `<span>${money(d.value)}</span>` : ''}${d.suspicious ? '<span class="badge b-red">Đáng ngờ</span>' : ''}</div>
+      <div class="small muted">${dt(d.at)} · mã #${d.id}</div></div>
+    <div><h3>Đẩy về Google Ads</h3><span class="badge ${u[1]}">${u[0]}</span>${d.upload_error ? `<div class="small" style="margin-top:4px">${esc(d.upload_error)}</div>` : ''}
+      ${d.upload === 'none' ? '<div class="small muted" style="margin-top:4px">Khách không đến từ quảng cáo Google (không có mã click), nên không cần đẩy.</div>' : ''}
+      ${d.upload === 'pending' ? '<div class="small muted" style="margin-top:4px">Sẽ gửi ở lần đồng bộ tới (giữ lại vài giờ để lọc lead rác / trùng trước khi gửi).</div>' : ''}</div>
+    <div><h3>Nguồn</h3><dl>
+      ${d.ads ? row('Chiến dịch', esc(d.ads.campaign)) + row('Nhóm QC', esc(d.ads.ad_group)) + row('Từ khóa', d.ads.keyword ? `“${esc(d.ads.keyword)}” <span class="small muted">${esc(d.ads.match || '')}</span>` : '') : d.gclid ? row('Nguồn', 'Google Ads <span class="small muted">(chưa tra được chiến dịch / từ khóa)</span>') : ''}
+      ${s ? row('Trang vào đầu', `<span class="small">${esc(path(s.landing))}</span>`) + row('Đến từ', esc(hostOf(s.referrer))) + row('UTM', esc([s.utm.source, s.utm.medium, s.utm.campaign, s.utm.term].filter(Boolean).join(' / '))) : ''}
+      ${row('Trang chuyển đổi', `<span class="small">${esc(path(d.page))}</span>`)}
+    </dl></div>
+    ${s ? `<div><h3>Hành vi trên web</h3><dl>${row('Thiết bị', esc(s.device))}${row('Thời gian xem', Math.round((s.duration_ms || 0) / 1000) + ' giây')}${row('Số trang', s.pageviews)}${row('Điểm click ảo', `${s.fraud}/100`)}</dl>
+      ${s.reasons.length ? `<div class="small" style="margin-top:6px"><b>Dấu hiệu đáng ngờ:</b><ul style="margin:4px 0 0;padding-left:18px">${s.reasons.map((x) => `<li>${esc(typeof x === 'string' ? x : x.msg || JSON.stringify(x))}</li>`).join('')}</ul></div>` : ''}</div>` : ''}
+    ${d.pages.length ? `<div><h3>Hành trình (${d.pages.length} trang)</h3><ol class="small">${d.pages.map((p) => `<li>${esc(path(p.url))} <span class="muted">· ${p.sec}s · cuộn ${p.scroll || 0}%</span></li>`).join('')}</ol></div>` : ''}
+    <div><h3>Kiểm tra trùng</h3><div class="small">${d.ip ? `IP ${esc(d.ip)} · ${d.sameIp30d ? `<b>${d.sameIp30d}</b> chuyển đổi khác trong 30 ngày` : 'không có chuyển đổi khác trong 30 ngày'}` : 'Không có IP'}</div></div>
+    ${d.lead ? `<div><h3>Lead đi kèm</h3><div class="row"><b>#${d.lead.id}</b><span class="badge ${(LST[d.lead.status] || ['', 'b-muted'])[1]}">${(LST[d.lead.status] || [d.lead.status])[0]}</span><span class="badge b-muted">${LQ[d.lead.quality] || d.lead.quality}</span>${d.lead.value ? money(d.lead.value) : ''}</div>
+      ${d.lead.reasons.length ? `<ul class="small muted" style="margin:6px 0 0;padding-left:18px">${d.lead.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      <a class="small" href="${(window.BASE || '')}/leads?range=all&q=%23${d.lead.id}">Mở ở trang Khách hàng →</a></div>` : ''}
+    ${d.meta && Object.keys(d.meta).length ? `<div><h3>Thông tin thêm</h3><dl>${Object.entries(d.meta).map(([k, v]) => row(esc(k), esc(typeof v === 'object' ? JSON.stringify(v) : v))).join('')}</dl></div>` : ''}`;
+}
+
+load().catch((e) => { if (e.message !== 'login') toast(e.message); });
+</script>
+</body>
+</html>

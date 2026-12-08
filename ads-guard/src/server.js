@@ -52,7 +52,7 @@ const file = (f) => {
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
+const rawPages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
 const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas']);
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
@@ -402,6 +402,23 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       // ----- Khách hàng tiềm năng -----
       if (req.method === 'GET' && url.pathname === '/leads') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.leads()); }
+      // ----- Danh sách chuyển đổi -----
+      if (req.method === 'GET' && url.pathname === '/conversions') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.conversions()); }
+      if (req.method === 'GET' && (url.pathname === '/api/conversions' || url.pathname === '/api/conversions.csv')) {
+        const q = url.searchParams, f = {};
+        for (const k of ['name', 'group', 'campaign', 'upload', 'device', 'quality', 'lead']) f[k] = (q.get(k) || '').slice(0, 200);
+        f.q = (q.get('q') || '').slice(0, 100);
+        const r = rangeFromQuery(q);
+        if (url.pathname.endsWith('.csv')) {
+          const out = ws.convList.csv(r, f);
+          try { ws.privacy.access('export', req.user, out.n); } catch { /* bỏ qua */ }
+          res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="chuyen-doi-${r.from}-${r.to}.csv"` });
+          return res.end(out.text);
+        }
+        return json(res, 200, ws.convList.list(r, f, { offset: q.get('offset'), limit: q.get('limit'), sort: q.get('sort') || 'new' }));
+      }
+      const cdm = /^\/api\/conversions\/(\d+)$/.exec(url.pathname);
+      if (req.method === 'GET' && cdm) { const d = ws.convList.detail(cdm[1]); return d ? json(res, 200, d) : json(res, 404, { error: 'Không tìm thấy chuyển đổi' }); }
       if (req.method === 'GET' && url.pathname === '/api/leads') {
         const q = url.searchParams;
         try { ws.privacy.access('view', req.user); } catch { /* không chặn việc xem */ }

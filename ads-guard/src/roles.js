@@ -40,13 +40,15 @@ export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
   if (p === '/subscribe' || p === '/api/subscribe' || p.startsWith('/api/subscribe/')) return 'login';
-  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/protect': 'dashboard.view', '/adsplus': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
+  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/conversions': 'dashboard.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/protect': 'dashboard.view', '/adsplus': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
   if (p.startsWith('/api/ads-script/')) return 'public';
   if (p === '/api/summary') return 'dashboard.view';
   if (p === '/api/today') return 'login'; // tự lọc theo quyền từng việc
+  if (p === '/api/conversions.csv') return 'leads.export'; // có IP → cùng quyền tải danh sách khách
+  if (p === '/api/conversions' || /^\/api\/conversions\/\d+$/.test(p)) return GET ? 'dashboard.view' : 'system';
   if (p === '/api/leads.csv' || p === '/api/cv/audience.csv') return 'leads.export';
   if (p === '/api/leads') return GET ? 'leads.view' : 'leads.edit';
   if (/^\/api\/leads\/\d+$/.test(p)) return 'leads.edit';

@@ -94,6 +94,18 @@ Mọi trang làm việc dùng chung một bộ giao diện (`public/ui.css`) và
 - **4 số chính:** Chi phí, Khách hợp lệ, Chi phí / khách, Doanh thu. Mỗi số có đường xu hướng theo ngày; các số còn lại nằm trong "Xem thêm chỉ số".
 - Phần chi tiết gom thành 3 nhóm bấm để mở: **Google Ads**, **Chống click ảo**, **Website & tracking**. Hệ thống nhớ nhóm nào đang mở.
 
+## 3a1. Danh sách chuyển đổi (menu Khách hàng → Danh sách chuyển đổi)
+
+Xem **từng chuyển đổi** trên website (gửi form, bấm gọi, bấm Zalo, mua hàng…), kể cả chuyển đổi không có lead đi kèm.
+
+- **Ô tổng hợp bấm được để lọc**: tổng chuyển đổi và giá trị, đáng ngờ (click ảo), lỗi đẩy về Google Ads, cùng IP nhiều lần, từ Google Ads, đã đẩy / chờ đẩy, hợp lệ, có lead.
+- **Bộ lọc**: loại, nguồn (Google Ads / Google tự nhiên / mạng xã hội / trực tiếp / khác), chiến dịch, trạng thái đẩy về Google Ads, chất lượng, lead (có / không / theo trạng thái), thiết bị; ô tìm kiếm (trang, IP, chiến dịch, từ khóa, mã lead `#12`) gõ không dấu vẫn được; sắp xếp mới / cũ / giá trị.
+- **Trạng thái đẩy về Google Ads**: Đã đẩy · Chờ đẩy · Lỗi đẩy (kèm lý do của Google) · Không đẩy (đáng ngờ, lead trùng… kèm lý do) · Không có mã click Google · Đã rút.
+- **Bấm một dòng** để xem chi tiết: chiến dịch / nhóm / từ khóa, trang vào đầu, nguồn, hành trình các trang đã xem, điểm và dấu hiệu click ảo, số chuyển đổi cùng IP trong 30 ngày, lead đi kèm (chỉ mã, trạng thái, chất lượng — không hiện tên / SĐT).
+- **Tải Excel** theo đúng bộ lọc đang chọn (cần quyền tải danh sách khách vì có IP). Bộ lọc nằm trên đường link (`/conversions?upload=error`) nên gửi link là người nhận thấy đúng danh sách.
+- Mục **Việc cần làm hôm nay** tự báo khi có chuyển đổi không đẩy được về Google Ads trong 7 ngày; bảng "Chuyển đổi gần đây" ở Tổng quan có link "Xem tất cả".
+- Quyền xem: như trang Tổng quan (`dashboard.view`); tài khoản Sale không thấy trang này.
+
 ## 3a. Chọn khoảng thời gian
 
 Nút **📅** trên Dashboard, trang Lead và trang Chuyển đổi chọn khoảng thời gian giống Google Ads:
