@@ -529,6 +529,13 @@ Thuật ngữ (CPA, CTR, CVR, QS, GCLID…) trên mọi trang có dấu **?** nh
 
 Cần Google Ads API: tạo chiến dịch, đẩy tiện ích, đọc cài đặt để soát, "Sửa giúp", kiểm tra & bật chiến dịch. Tài khoản chạy Script dùng file CSV + danh sách tự kiểm tra.
 
+## 3w. 📋 Quản lý chiến dịch + AI tối ưu (trang `/campaigns`, menu Quảng cáo → Quản lý chiến dịch)
+
+- **Danh sách chiến dịch**: ngân sách/ngày (% đã dùng), chi phí, click, chuyển đổi, CPA (so kỳ trước), **lead thật** và **đơn chốt** từ Ads Guard, tỷ lệ hiển thị, đánh giá nhanh (tốt / theo dõi / cần xử lý) theo CPA tối đa ở Dựng chiến dịch → Hồ sơ.
+- **Bấm 1 chiến dịch**: chi phí theo ngày, click & lead theo giờ, thiết bị, cụm từ tốn tiền 0 chuyển đổi, cụm từ ra đơn, từ khóa ra lead thật, click nghi ảo, giai đoạn học, việc đang chờ.
+- **Thao tác tay**: tạm dừng / bật, đổi ngân sách (có hỏi xác nhận, ghi nhật ký; cần quyền sửa quảng cáo).
+- **🤖 AI phân tích & đề xuất**: cần API key Claude (Tối ưu tự động → Trợ lý AI). AI chỉ nhận số liệu tổng hợp, không có tên / SĐT / IP khách. Mỗi đề xuất có nút **Áp dụng** (phủ định cụm từ, đổi ngân sách tối đa ±30%, thêm từ khóa, tạm dừng / bật); không tự phủ định cụm từ đang ra đơn hay từ khóa chính. Đề xuất cần làm tay thì có hướng dẫn. Kết nối bằng Script: thay đổi vào hàng chờ, Script chạy lần tới sẽ thực hiện.
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),

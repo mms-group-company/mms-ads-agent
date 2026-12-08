@@ -583,7 +583,9 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
   }
   function learning() {
     const t = now(), out = [];
-    const chg = db.prepare("SELECT campaign_id, COUNT(*) n, SUM(type = 'CAMPAIGN_BUDGET') budget, MAX(at) last FROM ads_changes WHERE at >= ? AND campaign_id != '' GROUP BY campaign_id");
+    const chg = db.prepare("SELECT campaign_id, COUNT(*) n, SUM(type = 'CAMPAIGN_BUDGET') budget, MAX(at) last FROM ads_changes WHERE at >= ? AND campaign_id != '' "
+      + "AND type IN ('CAMPAIGN', 'CAMPAIGN_BUDGET', 'AD_GROUP', 'AD_GROUP_AD', 'CAMPAIGN_BID_MODIFIER', 'AD_GROUP_BID_MODIFIER', 'BIDDING_STRATEGY') GROUP BY campaign_id");
+    // Chỉ đếm thay đổi lớn (cài đặt / ngân sách / giá thầu / nhóm / quảng cáo) — bỏ qua chặn IP, phủ định, vùng (Ads Guard tự làm hằng ngày, không làm Google học lại)
     let changes = new Map(); try { changes = new Map(chg.all(t - 7 * DAY).map((x) => [x.campaign_id, x])); } catch { /* chưa có bảng thay đổi */ }
     const bud = new Map(db.prepare('SELECT campaign_id, MIN(budget) lo, MAX(budget) hi FROM ads_daily WHERE date >= ? AND budget > 0 GROUP BY campaign_id').all(vnDate(t - 7 * DAY)).map((x) => [x.campaign_id, x]));
     for (const c of campaignStats()) {
@@ -591,7 +593,7 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
       const ch = changes.get(c.id), b = bud.get(c.id), bj = b && b.lo ? (b.hi - b.lo) / b.lo : 0;
       const learningNow = /^LEARNING/.test(st) || (!st && age < 14);
       const warn = [];
-      if (ch && ch.n >= 5) warn.push(`${ch.n} lần sửa trong 7 ngày — mỗi lần sửa lớn Google có thể phải học lại`);
+      if (ch && ch.n >= 5) warn.push(`${ch.n} lần sửa lớn (cài đặt, ngân sách, giá thầu, quảng cáo) trong 7 ngày — Google có thể phải học lại`);
       if (bj > 0.2) warn.push(`Ngân sách thay đổi ${Math.round(bj * 100)}% trong 7 ngày — nên thay đổi mỗi lần ≤ 20%, cách nhau vài ngày`);
       const until = learningNow ? vnDate(Date.parse(start + 'T00:00:00+07:00') + 14 * DAY) : null;
       out.push({ id: c.id, name: c.name, age, start, status: st, statusLabel: LEARNING[st] || (learningNow ? 'Mới chạy (< 14 ngày) — coi như đang học' : st ? st : 'Đã chạy ổn định'),

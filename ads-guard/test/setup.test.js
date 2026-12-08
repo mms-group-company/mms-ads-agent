@@ -172,7 +172,7 @@ test('7+8. Giai đoạn học (chiến dịch mới, sửa quá nhiều, đổi 
   for (let i = 1; i <= 40; i++) ins.run(vn(t - i * DAY), 'C', 'Click', 100000, 0.6, 100000);
   st.set({ 'setup.audit': JSON.stringify({ at: t, campaigns: [{ id: 'O', name: 'Cũ', bidding: 'MAXIMIZE_CONVERSIONS', learning: 'ENABLED' }, { id: 'C', name: 'Click', bidding: 'TARGET_SPEND', learning: 'ENABLED' }] }) });
   db.prepare('CREATE TABLE IF NOT EXISTS ads_changes (id TEXT PRIMARY KEY, at INTEGER, date TEXT, campaign_id TEXT, ad_group_id TEXT, type TEXT, op TEXT, fields TEXT, old TEXT, new TEXT, user TEXT, client TEXT, kind TEXT, text TEXT, item TEXT, revert TEXT, source TEXT, seen_at INTEGER)').run();
-  for (let i = 0; i < 6; i++) db.prepare("INSERT INTO ads_changes (id, at, campaign_id, type) VALUES (?, ?, 'N', 'AD_GROUP_CRITERION')").run('c' + i, t - i * 3600_000);
+  for (let i = 0; i < 6; i++) db.prepare("INSERT INTO ads_changes (id, at, campaign_id, type) VALUES (?, ?, 'N', 'CAMPAIGN')").run('c' + i, t - i * 3600_000);
   const L = S.learning().items, n = L.find((x) => x.id === 'N'), o = L.find((x) => x.id === 'O');
   assert.equal(n.learning, true); assert.ok(n.until); assert.match(n.advice, /Chưa nên đổi giá thầu/);
   assert.ok(n.warn.some((w) => /6 lần sửa/.test(w))); assert.ok(n.warn.some((w) => /Ngân sách thay đổi 100%/.test(w)));

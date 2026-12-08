@@ -52,7 +52,7 @@ const file = (f) => {
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
+const rawPages = { campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
 const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas']);
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
@@ -667,6 +667,20 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         return json(res, 404, { error: 'Không có' });
       }
       // 🧭 Trợ lý dựng chiến dịch cho người mới
+      if (req.method === 'GET' && url.pathname === '/campaigns') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.campaigns()); }
+      if (url.pathname === '/api/campaigns' || url.pathname.startsWith('/api/campaigns/')) {
+        const cm = ws.campaigns, p = url.pathname.slice('/api/campaigns'.length), q = url.searchParams;
+        const b = async () => JSON.parse(await readBody(req, 65_536) || '{}');
+        try {
+          let m;
+          if (req.method === 'GET' && p === '') return json(res, 200, cm.list({ days: q.get('days') }));
+          if (req.method === 'GET' && (m = /^\/(\d+)$/.exec(p))) return json(res, 200, cm.detail(m[1], { days: q.get('days') }));
+          if (req.method === 'POST' && (m = /^\/(\d+)\/act$/.exec(p))) return json(res, 200, await cm.act(m[1], await b()));
+          if (req.method === 'POST' && (m = /^\/(\d+)\/ai$/.exec(p))) return json(res, 200, await cm.optimize(m[1], await b()));
+          if (req.method === 'POST' && (m = /^\/ai\/(\d+)\/apply$/.exec(p))) { const x = await b(); return json(res, 200, await cm.apply(m[1], Number(x.index))); }
+        } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 404, { error: 'Không có' });
+      }
       if (req.method === 'GET' && url.pathname === '/setup') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.setup()); }
       if (url.pathname.startsWith('/api/setup')) {
         const su = ws.setup, p = url.pathname.slice('/api/setup'.length);
