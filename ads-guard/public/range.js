@@ -79,7 +79,19 @@
       info.textContent = r.from && r.to ? span(r.from, r.to) + ' ngày (giờ Việt Nam, tính cả 2 ngày đầu cuối)' : '';
       if (cmpIn) cmpIn.value = draft.cmp;
     }
-    btn.onclick = function () { if (!pop.hidden) { pop.hidden = true; return; } draft = Object.assign({}, state); paintDraft(); pop.hidden = false; };
+    // Đặt bảng chọn vừa màn hình: mặc định canh phải theo nút; nút nằm sát lề trái (trang chủ, iPad) thì canh trái, không để tràn ra ngoài
+    function place() {
+      pop.style.left = ''; pop.style.right = '';
+      if (window.matchMedia && window.matchMedia('(max-width:640px)').matches) return; // điện thoại: bảng nổi ở đáy màn hình
+      var r = pop.getBoundingClientRect(), vw = document.documentElement.clientWidth || window.innerWidth;
+      if (r.left < 8) {
+        pop.style.right = 'auto'; pop.style.left = '0px';
+        r = pop.getBoundingClientRect();
+        if (r.right > vw - 8) pop.style.left = Math.round(vw - 8 - r.right) + 'px';
+      }
+    }
+    btn.onclick = function () { if (!pop.hidden) { pop.hidden = true; return; } draft = Object.assign({}, state); paintDraft(); pop.hidden = false; place(); };
+    window.addEventListener('resize', function () { if (!pop.hidden) place(); });
     list.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; var p = b.getAttribute('data-p'); var r = resolve(draft); draft.preset = p; if (!p) { draft.from = r.from; draft.to = r.to; } paintDraft(); };
     var onDate = function () { if (!fIn.value || !tIn.value) return; draft.preset = ''; draft.from = fIn.value <= tIn.value ? fIn.value : tIn.value; draft.to = fIn.value <= tIn.value ? tIn.value : fIn.value; paintDraft(); };
     fIn.onchange = tIn.onchange = onDate;
