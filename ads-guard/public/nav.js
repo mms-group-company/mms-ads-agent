@@ -93,7 +93,10 @@
         if (/[#?]/.test(h)) return; // liên kết sâu (vd. /kpi#cro) giữ lại
         if (B && h.indexOf(B + '/') === 0) h = h.slice(B.length) || '/';
         if (h === '/dashboard') h = '/';
-        if (WS_PATHS[h] || ROOT_PATHS[h]) a.remove();
+        if (!(WS_PATHS[h] || ROOT_PATHS[h])) return;
+        // Giữ lại ô số đếm (vd. #freshBadge) trong nút cũ: trang vẫn ghi số vào đó, menu mới đọc lại để hiện huy hiệu
+        a.querySelectorAll('[id]').forEach(function (x) { x.hidden = true; doc.body.appendChild(x); });
+        a.remove();
       });
       header.querySelectorAll('#logout, #back').forEach(function (x) { x.remove(); });
       stripEmoji(header.querySelector('h1'));

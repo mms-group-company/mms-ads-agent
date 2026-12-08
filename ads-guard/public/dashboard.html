@@ -256,7 +256,7 @@ function kpi(label, val, sub, d = '', trend) { return `<div class="card kpi"><di
 function render() {
   const k = data.kpi, L = data.leadStats || {}, P = data.compare?.kpi || {}, PL = data.compare?.leadStats || {};
   $('#cmpNote').innerHTML = data.compare ? `So với ${fmtD(data.compare.range.from)} – ${fmtD(data.compare.range.to)} (▲▼ màu xanh = tốt hơn, đỏ = kém hơn)` : '';
-  $('#freshBadge').innerHTML = L.fresh ? ` <span class="badge b-red">${n(L.fresh)}</span>` : '';
+  if ($('#freshBadge')) $('#freshBadge').innerHTML = L.fresh ? ` <span class="badge b-red">${n(L.fresh)}</span>` : '';
   renderHealth();
   const T = data.trend || [];
   const cpl = T.map((d, i) => { // trung bình 7 ngày gần nhất cho đường mượt, không đứt quãng

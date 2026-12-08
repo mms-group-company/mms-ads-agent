@@ -41,8 +41,22 @@
     '.agr-side{padding:14px;flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}.agr-side label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}' +
     '.agr-side input,.agr-side select{width:100%;box-sizing:border-box}.agr-dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
     '.agr-info{font-size:13px;color:var(--muted)}.agr-act{display:flex;gap:8px;justify-content:flex-end;margin-top:auto}' +
-    '@media (max-width:640px){.agr{display:block}.agr-btn{width:100%;justify-content:space-between}.agr-pop{position:fixed;left:12px;right:12px;top:auto;bottom:12px;width:auto;flex-direction:column;max-height:calc(100vh - 24px)}' +
-    '.agr-list{border-right:0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;padding:10px;max-height:none}.agr-list button{width:auto;border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:13px}}';
+    '.agr-head,.agr-scrim{display:none}' +
+    // Điện thoại: bảng trượt từ đáy màn hình, gắn thẳng vào <body> để không bị thanh tiêu đề / menu dưới che hay đẩy lệch
+    '@media (max-width:640px){.agr{display:block;flex:1 1 100%;width:100%}.agr-btn{width:100%;justify-content:space-between;min-height:42px}' +
+    '.agr-scrim{display:block;position:fixed;inset:0;background:rgba(10,14,20,.45);z-index:80}.agr-scrim[hidden]{display:none}' +
+    '.agr-pop.agr-sheet{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;z-index:81;flex-direction:column;border-radius:16px 16px 0 0;border:0;' +
+    'max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;font:14px/1.4 var(--ui-font,system-ui)}' +
+    '.agr-sheet .agr-head{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:1;background:var(--card);padding:12px 14px 8px;border-bottom:1px solid var(--line)}' +
+    '.agr-sheet .agr-head b{font-size:16px}.agr-sheet .agr-x{border:0;background:none;font-size:22px;line-height:1;padding:4px 8px;color:var(--muted);min-height:0}' +
+    '.agr-sheet .agr-list{border-right:0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;max-height:none;min-width:0;overflow:visible}' +
+    '.agr-sheet .agr-list button{width:auto;border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:13px;min-height:0}' +
+    '.agr-sheet .agr-list button.on{border-color:var(--accent)}' +
+    '.agr-sheet .agr-side{padding:12px 14px 0;gap:10px}.agr-sheet .agr-dates{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.agr-sheet .agr-side label{min-width:0}' +
+    '.agr-sheet .agr-side input,.agr-sheet .agr-side select{font-size:16px;height:42px;padding:0 8px;min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);box-shadow:none;outline-offset:0}' +
+    '.agr-sheet .agr-act{position:sticky;bottom:0;background:var(--card);margin:0 -14px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}' +
+    '.agr-sheet .agr-act button{flex:1;min-height:44px}}';
+
 
   function mount(el, opts) {
     opts = opts || {};
@@ -60,13 +74,21 @@
       return { from: s.from, to: s.to, label: 'Tùy chỉnh' };
     }
     el.classList.add('agr');
-    el.innerHTML = '<button type="button" class="agr-btn"></button><div class="agr-pop" hidden><div class="agr-list"></div><div class="agr-side">' +
+    el.innerHTML = '<button type="button" class="agr-btn"></button><div class="agr-pop" hidden><div class="agr-head"><b>Chọn khoảng thời gian</b><button type="button" class="agr-x" aria-label="Đóng">×</button></div><div class="agr-list"></div><div class="agr-side">' +
       '<div class="agr-dates"><label>Từ ngày<input type="date" class="agr-from"></label><label>Đến ngày<input type="date" class="agr-to"></label></div>' +
       '<div class="agr-info"></div>' + (opts.compare ? '<label>So sánh với<select class="agr-cmp">' + CMP.map(function (c) { return '<option value="' + c[0] + '">' + c[1] + '</option>'; }).join('') + '</select></label>' : '') +
       '<div class="agr-act"><button type="button" class="agr-cancel">Hủy</button><button type="button" class="primary agr-ok">Áp dụng</button></div></div></div>';
     var btn = el.querySelector('.agr-btn'), pop = el.querySelector('.agr-pop'), list = el.querySelector('.agr-list');
     var fIn = el.querySelector('.agr-from'), tIn = el.querySelector('.agr-to'), info = el.querySelector('.agr-info'), cmpIn = el.querySelector('.agr-cmp');
     var draft = null;
+    var scrim = document.createElement('div'); scrim.className = 'agr-scrim'; scrim.hidden = true;
+    var mobile = function () { return !!(window.matchMedia && window.matchMedia('(max-width:640px)').matches); };
+    // Điện thoại: chuyển bảng ra <body> thành bảng trượt; máy tính: trả về chỗ cũ dưới nút
+    function mountPop() {
+      if (mobile()) { if (pop.parentNode !== document.body) { document.body.appendChild(scrim); document.body.appendChild(pop); } pop.classList.add('agr-sheet'); }
+      else { if (pop.parentNode !== el) el.appendChild(pop); pop.classList.remove('agr-sheet'); }
+    }
+    function close() { pop.hidden = true; scrim.hidden = true; document.documentElement.style.overflow = ''; }
     list.innerHTML = PRESETS.map(function (p) { return '<button type="button" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '<button type="button" data-p="">Tùy chỉnh…</button>';
     function paintBtn() {
       var r = resolve(state), c = state.cmp ? CMP.filter(function (x) { return x[0] === state.cmp; })[0][1] : '';
@@ -82,7 +104,7 @@
     // Đặt bảng chọn vừa màn hình: mặc định canh phải theo nút; nút nằm sát lề trái (trang chủ, iPad) thì canh trái, không để tràn ra ngoài
     function place() {
       pop.style.left = ''; pop.style.right = '';
-      if (window.matchMedia && window.matchMedia('(max-width:640px)').matches) return; // điện thoại: bảng nổi ở đáy màn hình
+      if (mobile()) return; // điện thoại: bảng trượt ở đáy màn hình
       var r = pop.getBoundingClientRect(), vw = document.documentElement.clientWidth || window.innerWidth;
       if (r.left < 8) {
         pop.style.right = 'auto'; pop.style.left = '0px';
@@ -90,23 +112,30 @@
         if (r.right > vw - 8) pop.style.left = Math.round(vw - 8 - r.right) + 'px';
       }
     }
-    btn.onclick = function () { if (!pop.hidden) { pop.hidden = true; return; } draft = Object.assign({}, state); paintDraft(); pop.hidden = false; place(); };
-    window.addEventListener('resize', function () { if (!pop.hidden) place(); });
+    btn.onclick = function () {
+      if (!pop.hidden) { close(); return; }
+      draft = Object.assign({}, state); paintDraft(); mountPop(); pop.hidden = false;
+      if (mobile()) { scrim.hidden = false; document.documentElement.style.overflow = 'hidden'; pop.scrollTop = 0; }
+      place();
+    };
+    window.addEventListener('resize', function () { if (pop.hidden) return; mountPop(); scrim.hidden = !mobile(); document.documentElement.style.overflow = mobile() ? 'hidden' : ''; place(); });
+    scrim.onclick = close;
+    pop.querySelector('.agr-x').onclick = close;
     list.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; var p = b.getAttribute('data-p'); var r = resolve(draft); draft.preset = p; if (!p) { draft.from = r.from; draft.to = r.to; } paintDraft(); };
     var onDate = function () { if (!fIn.value || !tIn.value) return; draft.preset = ''; draft.from = fIn.value <= tIn.value ? fIn.value : tIn.value; draft.to = fIn.value <= tIn.value ? tIn.value : fIn.value; paintDraft(); };
     fIn.onchange = tIn.onchange = onDate;
     if (cmpIn) cmpIn.onchange = function () { draft.cmp = cmpIn.value; };
-    el.querySelector('.agr-cancel').onclick = function () { pop.hidden = true; };
-    el.querySelector('.agr-ok').onclick = function () {
+    pop.querySelector('.agr-cancel').onclick = close;
+    pop.querySelector('.agr-ok').onclick = function () {
       var r = resolve(draft);
       if (!r.from || !r.to) return;
       if (!draft.preset) { draft.from = r.from; draft.to = r.to; }
-      state = draft; pop.hidden = true; paintBtn();
+      state = draft; close(); paintBtn();
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* trình duyệt chặn lưu */ }
       if (opts.onChange) opts.onChange(api);
     };
-    document.addEventListener('click', function (e) { if (!pop.hidden && !el.contains(e.target)) pop.hidden = true; });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') pop.hidden = true; });
+    document.addEventListener('click', function (e) { if (!pop.hidden && !el.contains(e.target) && !pop.contains(e.target) && e.target !== scrim) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !pop.hidden) close(); });
     var api = {
       value: function () { var r = resolve(state); return { from: r.from, to: r.to, label: r.label, days: span(r.from, r.to), cmp: state.cmp }; },
       query: function () { var r = resolve(state); return 'from=' + r.from + '&to=' + r.to + (state.cmp ? '&cmp=' + state.cmp : ''); },
