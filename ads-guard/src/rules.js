@@ -91,6 +91,16 @@ export function inArea(geoName, terms) {
 }
 const VN = '2704';
 const JUNK_APP = /game|puzzle|casino|slot|vpn|wallpaper|flashlight|cleaner|booster|launcher|keyboard|emoji|sticker|horoscope|ringtone|coloring|kids|solitaire|sudoku|bubble|piano|tiles/i;
+// Tên công ty / pháp nhân: thường là người tìm thông tin doanh nghiệp (nhà cung cấp, đối tác, tuyển dụng) chứ không phải khách mua
+const COMPANY = /\b(company|co\.?,? ?ltd|limited|jsc|corp(oration)?|inc|llc|gmbh|công ty|cong ty|cty|tnhh|cổ phần|co phan)\b/i;
+// Đề xuất thêm từ khóa chỉ khi đủ dữ liệu và rẻ hơn trung bình — tránh thêm từ ăn may 2–3 click
+export const HARVEST_MIN_CLICKS = 5;
+export function harvestOk(x, avgCpa) {
+  if (COMPANY.test(x.term)) return { ok: false, why: 'là tên công ty' };
+  if (x.clicks < HARVEST_MIN_CLICKS) return { ok: false, why: `mới ${x.clicks} click (cần ≥ ${HARVEST_MIN_CLICKS})` };
+  if (avgCpa && x.conv > 0 && x.cost / x.conv > avgCpa) return { ok: false, why: 'CPA cao hơn trung bình tài khoản' };
+  return { ok: x.conv > 0 };
+}
 const pickTerm = (t) => t.length <= 80 && t.split(' ').length <= 10 && !/\d{7,}|@/.test(t.replace(/[\s.-]/g, ''));
 
 export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
@@ -350,8 +360,14 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
       if (r.ad_group_id && (!groups || groups.has(String(r.ad_group_id))) && (!x.best || r.conv > x.best.conv)) x.best = r;
       byTerm.set(t, x);
     }
+    // Đề xuất cũ không còn đạt tiêu chuẩn mới → cho hết hạn (không bắt người duyệt phải đoán)
+    if (rows.length) for (const a of db.prepare("SELECT id, params FROM rule_actions WHERE rule = 'harvest' AND kind = 'add_keyword' AND status = 'pending'").all()) {
+      let t = ''; try { t = normKw(JSON.parse(a.params || '{}').text || ''); } catch { /* bỏ qua */ }
+      const x = byTerm.get(t), chk = x ? harvestOk(x, avgCpa) : { ok: false };
+      if (!chk.ok) db.prepare("UPDATE rule_actions SET status = 'expired', decided_at = ? WHERE id = ?").run(now, a.id);
+    }
     const cands = [...byTerm.values()].filter((x) => x.best && x.conv >= rc.minConv && pickTerm(x.term) && !have.has(x.term) && !negs.has(x.term)
-      && (!avgCpa || x.cost / x.conv <= avgCpa * 1.5) && !seen(`kw|${x.term}`)).sort((a, b) => b.conv - a.conv).slice(0, 10);
+      && harvestOk(x, avgCpa).ok && !seen(`kw|${x.term}`)).sort((a, b) => b.conv - a.conv).slice(0, 10);
     const MATCH = { PHRASE: 'khớp cụm từ', EXACT: 'khớp chính xác' };
     const ids = [];
     for (const x of cands) {

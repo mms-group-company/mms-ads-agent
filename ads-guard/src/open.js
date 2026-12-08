@@ -70,6 +70,7 @@ Dữ liệu lấy từ connector MCP **MMS ADS GUARD** (chỉ đọc). Nếu kh�
 | Từ khóa / cụm tìm kiếm tốn tiền không ra khách | \`wasted_terms\` |
 | Số khách tiềm năng, chất lượng, nguồn | \`leads_summary\` |
 | Chuyển đổi: loại, hợp lệ / đáng ngờ / trùng, đã đẩy về Ads chưa | \`conversions_summary\`, chi tiết từng dòng \`conversions\` |
+| Tài khoản đang khỏe không, điểm sức khỏe, tuần này cần làm gì | \`weekly_coach\` |
 | Dựng chiến dịch mới, ngân sách, đo lường, trang đích, giai đoạn học, lộ trình giá thầu, việc hôm nay | \`setup_status\` |
 | Các thay đổi đang chờ duyệt | \`pending_actions\` |
 
@@ -209,7 +210,7 @@ MMS Ads Guard
 `;
 }
 
-export function makeOpen({ db, settings, whyCpa, convList, setup }) {
+export function makeOpen({ db, settings, whyCpa, convList, setup, coach = null }) {
   const key = () => settings.get('openKey') || '';
   const ensureKey = () => { let k = key(); if (!k) { k = crypto.randomBytes(18).toString('base64url'); settings.set({ openKey: k }); } return k; };
   const rotateKey = () => { settings.set({ openKey: crypto.randomBytes(18).toString('base64url') }); return key(); };
@@ -349,6 +350,16 @@ export function makeOpen({ db, settings, whyCpa, convList, setup }) {
           keyword: safeTerm(r.keyword) ? r.keyword : '', match: r.match, device: r.device, page: pathOnly(r.page), landing: pathOnly(r.landing), ip: maskIp(r.ip), fraud_score: r.fraud,
           suspicious: r.suspicious, same_ip_count: r.repeat_ip, upload: r.upload, upload_note: r.upload_error || '',
           lead: r.lead, duplicate: r.dup ? { kind: r.dup.kind, of: r.dup.of ?? null, label: r.dup.label, pushed: r.dup.pushed } : null })) };
+      } },
+    { name: 'weekly_coach', description: 'Trợ lý tuần: điểm sức khỏe tài khoản 0–100 (đo lường, từ khóa & click ảo, giá thầu & ngân sách, quảng cáo, trang đích, chăm sóc khách) kèm lý do trừ điểm, so với tuần trước, và danh sách việc cần làm tuần này (đã xong / chưa).',
+      input: {},
+      run() {
+        if (!coach) return { error: 'Chưa bật trợ lý tuần' };
+        const H = coach.health(), R = coach.routine();
+        return { score: H.score, grade: H.grade, change_vs_last_week: H.delta, summary: H.text,
+          parts: H.parts.map((p) => ({ part: p.label, score: p.score, weight_pct: p.weight, deductions: p.minus.map((m) => `-${m.points}: ${m.title}`) })),
+          week: R.week, todo: R.items.filter((x) => !x.auto).map((x) => ({ task: x.title, why: x.why, detail: x.detail, done: x.done })),
+          nothing_to_do: R.items.filter((x) => x.auto).map((x) => x.title) };
       } },
     { name: 'setup_status', description: 'Trợ lý dựng chiến dịch cho người mới: CPA tối đa chịu được, ngân sách gợi ý (thử nghiệm / đủ để Google học / tăng tốc), kiểm tra đo lường, kết quả kiểm tra trang đích, lịch chạy, chiến dịch đang trong giai đoạn học (có nên sửa không), lộ trình nâng cấp giá thầu và việc cần làm hôm nay trong lịch 30 ngày.',
       input: {},

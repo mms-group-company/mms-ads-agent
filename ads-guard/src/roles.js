@@ -40,7 +40,7 @@ export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
   if (p === '/subscribe' || p === '/api/subscribe' || p.startsWith('/api/subscribe/')) return 'login';
-  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/conversions': 'dashboard.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/protect': 'dashboard.view', '/adsplus': 'optimize.view', '/setup': 'optimize.view', '/campaigns': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
+  const page = { '/coach': 'optimize.view', '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/conversions': 'dashboard.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/protect': 'dashboard.view', '/adsplus': 'optimize.view', '/setup': 'optimize.view', '/campaigns': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
@@ -66,6 +66,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/kpi' || p === '/api/kpi.csv' || p.startsWith('/api/kpi/')) return GET ? 'dashboard.view' : 'ads.edit';
   if (p === '/api/setup/policy' || p === '/api/setup/editor.csv' || p === '/api/setup/structure' || p === '/api/setup/strength' || p === '/api/setup/landing') return 'optimize.view';
   if (p === '/api/setup' || p.startsWith('/api/setup/')) return GET ? 'optimize.view' : 'ads.edit';
+  if (p === '/api/coach' || p.startsWith('/api/coach/')) return GET ? 'optimize.view' : p === '/api/coach/remind' ? 'settings' : 'optimize.view';
   if (p === '/api/campaigns' || p.startsWith('/api/campaigns/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/adsplus/settings') return 'settings';
   if (p === '/api/adsplus' || p.startsWith('/api/adsplus/')) return GET ? 'optimize.view' : 'ads.edit';
@@ -105,9 +106,9 @@ export function homePage(u) {
 const ACTIONS = [
   [/^\/api\/leads\/\d+$/, 'Cập nhật lead'], [/^\/api\/leads$/, 'Thêm lead'],
   [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
-  [/^\/api\/campaigns\/\d+\/act$/, 'Tạm dừng / bật / đổi ngân sách chiến dịch'], [/^\/api\/campaigns\/\d+\/ai$/, 'AI phân tích chiến dịch'], [/^\/api\/campaigns\/ai\/\d+\/apply$/, 'Áp dụng đề xuất AI cho chiến dịch'],
+  [/^\/api\/coach\/done$/, 'Đánh dấu việc trong tuần'], [/^\/api\/coach\/remind$/, 'Nhắc trợ lý tuần qua Telegram'], [/^\/api\/campaigns\/\d+\/act$/, 'Tạm dừng / bật / đổi ngân sách chiến dịch'], [/^\/api\/campaigns\/\d+\/ai$/, 'AI phân tích chiến dịch'], [/^\/api\/campaigns\/ai\/\d+\/apply$/, 'Áp dụng đề xuất AI cho chiến dịch'],
   [/^\/api\/setup\/create$/, 'Tạo chiến dịch mới (tạm dừng)'], [/^\/api\/setup\/launch$/, 'Bật chiến dịch mới'], [/^\/api\/setup\/assets$/, 'Thêm tiện ích quảng cáo'], [/^\/api\/setup\/audit\/fix$/, 'Sửa cài đặt chiến dịch'], [/^\/api\/setup\/profile$/, 'Sửa hồ sơ dựng chiến dịch'],
-  [/^\/api\/adsplus\/settings$/, 'Cài đặt Ads nâng cao (EC for Leads, Customer Match)'], [/^\/api\/adsplus\/negatives/, 'Sửa danh sách phủ định chung'], [/^\/api\/adsplus\/ideas\/add$/, 'Thêm từ khóa từ Keyword Planner'],
+  [/^\/api\/adsplus\/conv-fix$/, 'Đổi hành động chuyển đổi (Phụ / đếm Một lần) trên Google Ads'], [/^\/api\/adsplus\/settings$/, 'Cài đặt Ads nâng cao (EC for Leads, Customer Match)'], [/^\/api\/adsplus\/negatives/, 'Sửa danh sách phủ định chung'], [/^\/api\/adsplus\/ideas\/add$/, 'Thêm từ khóa từ Keyword Planner'],
   [/^\/api\/adsplus\/assets\/\d+\/rewrite$/, 'AI viết lại tiêu đề / mô tả yếu'], [/^\/api\/adsplus\/cm$/, 'Gửi danh sách khách đã mua (Customer Match)'], [/^\/api\/adsplus\/kw-tracking$/, 'Gắn / gỡ từ khóa trong link quảng cáo'], [/^\/api\/adsplus\/recs\/apply$/, 'Áp dụng gợi ý của Google'], [/^\/api\/adsplus\/recs\/dismiss$/, 'Bỏ qua gợi ý của Google'], [/^\/api\/adsplus\/experiments\/\d+\/promote$/, 'Áp dụng bản thử nghiệm vào chiến dịch'], [/^\/api\/adsplus\/experiments\/\d+\/end$/, 'Kết thúc thử nghiệm chiến dịch'], [/^\/api\/adsplus\/experiments$/, 'Tạo thử nghiệm chiến dịch'], [/^\/api\/adsplus\//, 'Ads nâng cao'],
   [/^\/api\/settings\/campaigns$/, 'Chọn chiến dịch thuộc dự án'], [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
   [/^\/api\/flags\/.+\/approve$/, 'Chặn IP'], [/^\/api\/flags\/.+\/(reject|reset)$/, 'Bỏ chặn / bỏ qua IP'],

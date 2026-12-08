@@ -278,15 +278,16 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
     const issues = [];
     const adsConv = Math.round((ads.conv || 0) * 10) / 10, leads = L.n || 0;
     for (const a of counted) {
-      if (WEAK_CATS.has(a.category) && a.conv > 0) issues.push({ level: 'red', action: a.name, conv: a.conv,
+      if (WEAK_CATS.has(a.category) && a.conv > 0) issues.push({ level: 'red', action: a.name, conv: a.conv, fixId: a.id, fixKind: 'secondary',
         text: `"${a.name}" (${a.category}) đang được tính là chuyển đổi chính → Google tối ưu cho hành động nhẹ (xem trang, bấm nút), không phải khách liên hệ thật.`,
         fix: 'Google Ads → Mục tiêu → Chuyển đổi → mở hành động này → đổi thành "Hành động phụ" (Secondary).' });
-      if (LEAD_CATS.has(a.category) && a.counting === 'MANY_PER_CLICK' && a.conv > 0) issues.push({ level: 'amber', action: a.name, conv: a.conv,
+      if (LEAD_CATS.has(a.category) && a.counting === 'MANY_PER_CLICK' && a.conv > 0) issues.push({ level: 'amber', action: a.name, conv: a.conv, fixId: a.id, fixKind: 'once',
         text: `"${a.name}" đếm MỌI lần (mỗi click có thể ra nhiều chuyển đổi) → 1 khách gửi form 2–3 lần bị tính 2–3 chuyển đổi.`,
         fix: 'Đổi cách đếm thành "Một" (One) cho hành động khách liên hệ.' });
       if (/GOOGLE_HOSTED|SMART_CAMPAIGN|STORE_VISITS|GOOGLE_PLAY|FIREBASE/.test(a.type) && a.conv > 0 && !LEAD_CATS.has(a.category)) issues.push({ level: 'amber', action: a.name, conv: a.conv,
-        text: `"${a.name}" là chuyển đổi do Google tự tạo (${a.type}) — thường không phải khách thật của website.`, fix: 'Cân nhắc chuyển thành Hành động phụ.' });
+        text: `"${a.name}" là chuyển đổi do Google tự tạo (${a.type}) — thường không phải khách thật của website.`, fix: 'Cân nhắc chuyển thành Hành động phụ.', fixId: a.id, fixKind: 'secondary' });
     }
+    { const seenFix = new Set(); for (let i = issues.length - 1; i >= 0; i--) { const k = issues[i].fixId && `${issues[i].fixId}|${issues[i].fixKind}`; if (!k) continue; if (seenFix.has(k)) issues.splice(i, 1); else seenFix.add(k); } }
     const cats = new Map();
     for (const a of counted.filter((x) => x.conv > 0)) { const k = a.category; cats.set(k, [...(cats.get(k) || []), a.name]); }
     for (const [k, names] of cats) if (names.length > 1 && LEAD_CATS.has(k)) issues.push({ level: 'amber', action: names.join(', '), conv: null,
@@ -308,6 +309,26 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
       ratio: ratio == null ? null : Math.round(ratio * 10) / 10, upload: { sent: upBy[1] || 0, failed: upBy[-1] || 0, skipped: upBy[2] || 0, waiting: upBy[0] || 0, errors, wonErrors: wonErr },
       actions: acts.map((a) => ({ name: a.name, category: a.category, type: a.type, counting: a.counting, primary: !!a.primary_goal, counted: !!a.in_conv, status: a.status, conv: a.conv, all_conv: a.all_conv })),
       tracking, ecl: !!config.ads.ecl, issues };
+  }
+  // Sửa hành động chuyển đổi bằng 1 nút (cần Google Ads API): 'secondary' → Hành động phụ; 'once' → đếm Một lần
+  async function fixConversion({ id, kind } = {}) {
+    if (!enabled.ads) throw new Error('Cần kết nối Google Ads API. Tài khoản chạy bằng Script: sửa tay trong Google Ads → Mục tiêu → Chuyển đổi.');
+    const a = db.prepare('SELECT * FROM ads_conv_actions WHERE id = ?').get(String(id || ''));
+    if (!a) throw new Error('Không tìm thấy hành động chuyển đổi — bấm "Làm mới" rồi thử lại');
+    if (!['secondary', 'once'].includes(kind)) throw new Error('Cách sửa không hợp lệ');
+    if (kind === 'secondary' && !a.primary_goal) return { ok: true, message: `"${a.name}" đã là Hành động phụ` };
+    if (kind === 'once' && a.counting === 'ONE_PER_CLICK') return { ok: true, message: `"${a.name}" đã đếm Một lần` };
+    if (kind === 'secondary') {
+      const others = db.prepare("SELECT COUNT(*) n FROM ads_conv_actions WHERE status = 'ENABLED' AND primary_goal = 1 AND id != ?").get(a.id).n;
+      if (!others) throw new Error(`"${a.name}" là chuyển đổi chính duy nhất — đổi thành Phụ thì Google không còn gì để tối ưu. Tạo / bật chuyển đổi gọi, form, Zalo (hoặc chuyển đổi Ads Guard) trước.`);
+    }
+    try { await api.updateConversionAction(a.id, kind === 'secondary' ? { primary: false } : { counting: 'ONE_PER_CLICK' }); } catch (e) {
+      if (/MUTATE_NOT_ALLOWED|immutable|cannot be (modified|changed)|NOT_ALLOWED|read.?only/i.test(`${e.message} ${e.raw || ''}`)) throw new Error(`Google không cho đổi "${a.name}" qua API (hành động do Google quản lý). Sửa tay: Google Ads → Mục tiêu → Chuyển đổi → Tóm tắt → mở mục tiêu chứa "${a.name}" → bỏ "Dùng làm mục tiêu tài khoản" / chọn Hành động phụ.`);
+      throw e;
+    }
+    if (kind === 'secondary') db.prepare('UPDATE ads_conv_actions SET primary_goal = 0, in_conv = 0 WHERE id = ?').run(a.id);
+    else db.prepare("UPDATE ads_conv_actions SET counting = 'ONE_PER_CLICK' WHERE id = ?").run(a.id);
+    return { ok: true, message: kind === 'secondary' ? `Đã đổi "${a.name}" thành Hành động phụ. Google sẽ học lại 1–2 tuần — trong lúc đó đừng đổi giá thầu / ngân sách lớn.` : `Đã đổi "${a.name}" sang đếm Một lần.` };
   }
   async function diagnostics({ refresh = false } = {}) {
     const local = localDiagnostics();
@@ -557,6 +578,6 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
       cmSent: db.prepare('SELECT COUNT(*) AS n FROM cm_sent').get().n, wonWithContact: db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE status = 'won' AND ((email IS NOT NULL AND email != '') OR (phone IS NOT NULL AND phone != ''))`).get().n };
   }
 
-  return { cfg, save, status, tick, saveQs, qsView, qsHistory, qsDrops, saveAssets, assetsView, aiRewrite, negatives, addNegatives, removeNegatives, attachNegatives,
+  return { fixConversion, cfg, save, status, tick, saveQs, qsView, qsHistory, qsDrops, saveAssets, assetsView, aiRewrite, negatives, addNegatives, removeNegatives, attachNegatives,
     ideas, addIdeas, adGroups, diagnostics, localDiagnostics, customerMatch, recommendations, recAction, judge, experiments, createExperiment, refreshExperiments, judgeExperiment, expAction, kwTracking, setKwTracking };
 }

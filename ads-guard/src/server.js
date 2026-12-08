@@ -52,7 +52,7 @@ const file = (f) => {
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
+const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
 const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas']);
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
@@ -667,6 +667,18 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         return json(res, 404, { error: 'Không có' });
       }
       // 🧭 Trợ lý dựng chiến dịch cho người mới
+      if (req.method === 'GET' && url.pathname === '/coach') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.coach()); }
+      if (url.pathname === '/api/coach' || url.pathname.startsWith('/api/coach/')) {
+        const co = ws.coach, p = url.pathname.slice('/api/coach'.length);
+        try {
+          if (req.method === 'GET' && p === '') return json(res, 200, co.view());
+          if (req.method === 'GET' && p === '/health') return json(res, 200, co.health());
+          const b = JSON.parse(await readBody(req, 8192) || '{}');
+          if (req.method === 'POST' && p === '/done') return json(res, 200, co.setDone(String(b.key || ''), !!b.done));
+          if (req.method === 'POST' && p === '/remind') return json(res, 200, b.test ? await co.remind({ force: true }) : co.setRemind(!!b.on));
+        } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 404, { error: 'Không có' });
+      }
       if (req.method === 'GET' && url.pathname === '/campaigns') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.campaigns()); }
       if (url.pathname === '/api/campaigns' || url.pathname.startsWith('/api/campaigns/')) {
         const cm = ws.campaigns, p = url.pathname.slice('/api/campaigns'.length), q = url.searchParams;
@@ -738,6 +750,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           } else if (req.method === 'POST') {
             if (p === '/settings') return json(res, 200, { ok: true, cfg: ap.save(await b()), status: ap.status() });
             if (p === '/sync') { const r = await ap.tick({ force: true }); return json(res, 200, { ok: true, result: r, status: ap.status() }); }
+            if (p === '/conv-fix') return json(res, 200, await ap.fixConversion(await b()));
             if (p === '/negatives/add') return json(res, 200, await ap.addNegatives(await b()));
             if (p === '/negatives/remove') return json(res, 200, await ap.removeNegatives((await b()).ids || []));
             if (p === '/negatives/attach') return json(res, 200, await ap.attachNegatives());

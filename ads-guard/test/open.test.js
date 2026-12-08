@@ -122,7 +122,7 @@ test('8. MCP: initialize / tools/list / tools/call (chỉ đọc), khoá đườ
   assert.equal(r.status, 202);
   j = await (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
   const names = j.result.tools.map((t) => t.name);
-  assert.deepEqual(names, ['overview', 'daily', 'campaigns', 'why_cpa', 'fraud_ips', 'wasted_terms', 'leads_summary', 'conversions_summary', 'conversions', 'setup_status', 'pending_actions']);
+  assert.deepEqual(names, ['overview', 'daily', 'campaigns', 'why_cpa', 'fraud_ips', 'wasted_terms', 'leads_summary', 'conversions_summary', 'conversions', 'weekly_coach', 'setup_status', 'pending_actions']);
   assert.ok(j.result.tools.every((t) => t.annotations.readOnlyHint && t.inputSchema.type === 'object'));
   j = await (await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'overview', arguments: { days: 7 } } }, { authorization: 'Bearer ' + key }, '/mcp')).json();
   assert.equal(j.result.isError, false); assert.equal(j.result.structuredContent.cost, 21e6); assert.equal(j.result.structuredContent.ips_waiting_approval, 1);
@@ -202,7 +202,7 @@ test('Skill cho Claude: file zip có SKILL.md đúng định dạng (name, descr
   const { SKILL_MD, claudeSkillZip } = await import('../src/open.js');
   const fm = /^---\nname: ([a-z0-9-]+)\ndescription: (.+)\n---\n/.exec(SKILL_MD);
   assert.ok(fm, 'thiếu phần đầu name / description'); assert.equal(fm[1], 'mms-ads-guard'); assert.ok(fm[2].length <= 1024);
-  for (const t of ['overview', 'daily', 'campaigns', 'why_cpa', 'fraud_ips', 'wasted_terms', 'leads_summary', 'conversions_summary', 'conversions', 'setup_status', 'pending_actions']) assert.ok(SKILL_MD.includes('`' + t + '`'), 'thiếu ' + t);
+  for (const t of ['overview', 'daily', 'campaigns', 'why_cpa', 'fraud_ips', 'wasted_terms', 'leads_summary', 'conversions_summary', 'conversions', 'weekly_coach', 'setup_status', 'pending_actions']) assert.ok(SKILL_MD.includes('`' + t + '`'), 'thiếu ' + t);
   const z = claudeSkillZip();
   assert.equal(z.readUInt32LE(0), 0x04034b50); assert.ok(z.includes(Buffer.from('mms-ads-guard/SKILL.md')));
 });

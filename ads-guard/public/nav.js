@@ -43,7 +43,7 @@
   // ---------- Sơ đồ trang ----------
   var GROUPS = [
     { k: 'home', t: 'Tổng quan', i: 'home', items: [['/', 'Tổng quan', 'home']] },
-    { k: 'ads', t: 'Quảng cáo', i: 'ads', items: [['/campaigns', 'Quản lý chiến dịch', 'list'], ['/setup', 'Dựng chiến dịch', 'wand'], ['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/protect', 'Chống click ảo', 'shield']] },
+    { k: 'ads', t: 'Quảng cáo', i: 'ads', items: [['/coach', 'Trợ lý tuần', 'target'], ['/campaigns', 'Quản lý chiến dịch', 'list'], ['/setup', 'Dựng chiến dịch', 'wand'], ['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/protect', 'Chống click ảo', 'shield']] },
     { k: 'cus', t: 'Khách hàng', i: 'users', items: [['/leads', 'Khách hàng (lead)', 'lead'], ['/conversions', 'Danh sách chuyển đổi', 'list'], ['/convert', 'Chuyển đổi website', 'funnel']] },
     { k: 'rep', t: 'Báo cáo', i: 'chart', items: [['/kpi', 'Chỉ số', 'gauge'], ['/growth', 'Cơ hội', 'bulb'], ['/business', 'Kinh doanh', 'wallet']] }
   ];
@@ -372,6 +372,7 @@
   var TABS = {
     '/': [['flagsCard', 'IP nghi click ảo chờ duyệt', 'click ảo chặn ip'], ['ipbCard', 'IP đang chặn trên Google Ads', 'bỏ chặn ip 500'], ['wasteCard', 'Từ khóa lãng phí tiền', 'phủ định từ khóa rác cụm từ tìm kiếm negative'], ['healthCard', 'Sức khỏe website & tracking', 'web sập gclid đối chiếu']],
     '/optimize': [['quy-tac', 'Quy tắc tự động', 'đề xuất duyệt rule'], ['ngan-sach', 'Ngân sách', 'dự báo cuối tháng chi tiêu'], ['suc-khoe', 'Sức khỏe quảng cáo', 'từ chối link lỗi disapproved'], ['bien-dong', 'Bất thường & thay đổi', 'cảnh báo'], ['mau-qc', 'AI viết quảng cáo', 'tiêu đề rsa'], ['doi-thu', 'Đối thủ', 'auction insights'], ['ai', 'Trợ lý AI', 'phân tích tuần']],
+    '/coach': [['', 'Trợ lý tuần', 'điểm sức khỏe việc tuần chuyên gia checklist']],
     '/campaigns': [['', 'Quản lý chiến dịch', 'tạm dừng bật ngân sách AI tối ưu']],
     '/setup': [['budget', 'Tính ngân sách & CPA tối đa', 'người mới hồ sơ'], ['tracking', 'Kiểm tra đo lường', 'gửi thử chuyển đổi'], ['build', 'Dựng từ khóa & chiến dịch', 'cấu trúc nhóm phủ định ban đầu'], ['assets', 'Tiện ích quảng cáo', 'chú thích sitelink'], ['audit', 'Soát cài đặt chiến dịch', 'mạng hiển thị hiện diện'], ['learning', 'Giai đoạn học & lộ trình giá thầu', 'learning'], ['plan', 'Lịch 30 ngày đầu', 'việc cần làm'], ['policy', 'Soát chính sách quảng cáo', 'bị từ chối']],
     '/adsplus': [['qs', 'Điểm chất lượng', 'quality score qs'], ['assets', 'Tiêu đề & mô tả', 'asset'], ['neg', 'Phủ định chung', 'danh sách phủ định'], ['ideas', 'Gợi ý từ khóa', 'keyword planner'], ['diag', 'Chẩn đoán chuyển đổi', 'theo dõi từ khóa'], ['recs', 'Gợi ý của Google', 'recommendation'], ['exp', 'Thử nghiệm chiến dịch', 'a/b experiment'], ['data', 'Khớp khách hàng', 'customer match ecl']],

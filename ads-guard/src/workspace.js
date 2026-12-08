@@ -40,6 +40,7 @@ import { makeNlRules } from './nlrules.js';
 import { makeOpen } from './open.js';
 import { makeSetup } from './setup.js';
 import { makeCampaigns } from './campaigns.js';
+import { makeCoach } from './coach.js';
 import { fetchKeywordHistory } from './google.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
@@ -105,8 +106,9 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const whyCpa = makeWhyCpa({ db });
     const nlRules = makeNlRules({ settings, rules, fetchImpl: aiFetch || undefined });
     const setup = makeSetup({ db, settings, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '' });
+    const coach = makeCoach({ db, settings, today, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '' });
     const campaigns = makeCampaigns({ db, settings, rules, actions, setup, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
-    const open = makeOpen({ db, settings, whyCpa, convList, setup });
+    const open = makeOpen({ db, settings, whyCpa, convList, setup, coach });
     const ai = makeAi({ db, settings, leads, competitors, rules, send: tgSend, dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
     const collector = makeCollector(db, {
@@ -132,6 +134,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
         Promise.resolve().then(() => kpi.tick()).catch((e) => console.error('[kpi]', e.message)); });
       every(10 * 60_000, () => { try { convList.markDups(); } catch (e) { console.error('[convDup]', e.message); } });
       every(30 * 60_000, () => setup.remind().catch((e) => console.error('[setup]', e.message)));
+      every(30 * 60_000, () => coach.remind().catch((e) => console.error('[coach]', e.message)));
       every(60 * 60_000, () => convList.weekly().catch((e) => console.error('[convWeekly]', e.message)));
       every(60 * 60_000, () => run(() => adsplus.tick()).catch((e) => console.error('[adsplus]', e.message)));
       every(3 * 60 * 60_000, () => channels.sync().catch((e) => console.error('[channels]', e.message)));
@@ -141,7 +144,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

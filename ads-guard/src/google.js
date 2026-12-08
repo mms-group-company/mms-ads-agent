@@ -239,6 +239,15 @@ export async function fetchConversionActions() {
     all_conv: Number(m.allConversions || 0), conv: Number(m.conversions || 0) }; });
 }
 
+// Đổi 1 hành động chuyển đổi: primary = false → "Hành động phụ"; counting = 'ONE_PER_CLICK' → đếm "Một lần"
+export async function updateConversionAction(id, { primary, counting } = {}) {
+  const cid = config.ads.customerId, upd = { resourceName: `customers/${cid}/conversionActions/${id}` }, mask = [];
+  if (primary != null) { upd.primaryForGoal = !!primary; mask.push('primary_for_goal'); }
+  if (counting) { upd.countingType = counting; mask.push('counting_type'); }
+  if (!mask.length) throw new Error('Không có gì để đổi');
+  return gfetch(`${adsBase()}/conversionActions:mutate`, { operations: [{ update: upd, updateMask: mask.join(',') }] }, adsHeaders());
+}
+
 // 86. Cài đặt đo lường của tài khoản: tự gắn thẻ, Enhanced Conversions for Leads, điều khoản dữ liệu khách hàng
 export async function fetchTrackingSettings() {
   // Cột ECL bị Google bỏ ở phiên bản API mới → hỏi riêng, lỗi thì để "chưa rõ" thay vì làm hỏng cả bước.

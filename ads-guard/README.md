@@ -548,6 +548,14 @@ Hệ thống tự soi những lỗi người mới hay bỏ sót và ghi rõ cá
 
 Dựng chiến dịch → tính ngân sách giờ dùng **liên hệ thật đo trên website** (nếu có) thay cho chuyển đổi Google. Lịch 30 ngày quá 35 ngày thì việc chưa làm không còn bị tính là "trễ".
 
+## 3y. 🗓 Trợ lý tuần + Điểm sức khỏe tài khoản (trang `/coach`, menu Quảng cáo → Trợ lý tuần)
+
+- **Điểm sức khỏe 0–100**, chia 6 phần: Đo lường 30% · Từ khóa & click ảo 20% · Giá thầu & ngân sách 15% · Quảng cáo 15% · Trang đích 10% · Chăm sóc khách 10%. Mỗi lỗi hệ thống tìm thấy trừ điểm (lỗi gấp −40, cảnh báo −20, gợi ý −10) kèm link sửa. **Còn lỗi gấp thì điểm tối đa 59** (số liệu khác không đáng tin khi đo lường sai). Điểm lưu theo tuần để xem tăng/giảm; Tổng quan hiện chip điểm.
+- **Việc tuần này**: danh sách việc chuyên gia làm mỗi thứ Hai (xử lý lỗi gấp, phủ định cụm từ lãng phí, duyệt đề xuất, xem chiến dịch CPA tăng >30%, cập nhật trạng thái khách, kiểm tra quảng cáo, duyệt IP; đầu tháng thêm rà soát tháng + thử mẫu quảng cáo mới). Việc không có gì để làm tự đánh dấu xong. Bật **Nhắc qua Telegram 9 giờ sáng thứ Hai**.
+- **Sửa chuyển đổi bằng 1 nút** (Ads nâng cao → Chẩn đoán chuyển đổi): đổi hành động thành "Phụ" hoặc đổi cách đếm sang "Một lần" — có nút **Sửa tất cả**. Cần Google Ads API; không cho hạ hành động chính duy nhất. Google Ads sẽ học lại 1–2 tuần. Hành động Google tự tạo mà API không cho đổi thì hiện cách làm tay.
+- **Gợi ý thêm từ khóa chặt hơn**: chỉ gợi ý cụm từ có ≥5 click, CPA không cao hơn trung bình, và bỏ tên công ty/thương hiệu khác. Đề xuất cũ không đạt tự hết hạn.
+- MCP có thêm tool `weekly_coach` (điểm + việc tuần).
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),

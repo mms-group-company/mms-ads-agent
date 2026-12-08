@@ -349,7 +349,10 @@ async function loadDiag(refresh) {
   loadKw();
   const R = await api('/api/adsplus/diagnostics' + (refresh ? '?refresh=1' : ''));
   const lv = { red: 'bad', amber: 'warn' };
-  const issues = R.issues.length ? R.issues.map((i) => `<div class="lvl ${lv[i.level] || 'info'}"><b>${esc(i.text)}</b><div>👉 ${esc(i.fix)}</div></div>`).join('') : '<div class="lvl ok">✅ Chưa thấy vấn đề đo lường nào.</div>';
+  const FIXL = { secondary: 'Đổi thành Hành động phụ', once: 'Đổi sang đếm Một lần' };
+  const fixes = R.issues.filter((i) => i.fixId);
+  const issues = R.issues.length ? (fixes.length > 1 ? `<div class="row" style="margin-bottom:8px"><button class="primary" id="fixAll">🛠 Sửa tất cả ${fixes.length} mục bằng 1 nút</button><span class="small muted">Google Ads sẽ học lại 1–2 tuần sau khi đổi.</span></div>` : '')
+    + R.issues.map((i) => `<div class="lvl ${lv[i.level] || 'info'}"><b>${esc(i.text)}</b><div>👉 ${esc(i.fix)}</div>${i.fixId ? `<div style="margin-top:6px"><button class="sm primary" data-fix="${esc(i.fixId)}" data-kind="${i.fixKind}" data-name="${esc(i.action || '')}">🛠 ${FIXL[i.fixKind]}</button></div>` : ''}</div>`).join('') : '<div class="lvl ok">✅ Chưa thấy vấn đề đo lường nào.</div>';
   const g = R.google;
   const st = { EXCELLENT: ['b-green', 'Rất tốt'], GOOD: ['b-green', 'Tốt'], NEEDS_ATTENTION: ['b-amber', 'Cần xem'], NO_RECENT_UPLOAD: ['b-muted', 'Chưa gửi gần đây'] };
   const gHtml = R.googleError ? `<div class="lvl warn">Không hỏi được Google: ${esc(R.googleError)}</div>` : !g ? '<div class="muted small">Cần Google Ads API để xem phía Google.</div>'
@@ -371,6 +374,19 @@ async function loadDiag(refresh) {
       <td>${a.counted ? '<span class="badge b-blue">Chính</span>' : '<span class="badge b-muted">Phụ</span>'}</td><td class="num">${num(a.conv)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Chưa có dữ liệu</td></tr>'}</table></div>`;
 }
 $('#dgRefresh').addEventListener('click', (e) => busy(e.target, () => loadDiag(true)));
+const fixConv = (id, kind) => fetch((window.BASE || '') + '/api/adsplus/conv-fix', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, kind }) })
+  .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Có lỗi'); return j; });
+document.addEventListener('click', (e) => {
+  const one = e.target.closest('[data-fix]'), all = e.target.closest('#fixAll');
+  if (one) {
+    if (!confirm(`${one.textContent.replace('🛠', '').trim()}: "${one.dataset.name}"?\n\nThay đổi thực hiện ngay trên Google Ads. Google sẽ học lại 1–2 tuần.`)) return;
+    busy(one, async () => { const r = await fixConv(one.dataset.fix, one.dataset.kind); toast(r.message); await loadDiag(true); });
+  } else if (all) {
+    const list = [...document.querySelectorAll('[data-fix]')];
+    if (!confirm(`Sửa ${list.length} hành động chuyển đổi trên Google Ads?\n\n${list.map((b) => '• ' + b.dataset.name + ' → ' + b.textContent.replace('🛠', '').trim()).join('\n')}\n\nGoogle sẽ học lại 1–2 tuần.`)) return;
+    busy(all, async () => { const out = []; for (const b of list) { try { out.push((await fixConv(b.dataset.fix, b.dataset.kind)).message); } catch (er) { out.push('⚠ ' + er.message); } } toast(out.join(' · ')); await loadDiag(true); });
+  }
+});
 
 
 const VD = { do: ['b-green', 'Nên làm'], consider: ['b-amber', 'Cân nhắc'], skip: ['b-red', 'Không nên'] };

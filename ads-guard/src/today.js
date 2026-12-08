@@ -104,8 +104,8 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
     // 12. Google đếm chuyển đổi gấp nhiều lần liên hệ thật → CPA đang nhìn là ảo, Google tối ưu theo hành động phụ
     if (ads && ads.cost > 0 && web >= 5 && ads.conv >= web * 3 && ads.conv - web >= 20) {
       out.push({ key: 'conv_inflated', level: 'critical', perm: 'dashboard.view', title: `Google báo ${nf.format(Math.round(ads.conv))} chuyển đổi nhưng website chỉ có ${web} liên hệ từ quảng cáo`,
-        detail: `CPA Google báo ${money(ads.cost / ads.conv)} — chi phí thật mỗi liên hệ ≈ ${money(ads.cost / web)}. Thường do đặt "xem chỉ đường", "ghé website", "tương tác khác" làm chuyển đổi CHÍNH → Google tối ưu để có những hành động đó chứ không phải khách liên hệ. Cách sửa: Google Ads → Mục tiêu → Chuyển đổi, đặt các hành động đó thành "Phụ", chỉ giữ form / gọi / Zalo (và chuyển đổi Ads Guard đẩy về) là "Chính".`,
-        href: '/setup#tracking', cta: 'Xem đo lường' });
+        detail: `CPA Google báo ${money(ads.cost / ads.conv)} — chi phí thật mỗi liên hệ ≈ ${money(ads.cost / web)}. Thường do đặt "xem chỉ đường", "ghé website", "tương tác khác" làm chuyển đổi CHÍNH → Google tối ưu để có những hành động đó chứ không phải khách liên hệ. Cách sửa: Ads nâng cao → Chẩn đoán chuyển đổi → bấm "Đổi thành Hành động phụ" cho các hành động đó (hoặc tự làm trong Google Ads → Mục tiêu → Chuyển đổi); chỉ giữ form / gọi / Zalo và chuyển đổi Ads Guard đẩy về là "Chính".`,
+        href: '/adsplus#diag', cta: 'Sửa bằng 1 nút' });
     }
     // 13. Lợi nhuận nhập vào có vẻ sai → mọi đánh giá CPA tối đa đều lệch
     const C = safe(() => setup?.calc(), null);

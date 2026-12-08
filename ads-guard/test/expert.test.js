@@ -25,7 +25,7 @@ test('Bắt đúng các lỗi chuyên gia trên tài khoản kiểu thật', () 
   const T = makeToday({ db: seed(), setup });
   const L = T.list(NOW), k = (key) => L.find((x) => x.key === key);
   assert.equal(k('conv_upload').level, 'critical'); assert.match(k('conv_upload').detail, /Data Manager/); assert.equal(k('conv_upload').href, '/connect');
-  const inf = k('conv_inflated'); assert.equal(inf.level, 'critical'); assert.match(inf.title, /420 chuyển đổi.*50 liên hệ/); assert.match(inf.detail, /900\.000 ₫/); assert.match(inf.detail, /"Phụ"/);
+  const inf = k('conv_inflated'); assert.equal(inf.level, 'critical'); assert.match(inf.title, /420 chuyển đổi.*50 liên hệ/); assert.match(inf.detail, /900\.000 ₫/); assert.match(inf.detail, /Hành động phụ/); assert.equal(inf.href, "/adsplus#diag");
   assert.match(k('profit_check').title, /15\.000 ₫.*60 lần/);
   assert.match(k('bid_ceiling').detail, /Curoa/);
   assert.match(k('lead_link').title, /50 liên hệ.*0 khách/);
@@ -48,4 +48,42 @@ test('Tạo khách từ lượt bấm gọi / Zalo: gắn mã click, chiến d�
   assert.throws(() => L.addManual({ conv_id: 2, name: 'B' }, NOW), /đã có khách/);
   assert.throws(() => L.addManual({ conv_id: 999, name: 'B' }, NOW), /Không tìm thấy/);
   assert.equal(db.prepare('SELECT * FROM leads WHERE id = ?').get(L.addManual({ conv_id: 5, phone: '0912345678' }, NOW).id).source, 'call');
+});
+
+test('Đề xuất thêm từ khóa: cần ≥ 5 click, CPA ≤ trung bình, không phải tên công ty', async () => {
+  const { harvestOk } = await import('../src/rules.js');
+  assert.equal(harvestOk({ term: 'ziehl abegg vietnam company limited', clicks: 9, conv: 3, cost: 100 }, 1000).ok, false);
+  assert.equal(harvestOk({ term: 'cong ty tnhh thien kim', clicks: 9, conv: 3, cost: 100 }, 1000).ok, false);
+  assert.match(harvestOk({ term: 'dây curoa b60', clicks: 3, conv: 2, cost: 30289 }, 116678).why, /3 click/);
+  assert.match(harvestOk({ term: 'dây curoa xe xpander 2019', clicks: 6, conv: 2, cost: 293452 }, 114750).why, /CPA cao/);
+  assert.equal(harvestOk({ term: 'dây curoa máy sấy electrolux', clicks: 6, conv: 2, cost: 19200 }, 114750).ok, true);
+});
+
+test('Trợ lý tuần: điểm sức khỏe trừ đúng theo lỗi, lưu theo tuần; việc tuần tự sinh, đánh dấu xong', async () => {
+  const { makeCoach, weekOf } = await import('../src/coach.js');
+  const db = seed(); const m = new Map(); const settings = { get: (k) => m.get(k), set: (o) => { for (const [k, v] of Object.entries(o)) m.set(k, String(v)); } };
+  const sent = [];
+  const today = makeToday({ db, setup });
+  let t = NOW;
+  const C = makeCoach({ db, settings, today, telegram: { enabled: () => true, send: async (x) => sent.push(x) }, dashUrl: () => 'https://x', now: () => t });
+  const H = C.health();
+  const P = Object.fromEntries(H.parts.map((p) => [p.key, p]));
+  assert.ok(H.score < 60, 'tài khoản nhiều lỗi → Yếu'); assert.equal(H.grade, 'Yếu');
+  assert.equal(P.measure.score, 20, 'đẩy lỗi + đếm phồng = 2 lỗi gấp'); assert.ok(P.measure.minus.some((x) => /420 chuyển đổi/.test(x.title)));
+  assert.equal(P.bidding.score, 60); assert.equal(P.ads.score, 100); assert.match(H.text, /lỗi gấp.*59/); assert.equal(H.score, 59); assert.equal(H.capped, 64);
+  assert.equal(weekOf(Date.parse('2026-12-08T05:00:00Z')), '2026-12-07'); assert.equal(weekOf(Date.parse('2026-12-06T18:00:00Z')), '2026-12-07', 'CN 18h UTC = thứ Hai 1h VN');
+  // tuần sau sửa xong upload → điểm tăng, có so sánh
+  db.prepare('UPDATE conversions SET uploaded_to_ads = 1, upload_error = NULL').run(); db.prepare('UPDATE ads_daily SET conversions = 2').run();
+  t = NOW + 7 * DAY; const H2 = C.health();
+  assert.ok(H2.score > H.score); assert.equal(H2.delta, H2.score - H.score); assert.equal(H2.history.length, 2);
+  t = NOW;
+  const R = C.routine();
+  const k = (key) => R.items.find((x) => x.key === key);
+  assert.ok(k('critical').auto, 'đã sửa hết lỗi gấp → tự xong'); assert.ok(k('rules').n >= 1); assert.ok(k('fraud').auto, 'không IP chờ → tự xong');
+  const R2 = C.setDone('rules', true); assert.equal(R2.items.find((x) => x.key === 'rules').done, true); assert.equal(R2.doneCount, 1);
+  // thứ Hai 9h VN → nhắc 1 lần
+  t = Date.parse('2026-12-07T02:30:00Z');
+  assert.equal((await C.remind()).ok, true); assert.match(sent[0], /Điểm sức khỏe/); assert.match(sent[0], /https:\/\/x\/coach/);
+  assert.equal((await C.remind()).ok, false, 'không gửi lại trong tuần');
+  t = Date.parse('2026-12-08T02:30:00Z'); settings.set({ 'coach.remind': '1' }); assert.equal((await C.remind()).ok, false, 'không phải thứ Hai');
 });

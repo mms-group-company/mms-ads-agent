@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 process.env.ENV_FILE = '/nonexistent';
 const { openDb } = await import('../src/db.js');
 const { makeSettings } = await import('../src/settings.js');
-const { rootConfig } = await import('../src/config.js');
+const { rootConfig, config } = await import('../src/config.js');
 const { makeAdsPlus, NEG_SET, CM_LIST } = await import('../src/adsplus.js');
 const { normPhone, normEmail, userIdentifiers } = await import('../src/hashid.js');
 const { permFor } = await import('../src/roles.js');
@@ -178,4 +178,27 @@ test('Dự án chỉ dùng Script (khách dùng thử) không chạy; phân quy�
   assert.equal(permFor('GET', '/api/adsplus/qs'), 'optimize.view');
   assert.equal(permFor('POST', '/api/adsplus/negatives/add'), 'ads.edit');
   assert.equal(permFor('POST', '/api/adsplus/settings'), 'settings');
+});
+
+test('Sửa chuyển đổi bằng 1 nút: Phụ / đếm Một lần, chặn khi là chuyển đổi chính duy nhất, Google từ chối thì hướng dẫn tay', async () => {
+  const fixes = [];
+  const { db, ap } = setup({ updateConversionAction: async (id, o) => { fixes.push([id, o]); if (id === '9') throw Object.assign(new Error('MUTATE_NOT_ALLOWED'), { raw: '' }); return {}; } });
+  const old = { ...config.ads }, oldG = { ...config.google };
+  Object.assign(config.google, { clientId: 'c', clientSecret: 's', refreshToken: 'r' }); Object.assign(config.ads, { developerToken: 'd', customerId: '1', mode: 'api' });
+  try {
+    const ins = db.prepare('INSERT INTO ads_conv_actions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    ins.run('7', 'Local actions - Directions', 'ENABLED', 'GOOGLE_HOSTED', 'GET_DIRECTIONS', 1, 'MANY_PER_CLICK', 30, 1, '', 300, 300, 0);
+    ins.run('8', 'Gửi form', 'ENABLED', 'WEBPAGE', 'SUBMIT_LEAD_FORM', 1, 'MANY_PER_CLICK', 30, 1, '', 20, 20, 0);
+    ins.run('9', 'Local actions - Other', 'ENABLED', 'GOOGLE_HOSTED', 'ENGAGEMENT', 1, 'MANY_PER_CLICK', 30, 1, '', 50, 50, 0);
+    const D = await ap.diagnostics();
+    assert.ok(D.issues.some((i) => i.fixId === '7' && i.fixKind === 'secondary')); assert.ok(D.issues.some((i) => i.fixId === '8' && i.fixKind === 'once'));
+    assert.equal(D.issues.filter((i) => i.fixId === '7' && i.fixKind === 'secondary').length, 1, 'không trùng nút');
+    assert.match((await ap.fixConversion({ id: '7', kind: 'secondary' })).message, /Hành động phụ.*học lại/);
+    assert.deepEqual(fixes.at(-1), ['7', { primary: false }]); assert.equal(db.prepare("SELECT primary_goal FROM ads_conv_actions WHERE id = '7'").get().primary_goal, 0);
+    await ap.fixConversion({ id: '8', kind: 'once' }); assert.deepEqual(fixes.at(-1), ['8', { counting: 'ONE_PER_CLICK' }]);
+    await assert.rejects(ap.fixConversion({ id: '9', kind: 'secondary' }), /sửa tay|Sửa tay/);
+    db.prepare("UPDATE ads_conv_actions SET primary_goal = 0 WHERE id = '9'").run();
+    await assert.rejects(ap.fixConversion({ id: '8', kind: 'secondary' }), /duy nhất/);
+    await assert.rejects(ap.fixConversion({ id: '8', kind: 'xoa' }), /không hợp lệ/);
+  } finally { Object.assign(config.ads, old); Object.assign(config.google, oldG); }
 });

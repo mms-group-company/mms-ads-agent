@@ -57,7 +57,7 @@
   .setup { background: var(--amber-bg); border-color: transparent; }
   .setup a { color: inherit; font-weight: 600; }
   /* Việc cần làm hôm nay */
-  .today-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .today-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
   .today-h h2 { margin: 0; font-size: 17px; }
   .todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .todo li { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 12px 12px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; }
@@ -114,7 +114,7 @@
 <main>
   <section class="card setup" id="setupBanner" hidden></section>
   <section class="card" id="todayCard" aria-labelledby="todayH">
-    <div class="today-h"><h2 id="todayH">Việc cần làm hôm nay</h2><span class="muted" id="todayCount"></span></div>
+    <div class="today-h"><h2 id="todayH">Việc cần làm hôm nay</h2><span class="muted" id="todayCount"></span><a id="hsChip" href="/coach" hidden style="margin-left:auto;text-decoration:none;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px"></a></div>
     <div id="today"><div class="empty">Đang tải…</div></div>
   </section>
   <div id="cmpNote" class="muted small" style="font-size:12px"></div>
@@ -607,6 +607,12 @@ async function loadToday() {
   todayItems = (await r.json()).items || []; renderToday();
 }
 loadToday().catch(() => {}); setInterval(() => loadToday().catch(() => {}), 120_000);
+fetch((window.BASE || '') + '/api/coach/health').then((r) => r.ok ? r.json() : null).then((h) => {
+  if (!h || h.score == null) return;
+  const c = h.score >= 80 ? ['#e7f6ee', '#1f9d55'] : h.score >= 60 ? ['#fff6dc', '#b07800'] : ['#fdecec', '#d93a3a'], el = $('#hsChip');
+  el.style.background = c[0]; el.style.color = c[1]; el.href = (window.BASE || '') + '/coach';
+  el.textContent = `Sức khỏe tài khoản ${h.score}/100${h.delta ? ` (${h.delta > 0 ? '+' : ''}${h.delta})` : ''} · Trợ lý tuần →`; el.hidden = false;
+}).catch(() => {});
 fetch('/api/settings').then((r) => r.ok ? r.json() : null).then((s) => {
   if (!s) return;
   const left = s.checklist.filter((c) => !c.done);

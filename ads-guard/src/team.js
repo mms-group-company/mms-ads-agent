@@ -71,7 +71,7 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
       mustChange: u.mustChange, saleName: u.saleName, tg: u.tg || '', twofa: auth.twofaState(u), clients: list.map(({ slug: s, name, prefix }) => ({ slug: s, name, prefix })), current: cur?.slug ?? null,
       tasksOpen: extra.tasksOpen ? extra.tasksOpen(u) : 0, saas: extra.saas ? extra.saas(u) : null, billing: u.role === 'owner',
       pages: { '/': can(u, 'dashboard.view'), '/leads': can(u, 'leads.view'), '/conversions': can(u, 'dashboard.view'), '/optimize': can(u, 'optimize.view'), '/convert': can(u, 'convert.view'), '/growth': can(u, 'optimize.view'), '/business': can(u, 'optimize.view'), '/kpi': can(u, 'dashboard.view'), '/exec': can(u, 'clients.manage'), '/settings': can(u, 'settings'), '/clients': can(u, 'clients.manage'),
-        '/protect': can(u, 'dashboard.view'), '/adsplus': can(u, 'optimize.view'), '/setup': can(u, 'optimize.view'), '/campaigns': can(u, 'optimize.view'), '/connect': can(u, 'settings'), '/status': can(u, 'clients.manage'), '/audits': can(u, 'clients.manage'),
+        '/protect': can(u, 'dashboard.view'), '/adsplus': can(u, 'optimize.view'), '/setup': can(u, 'optimize.view'), '/campaigns': can(u, 'optimize.view'), '/coach': can(u, 'optimize.view'), '/connect': can(u, 'settings'), '/status': can(u, 'clients.manage'), '/audits': can(u, 'clients.manage'),
         '/mcc': can(u, 'clients.manage') && (u.role === 'owner' || u.clients === 'all'), '/billing': u.role === 'owner', '/saas': u.role === 'owner' } };
   };
 
