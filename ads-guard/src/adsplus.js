@@ -56,6 +56,13 @@ export function normCdf(x) {
   return 0.5 * (1 + Math.sign(x) * y);
 }
 
+
+// 🔑 Tham số từ khóa gắn vào đuôi link quảng cáo (Google tự thay {keyword} bằng từ khóa đã khớp)
+export const KW_PARAMS = 'ag_kw={keyword}&ag_mt={matchtype}';
+export const hasKw = (s) => /(^|&)ag_kw=/.test(String(s || ''));
+export const addKw = (s) => (hasKw(s) ? String(s) : (String(s || '').replace(/&+$/, '') ? `${String(s).replace(/&+$/, '')}&${KW_PARAMS}` : KW_PARAMS));
+export const stripKw = (s) => String(s || '').split('&').filter((x) => x && !/^ag_(kw|mt)=/.test(x)).join('&');
+
 export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = () => '', api = g, now = () => Date.now() }) {
   db.exec(`CREATE TABLE IF NOT EXISTS qs_daily (date TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_id TEXT, ad_group_name TEXT, criterion_id TEXT,
       keyword TEXT, match_type TEXT, qs INTEGER, ctr INTEGER, rel INTEGER, lp INTEGER, impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL,
@@ -478,6 +485,33 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
     throw new Error('Thao tác không hợp lệ');
   }
 
+
+  // ---------- 🔑 Gắn từ khóa vào link quảng cáo ----------
+  // Dự án chọn riêng chiến dịch → chỉ sửa các chiến dịch đó; dự án cả tài khoản → sửa cấp tài khoản + chiến dịch có đuôi riêng.
+  async function kwTracking() {
+    need();
+    const u = await api.fetchUrlSuffixes(), scoped = (config.ads.campaigns || []).length > 0;
+    const eff = (c) => c.suffix || u.customer; // chiến dịch không có đuôi riêng thì dùng đuôi của tài khoản
+    const camps = u.campaigns.map((c) => ({ id: c.id, name: c.name, channel: c.channel, on: hasKw(eff(c)), own: !!c.suffix }));
+    return { scoped, customer: u.customer, customerOn: hasKw(u.customer), campaigns: camps, on: camps.length > 0 && camps.every((c) => c.on), count: camps.filter((c) => c.on).length, params: KW_PARAMS };
+  }
+  async function setKwTracking(enable) {
+    need();
+    const u = await api.fetchUrlSuffixes(), scoped = (config.ads.campaigns || []).length > 0;
+    const f = enable ? addKw : stripKw;
+    const items = [];
+    if (scoped) {
+      for (const c of u.campaigns) { const cur = c.suffix || (enable ? u.customer : ''); const next = f(cur); if (next !== c.suffix && (c.suffix || enable)) items.push({ rn: c.rn, suffix: next }); }
+    } else {
+      const next = f(u.customer);
+      if (next !== u.customer) await api.setCustomerUrlSuffix(next);
+      for (const c of u.campaigns) if (c.suffix) { const n2 = f(c.suffix); if (n2 !== c.suffix) items.push({ rn: c.rn, suffix: n2 }); }
+    }
+    await api.setCampaignUrlSuffixes(items);
+    setState({ kwTracking: enable ? now() : 0 });
+    return { ok: true, ...(await kwTracking()), message: enable ? 'Đã gắn từ khóa vào link quảng cáo. Khách bấm quảng cáo từ giờ sẽ mang theo từ khóa — mã theo dõi tự ghi lại.' : 'Đã gỡ tham số từ khóa khỏi link quảng cáo.' };
+  }
+
   // ---------- Đồng bộ hằng ngày ----------
   async function tick({ force = false } = {}) {
     if (!on()) return { skipped: true };
@@ -506,5 +540,5 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
   }
 
   return { cfg, save, status, tick, saveQs, qsView, qsHistory, qsDrops, saveAssets, assetsView, aiRewrite, negatives, addNegatives, removeNegatives, attachNegatives,
-    ideas, addIdeas, adGroups, diagnostics, localDiagnostics, customerMatch, recommendations, recAction, judge, experiments, createExperiment, refreshExperiments, judgeExperiment, expAction };
+    ideas, addIdeas, adGroups, diagnostics, localDiagnostics, customerMatch, recommendations, recAction, judge, experiments, createExperiment, refreshExperiments, judgeExperiment, expAction, kwTracking, setKwTracking };
 }

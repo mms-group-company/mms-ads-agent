@@ -25,6 +25,7 @@ import { makeBackup } from './backup.js';
 import { makeTeam } from './team.js';
 import { makeExec } from './exec.js';
 import { makeMcc } from './mcc.js';
+import { clickDaysStatus } from './clickdays.js';
 import { sendMail } from './mailer.js';
 import { can } from './roles.js';
 import { publicBaseUrl } from './auth.js';
@@ -638,6 +639,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/diagnostics') return json(res, 200, await ap.diagnostics({ refresh: q.get('refresh') === '1' }));
             if (p === '/recs') return json(res, 200, await ap.recommendations({ refresh: q.get('refresh') === '1' }));
             if (p === '/experiments') return json(res, 200, ap.experiments());
+            if (p === '/kw-tracking') return json(res, 200, { ...(await ap.kwTracking()), backfill: clickDaysStatus(ws.db) });
           } else if (req.method === 'POST') {
             if (p === '/settings') return json(res, 200, { ok: true, cfg: ap.save(await b()), status: ap.status() });
             if (p === '/sync') { const r = await ap.tick({ force: true }); return json(res, 200, { ok: true, result: r, status: ap.status() }); }
@@ -647,6 +649,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/ideas') return json(res, 200, await ap.ideas(await b()));
             if (p === '/ideas/add') return json(res, 200, await ap.addIdeas(await b()));
             if (p === '/cm') return json(res, 200, await ap.customerMatch({ force: true }));
+            if (p === '/kw-tracking') { const r = await ap.setKwTracking(!!(await b()).enable); return json(res, 200, { ...r, backfill: clickDaysStatus(ws.db) }); }
             if (p === '/recs/apply' || p === '/recs/dismiss') return json(res, 200, await ap.recAction(String((await b()).rn || ''), p.endsWith('apply') ? 'apply' : 'dismiss'));
             if (p === '/experiments') return json(res, 200, await ap.createExperiment(await b()));
             const em = /^\/experiments\/(\d+)\/(promote|end|refresh)$/.exec(p);

@@ -166,6 +166,12 @@
   <section class="tab card" id="t-diag" hidden>
     <h2>🩺 Chẩn đoán chuyển đổi</h2>
     <div class="note">Vì sao số chuyển đổi trên Google Ads khác số khách thật? Google có nhận được chuyển đổi Ads Guard gửi lên không? Mục này đối chiếu cả hai phía và chỉ ra chỗ cần sửa.</div>
+    <div class="rule" style="margin-top:10px">
+      <div class="head"><h3>🔑 Biết khách đến từ từ khóa nào</h3><span id="kwBadge"></span></div>
+      <div class="small">Hệ thống ghép mã click Google (gclid) của từng khách với từ khóa đã khớp; khách gửi form vài ngày sau khi bấm quảng cáo cũng được tra lại (tối đa 90 ngày). Gắn thêm từ khóa vào đuôi link quảng cáo để vẫn biết từ khóa khi mã click bị mất (form chuyển trang, trình duyệt chặn cookie…).</div>
+      <div id="kwOut" class="small" style="margin-top:6px"><span class="muted">Đang tải…</span></div>
+      <div class="row" style="margin-top:6px"><button class="primary" id="kwOn">🔑 Gắn từ khóa vào link quảng cáo</button><button class="sm" id="kwOff" hidden>Gỡ</button></div>
+    </div>
     <div class="row" style="margin-top:8px"><button id="dgRefresh">🔄 Hỏi lại Google</button></div>
     <div id="dgOut" style="margin-top:10px"><div class="empty">Đang tải…</div></div>
   </section>
@@ -326,7 +332,21 @@ $('#idOut').addEventListener('click', (e) => { if (e.target.id === 'idAdd') busy
   toast(r.message + (r.errors.length ? ` · Lỗi: ${r.errors.slice(0, 2).join('; ')}` : ''));
 }); });
 
+
+function renderKw(K) {
+  const b = K.backfill || {};
+  $('#kwBadge').innerHTML = K.on ? '<span class="badge b-green">Đã gắn</span>' : K.count ? `<span class="badge b-amber">${K.count}/${K.campaigns.length} chiến dịch</span>` : '<span class="badge b-muted">Chưa gắn</span>';
+  $('#kwOn').hidden = K.on; $('#kwOff').hidden = !K.count && !K.customerOn;
+  $('#kwOut').innerHTML = `90 ngày: <b>${num(b.leads)}</b> khách · <b>${num(b.withGclid)}</b> có mã click Google · <b>${num(b.mapped)}</b> đã biết từ khóa qua mã click · <b>${num(b.fromLink)}</b> biết từ khóa qua link.`
+    + (b.pendingDays ? ` Còn ${num(b.pendingDays)} ngày đang chờ tra lại (mỗi giờ 10 ngày).` : '')
+    + `<div class="muted">Đuôi link thêm: <code>${esc(K.params)}</code> — ${K.scoped ? 'chỉ các chiến dịch của dự án này' : 'cấp tài khoản (mọi chiến dịch)'}. Không đổi trang đích, không làm quảng cáo bị xét duyệt lại.</div>`;
+}
+async function loadKw() { try { renderKw(await api('/api/adsplus/kw-tracking')); } catch (e) { $('#kwOut').innerHTML = `<span class="muted">${esc(e.message)}</span>`; } }
+$('#kwOn').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Thêm ag_kw={keyword}&ag_mt={matchtype} vào đuôi link quảng cáo trên Google Ads?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: true }); renderKw(r); toast(r.message); }));
+$('#kwOff').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Gỡ tham số từ khóa khỏi link quảng cáo?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: false }); renderKw(r); toast(r.message); }));
+
 async function loadDiag(refresh) {
+  loadKw();
   const R = await api('/api/adsplus/diagnostics' + (refresh ? '?refresh=1' : ''));
   const lv = { red: 'bad', amber: 'warn' };
   const issues = R.issues.length ? R.issues.map((i) => `<div class="lvl ${lv[i.level] || 'info'}"><b>${esc(i.text)}</b><div>👉 ${esc(i.fix)}</div></div>`).join('') : '<div class="lvl ok">✅ Chưa thấy vấn đề đo lường nào.</div>';

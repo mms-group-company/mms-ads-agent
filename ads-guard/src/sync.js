@@ -7,6 +7,7 @@ import { openDb } from './db.js';
 import * as g from './google.js';
 import { readValues, valueFor } from './values.js';
 import { userIdentifiers } from './hashid.js';
+import { missingClickDays, markClickDays } from './clickdays.js';
 
 const ymd = (d) => d.toISOString().slice(0, 10);
 const daysAgo = (n) => ymd(new Date(Date.now() + 7 * 3600_000 - n * 86400_000));
@@ -204,6 +205,13 @@ async function doSync(db) {
     const rows = [...await g.fetchClickView(daysAgo(0)), ...await g.fetchClickView(daysAgo(1))];
     saveGclidMap(db, rows);
     return `${rows.length} click (GCLID → từ khóa)`;
+  });
+  // Tra lại từ khóa cho khách gửi form vài ngày sau khi bấm quảng cáo (tối đa 90 ngày, mỗi lượt 10 ngày)
+  await step(db, 'click_view_backfill', enabled.ads && missingClickDays(db).length > 0, async () => {
+    const days = missingClickDays(db);
+    let n = 0;
+    for (const d of days) { const rows = await g.fetchClickView(d); saveGclidMap(db, rows); n += rows.length; markClickDays(db, [d]); }
+    return `Tra lại ${days.length} ngày (${n} click)`;
   });
 
   // Dự án chỉ giữ chiến dịch của mình (1 tài khoản Ads chạy cho nhiều website)

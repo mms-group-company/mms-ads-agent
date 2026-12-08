@@ -36,6 +36,8 @@
 
   var utm = {};
   ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term'].forEach(function (k) { if (params.get(k)) utm[k] = params.get(k); });
+  // Từ khóa Google Ads gắn vào đuôi link (ag_kw={keyword}) — dùng khi link không có utm_term
+  if (!utm.utm_term && params.get('ag_kw') && params.get('ag_kw').indexOf('{') < 0) utm.utm_term = params.get('ag_kw');
   if (Object.keys(utm).length) setCookie('_ag_utm', JSON.stringify(utm), 90);
 
   // ---- Dấu vân tay thiết bị (không lưu thông tin cá nhân) ----
@@ -129,7 +131,7 @@
     if (t.v[v] != null) setText(t.s, t.v[v]);
   });
   // Tiêu đề theo từ khóa khách tìm (utm_term={keyword} trong mẫu theo dõi của Google Ads)
-  var term = params.get('utm_term') || params.get('kw') || params.get('keyword') || store('_ag_kw') || '';
+  var term = params.get('utm_term') || params.get('ag_kw') || params.get('kw') || params.get('keyword') || store('_ag_kw') || '';
   term = String(term).toLowerCase().replace(/[+_]/g, ' ').replace(/[^0-9a-z\u00c0-\u024f\u1e00-\u1eff\s]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (term) store('_ag_kw', term);
   (CFG.dki || []).forEach(function (r) {

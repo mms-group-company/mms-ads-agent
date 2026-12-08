@@ -1049,3 +1049,20 @@ export async function fetchExperiment(rn) {
   }
   return out;
 }
+
+// 🔑 Gắn từ khóa vào link quảng cáo: thêm ag_kw={keyword}&ag_mt={matchtype} vào "Hậu tố URL cuối cùng" (final URL suffix)
+export async function fetchUrlSuffixes() {
+  const cust = (await adsQuery('SELECT customer.final_url_suffix FROM customer LIMIT 1'))[0]?.customer?.finalUrlSuffix || '';
+  const camps = await adsQuery(`SELECT campaign.id, campaign.name, campaign.resource_name, campaign.final_url_suffix, campaign.advertising_channel_type FROM campaign
+    WHERE campaign.status IN ('ENABLED', 'PAUSED')`);
+  return { customer: cust, campaigns: camps.filter((c) => inScope(c.campaign.id)).map((c) => ({ id: String(c.campaign.id), name: c.campaign.name, rn: c.campaign.resourceName,
+    suffix: c.campaign.finalUrlSuffix || '', channel: c.campaign.advertisingChannelType })) };
+}
+export async function setCustomerUrlSuffix(suffix) {
+  await gfetch(`${adsBase()}:mutate`, { operation: { update: { resourceName: `customers/${config.ads.customerId}`, finalUrlSuffix: suffix }, updateMask: 'final_url_suffix' } }, adsHeaders());
+}
+export async function setCampaignUrlSuffixes(items) {
+  if (!items.length) return 0;
+  await gfetch(`${adsBase()}/campaigns:mutate`, { partialFailure: true, operations: items.map((i) => ({ update: { resourceName: i.rn, finalUrlSuffix: i.suffix }, updateMask: 'final_url_suffix' })) }, adsHeaders());
+  return items.length;
+}

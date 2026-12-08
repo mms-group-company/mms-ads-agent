@@ -1,6 +1,7 @@
 // Kết nối Google Ads KHÔNG cần developer token: dùng Google Ads Script chạy trong tài khoản quảng cáo.
 // Script mỗi giờ: gửi số liệu chiến dịch về đây + lấy danh sách IP đã duyệt để tự chặn.
 import { applyScope, ipScoped } from './scope.js';
+import { missingClickDays, markClickDays } from './clickdays.js';
 import crypto from 'node:crypto';
 import { readValues, valueFor } from './values.js';
 import { config } from './config.js';
@@ -9,7 +10,7 @@ import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
 import { saveIpBlocks, applyUnblockResults, queuedUnblocks, queueRotation } from './ipblocks.js';
 
-export const SCRIPT_VERSION = 15;
+export const SCRIPT_VERSION = 16;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -71,6 +72,7 @@ export function makeAdsScript({ db, settings }) {
       if (Array.isArray(b.terms_daily)) saveSearchTermsDaily(db, b.terms_daily.slice(0, 50000));
       else if (Array.isArray(b.terms)) saveSearchTerms(db, b.terms.slice(0, 50000));
       if (Array.isArray(b.clicks)) saveGclidMap(db, b.clicks.slice(0, 50000));
+      if (Array.isArray(b.click_days)) markClickDays(db, b.click_days.slice(0, 10));
       if (Array.isArray(b.is_rows)) saveImpressionShare(db, b.is_rows.slice(0, 50000));
       if (Array.isArray(b.device_rows)) saveAdsDevice(db, b.device_rows.slice(0, 50000));
       if (Array.isArray(b.conv_actions)) saveConvActions(db, b.conv_actions.slice(0, 500));
@@ -97,7 +99,7 @@ export function makeAdsScript({ db, settings }) {
     // Bản 15: chiến dịch thuộc dự án (1 tài khoản Ads chạy nhiều website)
     if (url.pathname === '/api/ads-script/scope' && req.method === 'GET') {
       const ids = config.ads.campaigns || [];
-      json(res, 200, { campaigns: ids, ip: ipScoped() ? ids : [] }); return true;
+      json(res, 200, { campaigns: ids, ip: ipScoped() ? ids : [], clickDays: missingClickDays(db, Date.now(), 5) }); return true; // bản 16: ngày cần tra lại click
     }
     if (url.pathname === '/api/ads-script/ips' && req.method === 'GET') {
       const ips = db.prepare("SELECT ip FROM ip_flags WHERE status = 'approved' ORDER BY decided_at LIMIT 200").all().map((r) => r.ip);
@@ -296,12 +298,13 @@ function sendReport() {
   }
   var clicks = [];
   try {
-    for (var d = 0; d < 2; d++) {
-      var day = Utilities.formatDate(new Date(Date.now() - d * 86400000), tz, 'yyyy-MM-dd');
+    var cdays = [Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), Utilities.formatDate(new Date(Date.now() - 86400000), tz, 'yyyy-MM-dd')].concat(SCOPE.clickDays || []);
+    for (var d = 0; d < cdays.length; d++) {
+      var day = cdays[d];
       var cv = AdsApp.search(
         "SELECT click_view.gclid, click_view.keyword_info.text, click_view.keyword_info.match_type, campaign.id, campaign.name, ad_group.name, segments.date " +
         "FROM click_view WHERE segments.date = '" + day + "'");
-      while (cv.hasNext() && clicks.length < 20000) {
+      while (cv.hasNext() && clicks.length < 50000) {
         var c = cv.next(), kw = c.clickView.keywordInfo || {};
         clicks.push({ gclid: c.clickView.gclid, date: c.segments.date, campaign_id: c.campaign.id, campaign_name: c.campaign.name,
           ad_group_name: c.adGroup ? c.adGroup.name : '', keyword: kw.text || '', match_type: kw.matchType || '' });
@@ -355,7 +358,7 @@ function sendReport() {
         tracking = { autoTagging: !!c0.autoTaggingEnabled, ecl: !!ct.enhancedConversionsForLeadsEnabled, terms: ct.acceptedCustomerDataTerms == null ? null : !!ct.acceptedCustomerDataTerms }; }
     } catch (e) { Logger.log('Không lấy được cài đặt đo lường: ' + e); }
   }
-  var body = { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms_daily: terms, clicks: clicks, is_rows: isRows, device_rows: devRows };
+  var body = { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms_daily: terms, clicks: clicks, click_days: SCOPE.clickDays || [], is_rows: isRows, device_rows: devRows };
   if (convActs) body.conv_actions = convActs;
   if (tracking) body.tracking = tracking;
   var out = call('/api/ads-script/report', 'post', body);

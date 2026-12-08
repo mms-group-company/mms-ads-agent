@@ -20,7 +20,7 @@ const keyOf = async (slug) => /var KEY = '([^']+)'/.exec((await get(`/c/${slug}/
 const push = async (slug) => {
   const key = await keyOf(slug);
   await fetch(`${base}/c/${slug}/api/ads-script/inventory`, { method: 'POST', body: JSON.stringify({ key, ad_groups: GROUPS }) });
-  return fetch(`${base}/c/${slug}/api/ads-script/report`, { method: 'POST', body: JSON.stringify({ key, version: 15, rows: ROWS }) }).then((r) => r.json());
+  return fetch(`${base}/c/${slug}/api/ads-script/report`, { method: 'POST', body: JSON.stringify({ key, version: 16, rows: ROWS }) }).then((r) => r.json());
 };
 
 before(async () => {
@@ -60,7 +60,7 @@ test('dự án thứ 2 cùng tài khoản: không đếm trùng, báo chiến d�
   assert.equal(v.items.find((x) => x.id === '1').otherProject, 'Curoa');
   const key = await keyOf('curoa');
   let sc = await (await fetch(`${base}/c/curoa/api/ads-script/scope?key=${encodeURIComponent(key)}`)).json();
-  assert.deepEqual(sc, { campaigns: ['1', '3'], ip: ['1', '3'] });
+  assert.deepEqual(sc, { campaigns: ['1', '3'], ip: ['1', '3'], clickDays: [] });
   const acct = await (await fetch(`${base}/c/curoa/api/ads-script/account-ips?key=${encodeURIComponent(key)}`)).json();
   assert.equal(acct.on, false, 'IP cấp tài khoản tắt khi dự án chỉ giữ vài chiến dịch');
   await post('/c/curoa/api/settings/campaigns', { ids: ['1', '3'], ipScope: 'account' });
