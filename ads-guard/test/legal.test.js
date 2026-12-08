@@ -28,9 +28,11 @@ test('3 trang công khai, không cần đăng nhập; tiếng Anh mặc định,
   }
   const priv = (await get('/privacy')).t;
   assert.ok(priv.includes(LIMITED_USE), 'có câu Limited Use');
-  for (const s of ['adwords', 'analytics.readonly', 'webmasters.readonly', 'drive.file', 'myaccount.google.com/permissions', 'generalized AI']) assert.ok(priv.includes(s), s);
+  for (const s of ['adwords', 'analytics.readonly', 'webmasters.readonly', 'drive.file', 'myaccount.google.com/permissions', 'generalized artificial-intelligence', 'Settings → Google → Disconnect']) assert.ok(priv.includes(s), s);
   assert.ok((await get('/privacy?lang=vi')).t.includes(LIMITED_USE), 'bản tiếng Việt vẫn có câu tiếng Anh gốc');
-  assert.match((await get('/home')).t, /MMS Ads Guard/);
+  const home = (await get('/home')).t;
+  assert.match(home, /MMS Ads Guard/); assert.match(home, /Purpose of the application/); assert.match(home, /AI NCII/);
+  assert.ok(priv.length > 10000, 'chính sách đủ chi tiết');
 });
 
 test('Thông tin công ty lấy từ cài đặt thương hiệu, được escape; trang đăng nhập/đăng ký có link', async () => {
