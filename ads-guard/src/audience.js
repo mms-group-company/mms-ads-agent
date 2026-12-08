@@ -6,6 +6,7 @@ const DAY = 86400_000;
 export const LISTS = {
   won: { label: 'Khách đã mua', where: "status = 'won'", use: 'Loại trừ khỏi quảng cáo tìm khách mới, hoặc làm "khách tương tự" để Google tìm người giống khách mua thật.' },
   open: { label: 'Lead đang chăm sóc (chưa chốt)', where: "status IN ('new','contacted') AND quality IN ('ok','suspect')", use: 'Bám đuổi (remarketing) với ưu đãi để chốt đơn.' },
+  spam: { label: 'Người gửi lead rác / click ảo', where: "(quality = 'spam' OR status = 'junk')", use: 'LOẠI TRỪ khỏi mọi chiến dịch (Google Ads → Trình quản lý đối tượng → Danh sách khách hàng) để không trả tiền cho họ nữa.' },
   lost: { label: 'Khách không mua', where: "status = 'lost'", use: 'Loại trừ để không tốn tiền, hoặc chạy ưu đãi khác sau 1–3 tháng.' },
 };
 

@@ -11,6 +11,7 @@ export const UNBLOCK_ALL_VERSION = 13; // lệnh "bỏ chặn TẤT CẢ" (ip = 
 const D = 86400_000, MAX_IPS = 2000;
 const AD = '(gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL)';
 export const ROTATE_BY = 'Tự xoay vòng';
+export const EXPIRE_BY = 'Hết hạn tự gỡ'; // IP tự hết hạn sau N ngày (🛡 Bảo vệ)
 const EXCLUDABLE = ['SEARCH', 'DISPLAY', 'VIDEO'];
 export const rotateOn = (settings) => settings.get('ipRotate') !== '0'; // mặc định BẬT
 export const ROTATE_MIN_DAYS = 14;
@@ -44,7 +45,7 @@ function afterRemoved(db, ip, campaignIds, by) {
   for (const c of campaignIds) del.run(ip, String(c));
   const left = db.prepare('SELECT COUNT(*) n FROM ads_ip_blocks WHERE ip = ?').get(ip).n;
   // Tự xoay vòng: xoá đề xuất cũ → nếu IP quay lại click ảo, hệ thống phát hiện & chặn lại như IP mới
-  if (!left && by === ROTATE_BY) db.prepare('DELETE FROM ip_flags WHERE ip = ?').run(ip);
+  if (!left && (by === ROTATE_BY || by === EXPIRE_BY)) db.prepare('DELETE FROM ip_flags WHERE ip = ?').run(ip);
   else if (!left) db.prepare("UPDATE ip_flags SET status = 'rejected', decided_at = ?, push_result = ? WHERE ip = ?")
     .run(Date.now(), `Đã bỏ chặn trên Google Ads${by ? ` (${by})` : ''}`, ip);
   return left;

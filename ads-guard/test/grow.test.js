@@ -192,7 +192,7 @@ test('quy tắc 6–8: thêm từ khóa ra đơn, loại trừ vị trí rác, v
 
 test('Google Ads Script bản 7: gửi danh mục + thêm từ khóa, tạo mẫu QC tạm dừng, loại trừ vị trí / vùng', async () => {
   const code = (await get('/api/settings')).adsScript.code;
-  assert.match(code, /VERSION = 13/);
+  assert.match(code, /VERSION = 14/);
   // Script cũ (bản 6) không nhận các việc mới
   const ids = db.prepare("SELECT id FROM rule_actions WHERE kind IN ('add_keyword','exclude_location') AND status = 'pending'").all().map((x) => x.id);
   for (const id of ids) await post(`/api/rules/${id}/approve`);

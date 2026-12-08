@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bảo vệ nâng cao</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡 Bảo vệ nâng cao</h1>
+  <div class="row">
+    <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
+    <a href="/optimize" style="text-decoration:none"><button>🎯 Tối ưu</button></a>
+    <a href="/convert" style="text-decoration:none"><button>📈 Chuyển đổi</button></a>
+    <a href="/kpi" style="text-decoration:none"><button>📐 Chỉ số</button></a>
+    <button id="syncNow" title="Chạy ngay các việc bảo vệ (Google Ads API). Với Google Ads Script: việc sẽ chạy trong lần Script chạy tới.">🔄 Chạy ngay</button>
+  </div>
+</header>
+<main>
+  <div id="modeNote"></div>
+
+  <section class="card" id="sPreset">
+    <h2>🏷 Mẫu cấu hình theo ngành</h2>
+    <p class="muted small" style="margin:-4px 0 8px">Chọn ngành của khách → hệ thống tự đặt ngưỡng nghi ngờ, ngưỡng tự chặn, có chặn cả dải IP không, và số ngày IP tự hết hạn. Có thể chỉnh lại từng mục ở Cài đặt.</p>
+    <div class="row"><select id="preset"></select><button id="presetGo" class="primary">Áp dụng</button></div>
+    <div id="presetWhy" class="note" style="margin-top:8px"></div>
+    <div id="presetCur" class="muted small" style="margin-top:6px"></div>
+  </section>
+
+  <section class="card" id="sAudience">
+    <h2>👥 Chặn theo đối tượng (vượt giới hạn 500 IP, chặn được 4G đổi IP)</h2>
+    <p class="muted small" style="margin:-4px 0 8px">Thiết bị bị nghi click ảo được mã theo dõi đánh dấu vào danh sách <b>"Ads Guard - Click ảo"</b>; danh sách này bị <b>loại trừ</b> khỏi chiến dịch. Dù đổi IP 4G, VPN… thiết bị đó vẫn không thấy quảng cáo nữa. Khách thật đã để lại thông tin tốt không bao giờ bị đánh dấu.</p>
+    <label class="row"><input type="checkbox" id="cAudience"> <b>Google Ads</b> — đánh dấu & loại trừ trên chiến dịch Search / Display / Video</label>
+    <div class="row" style="margin:6px 0 6px 26px">
+      <span>Mã thẻ Google Ads:</span><input id="cAw" placeholder="AW-123456789" style="width:170px">
+      <label class="row"><input type="checkbox" id="cAwLoad"> Website chưa gắn thẻ Google → để Ads Guard tự gắn</label>
+    </div>
+    <label class="row"><input type="checkbox" id="cMeta"> <b>Meta (Facebook/Instagram)</b> — gửi sự kiện <code>AgFraud</code> vào Pixel của website</label>
+    <label class="row"><input type="checkbox" id="cTiktok"> <b>TikTok</b> — gửi sự kiện <code>AgFraud</code> vào TikTok Pixel</label>
+    <div id="audStat" style="margin-top:8px"></div>
+    <details style="margin-top:8px"><summary>Cách loại trừ trên Meta / TikTok (làm 1 lần)</summary>
+      <ol class="steps small">
+        <li><b>Meta:</b> Trình quản lý quảng cáo → Đối tượng → Tạo đối tượng tùy chỉnh → Website → Sự kiện <b>AgFraud</b>, 180 ngày → đặt tên "Ads Guard - Click ảo". Ở mỗi nhóm quảng cáo: Đối tượng → <b>Loại trừ</b> → chọn danh sách này.</li>
+        <li><b>TikTok:</b> Assets → Audiences → Create → Custom Audience → Website traffic → sự kiện <b>AgFraud</b> → ở nhóm quảng cáo chọn <b>Exclude</b> danh sách này.</li>
+        <li>Meta/TikTok cần khoảng 100 người trong danh sách mới bắt đầu áp dụng.</li>
+      </ol></details>
+  </section>
+
+  <section class="card" id="sAccount">
+    <h2>🎬 Bảo vệ Performance Max / YouTube / Shopping</h2>
+    <p class="muted small" style="margin:-4px 0 8px">Loại trừ IP ở <b>cấp tài khoản</b> — áp cho mọi chiến dịch, kể cả loại không chặn IP được từng chiến dịch. Google cho tối đa 500 IP: Ads Guard giữ 500 IP bị chặn gần nhất và không đụng tới IP Sếp tự thêm.</p>
+    <label class="row"><input type="checkbox" id="cAccount"> Bật loại trừ IP cấp tài khoản</label>
+    <div id="acctStat" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card" id="sClean">
+    <h2>🧼 Giữ dữ liệu chuyển đổi sạch cho Smart Bidding</h2>
+    <label class="row"><input type="checkbox" id="cGuard"> <b>Chặn mã chuyển đổi</b> khi thiết bị bị nghi click ảo (Google Ads / GA4 qua gtag)</label>
+    <p class="muted small" style="margin:2px 0 8px 26px">Dùng Google Tag Manager: thêm điều kiện ngoại lệ <code>ag_bad</code> bằng <code>true</code> (biến Lớp dữ liệu) cho thẻ chuyển đổi, hoặc trình kích hoạt ngoại lệ theo sự kiện <code>ag_fraud</code>.</p>
+    <label class="row"><input type="checkbox" id="cRetract"> <b>Rút lại chuyển đổi</b> đã gửi lên Google Ads khi lead hoá ra rác hoặc phiên đó là click ảo</label>
+    <div id="retStat" style="margin:8px 0 0 26px"></div>
+  </section>
+
+  <section class="card" id="sExpiry">
+    <h2>⏳ IP tự hết hạn</h2>
+    <p class="muted small" style="margin:-4px 0 8px">Gỡ IP do Ads Guard chặn sau N ngày nếu IP đó không còn click quảng cáo — tránh chặn nhầm lâu dài khách dùng chung IP (4G, wifi quán), và giữ chỗ trong giới hạn 500 IP. IP quay lại click ảo sẽ bị phát hiện và chặn lại.</p>
+    <div class="row">Tự gỡ sau <input type="number" id="cExpiry" min="0" max="365" style="width:90px"> ngày <span class="muted small">(0 = không tự gỡ)</span></div>
+    <div id="expStat" class="muted small" style="margin-top:6px"></div>
+  </section>
+
+  <div class="row"><button id="save" class="primary">💾 Lưu cài đặt bảo vệ</button><span id="saveNote" class="muted small"></span></div>
+
+  <section class="card" id="sRefund">
+    <h2>💸 Hồ sơ đòi Google hoàn tiền click ảo</h2>
+    <p class="muted small" style="margin:-4px 0 8px">Google tự hoàn tiền một phần click không hợp lệ. Với các click ảo Google bỏ sót, gửi yêu cầu điều tra kèm danh sách chi tiết: Google Ads → <b>Trợ giúp</b> → <b>Liên hệ với chúng tôi</b> → <b>Click không hợp lệ</b>.</p>
+    <div class="row"><select id="rDays"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="60">60 ngày qua</option></select>
+      <a id="rCsv" href="#"><button>⬇ Tải danh sách chi tiết (CSV)</button></a><button id="rCopy">📋 Sao chép nội dung gửi Google</button></div>
+    <div id="rOut" style="margin-top:10px"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const num = (v) => v == null ? '–' : nf.format(Math.round(v));
+const money = (v) => v == null ? '–' : nf.format(Math.round(v || 0)) + ' ₫';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dt = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '–';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/protect'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền làm việc này' : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
+const lvl = (cls, html) => `<div class="lvl ${cls}">${html}</div>`;
+let S = null, RF = null;
+
+function render() {
+  const s = S, c = s.cfg;
+  $('#modeNote').innerHTML = s.mode === 'none' ? lvl('warn', 'Chưa kết nối Google Ads — vào <a href="/settings">Cài đặt → Google Ads</a>. Các mục cần Google Ads sẽ chạy khi đã kết nối.')
+    : s.mode === 'script' ? lvl('info', 'Đang kết nối bằng <b>Google Ads Script</b>: các việc trên Google Ads chạy mỗi lần Script chạy (mỗi giờ). Cần Script <b>bản 14</b> trở lên — dán lại ở Cài đặt nếu đang dùng bản cũ.') : '';
+  $('#preset').innerHTML = s.presets.map((p) => `<option value="${esc(p.key)}"${p.key === (c.preset || 'default') ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
+  showPreset();
+  $('#presetCur').textContent = `Đang dùng: nghi ngờ từ ${s.current.threshold} điểm · ${s.current.auto ? 'tự chặn từ ' + s.current.auto + ' điểm' : 'không tự chặn (Sếp duyệt)'} · ${s.current.ranges ? 'có' : 'không'} chặn cả dải IP · ${c.expiryDays ? 'IP hết hạn sau ' + c.expiryDays + ' ngày' : 'không tự gỡ IP'}`;
+  $('#cAudience').checked = c.audience; $('#cAw').value = c.aw || ''; $('#cAwLoad').checked = c.awLoad; $('#cMeta').checked = c.meta; $('#cTiktok').checked = c.tiktok;
+  $('#cAccount').checked = c.account; $('#cGuard').checked = c.guard; $('#cRetract').checked = c.retract; $('#cExpiry').value = c.expiryDays;
+  const a = s.audience, au = [];
+  au.push(`<div class="kpis"><div class="kpi"><div class="l">Thiết bị đã đánh dấu (18 tháng)</div><div class="v">${num(a.marked)}</div></div><div class="kpi"><div class="l">7 ngày qua</div><div class="v">${num(a.marked7)}</div></div>`
+    + `<div class="kpi"><div class="l">Danh sách trên Google Ads</div><div class="v">${a.listAt ? num(a.size) + ' người' : '–'}</div></div><div class="kpi"><div class="l">Chiến dịch đang loại trừ</div><div class="v">${a.listAt ? num(a.camps) : '–'}</div></div></div>`);
+  if (c.audience && !c.aw) au.push(lvl('warn', 'Nhập <b>mã thẻ Google Ads</b> (dạng AW-…) để bắt đầu đánh dấu. Xem ở Google Ads → Mục tiêu → Chuyển đổi → Thẻ Google.'));
+  if (a.error) au.push(lvl('bad', 'Google Ads báo: ' + esc(a.error)));
+  if (a.listAt && a.size < 100) au.push(lvl('info', 'Google cần khoảng <b>100 người</b> trong danh sách mới bắt đầu loại trừ — danh sách sẽ tự đầy dần theo thời gian.'));
+  $('#audStat').innerHTML = au.join('');
+  const ac = s.account;
+  $('#acctStat').innerHTML = c.account ? (ac.at ? `<div class="kpis"><div class="kpi"><div class="l">IP cấp tài khoản</div><div class="v">${num(ac.total)}/${ac.limit}</div></div><div class="kpi"><div class="l">Do Ads Guard thêm</div><div class="v">${num(ac.ours)}</div></div><div class="kpi"><div class="l">Sếp tự thêm (giữ nguyên)</div><div class="v">${num(ac.other)}</div></div><div class="kpi"><div class="l">Cập nhật</div><div class="v" style="font-size:14px">${dt(ac.at)}</div></div></div>`
+      : `<div class="muted small">Chưa đồng bộ lần nào — ${s.mode === 'script' ? 'chờ lần chạy Script tới' : 'bấm "Chạy ngay"'}. Sẽ thêm ${num(ac.want)} IP.</div>`) + (ac.error ? lvl('bad', 'Google Ads báo: ' + esc(ac.error)) : '') : '';
+  const r = s.retract;
+  $('#retStat').innerHTML = c.retract ? `<div class="muted small">Chờ rút: <b>${num(r.queued)}</b> · đã rút: ${num(r.done)}${r.failed ? ` · <span class="down">lỗi: ${num(r.failed)}</span>` : ''}</div>`
+    + (r.auto ? '<div class="muted small">Google Ads API: tự rút mỗi 10 phút.</div>'
+      : r.queued ? `<div class="row" style="margin-top:6px"><a href="${(window.BASE || '')}/api/protect/retract.csv"><button class="sm">⬇ Tải file rút chuyển đổi</button></a><button class="sm" id="retDone">✓ Đã tải lên Google Ads</button></div><div class="muted small">Google Ads → Mục tiêu → Chuyển đổi → <b>Tải lên</b> → chọn file → Áp dụng. (Google Ads Script chưa tự rút được chuyển đổi.)</div>` : '') : '';
+  $('#expStat').textContent = s.expiry.days ? `30 ngày qua đã tự gỡ ${num(s.expiry.done30)} IP hết hạn.` : '';
+}
+function showPreset() { const p = S.presets.find((x) => x.key === $('#preset').value); $('#presetWhy').innerHTML = p ? `<b>${esc(p.label)}:</b> nghi ngờ từ ${p.threshold} điểm · ${p.auto ? 'tự chặn từ ' + p.auto + ' điểm' : 'không tự chặn'} · ${p.ranges ? 'chặn cả dải IP' : 'không chặn cả dải'} · ${p.expiry ? 'IP hết hạn sau ' + p.expiry + ' ngày' : 'không tự gỡ'}<br><span class="muted">${esc(p.why)}</span>` : ''; }
+async function load() { S = await api('/api/protect'); render(); loadRefund(); }
+async function loadRefund() {
+  const d = $('#rDays').value; $('#rCsv').href = (window.BASE || '') + '/api/protect/refund.csv?days=' + d;
+  RF = await api('/api/protect/refund?days=' + d);
+  const max = Math.max(1, ...RF.byDay.map((x) => x.n));
+  $('#rOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Click ảo Ads Guard phát hiện</div><div class="v">${num(RF.clicks)}</div></div><div class="kpi"><div class="l">Từ số IP</div><div class="v">${num(RF.ips)}</div></div>`
+    + `<div class="kpi"><div class="l">Google đã tự loại</div><div class="v">${num(RF.googleInvalid)}</div></div><div class="kpi"><div class="l">Chi phí ước tính (CPC ${money(RF.cpc)})</div><div class="v">${money(RF.estCost)}</div></div></div>`
+    + (RF.clicks ? `<div class="muted small">Nhiều nhất: ${RF.top.map((t) => `${esc(t.ip)} (${num(t.n)})`).join(' · ')}</div>` : '<div class="empty">Chưa có click ảo nào trong khoảng này.</div>')
+    + (RF.byDay.length ? `<div style="display:flex;gap:2px;align-items:flex-end;height:60px;margin-top:8px" title="Số click ảo theo ngày">${RF.byDay.map((x) => `<i title="${esc(x.d)}: ${x.n}" style="flex:1;background:var(--red);opacity:.7;height:${Math.max(4, x.n / max * 60)}px;border-radius:2px"></i>`).join('')}</div>` : '');
+}
+$('#preset').addEventListener('change', showPreset);
+$('#presetGo').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Áp dụng mẫu này? Ngưỡng nghi ngờ / tự chặn / chặn dải IP / IP hết hạn sẽ thay đổi.')) return; const r = await api('/api/protect/preset', { key: $('#preset').value }); toast(r.message); S = r.status; render(); }));
+$('#save').addEventListener('click', (e) => busy(e.target, async () => {
+  const r = await api('/api/protect/settings', { audience: $('#cAudience').checked, aw: $('#cAw').value, awLoad: $('#cAwLoad').checked, meta: $('#cMeta').checked, tiktok: $('#cTiktok').checked,
+    account: $('#cAccount').checked, guard: $('#cGuard').checked, retract: $('#cRetract').checked, expiryDays: Number($('#cExpiry').value || 0) });
+  S = r.status; render(); toast('Đã lưu. Mã theo dõi trên website cập nhật trong vòng 5 phút.');
+}));
+$('#syncNow').addEventListener('click', (e) => busy(e.target, async () => { const r = await api('/api/protect/sync', {}); S = r.status; render(); toast(S.mode === 'script' ? 'Đã cập nhật. Việc trên Google Ads sẽ chạy trong lần Script chạy tới.' : 'Đã chạy xong.'); }));
+$('#retStat').addEventListener('click', (e) => { if (e.target.id === 'retDone') busy(e.target, async () => { if (!confirm('Sếp đã tải file lên Google Ads và bấm Áp dụng?')) return; const r = await api('/api/protect/retract-done', {}); S = r.status; render(); toast(`Đã đánh dấu ${r.n} chuyển đổi đã rút.`); }); });
+$('#rDays').addEventListener('change', () => loadRefund().catch((e) => toast(e.message)));
+$('#rCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(RF.text); toast('Đã sao chép — dán vào biểu mẫu gửi Google.'); } catch { prompt('Sao chép nội dung:', RF.text); } });
+load().catch((e) => { if (e.message !== 'login') toast(e.message); });
+</script>
+</body>
+</html>

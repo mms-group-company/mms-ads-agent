@@ -140,9 +140,10 @@
     if (txt != null) setText(r.s, txt);
   });
 
+  var FP = fingerprint();
   send('pv', {
     new_session: !!newSession, gclid: gclid, gbraid: gbraid, wbraid: wbraid, utm: utm,
-    referrer: document.referrer, fingerprint: fingerprint(), webdriver: !!navigator.webdriver,
+    referrer: document.referrer, fingerprint: FP, webdriver: !!navigator.webdriver,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '', language: navigator.language || '',
     screen: screen.width + 'x' + screen.height, ab: hasAb ? ab : undefined
   });
@@ -150,6 +151,43 @@
   setTimeout(function () { clearInterval(hb); }, 10 * 60 * 1000);
   addEventListener('pagehide', function () { flushForms(); send('end'); });
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') send('hb'); });
+
+  // ---- 🛡 Bảo vệ: thiết bị bị nghi click ảo → đánh dấu vào đối tượng LOẠI TRỪ (Google / Meta / TikTok) + không cho bắn mã chuyển đổi ----
+  // Ads Guard chỉ trả lời "có / không" — không gửi thông tin cá nhân nào ra ngoài.
+  var PG = CFG.pg, BAD = false;
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+  var CONV = /^(conversion|purchase|generate_lead|sign_up|submit_lead_form|close_convert_lead|qualify_lead|contact)$/;
+  function guard() { // bọc hàm gtag của website: thiết bị bị nghi ảo thì bỏ qua sự kiện chuyển đổi (giữ Smart Bidding sạch)
+    var f = window.gtag; if (typeof f !== 'function' || f._ag) return;
+    var w2 = function () { if (BAD && arguments[0] === 'event' && CONV.test(String(arguments[1]))) return; return f.apply(this, arguments); };
+    w2._ag = 1; window.gtag = w2;
+  }
+  function mark() {
+    var w = window; w.adsGuardBad = true;
+    w.dataLayer = w.dataLayer || []; w.dataLayer.push({ event: 'ag_fraud', ag_bad: true }); // Google Tag Manager: điều kiện loại trừ "ag_bad = true"
+    if (store('_ag_marked')) return; store('_ag_marked', '1');
+    if (PG.a) {
+      if (typeof w.gtag !== 'function' && PG.l) {
+        var gs = document.createElement('script'); gs.async = true; gs.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(PG.a); document.head.appendChild(gs);
+        w.gtag = function () { w.dataLayer.push(arguments); }; w.gtag('js', new Date()); w.gtag('config', PG.a, { send_page_view: false });
+      }
+      if (typeof w.gtag === 'function') w.gtag('event', 'page_view', { send_to: PG.a, page_location: location.protocol + '//' + location.host + '/ag-fraud', page_path: '/ag-fraud' });
+    }
+    if (PG.m && typeof w.fbq === 'function') { try { w.fbq('trackCustom', 'AgFraud'); } catch (e) { } }
+    if (PG.t && w.ttq && typeof w.ttq.track === 'function') { try { w.ttq.track('AgFraud'); } catch (e) { } }
+  }
+  if (PG) {
+    BAD = Date.now() - (+lsGet('_ag_bad') || 0) < 7 * 86400000;
+    if (PG.g) { guard(); document.addEventListener('DOMContentLoaded', guard); setTimeout(guard, 1500); setTimeout(guard, 5000); }
+    if (BAD) mark();
+    else if (!(+lsGet('_ag_ok') > Date.now() - 6 * 3600000) || gclid || gbraid || wbraid) {
+      try {
+        fetch(BASE + '/v?vid=' + encodeURIComponent(vid) + '&fp=' + encodeURIComponent(FP), { mode: 'cors' }).then(function (r) { return r.json(); })
+          .then(function (j) { if (j && j.b) { BAD = true; lsSet('_ag_bad', String(Date.now())); mark(); } else lsSet('_ag_ok', String(Date.now())); }).catch(function () { });
+      } catch (x) { }
+    }
+  }
 
   // ---- Chuyển đổi ----
   var sent = {};

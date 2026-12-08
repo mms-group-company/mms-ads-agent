@@ -37,7 +37,7 @@ const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), exec: () => file('exec.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), exec: () => file('exec.html') };
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
@@ -193,9 +193,17 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       // ----- Công khai: script + thu sự kiện -----
       if (req.method === 'GET' && url.pathname === '/t.js') {
         // Chèn cấu hình (A/B, tiêu đề theo từ khóa, nút liên hệ, số điện thoại) vào mã theo dõi; trình duyệt giữ 5 phút
-        const cfg = JSON.stringify(cro.trackerConfig()).replace(/</g, '\\u003c');
+        const pg = ws.protect.trackerConfig();
+        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}) }).replace(/</g, '\\u003c');
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
         return res.end(String(TRACKER).replace('/*__AG_CFG__*/null', () => cfg));
+      }
+      // 🛡 t.js hỏi: thiết bị này có bị nghi click ảo không? (chỉ trả có / không)
+      if (req.method === 'GET' && url.pathname === '/v') {
+        const ip = clientIp(req), n = (rate.get(ip) || 0) + 1; rate.set(ip, n);
+        res.setHeader('access-control-allow-origin', '*'); res.setHeader('cache-control', 'no-store');
+        if (n > 120) return json(res, 429, {});
+        return json(res, 200, ws.protect.verdict({ vid: url.searchParams.get('vid'), fp: url.searchParams.get('fp'), ip }));
       }
       // Số điện thoại riêng cho lượt click quảng cáo (theo dõi cuộc gọi)
       if (req.method === 'GET' && url.pathname === '/num') {
@@ -473,6 +481,22 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         } catch (e) { return json(res, 400, { error: e.message }); }
       }
       // ----- 📐 Chỉ số Digital Marketing -----
+      if (req.method === 'GET' && url.pathname === '/protect') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.protect()); }
+      // 🛡 Bảo vệ nâng cao
+      if (url.pathname.startsWith('/api/protect')) {
+        const pr = ws.protect, p = url.pathname.slice('/api/protect'.length), q = url.searchParams;
+        try {
+          if (req.method === 'GET' && p === '') return json(res, 200, pr.status());
+          if (req.method === 'POST' && p === '/settings') return json(res, 200, { ok: true, cfg: pr.save(JSON.parse(await readBody(req, 8192) || '{}')), status: pr.status() });
+          if (req.method === 'POST' && p === '/preset') { const r = pr.applyPreset(JSON.parse(await readBody(req, 1024) || '{}').key); return json(res, 200, { ...r, status: pr.status() }); }
+          if (req.method === 'POST' && p === '/sync') { await pr.tick(); return json(res, 200, { ok: true, status: pr.status() }); }
+          if (req.method === 'GET' && p === '/retract.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="rut-chuyen-doi.csv"' }); return res.end(pr.retractCsv()); }
+          if (req.method === 'POST' && p === '/retract-done') return json(res, 200, { ...pr.retractDone(), status: pr.status() });
+          if (req.method === 'GET' && p === '/refund') return json(res, 200, pr.refund(rangeFromQuery(q, { def: 30 })));
+          if (req.method === 'GET' && p === '/refund.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="click-ao-de-nghi-hoan-tien.csv"' }); return res.end(pr.refundCsv(rangeFromQuery(q, { def: 30 }))); }
+        } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 404, { error: 'Không có' });
+      }
       if (req.method === 'GET' && url.pathname === '/kpi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.kpi()); }
       if (url.pathname === '/api/kpi.csv' && req.method === 'GET') {
         const R = rangeFromQuery(url.searchParams, { def: 30 });

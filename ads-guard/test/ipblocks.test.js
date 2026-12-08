@@ -179,7 +179,7 @@ test('Google Ads API: đọc danh sách trực tiếp, bỏ chặn mọi chiến
 test('Script bản mới có bước đồng bộ IP và gỡ đúng tên tài nguyên', async () => {
   const s = server.root.adsScript.code('https://x.vn');
   // bỏ chặn (kể cả IP do tự xoay vòng chọn) TRƯỚC khi chặn IP mới, rồi mới gửi danh sách
-  assert.match(s, /unblockIps, blockApprovedIps, sendIpBlocks, addNegatives/);
+  assert.match(s, /unblockIps, blockApprovedIps, sendIpBlocks, syncAccountIps, syncAudience, addNegatives/);
   assert.match(s, /campaignCriterionOperation: \{ remove: 'customers\/' \+ cid \+ '\/campaignCriteria\/' \+ pend\[a\]\.list\[b\]\.campaign_id \+ '~' \+ pend\[a\]\.list\[b\]\.criterion_id/);
   // cú pháp ES5 chạy được (không lỗi parse)
   assert.doesNotThrow(() => new Function(s.replace(/^\/\*\*[\s\S]*?\*\//, '')));

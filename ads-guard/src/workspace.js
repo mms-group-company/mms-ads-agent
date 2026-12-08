@@ -31,6 +31,7 @@ import { makeChannels } from './channels.js';
 import { makePrivacy } from './privacy.js';
 import { MODS } from './cro5/index.js';
 import { makeKpi } from './kpi.js';
+import { makeProtect } from './protect.js';
 import { fetchKeywordHistory } from './google.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
@@ -43,6 +44,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const adsScript = makeAdsScript({ db, settings });
     const ipBlocks = makeIpBlocks({ db, settings, adsScript });
     const actions = makeActions({ db, adsScript, ipBlocks });
+    const protect = makeProtect({ db, settings, ipBlocks, adsScript });
+    adsScript.setProtect?.(protect);
     let sales = null;
     let zalo = null;
     const leads = makeLeads(db, { onLead: (lid, q) => { try { sales?.assign(lid, q); } catch (e) { console.error('[sales]', e.message); }
@@ -100,6 +103,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     if (background) {
       every(30_000, () => collector.sweep());
       every(10 * 60_000, () => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); });
+      every(10 * 60_000, () => protect.tick().catch((e) => console.error('[protect]', e.message)));
       every(10 * 60_000, () => rules.tick().catch((e) => console.error('[rules]', e.message)));
       every(10 * 60_000, () => { budget.tick().catch((e) => console.error('[budget]', e.message)); adHealth.tick().catch((e) => console.error('[adHealth]', e.message));
         Promise.resolve().then(() => revenue.tick()).catch((e) => console.error('[revenue]', e.message));
@@ -117,7 +121,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi,
+      adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

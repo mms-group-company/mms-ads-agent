@@ -483,6 +483,16 @@ IP bỏ chặn ở mọi chiến dịch chuyển sang tab "Bỏ qua" để hệ 
 
 **🔄 Tự xoay vòng khi chiến dịch đủ 500 IP (mặc định bật, tắt ở thẻ "IP đang chặn trên Google Ads"):** khi có IP click ảo mới mà chiến dịch đã đủ 500 IP, hệ thống tự gỡ IP cũ nhất — đã chặn từ 14 ngày trước và không có click quảng cáo trong 30 ngày — để có chỗ chặn IP mới. Không gỡ dải IP. IP bị gỡ nếu quay lại click ảo sẽ được phát hiện và chặn lại. Google Ads Script bản 12 gỡ và chặn trong cùng một lần chạy (bản 11 cần 2 lần chạy). IP trước đây không chặn được vì chiến dịch đầy sẽ được tự chặn lại khi đã có chỗ. Huỷ một lệnh xoay vòng thì IP đó không bị chọn lại trong 30 ngày.
 
+### 🛡 Bảo vệ nâng cao (trang `/protect`)
+
+- **Chặn theo đối tượng (vượt giới hạn 500 IP, chặn được 4G đổi IP):** thiết bị bị nghi click ảo được `t.js` đánh dấu (trang ảo `/ag-fraud` gửi tới mã thẻ Google Ads `AW-…`, sự kiện `AgFraud` cho Meta/TikTok, biến `ag_bad` cho Google Tag Manager). Ads Guard tự tạo danh sách **"Ads Guard - Click ảo"** và loại trừ khỏi chiến dịch Search/Display/Video. Khách đã để lại lead tốt không bao giờ bị đánh dấu.
+- **Performance Max / YouTube / Shopping:** chặn IP ở **cấp tài khoản** (Google cho tối đa 500 IP). Ads Guard giữ 500 IP bị chặn gần nhất và không đụng tới IP Sếp tự thêm tay.
+- **Giữ dữ liệu chuyển đổi sạch:** chặn mã chuyển đổi (gtag) khi thiết bị bị nghi. Lead hoá ra rác hoặc phiên có điểm click ảo cao mà đã gửi lên Google thì **tự rút lại chuyển đổi** (chế độ API). Ở chế độ Script, Sếp tải file CSV theo mẫu của Google rồi tải lên tại Google Ads → Chuyển đổi → Tải lên.
+- **IP tự hết hạn:** IP đã chặn quá N ngày và không còn click quảng cáo thì tự gỡ, để nhường chỗ trong giới hạn 500 IP.
+- **Mẫu theo ngành:** chọn ngành (y tế/nha khoa, bất động sản, tài chính, làm đẹp, bán hàng online, dịch vụ địa phương) để tự đặt ngưỡng nghi ngờ, ngưỡng tự chặn, chặn dải IP và số ngày hết hạn.
+- **Hồ sơ đòi hoàn tiền:** tổng hợp click ảo theo khoảng thời gian, so với số click Google đã tự loại, ước tính chi phí. Trang tạo sẵn file CSV chi tiết và nội dung thư gửi Google (Trợ giúp → Liên hệ với chúng tôi → Click không hợp lệ).
+- Cần **dán lại Google Ads Script bản 14** để Script tự đồng bộ IP cấp tài khoản và danh sách đối tượng.
+
 **Lưu ý thực tế ở Việt Nam:** mạng 4G (Viettel/Vina/Mobi) dùng chung IP cho nhiều người (CGNAT) và đổi IP liên tục,
 nên chặn IP chỉ hiệu quả với click ảo dùng wifi/IP cố định/datacenter. Vì vậy hệ thống để **Sếp duyệt** chứ không tự chặn.
 Thêm IP văn phòng/nhân viên vào `WHITELIST_IPS`. Google vẫn tự lọc và hoàn tiền click không hợp lệ (cột *Click không hợp lệ*).

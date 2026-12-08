@@ -8,12 +8,13 @@ import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
 import { saveIpBlocks, applyUnblockResults, queuedUnblocks, queueRotation } from './ipblocks.js';
 
-export const SCRIPT_VERSION = 13;
+export const SCRIPT_VERSION = 14;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
 export function makeAdsScript({ db, settings }) {
   let rules = null; // gắn sau (quy tắc tự động cần trạng thái script)
+  let protect = null; // 🛡 Bảo vệ nâng cao (bản 14)
   let onInventory = null; // gắn sau: kiểm tra quảng cáo bị từ chối / link hỏng ngay khi có dữ liệu mới
   let onChanges = null; // gắn sau: lưu nhật ký thay đổi Google Ads (bản 8)
   function key() {
@@ -100,6 +101,22 @@ export function makeAdsScript({ db, settings }) {
       }
       json(res, 200, { ok: true }); return true;
     }
+    // Bản 14: 🛡 loại trừ IP cấp tài khoản (Performance Max / YouTube) + đối tượng "Ads Guard - Click ảo"
+    if (url.pathname === '/api/ads-script/account-ips' && req.method === 'GET') {
+      const on = !!protect?.cfg().account;
+      json(res, 200, { on, want: on ? protect.accountWant() : [], ours: on ? db.prepare('SELECT ip FROM acct_ip_ours').all().map((r) => r.ip) : [] }); return true;
+    }
+    if (url.pathname === '/api/ads-script/account-ips-result' && req.method === 'POST') {
+      protect?.accountReport({ present: Array.isArray(b.present) ? b.present.slice(0, 1000).map((x) => ({ ip: String(x?.[0] ?? ''), id: String(x?.[1] ?? '') })) : [],
+        added: Array.isArray(b.added) ? b.added.slice(0, 1000) : [], removed: Array.isArray(b.removed) ? b.removed.slice(0, 1000) : [], error: b.error || '' });
+      json(res, 200, { ok: true }); return true;
+    }
+    if (url.pathname === '/api/ads-script/audience' && req.method === 'GET') {
+      const c = protect?.cfg() || {};
+      const { FRAUD_LIST } = await import('./protect.js'); const { fraudListSpec } = await import('./google.js');
+      json(res, 200, { on: !!(c.audience && c.aw), name: FRAUD_LIST, spec: fraudListSpec(FRAUD_LIST) }); return true;
+    }
+    if (url.pathname === '/api/ads-script/audience-result' && req.method === 'POST') { json(res, 200, protect ? protect.audienceReport(b) : { ok: true }); return true; }
     // Bản 11: danh sách IP đang chặn + lệnh bỏ chặn
     if (url.pathname === '/api/ads-script/ip-unblocks' && req.method === 'GET') { try { queueRotation(db, settings); } catch (e) { console.error('[rotate]', e.message); } json(res, 200, { items: queuedUnblocks(db, Number(settings.get('_scriptVersion') || 1)), sig: settings.get('_ipBlocksSig') || '' }); return true; }
     if (url.pathname === '/api/ads-script/ip-unblock-result' && req.method === 'POST') { json(res, 200, { ok: true, n: applyUnblockResults(db, b.results) }); return true; }
@@ -176,7 +193,7 @@ export function makeAdsScript({ db, settings }) {
     return SCRIPT.replace('__SERVER__', baseUrl).replace('__KEY__', key());
   }
 
-  return { handle, status, code, rotateKey, setRules: (r) => { rules = r; }, onInventory: (fn) => { onInventory = fn; }, onChanges: (fn) => { onChanges = fn; } };
+  return { handle, status, code, rotateKey, setRules: (r) => { rules = r; }, setProtect: (p) => { protect = p; }, onInventory: (fn) => { onInventory = fn; }, onChanges: (fn) => { onChanges = fn; } };
 }
 
 // ===== Mã dán vào Google Ads → Công cụ → Hành động hàng loạt → Tập lệnh =====
@@ -206,7 +223,7 @@ var TIME_BUDGET_MS = 20 * 60 * 1000; // dừng việc IP sau 20 phút, chừa th
 
 function main() {
   START = Date.now();
-  var steps = [sendReport, sendInventory, sendChanges, unblockIps, blockApprovedIps, sendIpBlocks, addNegatives, uploadConversions, runRuleActions];
+  var steps = [sendReport, sendInventory, sendChanges, unblockIps, blockApprovedIps, sendIpBlocks, syncAccountIps, syncAudience, addNegatives, uploadConversions, runRuleActions];
   for (var i = 0; i < steps.length; i++) {
     try { steps[i](); } catch (e) { Logger.log('LỖI ở bước ' + steps[i].name + ': ' + e); }
   }
@@ -639,6 +656,57 @@ function sendIpBlocks() {
   var sig = keys.length + '-' + h.toString(16);
   if (got.sig && got.sig === sig) { call('/api/ads-script/ip-blocks', 'post', { same: true, sig: sig }); return; }
   call('/api/ads-script/ip-blocks', 'post', { camps: order, sig: sig });
+}
+
+// 🛡 Loại trừ IP CẤP TÀI KHOẢN (áp cho mọi chiến dịch, kể cả Performance Max / YouTube; tối đa 500 IP).
+// Chỉ gỡ IP do Ads Guard thêm; IP Sếp thêm tay được giữ nguyên.
+function syncAccountIps() {
+  var got = call('/api/ads-script/account-ips', 'get');
+  if (!got.on) return;
+  var cid = customerId(), existing = [], have = {}, it = AdsApp.search("SELECT customer_negative_criterion.id, customer_negative_criterion.ip_block.ip_address FROM customer_negative_criterion WHERE customer_negative_criterion.type = 'IP_BLOCK'");
+  while (it.hasNext()) { var r = it.next().customerNegativeCriterion; if (r && r.ipBlock) { existing.push([r.ipBlock.ipAddress, String(r.id)]); have[r.ipBlock.ipAddress] = String(r.id); } }
+  var want = {}, ours = {}, i;
+  for (i = 0; i < got.want.length; i++) want[got.want[i]] = true;
+  for (i = 0; i < got.ours.length; i++) ours[got.ours[i]] = true;
+  var ops = [], rmIps = [], addIps = [];
+  for (i = 0; i < existing.length; i++) if (ours[existing[i][0]] && !want[existing[i][0]]) { ops.push({ customerNegativeCriterionOperation: { remove: 'customers/' + cid + '/customerNegativeCriteria/' + existing[i][1] } }); rmIps.push(existing[i][0]); }
+  var room = 500 - existing.length + rmIps.length;
+  for (i = 0; i < got.want.length && room > 0; i++) if (!have[got.want[i]]) { ops.push({ customerNegativeCriterionOperation: { create: { ipBlock: { ipAddress: got.want[i] } } } }); addIps.push(got.want[i]); room--; }
+  var errors = [], added = [], removed = [];
+  if (ops.length) {
+    var rs = runOps(ops);
+    for (i = 0; i < rmIps.length; i++) { if (rs[i].ok) removed.push(rmIps[i]); else errors.push(rmIps[i] + ': ' + rs[i].err); }
+    for (var j = 0; j < addIps.length; j++) { var x = rs[rmIps.length + j]; if (x.ok) added.push(addIps[j]); else if (errors.length < 5) errors.push(addIps[j] + ': ' + x.err); }
+  }
+  var present = [], it2 = AdsApp.search("SELECT customer_negative_criterion.id, customer_negative_criterion.ip_block.ip_address FROM customer_negative_criterion WHERE customer_negative_criterion.type = 'IP_BLOCK'");
+  while (it2.hasNext()) { var p = it2.next().customerNegativeCriterion; if (p && p.ipBlock) present.push([p.ipBlock.ipAddress, String(p.id)]); }
+  call('/api/ads-script/account-ips-result', 'post', { present: present, added: added, removed: removed, error: errors.slice(0, 5).join(' | ') });
+  Logger.log('IP cấp tài khoản: thêm ' + added.length + ', gỡ ' + removed.length + ', hiện có ' + present.length + '/500');
+}
+
+// 🛡 Đối tượng "Ads Guard - Click ảo" (thiết bị bị nghi click ảo) → LOẠI TRỪ khỏi các chiến dịch Search / Display / Video
+function syncAudience() {
+  var got = call('/api/ads-script/audience', 'get');
+  if (!got.on) return;
+  var esc = String(got.name).split("'").join(''); // tên cố định, không có dấu nháy
+  var find = function () { var it = AdsApp.search("SELECT user_list.resource_name, user_list.size_for_search, user_list.size_for_display FROM user_list WHERE user_list.name = '" + esc + "'"); return it.hasNext() ? it.next().userList : null; };
+  var u = find();
+  if (!u) {
+    var m = AdsApp.mutate({ userListOperation: { create: got.spec } });
+    if (!m.isSuccessful()) { call('/api/ads-script/audience-result', 'post', { error: 'Không tạo được danh sách: ' + m.getErrorMessages().join('; ') }); return; }
+    u = find();
+    if (!u) return;
+  }
+  var cid = customerId(), targets = [], it = AdsApp.search("SELECT campaign.resource_name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'");
+  while (it.hasNext()) { var c = it.next().campaign; if (IP_CAMPAIGN_TYPES.indexOf(c.advertisingChannelType) >= 0) targets.push(c.resourceName); }
+  var has = {}, ex = AdsApp.search("SELECT campaign.resource_name, campaign_criterion.user_list.user_list FROM campaign_criterion WHERE campaign_criterion.type = 'USER_LIST' AND campaign_criterion.negative = TRUE");
+  while (ex.hasNext()) { var e = ex.next(); if (e.campaignCriterion.userList && e.campaignCriterion.userList.userList === u.resourceName) has[e.campaign.resourceName] = true; }
+  var ops = [];
+  for (var i = 0; i < targets.length; i++) if (!has[targets[i]]) ops.push({ campaignCriterionOperation: { create: { campaign: targets[i], negative: true, userList: { userList: u.resourceName } } } });
+  var added = 0, err = '';
+  if (ops.length) { var rs = runOps(ops); for (var k = 0; k < rs.length; k++) { if (rs[k].ok) added++; else if (!err) err = rs[k].err; } }
+  call('/api/ads-script/audience-result', 'post', { rn: u.resourceName, search: Number(u.sizeForSearch || 0), display: Number(u.sizeForDisplay || 0), total: targets.length, added: added, error: err });
+  Logger.log('Đối tượng click ảo: loại trừ thêm ở ' + added + ' chiến dịch');
 }
 
 function addNegatives() {

@@ -755,3 +755,47 @@ export const drive = {
   },
   async remove(id) { await driveRaw(`${DRIVE}/files/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
 };
+
+// ---------------- 🛡 Bảo vệ nâng cao ----------------
+// Loại trừ IP CẤP TÀI KHOẢN (áp cho mọi chiến dịch, kể cả Performance Max / YouTube) — Google cho tối đa 500 IP
+export async function listAccountIpBlocks() {
+  const rows = await adsQuery(`SELECT customer_negative_criterion.id, customer_negative_criterion.ip_block.ip_address
+    FROM customer_negative_criterion WHERE customer_negative_criterion.type = 'IP_BLOCK'`);
+  return rows.map((r) => ({ id: String(r.customerNegativeCriterion?.id ?? ''), ip: r.customerNegativeCriterion?.ipBlock?.ipAddress || '' })).filter((x) => x.id && x.ip);
+}
+export async function mutateAccountIpBlocks({ add = [], remove = [] }) {
+  const cid = config.ads.customerId;
+  const operations = [...add.map((ip) => ({ create: { ipBlock: { ipAddress: ip } } })), ...remove.map((id) => ({ remove: `customers/${cid}/customerNegativeCriteria/${id}` }))];
+  if (!operations.length) return { results: [] };
+  return gfetch(`${adsBase()}/customerNegativeCriteria:mutate`, { operations, partialFailure: true }, adsHeaders());
+}
+
+// Đối tượng "Ads Guard - Click ảo": người truy cập trang ảo /ag-fraud (t.js tự gửi khi thiết bị bị nghi click ảo)
+export async function findUserList(name) {
+  const rows = await adsQuery(`SELECT user_list.resource_name, user_list.id, user_list.size_for_search, user_list.size_for_display FROM user_list
+    WHERE user_list.name = '${String(name).replace(/'/g, "\\'")}'`);
+  const u = rows[0]?.userList; return u ? { rn: u.resourceName, id: String(u.id), search: Number(u.sizeForSearch || 0), display: Number(u.sizeForDisplay || 0) } : null;
+}
+export const fraudListSpec = (name) => ({ name, description: 'Ads Guard: thiết bị bị nghi click ảo — dùng để LOẠI TRỪ khỏi chiến dịch', membershipLifeSpan: 540,
+  ruleBasedUserList: { prepopulationStatus: 'REQUESTED', flexibleRuleUserList: { inclusiveRuleOperator: 'AND', inclusiveOperands: [{ rule: { ruleItemGroups: [{ ruleItems: [{ name: 'url__', stringRuleItem: { operator: 'CONTAINS', value: 'ag-fraud' } }] }] } }] } } });
+export async function createUserList(name) {
+  const j = await gfetch(`${adsBase()}/userLists:mutate`, { operations: [{ create: fraudListSpec(name) }] }, adsHeaders());
+  return j.results?.[0]?.resourceName || '';
+}
+export async function excludeUserListInCampaigns(listRn) {
+  const camps = await adsQuery(`SELECT campaign.resource_name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'`);
+  const targets = camps.filter((c) => ['SEARCH', 'DISPLAY', 'VIDEO'].includes(c.campaign.advertisingChannelType)).map((c) => c.campaign.resourceName);
+  const have = new Set((await adsQuery(`SELECT campaign.resource_name, campaign_criterion.user_list.user_list FROM campaign_criterion
+    WHERE campaign_criterion.type = 'USER_LIST' AND campaign_criterion.negative = TRUE`)).filter((r) => r.campaignCriterion?.userList?.userList === listRn).map((r) => r.campaign.resourceName));
+  const ops = targets.filter((rn) => !have.has(rn)).map((rn) => ({ create: { campaign: rn, negative: true, userList: { userList: listRn } } }));
+  if (ops.length) await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: ops, partialFailure: true }, adsHeaders());
+  return { total: targets.length, added: ops.length };
+}
+
+// Rút lại chuyển đổi đã gửi (lead rác / click ảo) — Google bỏ chuyển đổi đó khỏi báo cáo và Smart Bidding
+export async function retractConversions(items, action = config.ads.conversionAction) {
+  const fmt = (ms) => `${new Date(ms + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 19)}+07:00`;
+  return gfetch(`${adsBase()}:uploadConversionAdjustments`, { partialFailure: true, conversionAdjustments: items.map((c) => ({
+    conversionAction: c.action || action, adjustmentType: 'RETRACTION', adjustmentDateTime: fmt(Math.max(Date.now() - 60_000, c.created_at + 60_000)),
+    gclidDateTimePair: { gclid: c.gclid, conversionDateTime: fmt(c.created_at) } })) }, adsHeaders());
+}
