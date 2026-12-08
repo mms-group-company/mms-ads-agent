@@ -31,7 +31,9 @@ test('3 trang công khai, không cần đăng nhập; tiếng Anh mặc định,
   for (const s of ['adwords', 'analytics.readonly', 'webmasters.readonly', 'drive.file', 'myaccount.google.com/permissions', 'generalized artificial-intelligence', 'Settings → Google → Disconnect']) assert.ok(priv.includes(s), s);
   assert.ok((await get('/privacy?lang=vi')).t.includes(LIMITED_USE), 'bản tiếng Việt vẫn có câu tiếng Anh gốc');
   const home = (await get('/home')).t;
-  assert.match(home, /MMS Ads Guard/); assert.match(home, /Purpose of the application/); assert.match(home, /AI NCII/);
+  assert.match(home, /MMS ADS GUARD/);
+  const root = await get('/');
+  assert.equal(root.r.status, 200, 'trang chủ / không bắt đăng nhập'); assert.match(root.t, /Purpose of the application/); assert.match(home, /Purpose of the application/); assert.match(home, /AI NCII/);
   assert.ok(priv.length > 10000, 'chính sách đủ chi tiết');
 });
 
@@ -46,4 +48,5 @@ test('Thông tin công ty lấy từ cài đặt thương hiệu, được escap
   const login = (await get('/login')).t, signup = (await get('/signup')).t;
   for (const h of [login, signup]) { assert.ok(h.includes('href="/privacy"')); assert.ok(h.includes('href="/terms"')); }
   assert.equal((await get('/home', { cookie: owner })).r.status, 200, 'đã đăng nhập vẫn xem được');
+  assert.doesNotMatch((await get('/', { cookie: owner })).t, /Purpose of the application/, 'đã đăng nhập thì / vẫn là bảng điều khiển');
 });
