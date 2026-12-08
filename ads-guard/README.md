@@ -536,6 +536,18 @@ Cần Google Ads API: tạo chiến dịch, đẩy tiện ích, đọc cài đ�
 - **Thao tác tay**: tạm dừng / bật, đổi ngân sách (có hỏi xác nhận, ghi nhật ký; cần quyền sửa quảng cáo).
 - **🤖 AI phân tích & đề xuất**: cần API key Claude (Tối ưu tự động → Trợ lý AI). AI chỉ nhận số liệu tổng hợp, không có tên / SĐT / IP khách. Mỗi đề xuất có nút **Áp dụng** (phủ định cụm từ, đổi ngân sách tối đa ±30%, thêm từ khóa, tạm dừng / bật); không tự phủ định cụm từ đang ra đơn hay từ khóa chính. Đề xuất cần làm tay thì có hướng dẫn. Kết nối bằng Script: thay đổi vào hàng chờ, Script chạy lần tới sẽ thực hiện.
 
+## 3x. 🧠 Kiểm tra kiểu chuyên gia (tự hiện trong "Việc cần làm hôm nay" ở Tổng quan)
+
+Hệ thống tự soi những lỗi người mới hay bỏ sót và ghi rõ cách sửa:
+- **Đẩy chuyển đổi về Google thất bại**: Google bắt buộc tài khoản mới dùng **Data Manager API**. Ads Guard tự chuyển sang; chỉ cần vào Kết nối → **Đăng nhập Google lại** để cấp thêm quyền Data Manager (Google hỏi thì bấm **Bật API**). Chuyển đổi lỗi trước đó tự gửi lại (trong 85 ngày).
+- **Google đếm chuyển đổi gấp nhiều lần liên hệ thật** (do đặt "xem chỉ đường", "ghé website"… làm chuyển đổi chính) → hiện chi phí thật mỗi liên hệ và cách đặt các hành động đó thành "Phụ".
+- **Lợi nhuận nhập có vẻ sai** (CPA tối đa thấp hơn nhiều lần chi phí thật).
+- **Chiến dịch bị chặn bởi giới hạn giá thầu CPC tối đa**.
+- **Liên hệ từ quảng cáo không được ghi thành khách** → trong Danh sách chuyển đổi, bấm vào lượt gọi / Zalo → nhập tên + SĐT → **Tạo khách** (khách gắn với chiến dịch, từ khóa; chốt đơn thì đẩy được đơn chốt về Google).
+- **Trang đích chậm**, **đề xuất chờ duyệt quá lâu**.
+
+Dựng chiến dịch → tính ngân sách giờ dùng **liên hệ thật đo trên website** (nếu có) thay cho chuyển đổi Google. Lịch 30 ngày quá 35 ngày thì việc chưa làm không còn bị tính là "trễ".
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),

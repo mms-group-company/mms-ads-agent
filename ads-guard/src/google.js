@@ -17,9 +17,10 @@ function friendly(status, j, text, url) {
   const err = Array.isArray(j) ? j[0]?.error : j?.error;
   const msg = err?.message || (typeof j === 'string' ? j.slice(0, 300) : '');
   const details = JSON.stringify(err?.details || '');
+  if (url.includes('datamanager') && status === 400) return new GoogleError(`Data Manager API từ chối dữ liệu: ${msg}`, { code: 'DM_INVALID', raw: details.slice(0, 1500) });
   const api = url.includes('googleads') ? 'Google Ads API' : url.includes('analyticsadmin') ? 'Google Analytics Admin API'
     : url.includes('analyticsdata') ? 'Google Analytics Data API' : url.includes('webmasters') ? 'Google Search Console API'
-    : url.includes('/drive/') ? 'Google Drive API' : 'Google API';
+    : url.includes('/drive/') ? 'Google Drive API' : url.includes('datamanager') ? 'Data Manager API' : 'Google API';
   if (url.includes('/drive/') && /insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(msg + details)) {
     return new GoogleError('Chưa cấp quyền Google Drive. Bấm "Đăng nhập Google lại" và tick ô cho phép Google Drive.', { code: 'NO_DRIVE_SCOPE', raw: msg });
   }
@@ -308,8 +309,27 @@ export async function removeIpBlocksInAds(items) {
   await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: items.map((b) => ({ remove: `customers/${cid}/campaignCriteria/${b.campaign_id}~${b.criterion_id}` })) }, adsHeaders());
 }
 
-// Đẩy chuyển đổi website về Google Ads theo GCLID
-export async function uploadClickConversions(convs, action = config.ads.conversionAction) {
+// Đẩy chuyển đổi website về Google Ads theo GCLID.
+// Google đã khóa ConversionUploadService cho tài khoản mới ("New integrations … should use the Data Manager API"):
+// thử cách cũ trước (tài khoản cũ vẫn chạy), gặp lỗi đó thì tự chuyển sang Data Manager API và nhớ lựa chọn.
+const DM_NEEDED = /Data Manager API|limited to existing users/i;
+const dmCustomers = new Set();
+export function usesDataManager(cid = config.ads.customerId) { return dmCustomers.has(String(cid)); }
+export function _resetDataManager() { dmCustomers.clear(); }
+
+export async function uploadClickConversions(convs, action = config.ads.conversionAction, { kind = 'conv' } = {}) {
+  const cid = String(config.ads.customerId);
+  if (dmCustomers.has(cid)) return uploadViaDataManager(convs, action, kind);
+  let res;
+  try { res = await uploadLegacy(convs, action); } catch (e) {
+    if (!DM_NEEDED.test(`${e.message} ${e.raw || ''}`)) throw e;
+    dmCustomers.add(cid); return uploadViaDataManager(convs, action, kind);
+  }
+  if (DM_NEEDED.test(JSON.stringify(res.partialFailureError || ''))) { dmCustomers.add(cid); return uploadViaDataManager(convs, action, kind); }
+  return res;
+}
+
+async function uploadLegacy(convs, action) {
   const fmt = (ms) => {
     // Định dạng yyyy-mm-dd hh:mm:ss+07:00 theo giờ Việt Nam
     const d = new Date(ms + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
@@ -328,6 +348,47 @@ export async function uploadClickConversions(convs, action = config.ads.conversi
     })),
   };
   return gfetch(`${adsBase()}:uploadClickConversions`, body, adsHeaders());
+}
+
+// Data Manager API (events:ingest). Lỗi kiểm tra dữ liệu làm hỏng CẢ lô → tách các dòng lỗi ra rồi gửi lại phần còn lại 1 lần.
+// Trả về cùng dạng với cách cũ (partialFailureError…conversions[index]) để phần đồng bộ dùng chung.
+export function dataManagerBody(convs, action, kind = 'conv') {
+  const actionId = String(action || '').split('/').pop();
+  const login = config.ads.loginCustomerId;
+  const withIds = convs.some((c) => c.ids?.length);
+  return {
+    destinations: [{ operatingAccount: { accountType: 'GOOGLE_ADS', accountId: String(config.ads.customerId) },
+      ...(login && String(login) !== String(config.ads.customerId) ? { loginAccount: { accountType: 'GOOGLE_ADS', accountId: String(login) } } : {}),
+      productDestinationId: actionId }],
+    ...(withIds ? { encoding: 'HEX', consent: { adUserData: 'CONSENT_GRANTED', adPersonalization: 'CONSENT_DENIED' } } : {}),
+    events: convs.map((c) => ({
+      ...(c.gclid ? { adIdentifiers: { gclid: c.gclid } } : {}),
+      ...(c.ids?.length ? { userData: { userIdentifiers: c.ids.map((x) => (x.hashedEmail ? { emailAddress: x.hashedEmail } : { phoneNumber: x.hashedPhoneNumber })) } } : {}),
+      eventTimestamp: new Date(c.created_at).toISOString(),
+      eventSource: 'WEB',
+      transactionId: `ag-${kind}-${c.id}`,
+      conversionValue: c.value || 0,
+      currency: c.currency || 'VND',
+    })),
+  };
+}
+const DM_URL = 'https://datamanager.googleapis.com/v1/events:ingest';
+async function uploadViaDataManager(convs, action, kind) {
+  const failed = new Map();
+  const send = (list) => gfetch(DM_URL, dataManagerBody(list.map((i) => convs[i]), action, kind));
+  let idx = convs.map((_, i) => i);
+  for (let round = 0; round < 2 && idx.length; round++) {
+    try { await send(idx); idx = []; break; } catch (e) {
+      if (/insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(`${e.message} ${e.raw || ''}`)) {
+        throw new GoogleError('Google bắt buộc đẩy chuyển đổi qua Data Manager API: vào Kết nối → bấm "Đăng nhập Google lại" để cấp thêm quyền Data Manager (và bật Data Manager API trong Google Cloud nếu được hỏi).', { code: 'NO_DM_SCOPE', raw: e.raw });
+      }
+      const bad = [...`${e.raw || ''} ${e.message}`.matchAll(/events\[(\d+)\]/g)].map((m) => idx[Number(m[1])]).filter((x) => x !== undefined);
+      if (!bad.length || round === 1) { for (const i of idx) failed.set(i, e.message.slice(0, 300)); idx = []; break; }
+      for (const i of new Set(bad)) failed.set(i, `Google từ chối dòng này: ${e.message.slice(0, 250)}`);
+      idx = idx.filter((i) => !failed.has(i));
+    }
+  }
+  return { via: 'datamanager', partialFailureError: failed.size ? { details: [{ errors: [...failed].map(([index, message]) => ({ message, location: { fieldPathElements: [{ fieldName: 'conversions', index }] } })) }] } : undefined };
 }
 
 // ---------------- GA4 ----------------
@@ -401,6 +462,8 @@ export const OAUTH_SCOPES = [
   // Chỉ thấy/sửa các file do Ads Guard tự tạo trên Google Drive (dùng để sao lưu dữ liệu)
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/webmasters.readonly',
+  // Đẩy chuyển đổi (đã lọc click ảo) về Google Ads — Google bắt buộc dùng Data Manager API cho tài khoản mới
+  'https://www.googleapis.com/auth/datamanager',
 ];
 
 export function oauthUrl(redirectUri, state) {

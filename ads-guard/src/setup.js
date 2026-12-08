@@ -50,7 +50,7 @@ const SMART = new Set(['MAXIMIZE_CONVERSIONS', 'TARGET_CPA', 'MAXIMIZE_CONVERSIO
 const LEARNING = { LEARNING_NEW: 'Mới tạo — đang học', LEARNING_SETTING_CHANGE: 'Đang học lại vì đổi cài đặt', LEARNING_BUDGET_CHANGE: 'Đang học lại vì đổi ngân sách',
   LEARNING_COMPOSITION_CHANGE: 'Đang học lại vì thêm / bớt chiến dịch', LEARNING_CONVERSION_TYPE_CHANGE: 'Đang học lại vì đổi loại chuyển đổi', LEARNING_CONVERSION_SETTING_CHANGE: 'Đang học lại vì đổi cài đặt chuyển đổi',
   LIMITED_BY_BUDGET: 'Bị giới hạn bởi ngân sách', LIMITED_BY_LOW_PRIORITY_SPEND: 'Bị giới hạn chi tiêu', LIMITED_BY_LOW_QUALITY: 'Bị giới hạn vì chất lượng thấp', LIMITED_BY_INVENTORY: 'Ít lượt tìm kiếm',
-  LIMITED_BY_DATA: 'Thiếu dữ liệu chuyển đổi', MISCONFIGURED_ZERO_ELIGIBILITY: 'Cài đặt sai — không chạy được', MISCONFIGURED_CONVERSION_TYPES: 'Cài đặt chuyển đổi sai', ENABLED: 'Đã học xong', PAUSED: 'Tạm dừng', PENDING: 'Chờ chạy' };
+  LIMITED_BY_DATA: 'Thiếu dữ liệu chuyển đổi', LIMITED_BY_CPC_BID_CEILING: 'Bị chặn bởi giới hạn giá thầu CPC tối đa', MISCONFIGURED_ZERO_ELIGIBILITY: 'Cài đặt sai — không chạy được', MISCONFIGURED_CONVERSION_TYPES: 'Cài đặt chuyển đổi sai', ENABLED: 'Đã học xong', PAUSED: 'Tạm dừng', PENDING: 'Chờ chạy' };
 
 // ---------- Lịch chạy quảng cáo ----------
 export const WEEK = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
@@ -251,13 +251,17 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
     const a = db.prepare('SELECT SUM(cost) cost, SUM(clicks) clicks, SUM(conversions) conv FROM ads_daily WHERE date >= ?').get(from) || {};
     const s = db.prepare("SELECT COUNT(*) n FROM sessions WHERE started_at >= ? AND gclid IS NOT NULL").get(now() - days * DAY).n;
     const l = db.prepare("SELECT COUNT(*) n, SUM(status = 'won') won FROM leads WHERE created_at >= ? AND quality IN ('ok','suspect')").get(now() - days * DAY) || {};
-    return { cost: a.cost || 0, clicks: a.clicks || 0, conv: a.conv || 0, adSessions: s, leads: l.n || 0, won: l.won || 0 };
+    // Liên hệ thật từ quảng cáo đo trên website (form / gọi / Zalo có gclid, đã lọc click ảo)
+    const w = db.prepare("SELECT COUNT(*) n FROM conversions WHERE created_at >= ? AND suspicious = 0 AND gclid IS NOT NULL AND gclid != ''").get(now() - days * DAY).n;
+    return { cost: a.cost || 0, clicks: a.clicks || 0, conv: a.conv || 0, web: w, adSessions: s, leads: l.n || 0, won: l.won || 0 };
   }
   function calc(p = profile()) {
     const d = IND_DEF[p.industry] || IND_DEF['dich-vu'], A = actual(30), src = {};
     const pick = (k, v, own, def) => { if (v !== '' && v != null && Number(v) > 0) { src[k] = 'Sếp nhập'; return Number(v); } if (own) { src[k] = 'Số thật 30 ngày'; return own; } src[k] = 'Ước tính theo ngành'; return def; };
     const cpc = pick('cpc', p.cpc, A.clicks >= 50 ? A.cost / A.clicks : 0, d.cpc);
-    const cvr = pick('cvr', p.cvr === '' ? '' : Number(p.cvr) / 100, A.clicks >= 100 && Math.max(A.leads, A.conv) >= 10 ? Math.max(A.leads, A.conv) / A.clicks : 0, d.cvr);
+    // Website đo được liên hệ thì dùng số đó — chuyển đổi Google hay bị thổi phồng (xem chỉ đường, ghé trang… đặt làm chuyển đổi chính)
+    const res = A.web >= 5 ? Math.max(A.web, A.leads) : Math.max(A.leads, A.conv);
+    const cvr = pick('cvr', p.cvr === '' ? '' : Number(p.cvr) / 100, A.clicks >= 100 && res >= 10 ? res / A.clicks : 0, d.cvr);
     const close = pick('close', p.close === '' ? '' : Number(p.close) / 100, A.leads >= 20 && A.won ? A.won / A.leads : 0, d.close);
     const profit = Number(p.profit) || (Number(p.price) ? Number(p.price) * 0.3 : 0);
     src.profit = p.profit ? 'Sếp nhập' : p.price ? 'Ước 30% giá bán' : 'Chưa có';
@@ -599,7 +603,8 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
       out.push({ id: c.id, name: c.name, age, start, status: st, statusLabel: LEARNING[st] || (learningNow ? 'Mới chạy (< 14 ngày) — coi như đang học' : st ? st : 'Đã chạy ổn định'),
         learning: learningNow, until: until && until > vnDate(t) ? until : null, changes7: ch?.n || 0, warn,
         advice: learningNow ? `Chưa nên đổi giá thầu, ngân sách lớn, hay thêm / xoá nhiều từ khóa${until && until > vnDate(t) ? ` tới ${until.split('-').reverse().join('/')}` : ''}. Chỉ nên: thêm từ phủ định, sửa lỗi link / quảng cáo bị từ chối.`
-          : /^LIMITED_BY_BUDGET/.test(st) ? 'Bị giới hạn ngân sách: nếu CPA đang tốt thì tăng ≤ 20% mỗi lần.' : warn.length ? 'Giảm tần suất sửa để chiến dịch ổn định.' : 'Có thể tối ưu bình thường.' });
+          : /^LIMITED_BY_BUDGET/.test(st) ? 'Bị giới hạn ngân sách: nếu CPA đang tốt thì tăng ≤ 20% mỗi lần.'
+          : st === 'LIMITED_BY_CPC_BID_CEILING' ? 'Giới hạn giá thầu CPC tối đa (trong chiến lược giá thầu) đang chặn Google đấu giá → mất lượt hiển thị. Nếu CPA đang tốt: nâng giới hạn 20–30% hoặc bỏ giới hạn.' : warn.length ? 'Giảm tần suất sửa để chiến dịch ổn định.' : 'Có thể tối ưu bình thường.' });
     }
     if (out.length && out.every((x) => !x.learning)) markDone('learn14', true);
     return { items: out.sort((a, b) => (b.learning - a.learning) || b.warn.length - a.warn.length) };
@@ -641,9 +646,9 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
     const day = st ? Math.floor((Date.parse(today + 'T00:00:00Z') - Date.parse(st + 'T00:00:00Z')) / DAY) : 0;
     const items = PLAN.map((x) => {
       const due = st ? vnDate(Date.parse(st + 'T00:00:00+07:00') + x.day * DAY + 3600_000) : '';
-      return { ...x, due, done: !!done[x.key], doneAt: done[x.key] || null, state: done[x.key] ? 'done' : !st ? 'todo' : x.day < day ? 'late' : x.day === day ? 'today' : 'later' };
+      return { ...x, due, done: !!done[x.key], doneAt: done[x.key] || null, state: done[x.key] ? 'done' : !st ? 'todo' : day > 35 ? 'skipped' : x.day < day ? 'late' : x.day === day ? 'today' : 'later' };
     });
-    return { start: st, day, items, doneCount: items.filter((x) => x.done).length, total: items.length, remind: settings.get('setup.remind') !== '0' };
+    return { start: st, day, ended: day > 35, items, doneCount: items.filter((x) => x.done).length, total: items.length, remind: settings.get('setup.remind') !== '0' };
   }
   function setDone(key, d) { if (!PLAN.some((x) => x.key === key)) throw new Error('Việc không hợp lệ'); const m = getJ('setup.done', {}); if (d) m[key] = now(); else delete m[key]; setJ('setup.done', m); return plan(); }
   // Nhắc việc mỗi sáng 9 giờ qua Telegram (1 lần/ngày), chỉ trong 35 ngày đầu

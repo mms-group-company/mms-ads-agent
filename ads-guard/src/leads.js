@@ -121,11 +121,23 @@ export function makeLeads(db, hooks = {}) {
   }
 
   // Lead nhập tay (khách gọi điện / nhắn Zalo)
+  // conv_id: tạo khách từ 1 lượt bấm gọi / Zalo / form đã ghi nhận → khách gắn với chiến dịch, từ khóa (qua mã click GCLID)
   function addManual(b, now = Date.now()) {
     const lead = { name: str(b.name, 120), phone: normalizePhone(str(b.phone, 40)), email: str(b.email, 160), message: str(b.message, 2000),
       source: ['call', 'zalo', 'other', 'web'].includes(b.source) ? b.source : 'other' };
     if (!lead.phone && !lead.name) throw new Error('Nhập ít nhất tên hoặc số điện thoại');
-    const r = insert(lead, null, now);
+    let s = null;
+    if (b.conv_id != null && b.conv_id !== '') {
+      const c = db.prepare('SELECT * FROM conversions WHERE id = ?').get(Number(b.conv_id));
+      if (!c) throw new Error('Không tìm thấy chuyển đổi');
+      const had = db.prepare('SELECT id FROM leads WHERE conv_id = ?').get(c.id);
+      if (had) throw new Error(`Chuyển đổi này đã có khách #${had.id}`);
+      s = c.session_id ? db.prepare('SELECT * FROM sessions WHERE id = ?').get(c.session_id) : null;
+      Object.assign(lead, { conv_id: c.id, session_id: c.session_id, visitor_id: c.visitor_id || s?.visitor_id, ip: c.ip, fingerprint: s?.fingerprint, page_url: c.page_url,
+        gclid: c.gclid || s?.gclid || null, utm_source: c.utm_source || s?.utm_source, utm_campaign: c.utm_campaign || s?.utm_campaign, utm_term: s?.utm_term, referrer: s?.referrer,
+        source: /zalo/i.test(c.name) ? 'zalo' : /call|phone|tel/i.test(c.name) ? 'call' : 'web' });
+    }
+    const r = insert(lead, s, now);
     db.prepare('UPDATE leads SET notified = 1 WHERE id = ?').run(r.id); // nhập tay thì không cần báo Telegram
     return r;
   }

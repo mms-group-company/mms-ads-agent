@@ -359,10 +359,22 @@ async function openDetail(id) {
       <div class="small">${d.ip ? `IP ${esc(d.ip)} · ${d.sameIp30d ? `<b>${d.sameIp30d}</b> chuyển đổi khác trong 30 ngày` : 'không có chuyển đổi khác trong 30 ngày'}` : 'Không có IP'}</div></div>
     ${d.lead ? `<div><h3>Lead đi kèm</h3><div class="row"><b>#${d.lead.id}</b><span class="badge ${(LST[d.lead.status] || ['', 'b-muted'])[1]}">${(LST[d.lead.status] || [d.lead.status])[0]}</span><span class="badge b-muted">${LQ[d.lead.quality] || d.lead.quality}</span>${d.lead.value ? money(d.lead.value) : ''}</div>
       ${d.lead.reasons.length ? `<ul class="small muted" style="margin:6px 0 0;padding-left:18px">${d.lead.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      <a class="small" href="${(window.BASE || '')}/leads?range=all&q=%23${d.lead.id}">Mở ở trang Khách hàng →</a></div>` : ''}
+      <a class="small" href="${(window.BASE || '')}/leads?range=all&q=%23${d.lead.id}">Mở ở trang Khách hàng →</a></div>`
+      : `<div><h3>Khách đi kèm</h3><div class="small muted" style="margin-bottom:6px">Chưa có. Sau khi gọi lại / nhắn Zalo, ghi tên + SĐT để biết chiến dịch, từ khóa nào ra khách và đẩy được đơn chốt về Google.</div>
+        <div class="row"><input id="nlName" placeholder="Tên khách" style="flex:1 1 140px"><input id="nlPhone" placeholder="Số điện thoại" inputmode="tel" style="flex:1 1 140px"><button class="primary" id="nlBtn" data-conv="${d.id}">Tạo khách</button></div></div>`}
     ${d.meta && Object.keys(d.meta).length ? `<div><h3>Thông tin thêm</h3><dl>${Object.entries(d.meta).map(([k, v]) => row(esc(k), esc(typeof v === 'object' ? JSON.stringify(v) : v))).join('')}</dl></div>` : ''}`;
 }
 
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('#nlBtn'); if (!b) return;
+  b.disabled = true;
+  try {
+    const r = await fetch((window.BASE || '') + '/api/leads', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conv_id: +b.dataset.conv, name: $('#nlName').value, phone: $('#nlPhone').value }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Có lỗi');
+    toast(`Đã tạo khách #${j.id}`); b.closest('div').parentElement.innerHTML = `<h3>Khách đi kèm</h3><a href="${window.BASE || ''}/leads?range=all&q=%23${j.id}">#${j.id} — mở ở trang Khách hàng →</a>`;
+    load().catch(() => {});
+  } catch (er) { toast(er.message); b.disabled = false; }
+});
 load().catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>
 </body>

@@ -29,6 +29,9 @@ const SCOPES = [
   { s: 'https://www.googleapis.com/auth/drive.file', d: ['Chỉ các file sao lưu do chính ứng dụng tạo ra. Không đọc, không liệt kê được file nào khác trong Drive.', 'Only backup files created by the app itself. The app cannot read or list any other file in Drive.'],
     u: ['Lưu bản sao lưu dữ liệu tài khoản vào Drive của người dùng và khôi phục khi cần.', "Save backups of the account's data to the user's own Drive and restore them when needed."],
     k: ['File nằm trong Drive của người dùng; ứng dụng chỉ lưu mã file.', "Files live in the user's Drive; the app stores only the file ID."] },
+  { s: 'https://www.googleapis.com/auth/datamanager', d: ['Không đọc dữ liệu nào. Chỉ dùng để GỬI sự kiện chuyển đổi (mã click GCLID, thời điểm, giá trị; email / SĐT đã băm SHA-256 chỉ khi chủ tài khoản bật).', 'Reads no data. Only used to SEND conversion events (GCLID click ID, time, value; SHA-256 hashed email / phone only when the account owner enables it).'],
+    u: ['Đẩy chuyển đổi đã lọc click ảo về Google Ads để Google tối ưu giá thầu theo khách thật (Google bắt buộc dùng Data Manager API thay cho cách cũ).', 'Upload fraud-filtered conversions to Google Ads so bidding optimizes for real customers (Google requires the Data Manager API instead of the legacy upload).'],
+    k: ['Không lưu gì thêm; ứng dụng chỉ ghi trạng thái đã gửi / lỗi.', 'Nothing extra is stored; the app only records sent / failed status.'] },
 ];
 
 function shell({ lang, title, brand, path, body }) {

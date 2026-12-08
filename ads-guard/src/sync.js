@@ -248,6 +248,9 @@ async function doSync(db) {
     const vc = readValues({ get: (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null });
     // Bật Enhanced Conversions for Leads → gửi cả chuyển đổi KHÔNG có gclid nếu lead có email / SĐT (Google khớp bằng chuỗi đã băm)
     const ecl = !!config.ads.ecl;
+    // Lần trước bị Google từ chối vì phải dùng Data Manager API → đưa lại vào hàng chờ (giờ tự gửi qua Data Manager)
+    db.prepare("UPDATE conversions SET uploaded_to_ads = 0, upload_error = NULL WHERE uploaded_to_ads = -1 AND upload_error LIKE '%limited to existing users%' AND created_at > ?").run(Date.now() - 85 * 86400_000);
+    db.prepare("UPDATE leads SET won_uploaded = 0, won_upload_error = NULL WHERE won_uploaded = -1 AND won_upload_error LIKE '%limited to existing users%'").run();
     const all = db.prepare(`SELECT c.*, l.email AS l_email, l.phone AS l_phone FROM conversions c LEFT JOIN leads l ON l.id = (SELECT id FROM leads WHERE conv_id = c.id ORDER BY id LIMIT 1)
       WHERE c.uploaded_to_ads = 0 AND c.suspicious = 0 AND c.created_at < ? AND ((c.gclid IS NOT NULL AND c.gclid != '')
         ${ecl ? "OR (c.created_at > " + (Date.now() - 60 * 86400_000) + " AND ((l.email IS NOT NULL AND l.email != '') OR (l.phone IS NOT NULL AND l.phone != '')))" : ''}) LIMIT 200`)
@@ -276,7 +279,7 @@ async function doSync(db) {
       AND won_at < ? AND created_at > ? LIMIT 200`).all(Date.now() - 10 * 60_000, Date.now() - 85 * 86400_000);
     if (!pending.length) return 'Không có đơn chốt mới';
     const res = await g.uploadClickConversions(pending.map(({ email, phone, ...p }) => ({ ...p, ids: ecl ? userIdentifiers({ email, phone }) : [],
-      created_at: Math.max(p.created_at, p.lead_at + 60_000), currency: 'VND' })), config.ads.wonConversionAction);
+      created_at: Math.max(p.created_at, p.lead_at + 60_000), currency: 'VND' })), config.ads.wonConversionAction, { kind: 'won' });
     const failedIdx = failures(res);
     const up = db.prepare('UPDATE leads SET won_uploaded = ?, won_upload_error = ? WHERE id = ?');
     pending.forEach((c, i) => up.run(failedIdx.has(i) ? -1 : 1, failedIdx.get(i) || null, c.id));

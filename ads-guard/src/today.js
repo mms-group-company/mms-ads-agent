@@ -15,7 +15,7 @@ const ago = (ms, now) => {
 };
 const SYNC_NAME = { google_ads: 'Google Ads', google_ads_script: 'Google Ads Script', click_view: 'Từ khóa từng click', ga4: 'Google Analytics 4', search_console: 'Search Console', offline_conversions: 'Đẩy chuyển đổi về Ads', won_leads: 'Đẩy đơn chốt về Ads' };
 
-export function makeToday({ db, budget = null, adHealth = null, adsplus = null }) {
+export function makeToday({ db, budget = null, adHealth = null, adsplus = null, setup = null }) {
   const safe = (f, d) => { try { return f(); } catch { return d; } };
 
   function list(now = Date.now()) {
@@ -51,8 +51,10 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null }
     }
 
     // 5. Đề xuất tối ưu chờ duyệt
-    const rules = safe(() => db.prepare("SELECT COUNT(*) n FROM rule_actions WHERE status = 'pending'").get().n, 0);
-    if (rules) add({ key: 'rules', level: 'warning', perm: 'optimize.view', n: rules, title: `${rules} đề xuất tối ưu chờ duyệt`, detail: 'Hệ thống đã phân tích và đề xuất. Duyệt thì Google Ads tự áp dụng.', href: '/optimize#quy-tac', cta: 'Duyệt' });
+    const rq = safe(() => db.prepare("SELECT COUNT(*) n, MIN(created_at) oldest FROM rule_actions WHERE status = 'pending'").get(), { n: 0 });
+    const rules = rq.n, waitD = rules && rq.oldest ? Math.floor((now - rq.oldest) / 86_400_000) : 0;
+    if (rules) add({ key: 'rules', level: 'warning', perm: 'optimize.view', n: rules, title: `${rules} đề xuất tối ưu chờ duyệt${waitD >= 3 ? ` (lâu nhất ${waitD} ngày)` : ''}`,
+      detail: waitD >= 3 ? 'Đề xuất để lâu sẽ cũ dần, tiền vẫn tiêu vào chỗ lãng phí. Đọc lý do từng cái rồi Duyệt hoặc Bỏ qua — chuyên gia xử lý trong ngày.' : 'Hệ thống đã phân tích và đề xuất. Duyệt thì Google Ads tự áp dụng.', href: '/optimize#quy-tac', cta: 'Duyệt' });
 
     // 6. Ngân sách tháng lệch kế hoạch
     const pace = safe(() => budget?.pacing(now), null);
@@ -80,10 +82,55 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null }
 
     // 11. Chuyển đổi không đẩy được về Google Ads (7 ngày) → Google tối ưu sai vì thiếu số
     const upErr = safe(() => db.prepare("SELECT COUNT(*) n, MAX(upload_error) e FROM conversions WHERE uploaded_to_ads = -1 AND created_at > ?").get(now - 7 * 86_400_000), null);
-    if (upErr?.n) add({ key: 'conv_upload', level: 'warning', perm: 'dashboard.view', n: upErr.n, title: `${upErr.n} chuyển đổi không đẩy được về Google Ads`,
-      detail: `Google Ads thiếu số này nên tối ưu sai. Lỗi: ${String(upErr.e || '').slice(0, 160)}`, href: '/conversions?upload=error', cta: 'Xem danh sách' });
+    if (upErr?.n) {
+      const okN = safe(() => db.prepare('SELECT COUNT(*) n FROM conversions WHERE uploaded_to_ads = 1 AND created_at > ?').get(now - 7 * 86_400_000).n, 0);
+      const dm = /Data Manager|limited to existing users/i.test(upErr.e || '');
+      add({ key: 'conv_upload', level: okN ? 'warning' : 'critical', perm: 'dashboard.view', n: upErr.n, title: okN ? `${upErr.n} chuyển đổi không đẩy được về Google Ads` : `Không đẩy được chuyển đổi nào về Google Ads (${upErr.n} lỗi / 7 ngày)`,
+        detail: dm ? 'Google bắt buộc dùng Data Manager API cho tài khoản mới. Ads Guard đã tự chuyển sang — chỉ cần vào Kết nối → "Đăng nhập Google lại" để cấp thêm quyền Data Manager (nếu Google báo chưa bật API thì bấm Bật API). Các chuyển đổi lỗi sẽ tự gửi lại.'
+          : `Google Ads thiếu số này nên tối ưu sai. Lỗi: ${String(upErr.e || '').slice(0, 160)}`, href: dm ? '/connect' : '/conversions?upload=error', cta: dm ? 'Đăng nhập Google lại' : 'Xem danh sách' });
+    }
+
+    // 12–16. Kiểm tra kiểu chuyên gia (người mới hay bỏ sót)
+    for (const x of safe(() => expert(now), [])) add(x);
 
     return out.sort((a, b) => LEVEL[a.level] - LEVEL[b.level]);
+  }
+
+  // Những lỗi chuyên gia nhìn số là thấy, người mới thường không để ý
+  function expert(now) {
+    const out = [], from30 = new Date(now + 7 * 3_600_000 - 30 * 86_400_000).toISOString().slice(0, 10), t30 = now - 30 * 86_400_000;
+    const ads = safe(() => db.prepare('SELECT COALESCE(SUM(cost),0) cost, COALESCE(SUM(conversions),0) conv, COALESCE(SUM(clicks),0) clicks FROM ads_daily WHERE date >= ?').get(from30), null);
+    const web = safe(() => db.prepare("SELECT COUNT(*) n FROM conversions WHERE created_at >= ? AND suspicious = 0 AND gclid IS NOT NULL AND gclid != ''").get(t30).n, 0);
+    // 12. Google đếm chuyển đổi gấp nhiều lần liên hệ thật → CPA đang nhìn là ảo, Google tối ưu theo hành động phụ
+    if (ads && ads.cost > 0 && web >= 5 && ads.conv >= web * 3 && ads.conv - web >= 20) {
+      out.push({ key: 'conv_inflated', level: 'critical', perm: 'dashboard.view', title: `Google báo ${nf.format(Math.round(ads.conv))} chuyển đổi nhưng website chỉ có ${web} liên hệ từ quảng cáo`,
+        detail: `CPA Google báo ${money(ads.cost / ads.conv)} — chi phí thật mỗi liên hệ ≈ ${money(ads.cost / web)}. Thường do đặt "xem chỉ đường", "ghé website", "tương tác khác" làm chuyển đổi CHÍNH → Google tối ưu để có những hành động đó chứ không phải khách liên hệ. Cách sửa: Google Ads → Mục tiêu → Chuyển đổi, đặt các hành động đó thành "Phụ", chỉ giữ form / gọi / Zalo (và chuyển đổi Ads Guard đẩy về) là "Chính".`,
+        href: '/setup#tracking', cta: 'Xem đo lường' });
+    }
+    // 13. Lợi nhuận nhập vào có vẻ sai → mọi đánh giá CPA tối đa đều lệch
+    const C = safe(() => setup?.calc(), null);
+    const realCpl = web >= 5 ? ads.cost / web : null;
+    if (C?.profit && C.maxCpa > 0 && realCpl && realCpl > C.maxCpa * 5) {
+      out.push({ key: 'profit_check', level: 'warning', perm: 'optimize.view', title: `CPA tối đa chịu được chỉ ${money(C.maxCpa)} — thấp hơn ${Math.round(realCpl / C.maxCpa)} lần chi phí thật mỗi liên hệ`,
+        detail: `Tính từ lợi nhuận ${money(C.profit)}/đơn × tỉ lệ chốt ${Math.round(C.close * 100)}%. Nếu đúng thì mọi chiến dịch đang lỗ nặng; nhiều khả năng nhập nhầm lợi nhuận (vd. thiếu số 0). Kiểm tra lại ở Hồ sơ — mọi đánh giá "tốt / lỗ", lộ trình giá thầu đều dựa trên số này.`,
+        href: '/setup#budget', cta: 'Sửa hồ sơ' });
+    }
+    // 14. Chiến dịch bị chặn bởi giới hạn giá thầu / ngân sách
+    const L = safe(() => setup?.learning().items || [], []);
+    const ceil = L.filter((x) => x.status === 'LIMITED_BY_CPC_BID_CEILING');
+    if (ceil.length) out.push({ key: 'bid_ceiling', level: 'warning', perm: 'optimize.view', n: ceil.length, title: `${ceil.length} chiến dịch bị chặn bởi giới hạn giá thầu CPC tối đa`,
+      detail: `${ceil.map((x) => x.name).join(', ')}. Giới hạn này khiến Google không đấu giá được lượt tìm tốt → mất khách. Nếu CPA đang ổn: trong Google Ads → Công cụ → Ngân sách và giá thầu → Chiến lược giá thầu, nâng "Giới hạn giá thầu tối đa" 20–30% hoặc bỏ giới hạn.`, href: '/campaigns', cta: 'Xem chiến dịch' });
+    // 15. Có liên hệ từ quảng cáo nhưng không có khách nào gắn với chiến dịch → không biết chiến dịch nào ra đơn
+    const adLeads = safe(() => db.prepare("SELECT COUNT(*) n FROM leads WHERE created_at >= ? AND gclid IS NOT NULL AND gclid != ''").get(t30).n, 0);
+    if (web >= 15 && adLeads < web * 0.1) out.push({ key: 'lead_link', level: 'info', perm: 'leads.view', title: `${web} liên hệ từ quảng cáo nhưng chỉ ${adLeads} khách được ghi nhận theo chiến dịch`,
+      detail: 'Phần lớn khách bấm gọi / Zalo không để lại thông tin → không biết chiến dịch nào ra đơn thật, không đẩy được "đơn chốt" về Google. Nên: sau mỗi cuộc gọi / Zalo, mở Danh sách chuyển đổi, bấm vào lượt đó → nhập tên + SĐT → Tạo khách; khi chốt đơn thì cập nhật trạng thái ở trang Khách hàng.',
+      href: '/conversions', cta: 'Mở danh sách' });
+    // 16. Trang đích chậm
+    const lp = safe(() => setup?.lastLanding?.() || null, null);
+    const slow = (lp?.pages || []).filter((x) => (x.issues || []).some((i) => /chậm/i.test(i)));
+    if (slow.length) out.push({ key: 'lp_slow', level: 'info', perm: 'optimize.view', n: slow.length, title: `Trang đích phản hồi chậm: ${slow[0].url}`,
+      detail: `${slow[0].issues.find((i) => /chậm/i.test(i))}. Mỗi giây chậm thêm làm mất khách và tăng giá click (điểm chất lượng). Nhờ bên làm web bật cache / CDN, nén ảnh.`, href: '/setup#landing', cta: 'Xem trang đích' });
+    return out;
   }
 
   // Số liệu theo ngày cho đường xu hướng nhỏ ở 4 ô chính
