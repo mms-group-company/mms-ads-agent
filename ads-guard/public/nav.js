@@ -292,6 +292,18 @@
   if (doc.readyState === 'complete') reveal(); else window.addEventListener('load', reveal);
 
   // ---------- Bảng nhiều cột → dạng thẻ trên điện thoại (gắn nhãn cột cho từng ô) ----------
+  // Ô có nhiều phần (tên + số điện thoại, huy hiệu + danh sách lý do…) → gom vào 1 khối để
+  // không bị dàn hàng ngang dính chữ khi ô thành dòng "nhãn — giá trị" trên điện thoại.
+  function wrap(td) {
+    if (td.colSpan > 1 || td.cellIndex === 0) return;
+    var n = td.childNodes, real = 0;
+    if (n.length === 1 && n[0].nodeType === 1 && n[0].classList.contains('ag-v')) return;
+    for (var i = 0; i < n.length; i++) if (n[i].nodeType === 1 || n[i].textContent.trim()) real++;
+    if (real < 2) return;
+    var box = doc.createElement('div'); box.className = 'ag-v';
+    while (td.firstChild) box.appendChild(td.firstChild);
+    td.appendChild(box);
+  }
   function stack(t) {
     var ths = t.tHead ? t.tHead.rows[0] && t.tHead.rows[0].cells : null;
     if (!ths || ths.length < 4) return;
@@ -299,7 +311,7 @@
     var labels = []; for (var i = 0; i < ths.length; i++) { var sp = ths[i].colSpan || 1, tx = ths[i].textContent.trim(); while (sp--) labels.push(tx); }
     for (var b = 0; b < t.tBodies.length; b++) for (var r = 0; r < t.tBodies[b].rows.length; r++) {
       var cells = t.tBodies[b].rows[r].cells;
-      for (var c = 0, col = 0; c < cells.length; c++) { if (!cells[c].hasAttribute('data-label')) cells[c].setAttribute('data-label', labels[col] || ''); col += cells[c].colSpan || 1; }
+      for (var c = 0, col = 0; c < cells.length; c++) { if (!cells[c].hasAttribute('data-label')) cells[c].setAttribute('data-label', labels[col] || ''); wrap(cells[c]); col += cells[c].colSpan || 1; }
     }
   }
   var stackQ = null;

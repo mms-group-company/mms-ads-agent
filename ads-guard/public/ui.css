@@ -198,6 +198,9 @@ body.ag-app > header { top: 0; }
   table.ag-stack td { padding: 3px 0 !important; font-size: 14px; }
   table.ag-stack td:first-child { display: block; font-weight: 600; text-align: left !important; padding: 4px 0 6px !important; margin-bottom: 2px; border-bottom: 1px solid var(--line) !important; }
   table.ag-stack td:first-child::before { display: none; }
+  table.ag-stack td > .ag-v { min-width: 0; flex: 1 1 auto; text-align: right; overflow-wrap: anywhere; }
+  table.ag-stack td > .ag-v ul { display: inline-block; text-align: left; margin: 4px 0 0; padding-left: 16px; }
+  table.ag-stack td > .ag-v select { max-width: 100%; }
   main { padding: 12px !important; gap: 12px !important; }
   .card { padding: 14px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
