@@ -102,7 +102,7 @@
   .spark { display: flex; gap: 2px; align-items: flex-end; height: 50px; }
   .spark i { flex: 1; background: var(--accent); opacity: .75; border-radius: 2px; min-height: 3px; }
   .switch { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; } .switch input { margin-top: 4px; }
-  .steps-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+  .steps-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 6px; }
   .steps-bar button { text-align: left; padding: 8px 10px; display: grid; gap: 2px; }
   .steps-bar button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
   .steps-bar button .s { font-size: 11px; opacity: .8; }
@@ -125,6 +125,9 @@
   .progress { height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; } .progress i { display: block; height: 100%; background: var(--green); }
   .lrn { border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 8px; padding: 12px; display: grid; gap: 4px; } .lrn + .lrn { margin-top: 8px; }
   .lrn.on { border-left-color: var(--amber); } .lrn.ready { border-left-color: var(--green); } .lrn.warn { border-left-color: var(--red); }
+  .days { display: flex; gap: 4px; flex-wrap: wrap; } .days label { display: inline-flex; gap: 3px; align-items: center; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  .str { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; } .str .bar { width: 120px; height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; } .str .bar i { display: block; height: 100%; }
+  .lp { border: 1px solid var(--line); border-radius: 10px; padding: 12px; } .lp + .lp { margin-top: 10px; } .lp .u { font-weight: 600; overflow-wrap: anywhere; }
   @media (max-width: 640px) { .pi { grid-template-columns: 56px 22px minmax(0, 1fr); } .pi > :last-child { grid-column: 3; } .chk { grid-template-columns: 22px minmax(0, 1fr); } .chk > :last-child { grid-column: 2; } }
 </style>
 </head>
@@ -138,11 +141,13 @@
   <div class="steps-bar" id="tabs">
     <button data-t="budget" class="active"><b>1. Hồ sơ &amp; ngân sách</b><span class="s" id="s-budget"></span></button>
     <button data-t="tracking"><b>2. Đo lường</b><span class="s" id="s-tracking"></span></button>
-    <button data-t="build"><b>3. Từ khóa &amp; chiến dịch</b><span class="s">nhóm, phủ định, mẫu QC</span></button>
-    <button data-t="assets"><b>4. Tiện ích</b><span class="s">chú thích, link, gọi</span></button>
-    <button data-t="audit"><b>5. Soát cài đặt</b><span class="s">bẫy mặc định</span></button>
-    <button data-t="learning"><b>6. Giai đoạn học &amp; giá thầu</b><span class="s">khi nào được sửa</span></button>
-    <button data-t="plan"><b>7. Lịch 30 ngày</b><span class="s" id="s-plan"></span></button>
+    <button data-t="landing"><b>3. Trang đích</b><span class="s" id="s-landing">tốc độ, nút gọi, gclid</span></button>
+    <button data-t="build"><b>4. Từ khóa &amp; chiến dịch</b><span class="s">nhóm, phủ định, mẫu QC</span></button>
+    <button data-t="assets"><b>5. Tiện ích</b><span class="s">chú thích, link, gọi</span></button>
+    <button data-t="audit"><b>6. Soát cài đặt</b><span class="s">bẫy mặc định</span></button>
+    <button data-t="launch"><b>7. Kiểm tra &amp; bật</b><span class="s">soát lần cuối</span></button>
+    <button data-t="learning"><b>8. Giai đoạn học &amp; giá thầu</b><span class="s">khi nào được sửa</span></button>
+    <button data-t="plan"><b>9. Lịch 30 ngày</b><span class="s" id="s-plan"></span></button>
     <button data-t="policy"><b>Soát chính sách</b><span class="s">trước khi đăng</span></button>
   </div>
 
@@ -161,6 +166,9 @@
       <label>Tỉ lệ ra khách (% click thành liên hệ)<input name="cvr" inputmode="decimal" id="pfCvr"></label>
       <label>Giá mỗi click ước tính (₫)<input name="cpc" inputmode="numeric" id="pfCpc"></label>
       <label>Ngày bắt đầu chạy<input name="start" type="date"></label>
+      <div class="full" style="display:grid;gap:4px"><span class="small muted">Giờ chạy quảng cáo <span class="hint">— chỉ chạy lúc có người nghe máy / trả lời tin nhắn</span></span>
+        <div class="row"><select id="hFrom"></select> đến <select id="hTo"></select><div class="days" id="hDays"></div></div>
+        <div class="hint" id="hHint"></div></div>
       <div class="full row"><button class="primary" type="submit">Lưu &amp; tính lại</button><span class="hint">Để trống ô tỉ lệ / giá click → dùng số thật của tài khoản (nếu đã chạy) hoặc ước tính theo ngành.</span></div>
     </form>
     <div id="calc" style="margin-top:16px"></div>
@@ -174,6 +182,15 @@
       <b>Gửi thử 1 chuyển đổi</b>: bấm nút, mở website trên điện thoại, gửi form hoặc bấm nút gọi / Zalo. Trang này tự báo khi Ads Guard nhận được.
       <div class="row" style="margin-top:8px"><button class="primary" id="testBtn">Bắt đầu gửi thử</button><a id="testLink" target="_blank" rel="noopener" hidden>Mở website ↗</a><span id="testState" class="small"></span></div>
     </div>
+  </section>
+
+  <section class="tab card" id="t-landing" hidden>
+    <h2>Kiểm tra trang đích trước khi chạy</h2>
+    <p class="hint">Mở trang như khách bấm quảng cáo (kèm mã click Google thử) để xem: trang có lỗi không, có chậm không, chuyển hướng có làm mất mã click không, có nút gọi / form / Zalo, có mã theo dõi Ads Guard, tiêu đề có khớp dịch vụ.</p>
+    <label class="small muted">Link trang đích (mỗi dòng 1 link, tối đa 5 — để trống dùng Website ở bước 1)<textarea id="lpUrls" rows="3" placeholder="https://…"></textarea></label>
+    <div class="row" style="margin-top:8px"><button class="primary" id="lpBtn">Kiểm tra trang đích</button><span class="hint" id="lpAt"></span></div>
+    <div id="lp" style="margin-top:12px"></div>
+    <p class="hint">Muốn chấm sâu hơn (tốc độ PageSpeed, AI đề xuất sửa nội dung): <a href="#" data-href="/convert">Chuyển đổi website → Chấm trang đích</a>.</p>
   </section>
 
   <section class="tab card" id="t-build" hidden>
@@ -193,6 +210,12 @@
     <h2>Soát cài đặt chiến dịch — "bẫy mặc định" của Google</h2>
     <div class="row"><button id="auditBtn">Đọc lại từ Google Ads</button><span class="hint" id="auditAt"></span></div>
     <div id="audit" style="margin-top:10px"></div>
+  </section>
+
+  <section class="tab card" id="t-launch" hidden>
+    <h2>Kiểm tra lần cuối rồi bật chiến dịch</h2>
+    <p class="hint">Chỉ bật khi không còn mục đỏ. Sau khi bật, lịch 30 ngày tính từ hôm nay và trong 1–2 tuần đầu nên hạn chế sửa để Google học.</p>
+    <div id="launch"></div>
   </section>
 
   <section class="tab card" id="t-learning" hidden>
@@ -236,6 +259,7 @@ async function api(path, body) {
   if (!r.ok) throw new Error(r.status === 403 ? (j.error || 'Tài khoản của bạn không có quyền làm việc này') : (j.error || 'Lỗi ' + r.status));
   return j;
 }
+document.addEventListener('click', (e) => { const a = e.target.closest('a[data-href]'); if (a) { e.preventDefault(); location.href = B() + a.dataset.href; } });
 const busy = async (btn, fn) => { btn.disabled = true; try { return await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } };
 const ICON = { ok: '✅', warn: '⚠️', bad: '❌', todo: '⏳', wait: '⏳', manual: '📝', info: 'ℹ️' };
 const fixLink = (f) => !f ? '' : f === 'test' ? '<a href="#" data-go-test>Gửi thử ↓</a>' : f.startsWith('/') ? `<a href="${B()}${f}">Sửa ở đây →</a>` : `<span class="small muted">${esc(f)}</span>`;
@@ -248,6 +272,12 @@ function renderProfile() {
   $('#pfInd').innerHTML = '<option value="">— Chọn ngành —</option>' + Object.entries(O.industries).map(([k, v]) => `<option value="${k}" ${k === p.industry ? 'selected' : ''}>${esc(v)}</option>`).join('');
   for (const k of ['area', 'website', 'phone', 'price', 'profit', 'close', 'cvr', 'cpc', 'start']) f.elements[k].value = p[k] ?? '';
   f.elements.services.value = (p.services || []).join('\n');
+  const H = p.hours || { from: 0, to: 24, days: [0, 1, 2, 3, 4, 5, 6] }, opt = (a, b, v) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map((h) => `<option value="${h}" ${h === v ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+  $('#hFrom').innerHTML = opt(0, 23, H.from); $('#hTo').innerHTML = opt(1, 24, H.to);
+  $('#hDays').innerHTML = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d, i) => `<label><input type="checkbox" value="${i}" ${H.days.includes(i) ? 'checked' : ''}>${d}</label>`).join('');
+  const LH = O.leadHours;
+  $('#hHint').innerHTML = `Đang đặt: <b>${esc(O.schedule)}</b>` + (LH && LH.from != null ? ` · 90 ngày qua ${Math.round(LH.share * 100)}% khách liên hệ trong ${String(LH.from).padStart(2, '0')}:00–${String(LH.to).padStart(2, '0')}:00${LH.outsideNow > 0.05 ? ` <span style="color:var(--amber)">(giờ đang đặt bỏ lỡ ${Math.round(LH.outsideNow * 100)}% khách)</span>` : ''} <button type="button" class="sm" id="hUse">Dùng khung này</button>` : LH ? ` · cần ≥ 20 khách để gợi ý giờ theo số thật (đang có ${LH.n})` : '');
+  if (O.landing) $('#s-landing').textContent = O.landing.bad ? `${O.landing.bad}/${O.landing.total} trang lỗi` : 'đạt';
   const d = O.defaults[p.industry] || O.defaults['dich-vu'];
   $('#pfClose').placeholder = `mặc định ${(d.close * 100).toLocaleString('vi-VN')}%`; $('#pfCvr').placeholder = `mặc định ${(d.cvr * 100).toLocaleString('vi-VN')}%`; $('#pfCpc').placeholder = `mặc định ${nf.format(d.cpc)} ₫`;
   $('#modeTag').textContent = O.api ? 'Kết nối: Google Ads API' : 'Kết nối: Google Ads Script (một số bước làm tay)';
@@ -274,7 +304,10 @@ function renderCalc() {
 }
 $('#pf').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target, b = {};
   for (const k of ['industry', 'area', 'website', 'phone', 'price', 'profit', 'close', 'cvr', 'cpc', 'start', 'services']) b[k] = f.elements[k].value;
+  b.hours = { from: +$('#hFrom').value, to: +$('#hTo').value, days: [...document.querySelectorAll('#hDays input:checked')].map((i) => +i.value) };
   busy(f.querySelector('button'), async () => { O = await api('/api/setup/profile', b); renderProfile(); toast('Đã lưu hồ sơ'); }); });
+
+document.addEventListener('click', (e) => { if (e.target.id === 'hUse') { $('#hFrom').value = O.leadHours.from; $('#hTo').value = O.leadHours.to; toast('Đã chọn khung giờ — bấm "Lưu & tính lại"'); } });
 
 // ---------- 2. Đo lường ----------
 async function loadTracking() {
@@ -302,13 +335,27 @@ function renderBuild() {
       <details><summary>Mẫu quảng cáo (${gp.ad.headlines.length} tiêu đề, ${gp.ad.descriptions.length} mô tả) — bản nháp, sửa cho đúng thực tế</summary>
         <div class="ed" style="margin-top:8px">${gp.ad.headlines.map((h) => `<div class="line"><input data-h value="${esc(h)}" maxlength="30"></div>`).join('')}
         ${gp.ad.descriptions.map((d) => `<div class="line"><input data-d value="${esc(d)}" maxlength="90"></div>`).join('')}</div></details>
-      <div data-pol></div></div>`).join('')}
+      <div class="str" data-str></div><div data-pol></div></div>`).join('')}
     <div class="grp" style="margin-top:12px"><b>Từ phủ định ban đầu (${S.negatives.length})</b><textarea id="bNeg" rows="4">${esc(S.negatives.join(', '))}</textarea>
       <div class="hint">Người tìm các cụm này hầu như không phải khách mua (tìm việc, đồ miễn phí, tự học, chỉ tìm thông tin + riêng theo ngành).</div></div>
+    <p class="small">Lịch chạy: <b>${esc(S.schedule)}</b> <a href="#" data-tab="budget">đổi ở bước 1</a></p>
     <div class="row" style="margin-top:12px">${S.api ? '<button class="primary" id="createBtn">Tạo chiến dịch trên Google Ads (TẠM DỪNG)</button>' : ''}<button id="csvBtn">Tải file Google Ads Editor</button><button id="polAllBtn">Soát chính sách</button></div>
     <p class="hint">${S.api ? 'Chiến dịch được tạo ở trạng thái TẠM DỪNG với cài đặt chuẩn: chỉ Tìm kiếm, tắt Hiển thị & đối tác, vùng "Hiện diện", tiếng Việt, Tối đa hoá lượt click có giới hạn CPC. Xem lại trong Google Ads rồi bật.' : 'Google Ads Editor: Tài khoản → Nhập → Từ tệp… → chọn file vừa tải → Xem lại → Đăng.'}</p>`;
   showPol(S.issues);
+  S.groups.forEach((gp, gi) => showStrength(gi, gp.strength));
 }
+const STRC = { ok: 'var(--green)', warn: 'var(--amber)', bad: 'var(--red)' };
+function showStrength(gi, r) {
+  const el = document.querySelector(`#build .grp[data-g="${gi}"] [data-str]`); if (!el || !r) return;
+  el.innerHTML = `<span>Sức mạnh quảng cáo (ước tính):</span><span class="bar"><i style="width:${r.score}%;background:${STRC[r.level]}"></i></span><b style="color:${STRC[r.level]}">${esc(r.label)} · ${r.score}/100</b>
+    ${r.tips.length ? `<ul class="items" style="width:100%">${r.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`;
+}
+let strT = null;
+document.addEventListener('input', (e) => {
+  const g = e.target.closest('#build .grp[data-g]'); if (!g || !(e.target.matches('[data-h],[data-d]') || e.target.matches('[data-k]'))) return;
+  clearTimeout(strT); strT = setTimeout(() => { const gi = +g.dataset.g, c = collect().groups[gi];
+    api('/api/setup/strength', { ad: c.ad, keywords: c.keywords.filter((k) => k.on) }).then((r) => showStrength(gi, r)).catch(() => {}); }, 400);
+});
 function collect() {
   const groups = [...document.querySelectorAll('#build .grp[data-g]')].map((el) => { const gp = STRUCT.groups[+el.dataset.g];
     return { name: el.querySelector('[data-f=name]').value, final_url: el.querySelector('[data-f=url]').value,
@@ -327,7 +374,7 @@ $('#buildBtn').onclick = (e) => busy(e.target, async () => { STRUCT = await api(
 document.addEventListener('click', (e) => {
   if (e.target.id === 'polAllBtn') busy(e.target, async () => { const b = collect(); const r = await api('/api/setup/policy', { texts: b.groups.flatMap((g) => [...g.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...g.ad.descriptions.map((text) => ({ text, kind: 'description' }))]) });
     showPol(r.issues); toast(r.issues.length ? `${r.issues.filter((x) => x.level === 'bad').length} lỗi, ${r.issues.filter((x) => x.level === 'warn').length} cảnh báo` : 'Không thấy lỗi chính sách'); });
-  if (e.target.id === 'createBtn') { if (!confirm('Tạo chiến dịch mới trên Google Ads ở trạng thái TẠM DỪNG?')) return; busy(e.target, async () => { const r = await api('/api/setup/create', collect()); toast(r.message); loaded.plan = false; }); }
+  if (e.target.id === 'createBtn') { if (!confirm('Tạo chiến dịch mới trên Google Ads ở trạng thái TẠM DỪNG?')) return; busy(e.target, async () => { const r = await api('/api/setup/create', collect()); toast(r.message); loaded.plan = false; loaded.launch = false; }); }
   if (e.target.id === 'csvBtn') busy(e.target, async () => {
     const r = await fetch('/api/setup/editor.csv', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(collect()) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Lỗi ' + r.status);
@@ -345,7 +392,7 @@ async function loadAssets() {
       <h3 style="margin-top:10px">Số điện thoại</h3><input id="aPhone" value="${esc(D.phone || '')}" inputmode="tel"></div>
     <div><h3>Đường liên kết trang web (mỗi link 1 trang khác nhau)</h3>${D.sitelinks.map((s) => `<div class="grp" data-sl><input data-t value="${esc(s.text)}" maxlength="25" placeholder="Tên link"> <input data-u value="${esc(s.url)}" placeholder="https://…" style="width:100%">
       <div class="row"><input data-d1 value="${esc(s.d1)}" maxlength="35" placeholder="Mô tả dòng 1"><input data-d2 value="${esc(s.d2)}" maxlength="35" placeholder="Mô tả dòng 2"></div></div>`).join('')}</div></div>
-    ${O.api ? `<h3 style="margin-top:12px">Thêm vào chiến dịch</h3><div class="row">${camps.length ? camps.map((c) => `<label class="kw"><input type="checkbox" data-camp="${c.id}" checked> ${esc(c.name)}</label>`).join('') : '<span class="hint">Chưa đọc được chiến dịch — mở bước 5 bấm "Đọc lại từ Google Ads"</span>'}</div>
+    ${O.api ? `<h3 style="margin-top:12px">Thêm vào chiến dịch</h3><div class="row">${camps.length ? camps.map((c) => `<label class="kw"><input type="checkbox" data-camp="${c.id}" checked> ${esc(c.name)}</label>`).join('') : '<span class="hint">Chưa đọc được chiến dịch — mở bước 6 bấm "Đọc lại từ Google Ads"</span>'}</div>
       <div class="row" style="margin-top:8px"><button class="primary" id="assetBtn" ${camps.length ? '' : 'disabled'}>Thêm tiện ích lên Google Ads</button></div>`
       : '<div class="note">Tài khoản chạy bằng Script: vào Google Ads → Quảng cáo → Thành phần → dấu + → chọn loại tiện ích, dán nội dung ở trên.</div>'}`;
 }
@@ -377,6 +424,53 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-tab]'); if (t) { e.preventDefault(); tab(t.dataset.tab); }
 });
 document.addEventListener('change', (e) => { const t = e.target.closest('[data-tick]'); if (t) api('/api/setup/audit/tick', { key: t.dataset.tick, done: t.checked }).then((a) => { AUD = a; }).catch((er) => toast(er.message)); });
+
+// ---------- 3. Trang đích ----------
+const LVL = { bad: '❌', warn: '⚠️', info: 'ℹ️', ok: '✅' };
+function renderLanding(L) {
+  $('#lpAt').textContent = L.at ? 'Kiểm tra lúc ' + new Date(L.at).toLocaleString('vi-VN') : '';
+  $('#lp').innerHTML = (L.pages || []).map((x) => `<div class="lp"><div class="row" style="justify-content:space-between"><div class="u">${x.ok ? '✅' : '❌'} ${esc(x.url)}</div>
+      <div class="row small">${x.ms != null ? `<span class="muted">${(x.ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giây</span>` : ''}<span class="qs ${x.score >= 75 ? 'q-hi' : x.score >= 50 ? 'q-mid' : 'q-lo'}">${x.score}</span></div></div>
+      ${x.final && x.final !== x.url ? `<div class="small muted">→ tới ${esc(x.final)}</div>` : ''}
+      ${x.facts ? `<div class="small muted">${x.facts.h1 ? `Tiêu đề: "${esc(x.facts.h1)}" · ` : ''}${x.facts.tel} nút gọi · ${x.facts.forms} form${x.facts.zalo ? ' · Zalo' : ''}</div>` : ''}
+      ${x.items.map((i) => `<div class="chk"><div class="ic">${LVL[i.level]}</div><div><div class="t">${esc(i.title)}</div>${i.how ? `<div class="d">${esc(i.how)}</div>` : ''}</div><div></div></div>`).join('')}</div>`).join('');
+  if (L.pages?.length) { const bad = L.pages.filter((x) => !x.ok).length; $('#s-landing').textContent = bad ? `${bad}/${L.pages.length} trang lỗi` : 'đạt'; }
+}
+async function loadLanding() { const L = await api('/api/setup/landing'); if (!$('#lpUrls').value) $('#lpUrls').value = (L.pages?.length ? L.pages.map((x) => x.url) : [O.profile.website]).filter(Boolean).join('\n'); renderLanding(L); }
+$('#lpBtn').onclick = (e) => busy(e.target, async () => { const L = await api('/api/setup/landing', { urls: $('#lpUrls').value.split('\n').map((x) => x.trim()).filter(Boolean) }); renderLanding(L); loaded.plan = false; loaded.launch = false;
+  toast(L.pages.every((x) => x.ok) ? 'Trang đích đạt' : `${L.pages.filter((x) => !x.ok).length} trang còn lỗi đỏ`); });
+
+// ---------- 7. Kiểm tra & bật ----------
+let LCH = null;
+async function loadLaunch() {
+  const L = await api('/api/setup/launch');
+  if (L.mode === 'manual') {
+    $('#launch').innerHTML = `<div class="note">Tài khoản chạy bằng Script: tự kiểm tra các mục dưới trong Google Ads rồi bật chiến dịch (Chiến dịch → chấm tròn trạng thái → Bật).</div>
+      ${L.manual.map((m, i) => `<label class="chk"><div class="ic"><input type="checkbox" data-lm="${i}"></div><div><div class="t">${esc(m)}</div></div><div></div></label>`).join('')}
+      <p class="hint">Bật xong, đánh dấu "Kiểm tra lần cuối rồi bật chiến dịch" ở <a href="#" data-tab="plan">Lịch 30 ngày</a> và đặt ngày bắt đầu ở bước 1.</p>`;
+    return;
+  }
+  if (!L.campaigns.length) { $('#launch').innerHTML = '<p class="empty">Không có chiến dịch Tìm kiếm nào đang tạm dừng. Tạo chiến dịch ở <a href="#" data-tab="build">bước 4</a>.</p>'; return; }
+  $('#launch').innerHTML = `<div class="row"><select id="lcSel">${L.campaigns.map((c) => `<option value="${c.id}">${esc(c.name)}${c.fromSetup ? ' (tạo ở đây)' : ''}</option>`).join('')}</select><button id="lcBtn">Kiểm tra</button></div><div id="lcOut" style="margin-top:12px"></div>`;
+  $('#lcBtn').click();
+}
+const LFIX = { tracking: 'Sửa đo lường →', landing: 'Kiểm tra trang đích →', build: 'Xem →', assets: 'Thêm tiện ích →' };
+function renderLaunch() {
+  const R = LCH, c = R.campaign;
+  $('#lcOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Ngân sách / ngày</div><div class="v">${money(c.budget)}</div></div><div class="kpi"><div class="l">Nhóm · từ khóa · quảng cáo</div><div class="v">${c.groups} · ${c.keywords} · ${c.ads}</div></div>
+      <div class="kpi"><div class="l">Kết quả</div><div class="v" style="color:${R.ready ? 'var(--green)' : 'var(--red)'}">${R.ready ? 'Sẵn sàng bật' : `${R.bad} lỗi cần sửa`}</div></div></div>
+    ${R.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.level] || LVL[x.level] || '•'}</div><div><div class="t">${esc(x.title)}</div>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
+      <div>${x.fix?.startsWith('fix:') ? `<button class="sm" data-lfix="${x.fix.slice(4)}">${FIXN[x.fix.slice(4)]}</button>` : x.fix ? `<a href="#" data-tab="${x.fix}">${LFIX[x.fix] || 'Sửa →'}</a>` : ''}</div></div>`).join('')}
+    ${R.warnings?.length ? `<p class="hint">Không đọc được: ${esc(R.warnings.join(' · '))}</p>` : ''}
+    <div class="row" style="margin-top:12px">${c.status === 'ENABLED' ? '<span class="badge b-green">Đang chạy</span>' : `<button class="ok" id="lcGo" ${R.ready ? '' : 'disabled'}>Bật chiến dịch</button>`}<button id="lcRe">Kiểm tra lại</button></div>`;
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'lcBtn' || e.target.id === 'lcRe') busy(e.target, async () => { LCH = await api('/api/setup/launch/check?campaign=' + encodeURIComponent($('#lcSel').value)); renderLaunch(); });
+  if (e.target.id === 'lcGo') { if (!confirm(`Bật chiến dịch "${LCH.campaign.name}" trên Google Ads? Quảng cáo sẽ bắt đầu tiêu tiền.`)) return;
+    busy(e.target, async () => { const r = await api('/api/setup/launch', { campaign: LCH.campaign.id }); LCH = r.check; renderLaunch(); toast(r.message); loaded.plan = false; O = await api('/api/setup'); renderProfile(); }); }
+  const f = e.target.closest('[data-lfix]'); if (f) { if (!confirm(`${FIXN[f.dataset.lfix]} cho chiến dịch này trên Google Ads?`)) return;
+    busy(f, async () => { const r = await api('/api/setup/audit/fix', { campaign: LCH.campaign.id, kind: f.dataset.lfix }); toast(r.message); $('#lcRe').click(); }); }
+});
 
 // ---------- 6. Giai đoạn học & giá thầu ----------
 async function loadLearning() {
@@ -420,7 +514,7 @@ function tab(t) {
   if (!document.getElementById('t-' + t)) t = 'budget';
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.id !== 't-' + t; });
-  const L = { tracking: loadTracking, assets: loadAssets, audit: loadAudit, learning: loadLearning, plan: loadPlan };
+  const L = { tracking: loadTracking, landing: loadLanding, assets: loadAssets, audit: loadAudit, launch: loadLaunch, learning: loadLearning, plan: loadPlan };
   if (!loaded[t] && L[t]) { loaded[t] = true; L[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
   history.replaceState(null, '', '#' + t);
   const ab = document.querySelector('#tabs button.active'); if (ab && innerWidth < 700) ab.scrollIntoView({ block: 'nearest', inline: 'center' });

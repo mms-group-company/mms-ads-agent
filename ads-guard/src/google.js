@@ -1190,6 +1190,8 @@ export async function createSearchCampaign(p) {
   const camp = R('campaigns', -2);
   for (const g of (p.geo?.length ? p.geo : ['geoTargetConstants/2704'])) ops.push({ campaignCriterionOperation: { create: { campaign: camp, location: { geoTargetConstant: g } } } });
   ops.push({ campaignCriterionOperation: { create: { campaign: camp, language: { languageConstant: 'languageConstants/1040' } } } });
+  // Lịch chạy (giờ có người nghe máy) — không có thì chạy cả ngày
+  for (const x of p.schedule || []) ops.push({ campaignCriterionOperation: { create: { campaign: camp, adSchedule: { dayOfWeek: x.day, startHour: x.from, startMinute: 'ZERO', endHour: x.to, endMinute: 'ZERO' } } } });
   for (const w of p.negatives || []) ops.push({ campaignCriterionOperation: { create: { campaign: camp, negative: true, keyword: { text: w, matchType: 'PHRASE' } } } });
   p.groups.forEach((g, i) => {
     const ag = R('adGroups', -10 - i);
@@ -1224,4 +1226,43 @@ export async function addCampaignAssets(campaignIds, a) {
     }
   }
   return { ok: true, added: n, snippet: snippetNote };
+}
+
+// Chiến dịch Tìm kiếm đang TẠM DỪNG (để kiểm tra trước khi bật)
+export async function listPausedSearch() {
+  return (await adsQuery(`SELECT campaign.id, campaign.name, campaign_budget.amount_micros FROM campaign
+    WHERE campaign.status = 'PAUSED' AND campaign.advertising_channel_type = 'SEARCH' ORDER BY campaign.id DESC LIMIT 50`))
+    .filter((r) => inScope(r.campaign.id)).map((r) => ({ id: String(r.campaign.id), name: r.campaign.name, budget: micros(r.campaignBudget?.amountMicros) }));
+}
+
+// Đọc đủ thông tin 1 chiến dịch để kiểm tra trước khi bật: mạng, vùng, ngôn ngữ, lịch, phủ định, nhóm, từ khóa, quảng cáo (duyệt / sức mạnh), tiện ích
+export async function fetchLaunchCheck(campaignId) {
+  const id = Number(campaignId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Chiến dịch không hợp lệ');
+  const [r] = await adsQuery(`SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign.bidding_strategy_type,
+      campaign.network_settings.target_search_network, campaign.network_settings.target_content_network,
+      campaign.geo_target_type_setting.positive_geo_target_type, campaign_budget.amount_micros FROM campaign WHERE campaign.id = ${id}`);
+  if (!r || !inScope(r.campaign.id)) throw new Error('Không tìm thấy chiến dịch');
+  const c = r.campaign, n = c.networkSettings || {}, warn = [];
+  const out = { id: String(c.id), name: c.name, status: c.status, type: c.advertisingChannelType || '', bidding: c.biddingStrategyType || '', budget: micros(r.campaignBudget?.amountMicros),
+    partners: !!n.targetSearchNetwork, display: !!n.targetContentNetwork, geoType: c.geoTargetTypeSetting?.positiveGeoTargetType || '',
+    crit: { LOCATION: 0, PROXIMITY: 0, LANGUAGE: 0, AD_SCHEDULE: 0, NEGATIVE: 0 }, groups: [], assets: {}, accountAssets: {}, warnings: warn };
+  const opt = async (what, fn) => { try { await fn(); } catch (e) { warn.push(`${what}: ${e.message}`.slice(0, 200)); } };
+  await opt('Vùng / ngôn ngữ / lịch', async () => { for (const x of await adsQuery(`SELECT campaign_criterion.type, campaign_criterion.negative FROM campaign_criterion WHERE campaign.id = ${id}`)) {
+    const k = x.campaignCriterion?.type; if (!k) continue; if (x.campaignCriterion.negative) { if (k === 'KEYWORD') out.crit.NEGATIVE++; } else out.crit[k] = (out.crit[k] || 0) + 1; } });
+  const by = new Map();
+  await opt('Nhóm quảng cáo', async () => { for (const x of await adsQuery(`SELECT ad_group.id, ad_group.name, ad_group.status FROM ad_group WHERE campaign.id = ${id} AND ad_group.status != 'REMOVED'`)) {
+    const gp = { id: String(x.adGroup.id), name: x.adGroup.name, status: x.adGroup.status, keywords: 0, ads: [] }; by.set(gp.id, gp); out.groups.push(gp); } });
+  await opt('Từ khóa', async () => { for (const x of await adsQuery(`SELECT ad_group.id, ad_group_criterion.criterion_id FROM ad_group_criterion WHERE campaign.id = ${id}
+      AND ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.negative = FALSE AND ad_group_criterion.status != 'REMOVED'`)) { const gp = by.get(String(x.adGroup.id)); if (gp) gp.keywords++; } });
+  await opt('Quảng cáo', async () => { for (const x of await adsQuery(`SELECT ad_group.id, ad_group_ad.ad.id, ad_group_ad.status, ad_group_ad.ad_strength, ad_group_ad.ad.final_urls,
+      ad_group_ad.policy_summary.approval_status, ad_group_ad.policy_summary.review_status, ad_group_ad.policy_summary.policy_topic_entries FROM ad_group_ad WHERE campaign.id = ${id} AND ad_group_ad.status != 'REMOVED'`)) {
+    const gp = by.get(String(x.adGroup.id)), a = x.adGroupAd || {}, ps = a.policySummary || {};
+    if (gp) gp.ads.push({ id: String(a.ad?.id || ''), status: a.status, strength: a.adStrength || '', approval: ps.approvalStatus || '', review: ps.reviewStatus || '',
+      topics: (ps.policyTopicEntries || []).map((t) => t.topic).filter(Boolean).slice(0, 5), url: (a.ad?.finalUrls || [])[0] || '' }); } });
+  await opt('Tiện ích', async () => {
+    for (const x of await adsQuery(`SELECT campaign_asset.field_type FROM campaign_asset WHERE campaign.id = ${id} AND campaign_asset.status = 'ENABLED'`)) { const f = x.campaignAsset?.fieldType; if (f) out.assets[f] = (out.assets[f] || 0) + 1; }
+    for (const x of await adsQuery("SELECT customer_asset.field_type FROM customer_asset WHERE customer_asset.status = 'ENABLED'")) { const f = x.customerAsset?.fieldType; if (f) out.accountAssets[f] = (out.accountAssets[f] || 0) + 1; }
+  });
+  return out;
 }

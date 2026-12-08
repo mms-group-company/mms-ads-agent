@@ -222,5 +222,132 @@ test('10. Trang /setup + API + phân quyền (sale chỉ xem, không sửa / t�
   const j = await (await fetch(base + '/mcp/' + key, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'setup_status', arguments: {} } }) })).json();
   const s = j.result.structuredContent;
-  assert.equal(s.max_cpa, 900000); assert.equal(s.budgets.length, 3); assert.ok(s.tracking.length >= 4); assert.equal(s.plan.total, 15);
+  assert.equal(s.max_cpa, 900000); assert.equal(s.budgets.length, 3); assert.ok(s.tracking.length >= 4); assert.equal(s.plan.total, 17);
+});
+
+// ---------- Đợt 2: lịch chạy, chấm điểm quảng cáo, kiểm tra trang đích, kiểm tra lần cuối + bật ----------
+const { adStrength, scheduleOf, scheduleText, draftAd } = await import('../src/setup.js');
+
+test('11. Lịch chạy: lưu giờ, kiểm tra hợp lệ, đưa vào chiến dịch + file Editor; gợi ý theo giờ ra khách thật', async () => {
+  const db = openDb(':memory:'), api = fakeApi(), S = makeSetup({ db, settings: mkSettings(), api, isApi: () => true });
+  S.saveProfile(PROFILE);
+  assert.throws(() => S.saveProfile({ hours: { from: 20, to: 8, days: [0] } }), /Giờ chạy/);
+  assert.throws(() => S.saveProfile({ hours: { from: 8, to: 20, days: [] } }), /ít nhất 1 ngày/);
+  assert.equal(S.saveProfile({ hours: { from: 0, to: 24, days: [0, 1, 2, 3, 4, 5, 6] } }).hours, null, 'cả tuần 0–24 = chạy cả ngày');
+  S.saveProfile({ hours: { from: 7, to: 21, days: [5, 0, 1, 2, 3, 4, 9] } });
+  assert.deepEqual(S.profile().hours, { from: 7, to: 21, days: [0, 1, 2, 3, 4, 5] });
+  assert.equal(scheduleText(S.profile().hours), '07:00–21:00, T2–T7');
+  assert.equal(scheduleOf(S.profile().hours).length, 6); assert.deepEqual(scheduleOf(S.profile().hours)[0], { day: 'MONDAY', from: 7, to: 21 });
+  const st = await S.structure({ useIdeas: false });
+  assert.equal(st.schedule, '07:00–21:00, T2–T7'); assert.ok(st.groups[0].strength.score > 0);
+  await S.createCampaign({ ...st, name: 'Test lịch' });
+  const sent = api.calls.find((c) => c[0] === 'create')[1];
+  assert.equal(sent.schedule.length, 6); assert.equal(sent.schedule[5].day, 'SATURDAY');
+  const csv = S.csv({ ...st, name: 'Test lịch' });
+  assert.match(csv, /Ad Schedule/); assert.match(csv, /\(Monday\[07:00-21:00\]\);\(Tuesday/); assert.doesNotMatch(csv, /Sunday/);
+  // gợi ý giờ: 30 khách, đa số 8–17 giờ VN
+  const base = Date.parse('2026-12-01T00:00:00Z'), ins = db.prepare("INSERT INTO leads (created_at, quality) VALUES (?, 'ok')");
+  for (let i = 0; i < 30; i++) ins.run(base + (1 + (i % 9)) * 3600_000 - DAY * (1 + (i % 5)));
+  const S3 = makeSetup({ db, settings: mkSettings(), api, isApi: () => true, now: () => base + 3 * DAY });
+  const LH = S3.leadHours();
+  assert.equal(LH.n, 30); assert.ok(LH.from >= 8 && LH.to <= 17 && LH.share >= 0.9, JSON.stringify(LH));
+});
+
+test('12. Chấm điểm mẫu quảng cáo: số tiêu đề, từ khóa trong tiêu đề, tiêu đề trùng ý, đa dạng thông điệp', () => {
+  const good = adStrength(draftAd('niềng răng', 'Hà Nội'), ['niềng răng', 'giá niềng răng']);
+  assert.ok(good.score >= 85 && good.label === 'Rất tốt', JSON.stringify(good));
+  const bad = adStrength({ headlines: ['Niềng răng giá rẻ', 'Niềng răng giá rẻ!', 'Nha khoa'], descriptions: ['Mô tả'] }, [{ text: 'trồng răng implant' }]);
+  assert.equal(bad.label, 'Kém'); assert.equal(bad.withKeyword, 0);
+  const t = bad.tips.join(' | ');
+  assert.match(t, /3\/15/); assert.match(t, /1\/4/); assert.match(t, /trồng răng implant/); assert.match(t, /quá giống nhau/); assert.match(t, /kêu gọi hành động/);
+});
+
+function fakeFetch(map) {
+  const calls = [];
+  const f = async (url) => { calls.push(url); const u = new URL(url), k = u.origin + u.pathname, r = map[k];
+    if (!r) throw Object.assign(new Error('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+    if (r.redirect) return { status: 301, headers: new Headers({ location: typeof r.redirect === 'function' ? r.redirect(u) : r.redirect }), body: { cancel: async () => {} } };
+    return { status: r.status || 200, headers: new Headers(), text: async () => r.html, body: { cancel: async () => {} } }; };
+  f.calls = calls; return f;
+}
+const GOOD_HTML = `<html><head><title>Niềng răng Hà Nội</title><meta name="viewport" content="width=device-width"><script src="https://ads.mmsgroup.vn/t.js?k=1"></script>
+  <script src="https://www.googletagmanager.com/gtag/js?id=AW-1"></script></head><body><h1>Niềng răng uy tín</h1><a href="tel:0901234567">Gọi</a>
+  <form><input name="name"><input name="phone"></form><p>Khách hàng đánh giá, bảo hành, cam kết, kinh nghiệm 10 năm</p></body></html>`;
+
+test('13. Kiểm tra trang đích: lỗi, chuyển hướng làm mất gclid, thiếu viewport / mã theo dõi, chặn địa chỉ nội bộ', async () => {
+  const db = openDb(':memory:');
+  const f = fakeFetch({
+    'https://nhakhoa.vn/': { html: GOOD_HTML },
+    'https://nhakhoa.vn/cu': { redirect: 'https://nhakhoa.vn/moi' },   // mất ?gclid
+    'https://nhakhoa.vn/moi': { html: '<html><head><title>Trang</title></head><body>Xin chào</body></html>' },
+    'https://nhakhoa.vn/giu': { redirect: (u) => 'https://nhakhoa.vn/' + u.search },
+    'https://nhakhoa.vn/hong': { status: 404, html: '' },
+  });
+  const S = makeSetup({ db, settings: mkSettings(), api: fakeApi(), isApi: () => true, fetchImpl: f });
+  S.saveProfile({ ...PROFILE, website: 'https://nhakhoa.vn/' });
+  const r = await S.landing({ urls: ['https://nhakhoa.vn/cu', 'https://nhakhoa.vn/giu', 'https://nhakhoa.vn/hong', 'http://127.0.0.1/admin'] });
+  const by = (u) => r.pages.find((x) => x.url === u);
+  assert.equal(r.pages.length, 5);
+  const ok = by('https://nhakhoa.vn/');
+  assert.ok(ok.ok, JSON.stringify(ok.items)); assert.ok(ok.items.some((x) => /Ads Guard/.test(x.title) && x.level === 'ok')); assert.ok(f.calls[0].includes('gclid='), 'gửi kèm gclid thử');
+  const cu = by('https://nhakhoa.vn/cu');
+  assert.ok(!cu.ok); const t = cu.items.map((x) => x.level + ':' + x.title).join(' | ');
+  assert.match(t, /bad:Trang chuyển hướng làm MẤT mã click/); assert.match(t, /bad:.*viewport/); assert.match(t, /bad:Chưa thấy mã theo dõi Ads Guard/);
+  assert.ok(by('https://nhakhoa.vn/giu').ok, 'chuyển hướng giữ ?gclid → không lỗi');
+  assert.ok(by('https://nhakhoa.vn/giu').items.some((x) => x.level === 'info' && /chuyển hướng 1 lần/.test(x.title)));
+  assert.match(by('https://nhakhoa.vn/hong').items[0].title, /lỗi 404/);
+  assert.match(by('http://127.0.0.1/admin').items[0].title, /không phải địa chỉ công khai/);
+  assert.ok(!f.calls.some((u) => u.includes('127.0.0.1')), 'không gọi vào mạng nội bộ');
+  assert.ok(!S.plan().items.find((x) => x.key === 'landing').done);
+  const r2 = await S.landing({ urls: [] });
+  assert.equal(r2.pages.length, 1); assert.ok(S.plan().items.find((x) => x.key === 'landing').done, 'trang đạt → xong việc "Kiểm tra trang đích"');
+  assert.equal(S.lastLanding().pages.length, 1);
+});
+
+test('14. Kiểm tra lần cuối + bật chiến dịch: chặn khi còn lỗi đỏ, bật qua API, lịch 30 ngày tính từ hôm bật', async () => {
+  const db = openDb(':memory:'), api = fakeApi(), settings = mkSettings();
+  let camp = { id: '999', name: 'Tìm kiếm mới', status: 'PAUSED', type: 'SEARCH', bidding: 'TARGET_SPEND', budget: 300000, partners: false, display: true, geoType: 'PRESENCE',
+    crit: { LOCATION: 1, LANGUAGE: 1, AD_SCHEDULE: 6, NEGATIVE: 30, PROXIMITY: 0 }, assets: { SITELINK: 4, CALLOUT: 4, STRUCTURED_SNIPPET: 1, CALL: 1 }, accountAssets: {}, warnings: [],
+    groups: [{ id: '1', name: 'Niềng răng', status: 'ENABLED', keywords: 9, ads: [{ id: 'a', status: 'ENABLED', strength: 'GOOD', approval: 'DISAPPROVED', review: 'REVIEWED', topics: ['HEALTHCARE_AND_MEDICINES'], url: 'https://nhakhoa.vn/' }] },
+      { id: '2', name: 'Implant', status: 'ENABLED', keywords: 0, ads: [] }] };
+  Object.assign(api, { listPausedSearch: async () => [{ id: '999', name: 'Tìm kiếm mới', budget: 300000 }, { id: '5', name: 'Cũ', budget: 1 }], fetchLaunchCheck: async () => structuredClone(camp),
+    setCampaignStatus: async (id, st) => { api.calls.push(['status', id, st]); return { ok: true }; } });
+  const T0 = Date.parse('2026-12-08T03:00:00Z');
+  const S = makeSetup({ db, settings, api, isApi: () => true, now: () => T0, fetchImpl: fakeFetch({ 'https://nhakhoa.vn/': { html: GOOD_HTML } }) });
+  S.saveProfile({ ...PROFILE, website: 'https://nhakhoa.vn/', start: '2026-10-01' });
+  db.prepare("INSERT INTO sessions (id, ip, started_at) VALUES ('s1', '1.1.1.1', ?)").run(T0 - DAY);
+  db.prepare("INSERT INTO conversions (session_id, ip, name, created_at) VALUES ('s1', '1.1.1.1', 'form_submit', ?)").run(T0 - DAY);
+  await S.createCampaign({ ...(await S.structure({ useIdeas: false })), name: 'Tìm kiếm mới' });
+  const L = await S.launchList();
+  assert.equal(L.campaigns[0].id, '999'); assert.ok(L.campaigns[0].fromSetup);
+  let R = await S.launchCheck('999');
+  const lv = (k) => R.items.find((x) => x.key === k)?.level;
+  assert.equal(lv('display'), 'bad'); assert.equal(lv('keywords'), 'bad'); assert.equal(lv('ads'), 'bad'); assert.equal(lv('approval'), 'bad'); assert.equal(lv('landing'), 'warn'); assert.equal(lv('billing'), 'manual');
+  assert.match(R.items.find((x) => x.key === 'approval').detail, /Y tế/);
+  assert.ok(!R.ready); await assert.rejects(S.launch('999'), /lỗi đỏ/);
+  assert.ok(!api.calls.some((c) => c[0] === 'status'));
+  // sửa xong: tắt Hiển thị, thêm từ khóa + quảng cáo, quảng cáo đang chờ duyệt
+  camp.display = false; camp.groups[0].ads[0].approval = 'UNKNOWN'; camp.groups[0].ads[0].review = 'REVIEW_IN_PROGRESS';
+  camp.groups[1] = { ...camp.groups[1], keywords: 5, ads: [{ id: 'b', status: 'ENABLED', strength: 'POOR', approval: 'UNKNOWN', review: 'REVIEW_IN_PROGRESS', topics: [], url: 'https://nhakhoa.vn/' }] };
+  await S.landing({});
+  R = await S.launchCheck('999');
+  assert.equal(R.bad, 0, JSON.stringify(R.items.filter((x) => x.level === 'bad'))); assert.equal(lv('approval'), 'wait'); assert.equal(lv('landing'), 'ok'); assert.equal(lv('strength'), 'info');
+  const out = await S.launch('999');
+  assert.deepEqual(api.calls.at(-1), ['status', '999', 'ENABLED']); assert.match(out.message, /Đã bật/);
+  assert.equal(S.profile().start, '2026-12-08', 'lịch 30 ngày tính từ ngày bật');
+  assert.ok(S.plan().items.find((x) => x.key === 'launch').done);
+  // tài khoản Script: chỉ danh sách tự kiểm tra
+  const S2 = makeSetup({ db: openDb(':memory:'), settings: mkSettings(), api, isApi: () => false });
+  const M = await S2.launchList(); assert.equal(M.mode, 'manual'); assert.ok(M.manual.length >= 4);
+  await assert.rejects(S2.launchCheck('999'), /Script/);
+});
+
+test('15. API đợt 2: chấm điểm / kiểm tra trang đích cho người xem; bật chiến dịch cần quyền sửa', async () => {
+  const st = await (await fetch(base + '/api/setup/strength', { method: 'POST', headers: { cookie: sale, 'content-type': 'application/json' }, body: JSON.stringify({ ad: { headlines: ['A'], descriptions: [] }, keywords: [] }) })).json();
+  assert.equal(st.label, 'Kém');
+  assert.equal((await fetch(base + '/api/setup/launch', { method: 'POST', headers: { cookie: sale, 'content-type': 'application/json' }, body: JSON.stringify({ campaign: '1' }) })).status, 403);
+  const own = await fetch(base + '/api/setup/launch', { method: 'POST', headers: { cookie: owner, 'content-type': 'application/json' }, body: JSON.stringify({ campaign: '1' }) });
+  assert.equal(own.status, 400); assert.match((await own.json()).error, /Google Ads API/);
+  assert.equal((await (await fetch(base + '/api/setup/landing', { headers: { cookie: sale } })).json()).pages.length, 0);
+  assert.equal(permFor('POST', '/api/setup/launch'), 'ads.edit'); assert.equal(permFor('POST', '/api/setup/landing'), 'optimize.view');
 });

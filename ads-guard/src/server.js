@@ -680,6 +680,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/learning') return json(res, 200, su.learning());
             if (p === '/bidding') return json(res, 200, su.bidding());
             if (p === '/plan') return json(res, 200, su.plan());
+            if (p === '/landing') return json(res, 200, su.lastLanding() || { pages: [] });
+            if (p === '/launch') return json(res, 200, await su.launchList());
+            if (p === '/launch/check') return json(res, 200, await su.launchCheck(url.searchParams.get('campaign') || ''));
           } else if (req.method === 'POST') {
             if (p === '/profile') { su.saveProfile(await b()); return json(res, 200, su.overview()); }
             if (p === '/test') return json(res, 200, su.startTest());
@@ -691,6 +694,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/create') return json(res, 200, await su.createCampaign(await b()));
             if (p === '/editor.csv') { const csv = su.csv(await b()); res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="chien-dich-google-ads-editor.csv"' }); return res.end(csv); }
             if (p === '/policy') return json(res, 200, { issues: su.policyCheck((await b()).texts || []) });
+            if (p === '/strength') return json(res, 200, su.strength(await b()));
+            if (p === '/landing') return json(res, 200, await su.landing(await b()));
+            if (p === '/launch') { const x = await b(); return json(res, 200, await su.launch(String(x.campaign || ''), { force: !!x.force })); }
             if (p === '/plan/done') { const x = await b(); return json(res, 200, su.setDone(String(x.key || ''), !!x.done)); }
             if (p === '/plan/restart') return json(res, 200, su.restart());
             if (p === '/plan/remind') { const x = await b(); return json(res, 200, x.test ? await su.remind({ force: true }) : su.setRemind(!!x.on)); }

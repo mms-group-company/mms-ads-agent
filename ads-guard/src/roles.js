@@ -64,7 +64,7 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/biz/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/protect' || p.startsWith('/api/protect/')) return GET ? (p === '/api/protect/refund.csv' || p === '/api/protect/retract.csv' || p === '/api/protect/channel-ips.csv' ? 'ads.edit' : 'dashboard.view') : 'ads.edit';
   if (p === '/api/kpi' || p === '/api/kpi.csv' || p.startsWith('/api/kpi/')) return GET ? 'dashboard.view' : 'ads.edit';
-  if (p === '/api/setup/policy' || p === '/api/setup/editor.csv' || p === '/api/setup/structure') return 'optimize.view';
+  if (p === '/api/setup/policy' || p === '/api/setup/editor.csv' || p === '/api/setup/structure' || p === '/api/setup/strength' || p === '/api/setup/landing') return 'optimize.view';
   if (p === '/api/setup' || p.startsWith('/api/setup/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/adsplus/settings') return 'settings';
   if (p === '/api/adsplus' || p.startsWith('/api/adsplus/')) return GET ? 'optimize.view' : 'ads.edit';
@@ -104,7 +104,7 @@ export function homePage(u) {
 const ACTIONS = [
   [/^\/api\/leads\/\d+$/, 'Cập nhật lead'], [/^\/api\/leads$/, 'Thêm lead'],
   [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
-  [/^\/api\/setup\/create$/, 'Tạo chiến dịch mới (tạm dừng)'], [/^\/api\/setup\/assets$/, 'Thêm tiện ích quảng cáo'], [/^\/api\/setup\/audit\/fix$/, 'Sửa cài đặt chiến dịch'], [/^\/api\/setup\/profile$/, 'Sửa hồ sơ dựng chiến dịch'],
+  [/^\/api\/setup\/create$/, 'Tạo chiến dịch mới (tạm dừng)'], [/^\/api\/setup\/launch$/, 'Bật chiến dịch mới'], [/^\/api\/setup\/assets$/, 'Thêm tiện ích quảng cáo'], [/^\/api\/setup\/audit\/fix$/, 'Sửa cài đặt chiến dịch'], [/^\/api\/setup\/profile$/, 'Sửa hồ sơ dựng chiến dịch'],
   [/^\/api\/adsplus\/settings$/, 'Cài đặt Ads nâng cao (EC for Leads, Customer Match)'], [/^\/api\/adsplus\/negatives/, 'Sửa danh sách phủ định chung'], [/^\/api\/adsplus\/ideas\/add$/, 'Thêm từ khóa từ Keyword Planner'],
   [/^\/api\/adsplus\/assets\/\d+\/rewrite$/, 'AI viết lại tiêu đề / mô tả yếu'], [/^\/api\/adsplus\/cm$/, 'Gửi danh sách khách đã mua (Customer Match)'], [/^\/api\/adsplus\/kw-tracking$/, 'Gắn / gỡ từ khóa trong link quảng cáo'], [/^\/api\/adsplus\/recs\/apply$/, 'Áp dụng gợi ý của Google'], [/^\/api\/adsplus\/recs\/dismiss$/, 'Bỏ qua gợi ý của Google'], [/^\/api\/adsplus\/experiments\/\d+\/promote$/, 'Áp dụng bản thử nghiệm vào chiến dịch'], [/^\/api\/adsplus\/experiments\/\d+\/end$/, 'Kết thúc thử nghiệm chiến dịch'], [/^\/api\/adsplus\/experiments$/, 'Tạo thử nghiệm chiến dịch'], [/^\/api\/adsplus\//, 'Ads nâng cao'],
   [/^\/api\/settings\/campaigns$/, 'Chọn chiến dịch thuộc dự án'], [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],

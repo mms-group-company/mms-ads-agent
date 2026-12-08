@@ -94,7 +94,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       keywordHistory: (k) => (enabled.ads ? fetchKeywordHistory(k) : null) });
     const channels = makeChannels({ db, settings, webFetch: webFetch || ((...a) => fetch(...a)) });
     const privacy = makePrivacy({ db, settings });
-    const kpi = makeKpi({ db, settings, business, channels, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '' });
+    const kpi = makeKpi({ db, settings, business, channels, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '', ...(webFetch ? { fetchImpl: webFetch } : {}) });
     // Chất lượng lead theo từ khóa + đo lường nâng cao → góp vào trang Cơ hội
     insights.addSource((R) => channels.leadQuality(R, { margin: business.cfg().margin }).items.filter((x) => x.action !== 'keep').slice(0, 6).map((x) => ({
       key: `lq|${x.campaign}|${x.keyword}`, kind: 'quality', tab: 'quality', priority: x.action === 'fix' ? 4e5 : x.action === 'down' ? (x.cost || 0) * 0.3 + 2e5 : 2.5e5, money: x.action === 'down' && x.cost ? Math.round(x.cost * 0.2 * 30 / R.days) : undefined,
