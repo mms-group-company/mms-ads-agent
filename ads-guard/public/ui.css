@@ -162,6 +162,8 @@ body.ag-app > header { top: 0; }
   .ag-mtop small { color: var(--ui-side-muted); }
   .ag-mtop button { background: transparent; border: 0; color: #fff; padding: 6px; min-height: 36px; min-width: 36px; display: grid; place-items: center; }
 
+  /* thông báo (toast) nổi trên menu đáy, không bị che */
+  #toast { z-index: 90 !important; bottom: calc(70px + env(safe-area-inset-bottom)) !important; }
   .ag-bottom { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 38; background: var(--card); border-top: 1px solid var(--line);
     padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 12px rgba(16, 24, 40, .06); }
   .ag-bottom a, .ag-bottom button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px;
@@ -203,3 +205,4 @@ body.ag-app > header { top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .ag-side { transition: none; } }
 @media print { .ag-side, .ag-bottom, .ag-sub, .ag-mtop, .ag-note { display: none !important; } body.ag-app { padding: 0 !important; } }
+#toast { z-index: 90 !important; }

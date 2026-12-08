@@ -70,6 +70,32 @@ test('Gợi ý của Google: tăng ngân sách chỉ "cân nhắc" khi CPA tốt
   await assert.rejects(ap.recAction('r6', 'apply'), /không còn/);
 });
 
+test('Gợi ý của Google: hết hạn thì gỡ khỏi danh sách; loại Google không cho áp dụng qua API thì nhớ và chuyển sang "Làm trong Google Ads"', async () => {
+  const recs = [{ rn: 'a1', type: 'CALLOUT_ASSET', campaign_id: '1', impact: {} }, { rn: 'a2', type: 'CALLOUT_ASSET', campaign_id: '1', impact: {} },
+    { rn: 'a3', type: 'KEYWORD', campaign_id: '1', keyword: { text: 'x', match: 'PHRASE' }, impact: {} }, { rn: 'a4', type: 'IMPROVE_PERFORMANCE_MAX_AD_STRENGTH', campaign_id: '1', impact: {} }];
+  const fail = (code) => { const e = new Error(`Google không áp dụng được gợi ý: x [${code}]`); e.code = code; return e; };
+  const { ap } = setup({ fetchRecommendations: async () => recs,
+    applyRecommendation: async (rn) => { if (rn === 'a1') throw fail('RECOMMENDATION_TYPE_APPLY_NOT_SUPPORTED'); if (rn === 'a3') throw fail('RECOMMENDATION_INVALIDATED'); throw fail('POLICY_ERROR'); } });
+  let R = await ap.recommendations();
+  assert.equal(R.items.find((i) => i.rn === 'a4').manual, true, 'loại sửa quảng cáo luôn làm tay');
+  assert.equal(R.items.find((i) => i.rn === 'a1').manual, false);
+  await assert.rejects(ap.recAction('a1', 'apply'), (e) => e.code === 'REC_MANUAL' && /giao diện Google Ads/.test(e.message));
+  R = await ap.recommendations();
+  assert.ok(R.items.filter((i) => i.type === 'CALLOUT_ASSET').every((i) => i.manual), 'nhớ loại này cho các gợi ý cùng loại');
+  const g = await ap.recAction('a3', 'apply');
+  assert.ok(g.ok && g.gone && /hết hạn/.test(g.message));
+  await assert.rejects(ap.recAction('a2', 'apply'), /POLICY_ERROR/, 'lỗi khác vẫn báo nguyên văn');
+});
+
+test('Lỗi áp dụng gợi ý (partialFailure) hiện mã lỗi và giải thích tiếng Việt', async () => {
+  const g = await import('../src/google.js');
+  const pf = { code: 3, message: 'generic', details: [{ '@type': 'type.googleapis.com/google.ads.googleads.v21.errors.GoogleAdsFailure',
+    errors: [{ errorCode: { recommendationError: 'RECOMMENDATION_TYPE_APPLY_NOT_SUPPORTED' }, message: 'Apply not supported.' }] }] };
+  const a = g.adsFailure(pf);
+  assert.equal(a.code, 'RECOMMENDATION_TYPE_APPLY_NOT_SUPPORTED');
+  assert.match(a.text, /chỉ làm được trong Google Ads.*\[RECOMMENDATION_TYPE_APPLY_NOT_SUPPORTED\]/);
+});
+
 test('Thử nghiệm chiến dịch: tạo + đổi giá thầu / trang đích + lên lịch; lỗi giữa chừng thì xoá thử nghiệm', async () => {
   const { ap, db, calls } = setup();
   daily(db, '1', 'Niềng răng', 2_000_000, 20);

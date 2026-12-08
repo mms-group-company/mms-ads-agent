@@ -378,17 +378,35 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
     need();
     if (refresh || !recCache || now() - recCache.at > 30 * 60_000) recCache = { at: now(), list: await api.fetchRecommendations() };
     const ctx = { camps: campStats(), ratio: localDiagnostics().ratio };
-    const items = recCache.list.map((r) => ({ ...r, campaign_name: ctx.camps.by.get(r.campaign_id)?.name || '', ...judge(r, ctx) }));
+    const manual = manualTypes();
+    const items = recCache.list.map((r) => ({ ...r, campaign_name: ctx.camps.by.get(r.campaign_id)?.name || '', ...judge(r, ctx), manual: manual.has(r.type) }));
     const order = { do: 0, consider: 1, skip: 2 };
     items.sort((a, b) => order[a.verdict] - order[b.verdict] || (b.impact?.conv || 0) - (a.impact?.conv || 0));
     return { at: recCache.at, items, counts: { do: items.filter((i) => i.verdict === 'do').length, consider: items.filter((i) => i.verdict === 'consider').length, skip: items.filter((i) => i.verdict === 'skip').length } };
   }
+  // Loại gợi ý Google chỉ cho làm trong giao diện Google Ads (cần chọn nội dung / sửa quảng cáo). Thêm dần khi Google báo từ chối.
+  const MANUAL_TYPES = ['IMPROVE_PERFORMANCE_MAX_AD_STRENGTH', 'IMPROVE_DEMAND_GEN_AD_STRENGTH', 'RESPONSIVE_SEARCH_AD_IMPROVE_AD_STRENGTH', 'IMPROVE_GOOGLE_TAG_COVERAGE'];
+  const manualTypes = () => new Set([...MANUAL_TYPES, ...getJ('_recManual', [])]);
+  const GONE = /RECOMMENDATION_(ALREADY_APPLIED|ALREADY_DISMISSED|INVALIDATED)|RESOURCE_NOT_FOUND/;
+  const NOT_API = /RECOMMENDATION_TYPE_APPLY_NOT_SUPPORTED|INVALID_APPLY_REQUEST/;
   async function recAction(rn, act) {
     need();
     const it = recCache?.list.find((x) => x.rn === rn);
-    if (!it) throw new Error('Gợi ý không còn — bấm tải lại');
-    if (act === 'apply') await api.applyRecommendation(rn); else await api.dismissRecommendation(rn);
-    recCache.list = recCache.list.filter((x) => x.rn !== rn);
+    if (!it) throw new Error('Gợi ý không còn — bấm "Tải lại từ Google"');
+    const drop = () => { recCache.list = recCache.list.filter((x) => x.rn !== rn); };
+    try {
+      if (act === 'apply') await api.applyRecommendation(rn); else await api.dismissRecommendation(rn);
+    } catch (e) {
+      const sig = `${e.code || ''} ${e.message || ''}`;
+      if (GONE.test(sig)) { drop(); recCache.at = 0; return { ok: true, gone: true, message: 'Gợi ý này đã hết hạn hoặc đã được xử lý trên Google Ads — đã gỡ khỏi danh sách, bấm "Tải lại từ Google" để xem gợi ý mới.' }; }
+      if (act === 'apply' && NOT_API.test(sig)) {
+        const learned = getJ('_recManual', []); if (it.type && !learned.includes(it.type)) setJ('_recManual', [...learned, it.type].slice(-50));
+        const err = new Error(`Google chỉ cho áp dụng loại gợi ý này trong giao diện Google Ads (cần chọn nội dung cụ thể). Mở Google Ads → Đề xuất để làm. (${e.message})`);
+        err.code = 'REC_MANUAL'; throw err;
+      }
+      throw e;
+    }
+    drop();
     return { ok: true, message: act === 'apply' ? 'Đã áp dụng trên Google Ads' : 'Đã bỏ qua gợi ý' };
   }
 

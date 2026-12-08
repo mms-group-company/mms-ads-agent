@@ -386,7 +386,7 @@ function renderRecs() {
     return a.length ? `<div class="small muted">Google ước tính: ${a.join(' · ')}</div>` : ''; };
   $('#recOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Nên làm</div><div class="v up">${c.do}</div></div><div class="kpi"><div class="l">Cân nhắc</div><div class="v">${c.consider}</div></div><div class="kpi"><div class="l">Không nên (chỉ tốn tiền)</div><div class="v down">${c.skip}</div></div></div>`
     + (RECS.items.filter((i) => !hide || i.verdict !== 'skip').map((i, n) => `<div class="prop"><div class="row" style="justify-content:space-between"><div><span class="badge ${VD[i.verdict][0]}">${VD[i.verdict][1]}</span> <b>${esc(i.name)}</b>${i.keyword ? ` "<b>${esc(i.keyword.text)}</b>"` : ''}${i.campaign_name ? ` <span class="muted small">· ${esc(i.campaign_name)}</span>` : ''}</div>
-      <div class="row"><button class="sm ${i.verdict === 'do' ? 'ok' : ''}" data-ra="${n}">✓ Áp dụng</button><button class="sm" data-rd="${n}">Bỏ qua</button></div></div>
+      <div class="row">${i.manual ? `<a class="btn sm" href="https://ads.google.com/aw/recommendations" target="_blank" rel="noopener" title="Google chỉ cho làm loại gợi ý này trong Google Ads">Làm trong Google Ads ↗</a>` : `<button class="sm ${i.verdict === 'do' ? 'ok' : ''}" data-ra="${n}">✓ Áp dụng</button>`}<button class="sm" data-rd="${n}">Bỏ qua</button></div></div>
       ${i.budget ? `<div class="small">Ngân sách ngày: ${money(i.budget.cur)} → <b>${money(i.budget.rec)}</b></div>` : ''}<div class="small">${esc(i.why)}</div>${imp(i)}</div>`).join('') || '<div class="empty">Google không có gợi ý nào cho dự án này.</div>')
     + `<div class="muted small" style="margin-top:6px">Lấy từ Google lúc ${dt(RECS.at)}</div>`;
 }
@@ -396,7 +396,8 @@ $('#recOut').addEventListener('click', (e) => { const a = e.target.dataset.ra, d
   const it = RECS.items[Number(a ?? d)];
   busy(e.target, async () => {
     if (a != null && !confirm(it.verdict === 'skip' ? `Ads Guard KHÔNG khuyên làm gợi ý này:\n${it.why}\n\nVẫn áp dụng trên Google Ads?` : `Áp dụng "${it.name}" trên Google Ads?`)) return;
-    const r = await api('/api/adsplus/recs/' + (a != null ? 'apply' : 'dismiss'), { rn: it.rn }); toast(r.message); await loadRecs(false);
+    try { const r = await api('/api/adsplus/recs/' + (a != null ? 'apply' : 'dismiss'), { rn: it.rn }); toast(r.message); }
+    finally { await loadRecs(false).catch(() => {}); } // lỗi vẫn tải lại để danh sách khớp với Google
   }); });
 
 const STRAT = { tcpa: 'CPA mục tiêu', maxclicks: 'Tối đa click, trần', troas: 'ROAS mục tiêu' };

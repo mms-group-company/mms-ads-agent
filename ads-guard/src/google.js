@@ -60,6 +60,20 @@ const ADS_HINT = {
   REQUESTED_METRICS_FOR_MANAGER: 'đang chọn tài khoản quản lý (MCC) — hãy chọn tài khoản quảng cáo con',
   CUSTOMER_NOT_FOUND: 'không tìm thấy tài khoản Google Ads này',
   CAN_NOT_UPDATE_IMMUTABLE_FIELD: 'trường này không sửa được sau khi tạo',
+  // Gợi ý của Google (RecommendationError)
+  RECOMMENDATION_ALREADY_APPLIED: 'gợi ý này đã được áp dụng rồi',
+  RECOMMENDATION_ALREADY_DISMISSED: 'gợi ý này đã bị bỏ qua rồi',
+  RECOMMENDATION_INVALIDATED: 'gợi ý đã hết hạn (Google vừa làm mới đề xuất)',
+  RECOMMENDATION_TYPE_APPLY_NOT_SUPPORTED: 'Google không cho áp dụng loại gợi ý này qua phần mềm — chỉ làm được trong Google Ads',
+  INVALID_APPLY_REQUEST: 'loại gợi ý này cần chọn nội dung cụ thể, chỉ làm được trong Google Ads',
+  BUDGET_AMOUNT_TOO_SMALL: 'ngân sách đề xuất thấp hơn mức tối thiểu',
+  BUDGET_AMOUNT_TOO_LARGE: 'ngân sách đề xuất vượt mức cho phép',
+  INVALID_BUDGET_AMOUNT: 'số tiền ngân sách không hợp lệ',
+  ADGROUP_KEYWORD_LIMIT: 'nhóm quảng cáo đã đủ số từ khóa tối đa',
+  DUPLICATE_KEYWORD: 'từ khóa này đã có trong nhóm quảng cáo',
+  POLICY_ERROR: 'nội dung vi phạm chính sách quảng cáo của Google',
+  RESOURCE_NOT_FOUND: 'không tìm thấy (đã bị xóa hoặc hết hạn)',
+  USER_PERMISSION_DENIED: 'tài khoản Google đang kết nối chỉ có quyền xem, không có quyền sửa',
 };
 export function adsFailure(err) {
   const f = (err?.details || []).find((d) => /GoogleAdsFailure/.test(d?.['@type'] || ''));
@@ -1023,13 +1037,20 @@ export async function fetchRecommendations() {
       budget: cb ? { cur: micros(cb.currentBudgetAmountMicros), rec: micros(cb.recommendedBudgetAmountMicros) } : null,
       keyword: kw ? { text: kw.text, match: kw.matchType } : null }; });
 }
+// Lỗi từng thao tác (partialFailure) → câu tiếng Việt có mã lỗi, giống lỗi thường
+function partialError(j, what) {
+  const pf = j?.partialFailureError; if (!pf || (!pf.message && !pf.details)) return null;
+  const a = adsFailure(pf);
+  return new GoogleError(`${what}: ${a ? a.text : pf.message || 'Google từ chối'}`, { code: a?.code || 'PARTIAL_FAILURE', raw: JSON.stringify(pf).slice(0, 800) });
+}
 export async function applyRecommendation(rn) {
   const j = await gfetch(`${adsBase()}/recommendations:apply`, { operations: [{ resourceName: rn }], partialFailure: true }, adsHeaders());
-  const err = j.partialFailureError?.message; if (err) throw new Error(err);
+  const e = partialError(j, 'Google không áp dụng được gợi ý'); if (e) throw e;
   return { ok: true };
 }
 export async function dismissRecommendation(rn) {
-  await gfetch(`${adsBase()}/recommendations:dismiss`, { operations: [{ resourceName: rn }], partialFailure: true }, adsHeaders());
+  const j = await gfetch(`${adsBase()}/recommendations:dismiss`, { operations: [{ resourceName: rn }], partialFailure: true }, adsHeaders());
+  const e = partialError(j, 'Google không bỏ qua được gợi ý'); if (e) throw e;
   return { ok: true };
 }
 
