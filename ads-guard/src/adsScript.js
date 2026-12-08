@@ -1,5 +1,6 @@
 // Kết nối Google Ads KHÔNG cần developer token: dùng Google Ads Script chạy trong tài khoản quảng cáo.
 // Script mỗi giờ: gửi số liệu chiến dịch về đây + lấy danh sách IP đã duyệt để tự chặn.
+import { applyScope, ipScoped } from './scope.js';
 import crypto from 'node:crypto';
 import { readValues, valueFor } from './values.js';
 import { config } from './config.js';
@@ -8,7 +9,7 @@ import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
 import { saveIpBlocks, applyUnblockResults, queuedUnblocks, queueRotation } from './ipblocks.js';
 
-export const SCRIPT_VERSION = 14;
+export const SCRIPT_VERSION = 15;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -76,11 +77,13 @@ export function makeAdsScript({ db, settings }) {
       if (b.tracking && typeof b.tracking === 'object') saveAdsTracking(db, b.tracking);
       settings.set({ _scriptVersion: String(Number(b.version) || 1), _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
       db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms_daily) ? `, ${b.terms_daily.length} dòng cụm từ tìm kiếm/ngày` : Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
+      applyScope(db);
       json(res, 200, { ok: true, received: rows.length }); return true;
     }
     // Bản 7: quảng cáo bị từ chối, link đích, nhóm quảng cáo (mỗi giờ) + từ khóa, vị trí đặt QC, vùng địa lý (mỗi ngày)
     if (url.pathname === '/api/ads-script/inventory' && req.method === 'POST') {
       const r = saveInventory(db, b, { source: 'script' });
+      applyScope(db);
       if (onInventory) try { onInventory(r); } catch (e) { console.error('[inventory]', e.message); }
       json(res, 200, { ok: true, saved: r }); return true;
     }
@@ -88,7 +91,13 @@ export function makeAdsScript({ db, settings }) {
     if (url.pathname === '/api/ads-script/changes' && req.method === 'POST') {
       let saved = 0;
       if (onChanges) saved = onChanges(Array.isArray(b.changes) ? b.changes : [], { tzOffsetMin: b.tz_offset != null && Number.isFinite(Number(b.tz_offset)) ? Number(b.tz_offset) : 420 });
+      applyScope(db);
       json(res, 200, { ok: true, saved }); return true;
+    }
+    // Bản 15: chiến dịch thuộc dự án (1 tài khoản Ads chạy nhiều website)
+    if (url.pathname === '/api/ads-script/scope' && req.method === 'GET') {
+      const ids = config.ads.campaigns || [];
+      json(res, 200, { campaigns: ids, ip: ipScoped() ? ids : [] }); return true;
     }
     if (url.pathname === '/api/ads-script/ips' && req.method === 'GET') {
       const ips = db.prepare("SELECT ip FROM ip_flags WHERE status = 'approved' ORDER BY decided_at LIMIT 200").all().map((r) => r.ip);
@@ -103,7 +112,7 @@ export function makeAdsScript({ db, settings }) {
     }
     // Bản 14: 🛡 loại trừ IP cấp tài khoản (Performance Max / YouTube) + đối tượng "Ads Guard - Click ảo"
     if (url.pathname === '/api/ads-script/account-ips' && req.method === 'GET') {
-      const on = !!protect?.cfg().account;
+      const on = !!protect?.cfg().account && !ipScoped(); // IP cấp tài khoản ảnh hưởng mọi website → tắt khi dự án chỉ giữ vài chiến dịch
       json(res, 200, { on, want: on ? protect.accountWant() : [], ours: on ? db.prepare('SELECT ip FROM acct_ip_ours').all().map((r) => r.ip) : [] }); return true;
     }
     if (url.pathname === '/api/ads-script/account-ips-result' && req.method === 'POST') {
@@ -124,7 +133,8 @@ export function makeAdsScript({ db, settings }) {
       // Script chỉ gửi "same" khi dấu vân tay trùng với bản server đang giữ → chỉ cập nhật giờ
       if (b.same && b.sig && b.sig === settings.get('_ipBlocksSig')) { settings.set({ _ipBlocksAt: String(Date.now()) }); json(res, 200, { ok: true, same: true }); return true; }
       const rows = Array.isArray(b.camps) ? b.camps.flatMap((c) => (Array.isArray(c?.ips) ? c.ips : []).map((x) => ({ campaign_id: c.id, campaign_name: c.name, channel: c.channel, status: c.status, ip: x?.[0], criterion_id: x?.[1] }))) : b.blocks;
-      json(res, 200, { ok: true, n: saveIpBlocks(db, settings, rows, 'script', b.sig) }); return true;
+      const nb = saveIpBlocks(db, settings, rows, 'script', b.sig); applyScope(db);
+      json(res, 200, { ok: true, n: nb }); return true;
     }
     if (url.pathname === '/api/ads-script/negatives' && req.method === 'GET') {
       json(res, 200, { items: db.prepare("SELECT id, campaign_id, text, match_type FROM neg_queue WHERE status = 'approved' LIMIT 200").all() }); return true;
@@ -210,6 +220,7 @@ const SCRIPT = `/**
  *   thêm từ khóa đang ra đơn, tạo mẫu quảng cáo (ở trạng thái tạm dừng), loại trừ vị trí đặt quảng cáo rác / vùng ngoài khu vực bán
  * - Gửi danh sách quảng cáo bị từ chối, link đích, từ khóa đang có, vị trí đặt quảng cáo, chi phí theo tỉnh/thành
  * - Gửi lịch sử thay đổi trong tài khoản (ai đổi gì, lúc nào) để đánh giá thay đổi nào làm tốt lên / xấu đi
+ * - Chỉ chặn IP / đổi giá thầu trên các chiến dịch thuộc dự án (khi 1 tài khoản chạy nhiều website)
  * - Gửi chi phí theo thiết bị, cài đặt các hành động chuyển đổi và cài đặt đo lường (tự gắn thẻ, chuyển đổi nâng cao) để kiểm tra
  * KHÔNG chia sẻ đoạn mã này: nó chứa khóa riêng của hệ thống.
  */
@@ -219,10 +230,13 @@ var VERSION = ${SCRIPT_VERSION};
 var IP_CAMPAIGN_TYPES = ['SEARCH', 'DISPLAY', 'VIDEO']; // Google chỉ cho chặn IP ở các loại này
 
 var START = Date.now();
+var SCOPE = { campaigns: [], ip: [] }; // rỗng = cả tài khoản
+function inS(list, id) { return !list || !list.length || list.indexOf(String(id).split('/').pop()) >= 0; }
 var TIME_BUDGET_MS = 20 * 60 * 1000; // dừng việc IP sau 20 phút, chừa thời gian cho các bước khác
 
 function main() {
   START = Date.now();
+  try { SCOPE = call('/api/ads-script/scope', 'get'); } catch (e) { Logger.log('Không lấy được danh sách chiến dịch của dự án: ' + e); }
   var steps = [sendReport, sendInventory, sendChanges, unblockIps, blockApprovedIps, sendIpBlocks, syncAccountIps, syncAudience, addNegatives, uploadConversions, runRuleActions];
   for (var i = 0; i < steps.length; i++) {
     try { steps[i](); } catch (e) { Logger.log('LỖI ở bước ' + steps[i].name + ': ' + e); }
@@ -530,7 +544,7 @@ function blockApprovedIps() {
   var it = AdsApp.search("SELECT campaign.id, campaign.resource_name, campaign.name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'");
   while (it.hasNext()) {
     var c = it.next().campaign;
-    if (IP_CAMPAIGN_TYPES.indexOf(c.advertisingChannelType) >= 0) camps.push({ id: c.id ? String(c.id) : String(c.resourceName).split('/').pop(), rn: c.resourceName, name: c.name });
+    if (IP_CAMPAIGN_TYPES.indexOf(c.advertisingChannelType) >= 0 && inS(SCOPE.ip, c.id || c.resourceName)) camps.push({ id: c.id ? String(c.id) : String(c.resourceName).split('/').pop(), rn: c.resourceName, name: c.name });
   }
   var rows = loadIpBlocks(), existing = {}, count = {};
   for (var e = 0; e < rows.length; e++) { existing[rows[e].campaign_id + '|' + rows[e].ip] = true; count[rows[e].campaign_id] = (count[rows[e].campaign_id] || 0) + 1; }
@@ -698,7 +712,7 @@ function syncAudience() {
     if (!u) return;
   }
   var cid = customerId(), targets = [], it = AdsApp.search("SELECT campaign.resource_name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'");
-  while (it.hasNext()) { var c = it.next().campaign; if (IP_CAMPAIGN_TYPES.indexOf(c.advertisingChannelType) >= 0) targets.push(c.resourceName); }
+  while (it.hasNext()) { var c = it.next().campaign; if (IP_CAMPAIGN_TYPES.indexOf(c.advertisingChannelType) >= 0 && inS(SCOPE.ip, c.resourceName)) targets.push(c.resourceName); }
   var has = {}, ex = AdsApp.search("SELECT campaign.resource_name, campaign_criterion.user_list.user_list FROM campaign_criterion WHERE campaign_criterion.type = 'USER_LIST' AND campaign_criterion.negative = TRUE");
   while (ex.hasNext()) { var e = ex.next(); if (e.campaignCriterion.userList && e.campaignCriterion.userList.userList === u.resourceName) has[e.campaign.resourceName] = true; }
   var ops = [];
@@ -761,7 +775,9 @@ function doRuleAction(a) {
   if (a.kind === 'device_bid') {
     it = AdsApp.campaigns().withCondition('campaign.status = ENABLED').get();
     while (it.hasNext()) {
-      var cp = it.next(), pl = cp.targeting().platforms();
+      var cp = it.next();
+      if (!inS(SCOPE.campaigns, cp.getId())) continue;
+      var pl = cp.targeting().platforms();
       var t = p.device === 'MOBILE' ? pl.mobile() : p.device === 'TABLET' ? pl.tablet() : pl.desktop();
       var ti = t.get();
       if (ti.hasNext()) { ti.next().setBidModifier(p.modifier); done++; }
@@ -787,7 +803,9 @@ function doRuleAction(a) {
     if (h < 24) segs.push([h, 24, 1]);
     it = AdsApp.campaigns().withCondition('campaign.status = ENABLED').withCondition('campaign.advertising_channel_type = SEARCH').get();
     while (it.hasNext()) {
-      var sc = it.next(), cur = sc.targeting().adSchedules().get(), cid = String(sc.getId());
+      var sc = it.next();
+      if (!inS(SCOPE.campaigns, sc.getId())) continue;
+      var cur = sc.targeting().adSchedules().get(), cid = String(sc.getId());
       if (cur.totalNumEntities() > 0) {
         if (owned.indexOf(cid) < 0) { skipped.push(sc.getName()); continue; }
         while (cur.hasNext()) cur.next().remove(); // lịch do Ads Guard đặt trước đó → thay mới

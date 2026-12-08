@@ -1,5 +1,6 @@
 // Kết nối Google Ads API, GA4 Data API, Search Console API bằng REST + OAuth refresh token.
 // Không cần thư viện ngoài.
+import { inScope, ipScoped } from './scope.js';
 import { config } from './config.js';
 
 let tokenCache = { token: '', exp: 0, rt: '' };
@@ -212,8 +213,8 @@ export async function excludeIpInAds(ip) {
   const campaigns = await adsQuery(`
     SELECT campaign.resource_name, campaign.name, campaign.advertising_channel_type
     FROM campaign WHERE campaign.status = 'ENABLED'`);
-  const targets = campaigns.filter((c) => IP_EXCLUDABLE.includes(c.campaign.advertisingChannelType));
-  if (!targets.length) return { ok: false, message: 'Không có campaign Search/Display/Video đang chạy để chặn IP' };
+  const targets = campaigns.filter((c) => IP_EXCLUDABLE.includes(c.campaign.advertisingChannelType) && (!ipScoped() || inScope(c.campaign.resourceName)));
+  if (!targets.length) return { ok: false, message: 'Không có campaign Search/Display/Video đang chạy để chặn IP' + (ipScoped() ? ' trong các chiến dịch của dự án' : '') };
 
   const existing = await adsQuery(`
     SELECT campaign.resource_name, campaign_criterion.ip_block.ip_address
@@ -517,7 +518,7 @@ const BID_TYPES = ['SEARCH', 'DISPLAY'];
 // Điều chỉnh giá thầu theo thiết bị trên mọi chiến dịch Search/Display đang chạy
 export async function setDeviceBidModifier(device, modifier) {
   const camps = (await adsQuery("SELECT campaign.id, campaign.name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'"))
-    .filter((c) => BID_TYPES.includes(c.campaign.advertisingChannelType));
+    .filter((c) => BID_TYPES.includes(c.campaign.advertisingChannelType) && inScope(c.campaign.id));
   if (!camps.length) return { ok: false, message: 'Không có chiến dịch Search/Display đang chạy' };
   const existing = new Set((await adsQuery(`SELECT campaign.id, campaign_criterion.criterion_id FROM campaign_criterion
     WHERE campaign_criterion.type = 'DEVICE' AND campaign_criterion.device.type = '${device}'`)).map((r) => String(r.campaign.id)));
@@ -550,7 +551,7 @@ export function scheduleSegments(ranges, modifier) {
 // Chiến dịch Sếp tự đặt lịch thì bỏ qua để không làm hỏng lịch của Sếp.
 export async function setAdScheduleBids(ranges, modifier, owned = []) {
   const camps = (await adsQuery("SELECT campaign.id, campaign.name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'"))
-    .filter((c) => c.campaign.advertisingChannelType === 'SEARCH');
+    .filter((c) => c.campaign.advertisingChannelType === 'SEARCH' && inScope(c.campaign.id));
   if (!camps.length) return { ok: false, message: 'Không có chiến dịch Search đang chạy' };
   const crit = await adsQuery("SELECT campaign.id, campaign_criterion.resource_name FROM campaign_criterion WHERE campaign_criterion.type = 'AD_SCHEDULE'");
   const withSchedule = new Map();
@@ -784,7 +785,7 @@ export async function createUserList(name) {
 }
 export async function excludeUserListInCampaigns(listRn) {
   const camps = await adsQuery(`SELECT campaign.resource_name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'`);
-  const targets = camps.filter((c) => ['SEARCH', 'DISPLAY', 'VIDEO'].includes(c.campaign.advertisingChannelType)).map((c) => c.campaign.resourceName);
+  const targets = camps.filter((c) => ['SEARCH', 'DISPLAY', 'VIDEO'].includes(c.campaign.advertisingChannelType) && (!ipScoped() || inScope(c.campaign.resourceName))).map((c) => c.campaign.resourceName);
   const have = new Set((await adsQuery(`SELECT campaign.resource_name, campaign_criterion.user_list.user_list FROM campaign_criterion
     WHERE campaign_criterion.type = 'USER_LIST' AND campaign_criterion.negative = TRUE`)).filter((r) => r.campaignCriterion?.userList?.userList === listRn).map((r) => r.campaign.resourceName));
   const ops = targets.filter((rn) => !have.has(rn)).map((rn) => ({ create: { campaign: rn, negative: true, userList: { userList: listRn } } }));

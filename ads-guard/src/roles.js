@@ -95,7 +95,7 @@ export function homePage(u) {
 const ACTIONS = [
   [/^\/api\/leads\/\d+$/, 'Cập nhật lead'], [/^\/api\/leads$/, 'Thêm lead'],
   [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
-  [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
+  [/^\/api\/settings\/campaigns$/, 'Chọn chiến dịch thuộc dự án'], [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
   [/^\/api\/flags\/.+\/approve$/, 'Chặn IP'], [/^\/api\/flags\/.+\/(reject|reset)$/, 'Bỏ chặn / bỏ qua IP'],
   [/^\/api\/ip-blocks\/unblock$/, 'Bỏ chặn IP trên Google Ads'], [/^\/api\/ip-blocks\/queue\/\d+\/cancel$/, 'Huỷ bỏ chặn IP'], [/^\/api\/ip-blocks\/rotate$/, 'Bật/tắt tự xoay vòng IP'], [/^\/api\/ip-blocks\/unblock-all$/, 'Bỏ chặn TẤT CẢ IP trên Google Ads'], [/^\/api\/saas\/config$/, 'Sửa cài đặt bán phần mềm (gói, thanh toán)'], [/^\/api\/saas\/orders\/[\w-]+\/paid$/, 'Xác nhận đã nhận tiền thuê phần mềm'], [/^\/api\/saas\/extend$/, 'Gia hạn thêm ngày cho khách thuê'], [/^\/api\/rules\/nl\/apply$/, 'Áp dụng quy tắc viết bằng lời'], [/^\/api\/open\/(enable|rotate|disable)$/, 'Bật / đổi / tắt khoá dữ liệu (MCP, Google Sheets)'], [/^\/api\/protect\/settings$/, 'Đổi cài đặt Bảo vệ nâng cao'], [/^\/api\/protect\/preset$/, 'Áp dụng mẫu bảo vệ theo ngành'], [/^\/api\/protect\/retract-done$/, 'Đánh dấu đã rút chuyển đổi'], [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
   [/^\/api\/opt\/budget$/, 'Sửa ngân sách tháng'], [/^\/api\/opt\/rsa\/\d+\/push$/, 'Đẩy mẫu quảng cáo lên Google Ads'], [/^\/api\/opt\/rsa/, 'Mẫu quảng cáo AI'],

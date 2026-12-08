@@ -252,6 +252,18 @@
       </div>
       <div class="msg" id="adsMsg"></div>
     </div>
+    <details id="campBox" style="margin-top:14px"><summary><b>🧩 Chiến dịch thuộc dự án này</b> <span class="muted" id="campSum"></span></summary>
+      <p class="muted" style="margin:8px 0">Dùng khi <b>1 tài khoản Google Ads chạy quảng cáo cho nhiều website</b>: tạo mỗi website 1 dự án (cùng tài khoản Ads), rồi tick chiến dịch của website này. Báo cáo, chi phí/lead, quy tắc tự động chỉ tính các chiến dịch đã tick — không đếm trùng giữa các dự án. <b>Không tick gì = lấy cả tài khoản.</b></p>
+      <p class="muted" style="margin:0 0 8px">Nếu kết nối bằng <b>Google Ads Script</b>: mỗi dự án có mã script riêng — dán script của từng dự án thành các tập lệnh riêng trong cùng tài khoản Google Ads (đặt chạy Hàng giờ).</p>
+      <div id="campShared"></div>
+      <div class="row" style="margin:6px 0"><button class="btn sm" id="campSuggest">✨ Chọn theo tên miền website</button><button class="btn sm" id="campAll">Bỏ chọn hết (cả tài khoản)</button></div>
+      <div id="campList" class="small"></div>
+      <label style="margin-top:10px">Chặn IP click ảo</label>
+      <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="radio" name="ipScope" value="own" style="width:auto"> Chỉ trên các chiến dịch của dự án này <span class="muted">(khuyến nghị khi tách)</span></label>
+      <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="radio" name="ipScope" value="account" style="width:auto"> Trên toàn bộ chiến dịch của tài khoản</label>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="campSave">Lưu</button></div>
+      <div class="msg" id="campMsg"></div>
+    </details>
   </section>
 
   <!-- 6. FRAUD -->
@@ -783,6 +795,34 @@ $('#pvFind').onclick = (e) => busy(e.target, async () => {
   } catch (err) { $('#pvFound').innerHTML = `<div class="bad">${esc(err.message)}</div>`; }
 });
 api('/api/privacy').then(renderPrivacy).catch(() => { $('#sec-privacy').hidden = true; });
+
+// ----- 🧩 Chiến dịch thuộc dự án (1 tài khoản Ads chạy nhiều website) -----
+let CAMP = null;
+function renderCamps() {
+  const c = CAMP, sel = new Set(c.selected);
+  $('#campSum').textContent = c.items.length ? (sel.size ? `— đang tính ${sel.size}/${c.items.length} chiến dịch` : `— đang tính cả tài khoản (${c.items.length} chiến dịch)`) : '';
+  $('#campShared').innerHTML = c.sharedWith.length ? `<div class="info">Tài khoản Ads này cũng đang dùng cho dự án: <b>${c.sharedWith.map(esc).join(', ')}</b>. Mỗi chiến dịch chỉ nên tick ở 1 dự án.</div>` : '';
+  $('#campList').innerHTML = c.items.length ? c.items.map((x) => `<label class="check" style="display:flex;gap:8px;align-items:flex-start;color:var(--text);margin:6px 0">
+    <input type="checkbox" data-camp="${esc(x.id)}" ${sel.has(x.id) ? 'checked' : ''} style="width:auto;margin-top:3px">
+    <span><b>${esc(x.name || x.id)}</b> <span class="muted">${esc(x.channel || '')}${x.status && x.status !== 'ENABLED' ? ' · ' + esc(x.status === 'PAUSED' ? 'tạm dừng' : x.status) : ''}${x.cost30 ? ' · ' + new Intl.NumberFormat('vi-VN').format(x.cost30) + ' ₫/30 ngày' : ''}</span>
+    ${x.domains.length ? `<br><span class="muted">→ ${x.domains.map(esc).join(', ')}</span>` : ''}${x.suggested ? ' <span class="chip ok" style="font-size:11px;padding:0 6px">khớp website</span>' : ''}${x.otherProject ? ` <span class="chip warn" style="font-size:11px;padding:0 6px">đang ở dự án ${esc(x.otherProject)}</span>` : ''}</span></label>`).join('')
+    : '<div class="muted">Chưa có danh sách chiến dịch — kết nối Google Ads (Script hoặc API) và chờ lần đồng bộ đầu tiên.</div>';
+  document.querySelectorAll('input[name=ipScope]').forEach((r) => { r.checked = r.value === (c.ipScope || 'own'); });
+}
+async function loadCamps() { try { CAMP = await api('/api/settings/campaigns'); renderCamps(); } catch (e) { msg('#campMsg', 'err', e.message); } }
+$('#campBox').addEventListener('toggle', () => { if ($('#campBox').open && !CAMP) loadCamps(); });
+$('#campSuggest').onclick = () => { if (!CAMP) return; const n = CAMP.items.filter((x) => x.suggested); if (!n.length) { toast('Không có chiến dịch nào trỏ về tên miền của website này'); return; } document.querySelectorAll('[data-camp]').forEach((i) => { i.checked = n.some((x) => x.id === i.dataset.camp); }); toast(`Đã chọn ${n.length} chiến dịch khớp website — bấm Lưu`); };
+$('#campAll').onclick = () => document.querySelectorAll('[data-camp]').forEach((i) => { i.checked = false; });
+$('#campSave').onclick = (e) => busy(e.target, async () => {
+  const ids = [...document.querySelectorAll('[data-camp]:checked')].map((i) => i.dataset.camp);
+  const clash = CAMP.items.filter((x) => ids.includes(x.id) && x.otherProject);
+  if (clash.length && !confirm(`${clash.length} chiến dịch đang được tính ở dự án khác (${[...new Set(clash.map((x) => x.otherProject))].join(', ')}). Vẫn tick sẽ bị đếm trùng. Tiếp tục?`)) return;
+  if (ids.length && CAMP.selected.length === 0 && !confirm(`Dự án này sẽ chỉ giữ số liệu của ${ids.length} chiến dịch đã tick. Số liệu các chiến dịch khác bị xóa khỏi dự án này (vẫn còn trong Google Ads, tick lại thì lần đồng bộ sau lấy về). Tiếp tục?`)) return;
+  const ipScope = document.querySelector('input[name=ipScope]:checked')?.value || 'own';
+  try { CAMP = await api('/api/settings/campaigns', { ids, ipScope }); } catch (err) { msg('#campMsg', 'err', err.message); return; }
+  renderCamps();
+  msg('#campMsg', 'ok', ids.length ? `Đã lưu: dự án tính ${ids.length} chiến dịch.${CAMP.removed ? ' Đã bỏ ' + CAMP.removed + ' dòng số liệu của chiến dịch khác.' : ''} Nếu vừa tick thêm chiến dịch, bấm Đồng bộ Google (hoặc chờ Script chạy) để lấy số liệu.` : 'Đã lưu: dự án tính cả tài khoản. Bấm Đồng bộ Google (hoặc chờ Script chạy) để lấy lại số liệu đầy đủ.');
+});
 </script>
 </body>
 </html>

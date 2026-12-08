@@ -33,6 +33,7 @@ import { rangeFromQuery, compareRange } from './range.js';
 import { wpPlugin, gtmTemplate } from './open.js';
 import { makeSaas } from './saas.js';
 import { legalPage, langOf } from './legal.js';
+import { catalogView, applyScope } from './scope.js';
 import { maskEmail } from './revenue.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -614,6 +615,30 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && p === '/refund.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="click-ao-de-nghi-hoan-tien.csv"' }); return res.end(pr.refundCsv(rangeFromQuery(q, { def: 30 }))); }
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
+      }
+      // ----- Tách dự án theo chiến dịch (1 tài khoản Google Ads chạy nhiều website) -----
+      if (url.pathname === '/api/settings/campaigns') {
+        const view = () => {
+          const entries = clients.all(), me = entries.find((e) => (e.ws || null) === ws);
+          const cid = config.ads.customerId, others = [];
+          for (const e of entries) {
+            if (!e.ws || e.ws === ws || !cid) continue;
+            if (String(e.ws.settings.get('ads.customerId') || '').replace(/-/g, '') !== cid) continue;
+            others.push({ name: e.row.name, ids: String(e.ws.settings.get('ads.campaigns') || '').split(',').filter(Boolean) });
+          }
+          return { ...catalogView(db, { origins: [...(config.allowedOrigins || []), me?.row.website || ''], others }), customerId: cid, sharedWith: others.map((o) => o.name) };
+        };
+        try {
+          if (req.method === 'GET') return json(res, 200, view());
+          if (req.method === 'POST') {
+            const b = JSON.parse(await readBody(req, 65_536) || '{}');
+            const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String).filter((x) => /^\d{1,20}$/.test(x)))].slice(0, 500);
+            ws.settings.set({ 'ads.campaigns': ids.join(','), 'ads.ipScope': b.ipScope === 'account' ? 'account' : 'own' });
+            const removed = applyScope(db);
+            return json(res, 200, { ...view(), removed });
+          }
+        } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 405, {});
       }
       // ----- 🔌 Kết nối: MCP, Google Sheets / Looker Studio, plugin WordPress, mẫu thẻ GTM -----
       if (req.method === 'GET' && url.pathname === '/connect') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.connect()); }

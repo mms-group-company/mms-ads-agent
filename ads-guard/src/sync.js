@@ -1,4 +1,5 @@
 // Đồng bộ dữ liệu từ Google Ads / GA4 / Search Console + đẩy chuyển đổi offline.
+import { applyScope } from './scope.js';
 import { pathToFileURL } from 'node:url';
 import { config, enabled } from './config.js';
 import { saveInventory, inventoryAt } from './inventory.js';
@@ -203,6 +204,9 @@ async function doSync(db) {
     saveGclidMap(db, rows);
     return `${rows.length} click (GCLID → từ khóa)`;
   });
+
+  // Dự án chỉ giữ chiến dịch của mình (1 tài khoản Ads chạy cho nhiều website)
+  if (enabled.ads) applyScope(db);
 
   await step(db, 'ga4', enabled.ga4, async () => {
     const rows = await g.fetchGa4Daily(from, to);

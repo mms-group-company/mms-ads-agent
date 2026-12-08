@@ -42,6 +42,8 @@ export function baseConfig() { return {
     apiVersion: env.GOOGLE_ADS_API_VERSION || DEFAULT_ADS_VERSION,
     conversionAction: env.GOOGLE_ADS_CONVERSION_ACTION || '',
     wonConversionAction: '',
+    campaigns: [],     // chỉ các chiến dịch này thuộc dự án (rỗng = cả tài khoản)
+    ipScope: 'own',    // own: chặn IP chỉ trên chiến dịch của dự án | account: toàn tài khoản
   },
   ga4PropertyId: env.GA4_PROPERTY_ID || '',
   gscSiteUrl: env.GSC_SITE_URL || '',
@@ -88,6 +90,8 @@ const SETTERS = {
   'ads.loginCustomerId': (c, v) => { c.ads.loginCustomerId = String(v).replace(/-/g, ''); },
   'ads.conversionAction': (c, v) => { c.ads.conversionAction = v; },
   'ads.wonConversionAction': (c, v) => { c.ads.wonConversionAction = v; },
+  'ads.campaigns': (c, v) => { c.ads.campaigns = list(v).filter((x) => /^\d+$/.test(x)); },
+  'ads.ipScope': (c, v) => { c.ads.ipScope = v === 'account' ? 'account' : 'own'; },
   'ads.apiVersion': (c, v) => { if (/^v\d+$/.test(v)) c.ads.apiVersion = v; },
   'ga4PropertyId': (c, v) => { c.ga4PropertyId = String(v).replace(/^properties\//, ''); },
   'ga4PropertyName': (c, v) => { c.ga4PropertyName = v; },
@@ -118,6 +122,7 @@ const ENV_DEFAULTS = {
   'ads.customerName': '', 'ads.loginCustomerId': env.GOOGLE_ADS_LOGIN_CUSTOMER_ID || '',
   'ads.conversionAction': env.GOOGLE_ADS_CONVERSION_ACTION || '', 'ads.wonConversionAction': '',
   'ads.apiVersion': env.GOOGLE_ADS_API_VERSION || DEFAULT_ADS_VERSION,
+  'ads.campaigns': '', 'ads.ipScope': 'own',
   'ga4PropertyId': env.GA4_PROPERTY_ID || '', 'ga4PropertyName': '', 'gscSiteUrl': env.GSC_SITE_URL || '',
   'allowedOrigins': env.ALLOWED_ORIGINS || '', 'fraudThreshold': env.FRAUD_THRESHOLD || '60',
   'autoApproveScore': env.AUTO_APPROVE_SCORE || '0', 'blockRanges': '1',

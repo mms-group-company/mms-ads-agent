@@ -619,3 +619,12 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 
 `/home` (trang chủ ứng dụng), `/privacy` (Chính sách quyền riêng tư), `/terms` (Điều khoản dịch vụ). Không cần đăng nhập, có tiếng Việt và tiếng Anh (`?lang=vi|en`, mặc định theo trình duyệt).
 Tên ứng dụng, tên công ty, địa chỉ, email liên hệ lấy từ **Khách hàng → 🎨 Thương hiệu**. Dán 3 link này vào Google Cloud Console → OAuth consent screen → Branding.
+
+## 🧩 1 tài khoản Google Ads chạy nhiều website → tách dự án theo chiến dịch
+
+Tạo mỗi website 1 dự án (trang Khách hàng), cả các dự án dùng **cùng mã tài khoản Google Ads**. Trong **Cài đặt → Google Ads → 🧩 Chiến dịch thuộc dự án này**, tick chiến dịch của website đó (nút **✨ Chọn theo tên miền website** tự tick theo link đích của quảng cáo).
+
+- Mỗi lần nhận dữ liệu (API hoặc Script), Ads Guard ghi danh mục chiến dịch cả tài khoản rồi **chỉ giữ số liệu chiến dịch đã tick** → báo cáo, CPA, chi phí/lead, quy tắc tự động, tổng agency không đếm trùng.
+- Chặn IP: chỉ trên chiến dịch của dự án (mặc định) hoặc toàn tài khoản. Khi chỉ chặn trong dự án, IP cấp tài khoản tự tắt (vì ảnh hưởng mọi website). Giá thầu theo thiết bị / khung giờ chỉ áp vào chiến dịch của dự án.
+- Google Ads Script bản 15 nhận phạm vi từ `/api/ads-script/scope`. Mỗi dự án dán script riêng thành 1 tập lệnh trong cùng tài khoản.
+- Không tick gì = cả tài khoản (như trước).

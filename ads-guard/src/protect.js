@@ -9,6 +9,7 @@ import { config, enabled } from './config.js';
 import { ROTATE_BY, EXPIRE_BY } from './ipblocks.js';
 import * as g from './google.js';
 import { OTHER_AD_SQL } from './fraud.js';
+import { ipScoped } from './scope.js';
 import { channelOf, CHANNEL } from './channels.js';
 
 const DAY = 86400_000;
@@ -106,7 +107,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     settings.set({ _acctIpsAt: String(Date.now()), _acctIpsN: String(present.length), _acctIpsOther: String(present.filter((p) => !mine.has(String(p.ip))).length), _acctIpsErr: String(error || '').slice(0, 300) });
   }
   async function syncAccountApi() {
-    if (!enabled.ads || !cfg().account) return null;
+    if (!enabled.ads || !cfg().account || ipScoped()) return null; // IP cấp tài khoản ảnh hưởng mọi website trong tài khoản
     const existing = await g.listAccountIpBlocks();
     const p = accountPlan(existing);
     let added = [], err = '';
