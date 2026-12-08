@@ -70,7 +70,11 @@ test('Trợ lý tuần: điểm sức khỏe trừ đúng theo lỗi, lưu theo 
   const P = Object.fromEntries(H.parts.map((p) => [p.key, p]));
   assert.ok(H.score < 60, 'tài khoản nhiều lỗi → Yếu'); assert.equal(H.grade, 'Yếu');
   assert.equal(P.measure.score, 20, 'đẩy lỗi + đếm phồng = 2 lỗi gấp'); assert.ok(P.measure.minus.some((x) => /420 chuyển đổi/.test(x.title)));
-  assert.equal(P.bidding.score, 60); assert.equal(P.ads.score, 100); assert.match(H.text, /lỗi gấp.*59/); assert.equal(H.score, 59); assert.equal(H.capped, 64);
+  assert.equal(P.bidding.score, 60); assert.equal(P.ads.score, 100); assert.match(H.text, /lỗi gấp.*59/); assert.equal(H.score, 59); assert.equal(H.capped, 61);
+  assert.ok(!P.sales, 'chưa bật dùng số liệu lead → không chấm phần Chăm sóc khách');
+  assert.ok(!C.routine().items.some((x) => x.key === 'leads'), 'không nhắc cập nhật khách khi tắt lead');
+  assert.equal(C.setUseLeads(true).useLeads, true); assert.ok(C.health().parts.some((p) => p.key === 'sales')); assert.ok(C.routine().items.some((x) => x.key === 'leads'));
+  C.setUseLeads(false); C.health();
   assert.equal(weekOf(Date.parse('2026-12-08T05:00:00Z')), '2026-12-07'); assert.equal(weekOf(Date.parse('2026-12-06T18:00:00Z')), '2026-12-07', 'CN 18h UTC = thứ Hai 1h VN');
   // tuần sau sửa xong upload → điểm tăng, có so sánh
   db.prepare('UPDATE conversions SET uploaded_to_ads = 1, upload_error = NULL').run(); db.prepare('UPDATE ads_daily SET conversions = 2').run();

@@ -78,7 +78,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const adHealth = makeAdHealth({ db, send: tgSend, dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     const rsa = makeRsa({ db, rules, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
     const adsplus = makeAdsPlus({ db, settings, rsa, send: tgSend, dashUrl: telegram.dashUrl });
-    const today = makeToday({ db, budget, adHealth, adsplus, setup: { calc: () => setup.calc(), learning: () => setup.learning(), lastLanding: () => setup.lastLanding() } }); // setup tạo ở dưới, gọi lúc chạy;
+    const today = makeToday({ db, budget, adHealth, adsplus, setup: { calc: () => setup.calc(), learning: () => setup.learning(), lastLanding: () => setup.lastLanding() }, useLeads: () => settings.get('leads.use') === '1' }); // setup tạo ở dưới, gọi lúc chạy;
     const convList = makeConvList({ db, settings, telegram, dashUrl: telegram.dashUrl });
     const revenue = makeRevenue({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     let anomaly = null;

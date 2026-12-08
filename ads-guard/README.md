@@ -555,6 +555,7 @@ Dựng chiến dịch → tính ngân sách giờ dùng **liên hệ thật đo 
 - **Sửa chuyển đổi bằng 1 nút** (Ads nâng cao → Chẩn đoán chuyển đổi): đổi hành động thành "Phụ" hoặc đổi cách đếm sang "Một lần" — có nút **Sửa tất cả**. Cần Google Ads API; không cho hạ hành động chính duy nhất. Google Ads sẽ học lại 1–2 tuần. Hành động Google tự tạo mà API không cho đổi thì hiện cách làm tay.
 - **Gợi ý thêm từ khóa chặt hơn**: chỉ gợi ý cụm từ có ≥5 click, CPA không cao hơn trung bình, và bỏ tên công ty/thương hiệu khác. Đề xuất cũ không đạt tự hết hạn.
 - MCP có thêm tool `weekly_coach` (điểm + việc tuần).
+- **Dùng số liệu khách hàng (lead) để đánh giá** (công tắc ở cuối trang Trợ lý tuần, mặc định **tắt**): khi số lead / trạng thái chốt chưa cập nhật đầy đủ thì để tắt — điểm sức khỏe bỏ phần "Chăm sóc khách", không nhắc cập nhật khách, đánh giá chiến dịch chỉ dựa trên chuyển đổi Google, tính ngân sách không dùng tỷ lệ chốt từ lead, AI không nhận số lead, trang Quản lý chiến dịch ẩn cột lead. Bật lại khi số liệu đã đủ.
 
 ## 4. Cách chấm điểm click ảo
 

@@ -248,7 +248,9 @@ test('11. Lịch chạy: lưu giờ, kiểm tra hợp lệ, đưa vào chiến d
   // gợi ý giờ: 30 khách, đa số 8–17 giờ VN
   const base = Date.parse('2026-12-01T00:00:00Z'), ins = db.prepare("INSERT INTO leads (created_at, quality) VALUES (?, 'ok')");
   for (let i = 0; i < 30; i++) ins.run(base + (1 + (i % 9)) * 3600_000 - DAY * (1 + (i % 5)));
-  const S3 = makeSetup({ db, settings: mkSettings(), api, isApi: () => true, now: () => base + 3 * DAY });
+  assert.equal(makeSetup({ db, settings: mkSettings(), api, isApi: () => true, now: () => base + 3 * DAY }).leadHours().off, true, 'chưa bật dùng số liệu lead → không gợi ý');
+  const st3 = mkSettings(); st3.set({ 'leads.use': '1' });
+  const S3 = makeSetup({ db, settings: st3, api, isApi: () => true, now: () => base + 3 * DAY });
   const LH = S3.leadHours();
   assert.equal(LH.n, 30); assert.ok(LH.from >= 8 && LH.to <= 17 && LH.share >= 0.9, JSON.stringify(LH));
 });

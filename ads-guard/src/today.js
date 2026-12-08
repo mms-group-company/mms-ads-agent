@@ -15,7 +15,7 @@ const ago = (ms, now) => {
 };
 const SYNC_NAME = { google_ads: 'Google Ads', google_ads_script: 'Google Ads Script', click_view: 'Từ khóa từng click', ga4: 'Google Analytics 4', search_console: 'Search Console', offline_conversions: 'Đẩy chuyển đổi về Ads', won_leads: 'Đẩy đơn chốt về Ads' };
 
-export function makeToday({ db, budget = null, adHealth = null, adsplus = null, setup = null }) {
+export function makeToday({ db, budget = null, adHealth = null, adsplus = null, setup = null, useLeads = () => true }) {
   const safe = (f, d) => { try { return f(); } catch { return d; } };
 
   function list(now = Date.now()) {
@@ -122,7 +122,7 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
       detail: `${ceil.map((x) => x.name).join(', ')}. Giới hạn này khiến Google không đấu giá được lượt tìm tốt → mất khách. Nếu CPA đang ổn: trong Google Ads → Công cụ → Ngân sách và giá thầu → Chiến lược giá thầu, nâng "Giới hạn giá thầu tối đa" 20–30% hoặc bỏ giới hạn.`, href: '/campaigns', cta: 'Xem chiến dịch' });
     // 15. Có liên hệ từ quảng cáo nhưng không có khách nào gắn với chiến dịch → không biết chiến dịch nào ra đơn
     const adLeads = safe(() => db.prepare("SELECT COUNT(*) n FROM leads WHERE created_at >= ? AND gclid IS NOT NULL AND gclid != ''").get(t30).n, 0);
-    if (web >= 15 && adLeads < web * 0.1) out.push({ key: 'lead_link', level: 'info', perm: 'leads.view', title: `${web} liên hệ từ quảng cáo nhưng chỉ ${adLeads} khách được ghi nhận theo chiến dịch`,
+    if (useLeads() && web >= 15 && adLeads < web * 0.1) out.push({ key: 'lead_link', level: 'info', perm: 'leads.view', title: `${web} liên hệ từ quảng cáo nhưng chỉ ${adLeads} khách được ghi nhận theo chiến dịch`,
       detail: 'Phần lớn khách bấm gọi / Zalo không để lại thông tin → không biết chiến dịch nào ra đơn thật, không đẩy được "đơn chốt" về Google. Nên: sau mỗi cuộc gọi / Zalo, mở Danh sách chuyển đổi, bấm vào lượt đó → nhập tên + SĐT → Tạo khách; khi chốt đơn thì cập nhật trạng thái ở trang Khách hàng.',
       href: '/conversions', cta: 'Mở danh sách' });
     // 16. Trang đích chậm

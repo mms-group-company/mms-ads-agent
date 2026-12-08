@@ -159,6 +159,7 @@
     <div class="progress"><i id="ckBar" style="width:0"></i></div>
     <div id="ck"></div>
     <div class="row" style="margin-top:10px"><label class="small"><input type="checkbox" id="remind"> Nhắc qua Telegram 9 giờ sáng thứ Hai</label><button class="sm" id="remindTest">Gửi thử ngay</button></div>
+    <div class="row" style="margin-top:6px"><label class="small"><input type="checkbox" id="useLeads"> Dùng số liệu khách hàng (lead) để đánh giá</label><span class="small muted" id="useLeadsNote"></span></div>
   </section>
 </main>
 <div id="toast"></div>
@@ -200,6 +201,8 @@ function renderCk() {
     <div>${x.auto ? '' : `<a href="${esc(href(x.href))}"><button class="sm">${esc(x.cta)} →</button></a>`}</div></div>`).join('');
   $('#remind').checked = V.remind; $('#remind').disabled = !V.telegram; $('#remindTest').hidden = !V.telegram;
   if (!V.telegram) $('#remind').parentElement.title = 'Kết nối Telegram ở Cài đặt để nhận nhắc';
+  $('#useLeads').checked = V.useLeads;
+  $('#useLeadsNote').textContent = V.useLeads ? '' : '— đang tắt: chỉ bật khi trạng thái khách (chốt / không chốt) đã được cập nhật đầy đủ. Khi tắt, điểm, đánh giá chiến dịch, tính ngân sách và AI không dùng số lead.';
 }
 async function load() { V = await api('/api/coach'); renderHealth(); renderCk(); }
 document.addEventListener('change', (e) => {
@@ -207,6 +210,7 @@ document.addEventListener('change', (e) => {
   api('/api/coach/done', { key: c.dataset.k, done: c.checked }).then((r) => { V.routine = r; renderCk(); }).catch((er) => { toast(er.message); c.checked = !c.checked; });
 });
 $('#remind').onchange = (e) => api('/api/coach/remind', { on: e.target.checked }).then((r) => toast(r.remind ? 'Đã bật nhắc thứ Hai' : 'Đã tắt nhắc')).catch((er) => toast(er.message));
+$('#useLeads').onchange = (e) => api('/api/coach/leads', { on: e.target.checked }).then((r) => { V = r; renderHealth(); renderCk(); toast(r.useLeads ? 'Đã bật dùng số liệu lead' : 'Đã tắt dùng số liệu lead'); }).catch((er) => { e.target.checked = !e.target.checked; toast(er.message); });
 $('#remindTest').onclick = (e) => { e.target.disabled = true; api('/api/coach/remind', { test: true }).then((r) => toast(r.message || 'Đã gửi')).catch((er) => toast(er.message)).finally(() => { e.target.disabled = false; }); };
 load().catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>

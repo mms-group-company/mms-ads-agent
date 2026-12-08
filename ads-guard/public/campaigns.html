@@ -129,6 +129,7 @@
   .str { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; } .str .bar { width: 120px; height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; } .str .bar i { display: block; height: 100%; }
   .lp { border: 1px solid var(--line); border-radius: 10px; padding: 12px; } .lp + .lp { margin-top: 10px; } .lp .u { font-weight: 600; overflow-wrap: anywhere; }
   @media (max-width: 640px) { .pi { grid-template-columns: 56px 22px minmax(0, 1fr); } .pi > :last-child { grid-column: 3; } .chk { grid-template-columns: 22px minmax(0, 1fr); } .chk > :last-child { grid-column: 2; } }
+body.nolead .lc{display:none}
 </style>
 <style>
   .camp td.n { min-width: 220px; max-width: 300px; } .camp td.n b { display: block; overflow-wrap: anywhere; } .camp tr.sel { background: var(--blue-bg); } .camp .vd { margin-top: 4px; } .camp .vd .badge { white-space: normal; line-height: 1.35; }
@@ -151,7 +152,7 @@
   <div class="note" id="intro">Bấm vào 1 chiến dịch để xem chi tiết, tạm dừng / bật, đổi ngân sách hoặc nhờ <b>AI phân tích &amp; đề xuất</b>. Mọi thay đổi chỉ thực hiện khi bấm xác nhận và được ghi vào nhật ký.</div>
   <div class="kpis" id="tot"></div>
   <section class="card"><div class="tbl"><table class="camp"><thead><tr><th>Chiến dịch</th><th class="num">Ngân sách/ngày</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">Chuyển đổi</th><th class="num">CPA</th>
-    <th class="num">Lead thật</th><th class="num">Chi phí / lead</th><th class="num">Đơn chốt</th><th class="num">Tỷ lệ hiển thị</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <th class="num lc">Lead thật</th><th class="num lc">Chi phí / lead</th><th class="num lc">Đơn chốt</th><th class="num">Tỷ lệ hiển thị</th></tr></thead><tbody id="rows"></tbody></table></div>
     <p class="hint" id="tgt"></p></section>
   <section class="card" id="det" hidden></section>
 </main>
@@ -183,16 +184,19 @@ async function load() {
   L = await api('/api/campaigns?days=' + $('#days').value);
   $('#rangeTag').textContent = `${L.from.split('-').reverse().join('/')} – ${L.to.split('-').reverse().join('/')}`;
   const T = L.total;
-  $('#tot').innerHTML = [['Chi phí', money(T.cost)], ['Click', nf.format(T.clicks)], ['Chuyển đổi (Google)', nf.format(T.conversions)], ['Lead thật', nf.format(T.leads_valid)],
-    ['Chi phí / lead thật', T.leads_valid ? money(T.cost / T.leads_valid) : '–'], ['Đơn chốt', nf.format(T.won)]].map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  document.body.classList.toggle('nolead', !L.useLeads);
+  $('#tot').innerHTML = [['Chi phí', money(T.cost)], ['Click', nf.format(T.clicks)], ['Chuyển đổi (Google)', nf.format(T.conversions)], ['CPA', T.conversions ? money(T.cost / T.conversions) : '–'],
+    ...(L.useLeads ? [['Lead thật', nf.format(T.leads_valid)], ['Chi phí / lead thật', T.leads_valid ? money(T.cost / T.leads_valid) : '–'], ['Đơn chốt', nf.format(T.won)]] : [])].map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
   $('#rows').innerHTML = L.items.length ? L.items.map((c) => `<tr data-id="${c.id}" class="${c.id === SEL ? 'sel' : ''}"><td class="n"><b>${esc(c.name)}</b><span class="badge ${(ST[c.status] || ['', 'b-muted'])[1]}">${(ST[c.status] || [c.status || '?'])[0]}</span> <span class="small muted">${esc(TYPE[c.type] || c.type)}</span>${c.pending ? ` <span class="badge b-blue">${c.pending} việc chờ</span>` : ''}<div class="vd"><span class="badge ${BADGE[c.verdict.level]}">${esc(c.verdict.text)}</span></div></td>
       <td class="num">${money(c.budget)}${c.budget_use != null ? `<div class="small muted">dùng ${pct(c.budget_use)}</div>` : ''}</td>
       <td class="num">${money(c.cost)}${chg(c.cost, c.prev?.cost)}</td><td class="num">${nf.format(c.clicks)}</td><td class="num">${nf.format(c.conversions)}</td>
-      <td class="num">${money(c.cpa)}${chg(c.cpa, c.prev?.cpa, true)}</td><td class="num">${nf.format(c.leads_valid)}</td><td class="num">${money(c.cost_per_lead)}</td><td class="num">${nf.format(c.won)}</td>
+      <td class="num">${money(c.cpa)}${chg(c.cpa, c.prev?.cpa, true)}</td><td class="num lc">${nf.format(c.leads_valid)}</td><td class="num lc">${money(c.cost_per_lead)}</td><td class="num lc">${nf.format(c.won)}</td>
       <td class="num">${pct(c.search_is)}${c.budget_lost > 0.1 ? `<div class="small" style="color:var(--amber)">mất ${pct(c.budget_lost)} do NS</div>` : ''}</td></tr>`).join('') : '<tr><td colspan="10" class="empty">Chưa có dữ liệu chiến dịch — kết nối Google Ads ở trang Kết nối.</td></tr>';
   const t = L.targets;
+  const leadNote = L.useLeads ? '' : ` Số liệu lead đang tạm không dùng (bật lại ở <a href="${B()}/coach">Trợ lý tuần</a> khi đã cập nhật đủ).`;
   $('#tgt').innerHTML = t.max_cpa ? `Đánh giá theo CPA tối đa chịu được <b>${money(t.max_cpa)}</b> (mục tiêu ${money(t.target_cpa)}) — sửa ở <a href="${B()}/setup#budget">Dựng chiến dịch → Hồ sơ</a>.`
     : `Đánh giá so với CPA trung bình tài khoản ${money(t.account_cpa_30d)}. Nhập lợi nhuận mỗi đơn ở <a href="${B()}/setup#budget">Dựng chiến dịch → Hồ sơ</a> để đánh giá chính xác hơn.`;
+  $('#tgt').innerHTML += leadNote;
 }
 $('#rows').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) open(tr.dataset.id, true); });
 $('#days').onchange = () => { load().then(() => SEL && open(SEL)).catch((e) => toast(e.message)); };
@@ -214,13 +218,13 @@ function renderDetail() {
       ${D.ai ? '' : `<span class="hint">Cần nhập API key Claude ở <a href="${B()}/optimize#ai">Tối ưu tự động → Trợ lý AI</a></span>`}</div>
     <div id="aiOut" class="sect"></div>
     <div class="grid2 sect"><div><h3>Chi phí theo ngày <span class="hint">(xanh lá = có chuyển đổi)</span></h3><div class="bars">${D.daily.map((d) => `<i class="${d.conv ? 'c' : ''}" style="height:${Math.round(d.cost / maxC * 100)}%" title="${d.date}: ${money(d.cost)} · ${d.clicks} click · ${d.conv} chuyển đổi"></i>`).join('')}</div></div>
-      <div><h3>Click &amp; lead theo giờ</h3><div class="hb">${D.hours.map((h) => `<div title="${h.hour}h: ${h.clicks} click, ${h.leads} lead"><span><i style="height:${Math.round(h.clicks / maxH * 60)}px"></i>${h.leads ? `<i class="l" style="height:${Math.min(20, 4 + h.leads * 3)}px"></i>` : ''}</span></div>`).join('')}</div>
+      <div><h3>${L.useLeads ? 'Click &amp; lead theo giờ' : 'Click theo giờ'}</h3><div class="hb">${D.hours.map((h) => `<div title="${h.hour}h: ${h.clicks} click, ${h.leads} lead"><span><i style="height:${Math.round(h.clicks / maxH * 60)}px"></i>${h.leads && L.useLeads ? `<i class="l" style="height:${Math.min(20, 4 + h.leads * 3)}px"></i>` : ''}</span></div>`).join('')}</div>
         <div class="hl">${D.hours.map((h) => `<span>${h.hour % 3 === 0 ? h.hour : ''}</span>`).join('')}</div>
         <p class="small muted">Click nghi ảo: ${nf.format(D.fraud.suspicious)}/${nf.format(D.fraud.clicks)} (${pct(D.fraud.pct, 1)})</p></div></div>
     <div class="grid2 sect"><div><h3>Cụm từ tìm kiếm tốn tiền, 0 chuyển đổi</h3>${tbl(D.wasted, [['term', 'Cụm từ'], ['clicks', 'Click', 'n'], ['cost', 'Chi phí', 'm']])}</div>
       <div><h3>Cụm từ ra chuyển đổi</h3>${tbl(D.converting, [['term', 'Cụm từ'], ['conv', 'Chuyển đổi', 'n'], ['cost', 'Chi phí', 'm']])}</div></div>
     <div class="grid2 sect"><div><h3>Thiết bị</h3>${tbl(D.devices, [['device', 'Thiết bị'], ['cost', 'Chi phí', 'm'], ['conv', 'Chuyển đổi', 'n'], ['cpa', 'CPA', 'm']])}</div>
-      <div><h3>Từ khóa ra lead thật</h3>${tbl(D.kwLeads, [['keyword', 'Từ khóa'], ['ok', 'Lead thật', 'n'], ['won', 'Đơn', 'n']])}</div></div>
+      <div class="lc"><h3>Từ khóa ra lead thật</h3>${tbl(D.kwLeads, [['keyword', 'Từ khóa'], ['ok', 'Lead thật', 'n'], ['won', 'Đơn', 'n']])}</div></div>
     ${D.pending.length || D.recent.length ? `<div class="sect"><h3>Việc đang chờ / vừa làm</h3>${[...D.pending, ...D.recent].map((x) => `<div class="small">${{ pending: '🕓 Chờ duyệt', approved: '⏳ Đang thực hiện', done: '✅', failed: '❌' }[x.status] || ''} <b>${esc(x.label)}</b> — ${esc(x.reason)}${x.result ? ` <span class="muted">(${esc(x.result)})</span>` : ''}</div>`).join('')}
       <a class="small" href="${B()}/optimize">Duyệt ở Tối ưu tự động →</a></div>` : ''}`;
   if (D.history[0]) renderAi(D.history[0]);

@@ -260,9 +260,11 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
     const pick = (k, v, own, def) => { if (v !== '' && v != null && Number(v) > 0) { src[k] = 'Sếp nhập'; return Number(v); } if (own) { src[k] = 'Số thật 30 ngày'; return own; } src[k] = 'Ước tính theo ngành'; return def; };
     const cpc = pick('cpc', p.cpc, A.clicks >= 50 ? A.cost / A.clicks : 0, d.cpc);
     // Website đo được liên hệ thì dùng số đó — chuyển đổi Google hay bị thổi phồng (xem chỉ đường, ghé trang… đặt làm chuyển đổi chính)
-    const res = A.web >= 5 ? Math.max(A.web, A.leads) : Math.max(A.leads, A.conv);
+    // Số liệu lead chưa cập nhật (Sếp tắt "Dùng số liệu lead") thì không dùng lead / đơn chốt
+    const L = settings.get('leads.use') === '1' ? A.leads : 0, W = settings.get('leads.use') === '1' ? A.won : 0;
+    const res = A.web >= 5 ? Math.max(A.web, L) : Math.max(L, A.conv);
     const cvr = pick('cvr', p.cvr === '' ? '' : Number(p.cvr) / 100, A.clicks >= 100 && res >= 10 ? res / A.clicks : 0, d.cvr);
-    const close = pick('close', p.close === '' ? '' : Number(p.close) / 100, A.leads >= 20 && A.won ? A.won / A.leads : 0, d.close);
+    const close = pick('close', p.close === '' ? '' : Number(p.close) / 100, L >= 20 && W ? W / L : 0, d.close);
     const profit = Number(p.profit) || (Number(p.price) ? Number(p.price) * 0.3 : 0);
     src.profit = p.profit ? 'Sếp nhập' : p.price ? 'Ước 30% giá bán' : 'Chưa có';
     const maxCpa = profit * close, targetCpa = maxCpa * 0.7, cpl = cvr ? cpc / cvr : 0;
@@ -445,6 +447,7 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
 
   // Giờ ra khách thật (90 ngày) → gợi ý khung giờ chạy phủ ≥ 90% khách
   function leadHours() {
+    if (settings.get('leads.use') !== '1') return { n: 0, hist: Array(24).fill(0), from: null, to: null, share: null, off: true };
     const rows = db.prepare("SELECT created_at FROM leads WHERE created_at >= ? AND quality IN ('ok','suspect')").all(now() - 90 * DAY);
     const hist = Array(24).fill(0); for (const r of rows) hist[new Date(r.created_at + 7 * 3600_000).getUTCHours()]++;
     const n = rows.length; if (n < 20) return { n, hist, from: null, to: null, share: null };

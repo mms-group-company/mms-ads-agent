@@ -676,6 +676,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           const b = JSON.parse(await readBody(req, 8192) || '{}');
           if (req.method === 'POST' && p === '/done') return json(res, 200, co.setDone(String(b.key || ''), !!b.done));
           if (req.method === 'POST' && p === '/remind') return json(res, 200, b.test ? await co.remind({ force: true }) : co.setRemind(!!b.on));
+          if (req.method === 'POST' && p === '/leads') return json(res, 200, co.setUseLeads(!!b.on));
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
       }

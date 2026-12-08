@@ -58,6 +58,7 @@ Yêu cầu:
 - Ước lượng tác động thận trọng ("khoảng", "có thể").`;
 
 export function makeCampaigns({ db, settings, rules, actions, setup = null, fetchImpl = (...a) => fetch(...a), apiUrl, now = () => Date.now() }) {
+  const useLeads = () => settings?.get?.('leads.use') === '1';
   db.exec(`CREATE TABLE IF NOT EXISTS ai_campaign (
       id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id TEXT, campaign_name TEXT, created_at INTEGER, days INTEGER, out TEXT, applied TEXT DEFAULT '{}',
       model TEXT, input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0, error TEXT);
@@ -78,7 +79,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
     if (c.status && c.status !== 'ENABLED') return { level: 'muted', text: 'Đang tạm dừng' };
     if (c.cost < 1) return { level: 'muted', text: 'Chưa chi tiêu' };
     // CPA = chi phí ÷ chuyển đổi Google (cùng gốc với mức so sánh). Chỉ khi Google chưa ghi chuyển đổi mới dùng chi phí ÷ lead thật.
-    const byConv = c.conversions > 0, res = byConv ? c.conversions : c.leads_valid;
+    const byConv = c.conversions > 0, res = byConv ? c.conversions : useLeads() ? c.leads_valid : 0;
     if (!res) return ref && c.cost >= ref * 2 ? { level: 'bad', text: `Chi ${money(c.cost)} chưa ra khách` } : { level: 'info', text: 'Chưa đủ dữ liệu' };
     const cpa = c.cost / res, label = byConv ? 'CPA' : 'Chi phí / lead';
     if (ref && cpa > ref) return { level: 'bad', text: `${label} ${money(cpa)} cao hơn mức chịu được (${money(ref)})` };
@@ -115,7 +116,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
     }).sort((x, y) => (y.status === 'ENABLED') - (x.status === 'ENABLED') || y.cost - x.cost);
     const tot = items.reduce((o, x) => ({ cost: o.cost + x.cost, clicks: o.clicks + x.clicks, conversions: o.conversions + x.conversions, leads_valid: o.leads_valid + x.leads_valid, won: o.won + x.won }),
       { cost: 0, clicks: 0, conversions: 0, leads_valid: 0, won: 0 });
-    return { days, from: a, to: b, items, total: { ...tot, conversions: r1(tot.conversions) }, targets: T, api: !!enabled.ads, ai: !!apiKey() };
+    return { days, from: a, to: b, items, total: { ...tot, conversions: r1(tot.conversions) }, targets: T, api: !!enabled.ads, ai: !!apiKey(), useLeads: useLeads() };
   }
 
   // ---------- Chi tiết + dữ liệu cho AI (chỉ số liệu tổng hợp) ----------
@@ -156,7 +157,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
 
   function aiContext(D) {
     const c = D.campaign, gname = new Map(D.groups.map((g) => [g.ad_group_id, g.ad_group_name]));
-    return {
+    const ctx = {
       period: { from: D.from, to: D.to, days: D.days },
       campaign: { name: c.name, type: c.type, status: c.status, daily_budget: c.budget, budget_use_pct: p1(c.budget_use),
         totals: { cost: c.cost, clicks: c.clicks, impressions: c.impressions, conversions: c.conversions, cpa: c.cpa, cpc: c.cpc, ctr_pct: p1(c.ctr), leads_valid: c.leads_valid, won: c.won, won_revenue: c.revenue, cost_per_valid_lead: c.cost_per_lead },
@@ -172,6 +173,12 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
       click_fraud: { ad_clicks_tracked: D.fraud.clicks, suspicious: D.fraud.suspicious, suspicious_pct: p1(D.fraud.pct) },
       pending_actions: D.pending.map((x) => `${x.label}: ${x.reason}`),
     };
+    // Số liệu lead chưa cập nhật → không gửi cho AI để AI không kết luận sai
+    if (!useLeads()) {
+      for (const k of ['leads_valid', 'won', 'won_revenue', 'cost_per_valid_lead']) delete ctx.campaign.totals[k];
+      delete ctx.leads_by_keyword; ctx.hours = D.hours.filter((h) => h.clicks).map(({ hour, clicks }) => ({ hour, clicks }));
+    }
+    return ctx;
   }
 
   // ---------- AI tối ưu ----------

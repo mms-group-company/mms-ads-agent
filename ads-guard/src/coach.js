@@ -32,11 +32,13 @@ export function makeCoach({ db, settings, today, telegram = null, dashUrl = () =
   db.exec('CREATE TABLE IF NOT EXISTS health_weekly (week TEXT PRIMARY KEY, score INTEGER, parts TEXT, at INTEGER)');
   const getJ = (k, d) => { try { return JSON.parse(settings.get(k) || '') ?? d; } catch { return d; } };
 
+  // Số liệu lead chưa cập nhật đầy đủ thì không chấm phần "Chăm sóc khách" và không nhắc cập nhật khách
+  const useLeads = () => settings.get('leads.use') === '1';
   function health(t = now()) {
     const cost = safe(() => db.prepare('SELECT COALESCE(SUM(cost),0) c FROM ads_daily WHERE date >= ?').get(vnDate(t - 30 * DAY)).c, 0);
     if (!cost) return { score: null, grade: 'Chưa đủ dữ liệu', parts: [], text: 'Chưa có chi tiêu quảng cáo 30 ngày qua — kết nối Google Ads để chấm điểm.' };
     const items = safe(() => today.list(t), []);
-    const parts = PARTS.map((p) => ({ ...p, score: 100, minus: [] }));
+    const parts = PARTS.filter((p) => p.key !== 'sales' || useLeads()).map((p) => ({ ...p, score: 100, minus: [] }));
     const by = Object.fromEntries(parts.map((p) => [p.key, p]));
     for (const x of items) {
       const p = by[PART_OF[x.key]]; if (!p) continue;
@@ -49,7 +51,8 @@ export function makeCoach({ db, settings, today, telegram = null, dashUrl = () =
     for (const p of parts) p.score = Math.max(0, p.score);
     // Còn lỗi gấp (đo lường hỏng, web sập, QC bị từ chối…) thì tối đa 59 — số liệu khác không đáng tin tới khi sửa
     const crit = items.filter((x) => x.level === 'critical' && PART_OF[x.key]);
-    const raw = Math.round(parts.reduce((s, p) => s + p.score * p.weight, 0) / 100), score = crit.length ? Math.min(59, raw) : raw;
+    const wsum = parts.reduce((s, p) => s + p.weight, 0);
+    const raw = Math.round(parts.reduce((s, p) => s + p.score * p.weight, 0) / wsum), score = crit.length ? Math.min(59, raw) : raw;
     const week = weekOf(t);
     db.prepare('INSERT OR REPLACE INTO health_weekly (week, score, parts, at) VALUES (?, ?, ?, ?)').run(week, score, JSON.stringify(parts.map((p) => [p.key, p.score])), t);
     const hist = db.prepare('SELECT week, score FROM health_weekly ORDER BY week DESC LIMIT 12').all().reverse();
@@ -77,9 +80,11 @@ export function makeCoach({ db, settings, today, telegram = null, dashUrl = () =
     const cu = cpaUp(t);
     add({ key: 'cpa', title: 'Xem chiến dịch có CPA tăng', why: 'Bắt sớm chiến dịch xấu đi trước khi tốn nhiều tiền', n: cu.length,
       detail: cu.length ? cu.slice(0, 3).map((c) => `${c.name}: ${money(c.prev)} → ${money(c.cur)}`).join(' · ') : 'Không chiến dịch nào CPA tăng > 30% so với tuần trước', href: '/campaigns', cta: 'Mở chiến dịch' });
+    if (useLeads()) {
     const stale = safe(() => db.prepare("SELECT COUNT(*) n FROM leads WHERE status IN ('new','contacted','quoted') AND quality != 'spam' AND created_at < ? AND created_at > ?").get(from7, t - 60 * DAY).n, 0);
     add({ key: 'leads', title: 'Cập nhật trạng thái khách (chốt / không chốt)', why: 'Có trạng thái chốt đơn mới biết chiến dịch nào ra tiền và đẩy đơn chốt về Google', n: stale,
       detail: stale ? `${stale} khách quá 7 ngày chưa có kết quả` : 'Khách đều đã có kết quả', href: '/leads', cta: 'Cập nhật' });
+    }
     const ads = (k('disapproved')?.n || 0) + (k('broken_url')?.n || 0) + (k('qs_drop')?.n || 0);
     add({ key: 'ads', title: 'Kiểm tra quảng cáo & điểm chất lượng', why: 'QC bị từ chối không chạy; điểm chất lượng thấp làm giá click cao', n: ads,
       detail: ads ? [k('disapproved')?.title, k('broken_url')?.title, k('qs_drop')?.title].filter(Boolean).join(' · ') : 'Không có quảng cáo lỗi / điểm tụt', href: '/optimize#suc-khoe', cta: 'Xem' });
@@ -130,7 +135,8 @@ export function makeCoach({ db, settings, today, telegram = null, dashUrl = () =
     return { ok: true, message: 'Đã gửi trợ lý tuần qua Telegram' };
   }
   function setRemind(on) { settings.set({ 'coach.remind': on ? '1' : '0' }); return { remind: on }; }
-  function view(t = now()) { return { health: health(t), routine: routine(t), remind: settings.get('coach.remind') !== '0', telegram: !!telegram?.enabled?.() }; }
+  function setUseLeads(on) { settings.set({ 'leads.use': on ? '1' : '0' }); return view(); }
+  function view(t = now()) { return { health: health(t), routine: routine(t), remind: settings.get('coach.remind') !== '0', telegram: !!telegram?.enabled?.(), useLeads: useLeads() }; }
 
-  return { health, routine, setDone, remind, setRemind, view };
+  return { health, routine, setDone, remind, setRemind, setUseLeads, view };
 }
