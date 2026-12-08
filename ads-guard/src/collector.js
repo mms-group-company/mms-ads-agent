@@ -78,6 +78,7 @@ export function makeCollector(db, hooks = {}) {
         sid, str(ev.vid, 64), ip, str(ev.name, 64) || 'conversion', num(ev.value), str(ev.currency, 3) || 'VND',
         str(ev.gclid, 200), str(utm.utm_source, 100), str(utm.utm_campaign, 200), str(ev.url, 1000),
         ev.meta ? str(JSON.stringify(ev.meta), 1000) : null, now, suspicious);
+      if (hooks.dedupe && sid) { try { hooks.dedupe(sid); } catch (e) { console.error('[dedupe]', e.message); } }
       if (hooks.leads) {
         try { hooks.leads.fromConversion(Number(r.lastInsertRowid), ev, getSession.get(sid), ip, now); }
         catch (e) { console.error('[lead]', e.message); }

@@ -40,7 +40,12 @@ function uploadOf(r) {
   return 'pending';
 }
 
-export function makeConvList({ db, now = () => Date.now() }) {
+const DAY = 86400_000, SESSION_WIN = 30 * 60_000;
+export const DUP_KIND = { session: 'Bắn 2 lần trong cùng phiên (thẻ đo bị lặp)', ip: 'Cùng IP, cùng loại trong 24 giờ', lead: 'Lead trùng SĐT với lead cũ' };
+
+export function makeConvList({ db, settings = null, telegram = null, dashUrl = () => '', now = () => Date.now() }) {
+  const opt = (k) => (settings?.get(k) ?? '') !== '0'; // mặc định bật
+
   const cols = new Set(db.prepare('PRAGMA table_info(conversions)').all().map((c) => c.name));
   const retract = cols.has('retract') ? 'c.retract' : '0';
 
@@ -52,11 +57,23 @@ export function makeConvList({ db, now = () => Date.now() }) {
         l.id lead_id, l.status lead_status, l.quality lead_quality, l.source lead_source
       FROM conversions c LEFT JOIN sessions s ON s.id = c.session_id LEFT JOIN gclid_map m ON m.gclid = c.gclid
       LEFT JOIN leads l ON l.conv_id = c.id
-      WHERE c.created_at BETWEEN ? AND ? ORDER BY c.created_at DESC LIMIT 50000`).all(range.since, range.until);
-    const ipCount = new Map();
-    for (const r of raw) if (r.ip) ipCount.set(r.ip, (ipCount.get(r.ip) || 0) + 1);
+      WHERE c.created_at BETWEEN ? AND ? ORDER BY c.created_at DESC LIMIT 50000`).all(range.since - DAY, range.until);
     const seen = new Set();
-    return raw.filter((r) => !seen.has(r.id) && seen.add(r.id)).map((r) => {
+    const uniq = raw.filter((r) => !seen.has(r.id) && seen.add(r.id));
+    // Kiểm tra trùng: duyệt từ cũ → mới (lấy thêm 1 ngày trước khoảng để bắt trùng ở đầu khoảng)
+    const lastS = new Map(), lastI = new Map();
+    for (const r of [...uniq].sort((a, b) => a.created_at - b.created_at || a.id - b.id)) {
+      const ks = r.session_id ? r.session_id + '|' + r.name : null, ki = r.ip ? r.ip + '|' + r.name : null;
+      const ps = ks && lastS.get(ks), pi = ki && lastI.get(ki);
+      if (ps && r.created_at - ps.created_at <= SESSION_WIN) r.dup = { kind: 'session', of: ps.id, sec: Math.round((r.created_at - ps.created_at) / 1000) };
+      else if (pi && pi.session_id !== r.session_id && r.created_at - pi.created_at < DAY) r.dup = { kind: 'ip', of: pi.id, sec: Math.round((r.created_at - pi.created_at) / 1000) };
+      else if (r.lead_quality === 'dup') r.dup = { kind: 'lead' };
+      if (ks) lastS.set(ks, r); if (ki) lastI.set(ki, r);
+    }
+    const inRange = uniq.filter((r) => r.created_at >= range.since);
+    const ipCount = new Map();
+    for (const r of inRange) if (r.ip) ipCount.set(r.ip, (ipCount.get(r.ip) || 0) + 1);
+    return inRange.map((r) => {
       const channel = channelOf({ source: r.lead_source, gclid: r.gclid, utm_source: r.utm_source || r.s_utm_source, referrer: r.referrer });
       return {
         id: r.id, at: r.created_at, name: r.name || 'conversion', value: Number(r.value || 0), currency: r.currency || 'VND', ip: r.ip || '',
@@ -65,6 +82,7 @@ export function makeConvList({ db, now = () => Date.now() }) {
         gclid: !!r.gclid, suspicious: !!r.suspicious, fraud: Number(r.fraud_score || 0), repeat_ip: r.ip ? ipCount.get(r.ip) : 1,
         upload: uploadOf(r), upload_error: r.upload_error || (r.suspicious && !r.uploaded_to_ads && r.gclid ? 'Đáng ngờ click ảo — không đẩy' : ''), label: nameLabel(r.name),
         lead: r.lead_id ? { id: r.lead_id, status: r.lead_status, quality: r.lead_quality } : null,
+        dup: r.dup ? { ...r.dup, label: DUP_KIND[r.dup.kind], pushed: r.uploaded_to_ads === 1 } : null,
       };
     });
   }
@@ -74,7 +92,7 @@ export function makeConvList({ db, now = () => Date.now() }) {
     const q = norm(f.q).trim();
     return all.filter((r) => (!f.name || r.name === f.name) && (!f.group || r.group === f.group) && (!f.campaign || r.campaign === f.campaign)
       && (!f.upload || r.upload === f.upload) && (!f.device || r.device === f.device)
-      && (!f.quality || (f.quality === 'suspicious' ? r.suspicious : f.quality === 'repeat' ? r.repeat_ip >= 2 : !r.suspicious))
+      && (!f.quality || (f.quality === 'suspicious' ? r.suspicious : f.quality === 'repeat' ? r.repeat_ip >= 2 : f.quality === 'dup' ? !!r.dup : f.quality === 'dup_pushed' ? !!r.dup?.pushed : !r.suspicious && !r.dup))
       && (!f.lead || (f.lead === 'yes' ? !!r.lead : f.lead === 'no' ? !r.lead : r.lead?.status === f.lead))
       && (!q || norm([r.page, r.ip, r.campaign, r.keyword, r.name, r.label, r.channel, r.ad_group, r.lead ? '#' + r.lead.id : ''].join(' ')).includes(q)));
   }
@@ -84,8 +102,9 @@ export function makeConvList({ db, now = () => Date.now() }) {
     const sum = (fn) => arr.reduce((a, r) => a + (fn(r) ? 1 : 0), 0);
     const ads = arr.filter((r) => r.gclid);
     return {
-      total: arr.length, value: arr.reduce((a, r) => a + r.value, 0), valid: sum((r) => !r.suspicious), suspicious: sum((r) => r.suspicious),
+      total: arr.length, value: arr.reduce((a, r) => a + r.value, 0), valid: sum((r) => !r.suspicious && !r.dup), suspicious: sum((r) => r.suspicious),
       repeat: sum((r) => r.repeat_ip >= 2), ads: ads.length, withLead: sum((r) => r.lead),
+      dup: sum((r) => r.dup), dupPushed: sum((r) => r.dup?.pushed), dupKind: Object.fromEntries(Object.keys(DUP_KIND).map((k) => [k, sum((r) => r.dup?.kind === k)])),
       upload: Object.fromEntries(Object.keys(UP).map((k) => [k, sum((r) => r.upload === k)])),
       byName: count(arr, 'name'), byGroup: count(arr, 'group'), byCampaign: count(arr.filter((r) => r.campaign), 'campaign').slice(0, 30), byDevice: count(arr, 'device'),
     };
@@ -110,6 +129,16 @@ export function makeConvList({ db, now = () => Date.now() }) {
     const m = c.gclid ? db.prepare('SELECT * FROM gclid_map WHERE gclid = ?').get(c.gclid) : null;
     const prev = c.ip ? db.prepare('SELECT COUNT(*) n FROM conversions WHERE ip = ? AND id != ? AND created_at > ?').get(c.ip, c.id, c.created_at - 30 * 86400_000).n : 0;
     let meta = null; try { meta = c.meta ? JSON.parse(c.meta) : null; } catch { meta = null; }
+    // Trùng: bản gốc trước đó (cùng phiên 30 phút / cùng IP 24 giờ) và các bản lặp sau nó
+    const before = 'name = ? AND id != ? AND (created_at < ? OR (created_at = ? AND id < ?))';
+    const bArgs = [c.name, c.id, c.created_at, c.created_at, c.id];
+    const ps = c.session_id ? db.prepare(`SELECT id, created_at, uploaded_to_ads FROM conversions WHERE session_id = ? AND ${before} AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1`).get(c.session_id, ...bArgs, c.created_at - SESSION_WIN) : null;
+    const pi = !ps && c.ip ? db.prepare(`SELECT id, created_at, uploaded_to_ads FROM conversions WHERE ip = ? AND COALESCE(session_id, '') != COALESCE(?, '') AND ${before} AND created_at > ? ORDER BY created_at DESC, id DESC LIMIT 1`).get(c.ip, c.session_id, ...bArgs, c.created_at - DAY) : null;
+    const p0 = ps || pi;
+    const dup = p0 ? { kind: ps ? 'session' : 'ip', label: DUP_KIND[ps ? 'session' : 'ip'], of: p0.id, sec: Math.round((c.created_at - p0.created_at) / 1000), pushed: c.uploaded_to_ads === 1 }
+      : lead?.quality === 'dup' ? { kind: 'lead', label: DUP_KIND.lead, pushed: c.uploaded_to_ads === 1 } : null;
+    const copies = c.session_id ? db.prepare('SELECT id FROM conversions WHERE session_id = ? AND name = ? AND id != ? AND created_at >= ? AND created_at <= ? AND (created_at > ? OR id > ?) ORDER BY created_at LIMIT 20')
+      .all(c.session_id, c.name, c.id, c.created_at, c.created_at + SESSION_WIN, c.created_at, c.id).map((x) => x.id) : [];
     let reasons = []; try { reasons = JSON.parse(s?.fraud_reasons || '[]'); } catch { reasons = []; }
     let lr = []; try { lr = JSON.parse(lead?.quality_reasons || '[]'); } catch { lr = []; }
     return {
@@ -120,19 +149,90 @@ export function makeConvList({ db, now = () => Date.now() }) {
         fraud: s.fraud_score, reasons, utm: { source: s.utm_source, medium: s.utm_medium, campaign: s.utm_campaign, term: s.utm_term } } : null,
       pages: pages.map((p) => ({ url: p.url, sec: Math.round((p.duration_ms || 0) / 1000), scroll: p.max_scroll, clicks: p.clicks })),
       sameIp30d: prev, meta: meta && typeof meta === 'object' ? Object.fromEntries(Object.entries(meta).filter(([k]) => !/phone|sdt|email|name|ten/i.test(k)).slice(0, 12)) : null,
-      lead: lead ? { id: lead.id, status: lead.status, quality: lead.quality, reasons: lr, value: lead.value } : null,
+      lead: lead ? { id: lead.id, status: lead.status, quality: lead.quality, reasons: lr, value: lead.value } : null, dup, copies,
     };
   }
 
-  function csv(range, f = {}) {
+  // Cột Excel: theo cột đang hiện trên bảng (cols), mặc định đủ cột
+  const T = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ');
+  const CSV_COLS = {
+    at: ['Thời gian', (r) => T(r.at)], name: ['Loại', (r) => r.label], value: ['Giá trị', (r) => r.value], channel: ['Nguồn', (r) => r.channel],
+    campaign: ['Chiến dịch', (r) => r.campaign], ad_group: ['Nhóm QC', (r) => r.ad_group], keyword: ['Từ khóa', (r) => r.keyword], match: ['Kiểu khớp', (r) => r.match],
+    device: ['Thiết bị', (r) => r.device], page: ['Trang chuyển đổi', (r) => r.page], landing: ['Trang vào đầu', (r) => r.landing], ip: ['IP', (r) => r.ip],
+    repeat: ['Số lần cùng IP', (r) => r.repeat_ip], fraud: ['Điểm click ảo', (r) => r.fraud], suspicious: ['Đáng ngờ', (r) => r.suspicious ? 'Có' : ''],
+    dup: ['Trùng', (r) => r.dup ? r.dup.label + (r.dup.of ? ` (bản gốc #${r.dup.of})` : '') : ''],
+    upload: ['Đẩy về Google Ads', (r) => UP[r.upload]], upload_error: ['Lý do / lỗi đẩy', (r) => r.upload_error],
+    lead: ['Lead', (r) => r.lead ? '#' + r.lead.id : ''], lead_status: ['Trạng thái lead', (r) => r.lead ? LEAD_ST[r.lead.status] || r.lead.status : ''],
+    lead_quality: ['Chất lượng lead', (r) => r.lead ? LEAD_Q[r.lead.quality] || r.lead.quality : ''], id: ['Mã chuyển đổi', (r) => '#' + r.id],
+  };
+  function csv(range, f = {}, cols = null) {
     const items = apply(rows(range), f);
-    const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-    const t = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ');
-    const head = ['Thời gian', 'Loại', 'Giá trị', 'Nguồn', 'Chiến dịch', 'Nhóm QC', 'Từ khóa', 'Thiết bị', 'Trang', 'IP', 'Số lần cùng IP', 'Đáng ngờ', 'Đẩy về Google Ads', 'Lỗi đẩy', 'Lead', 'Trạng thái lead', 'Chất lượng lead'];
-    const lines = items.map((r) => [t(r.at), r.label, r.value, r.channel, r.campaign, r.ad_group, r.keyword, r.device, r.page, r.ip, r.repeat_ip, r.suspicious ? 'Có' : '', UP[r.upload], r.upload_error,
-      r.lead ? '#' + r.lead.id : '', r.lead ? LEAD_ST[r.lead.status] || r.lead.status : '', r.lead ? LEAD_Q[r.lead.quality] || r.lead.quality : ''].map(cell).join(','));
-    return { n: items.length, text: '﻿' + [head.map(cell).join(','), ...lines].join('\r\n') };
+    const keys = (Array.isArray(cols) && cols.length ? ['at', ...cols.filter((k) => k !== 'at')] : Object.keys(CSV_COLS)).filter((k) => CSV_COLS[k]);
+    const cell = (v) => { let x = String(v ?? ''); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
+    const lines = items.map((r) => keys.map((k) => cell(CSV_COLS[k][1](r))).join(','));
+    return { n: items.length, text: '\uFEFF' + [keys.map((k) => cell(CSV_COLS[k][0])).join(','), ...lines].join('\r\n') };
   }
 
-  return { list, detail, csv, rows };
+  // Tự bỏ chuyển đổi trùng trong cùng phiên (thẻ đo bắn 2 lần) trước khi đẩy về Google Ads — chỉ đánh dấu bản chưa gửi
+  function markDups({ sid = null, at = now() } = {}) {
+    if (!opt('conv.dedupe')) return 0;
+    const cand = db.prepare(`SELECT c.id, c.session_id, c.name, c.created_at FROM conversions c WHERE c.uploaded_to_ads = 0 AND c.session_id IS NOT NULL
+      AND c.created_at > ? ${sid ? 'AND c.session_id = ?' : ''}`).all(...(sid ? [at - 3 * DAY, sid] : [at - 3 * DAY]));
+    const prevQ = db.prepare(`SELECT id, created_at FROM conversions WHERE session_id = ? AND name = ? AND id != ? AND (created_at < ? OR (created_at = ? AND id < ?))
+      AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1`);
+    const up = db.prepare("UPDATE conversions SET uploaded_to_ads = 2, upload_error = ? WHERE id = ? AND uploaded_to_ads = 0");
+    let n = 0;
+    for (const c of cand) {
+      const p = prevQ.get(c.session_id, c.name, c.id, c.created_at, c.created_at, c.id, c.created_at - SESSION_WIN);
+      if (p) n += up.run(`Trùng: cùng phiên đã có chuyển đổi #${p.id} cách ${Math.max(0, Math.round((c.created_at - p.created_at) / 1000))} giây — không đẩy`, c.id).changes;
+    }
+    return n;
+  }
+
+  // Báo cáo chuyển đổi đáng ngờ & trùng 7 ngày qua (Telegram, thứ Hai từ 9h)
+  function weeklyText(at = now()) {
+    const vd = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+    const until = Date.parse(vd(at) + 'T00:00:00+07:00') - 1, since = until + 1 - 7 * DAY;
+    const all = rows({ since, until, from: vd(since), to: vd(until) }), S = summary(all);
+    if (!S.total) return null;
+    const money = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(v || 0)) + ' ₫';
+    const dd = (d) => d.split('-').reverse().slice(0, 2).join('/');
+    const ipTop = [...all.filter((r) => r.repeat_ip >= 2).reduce((m, r) => m.set(r.ip, (m.get(r.ip) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const sus = all.filter((r) => r.suspicious);
+    const pct = (a) => S.total ? ` (${Math.round(a / S.total * 100)}%)` : '';
+    const L = [`🧾 <b>Chuyển đổi tuần ${dd(vd(since))} – ${dd(vd(until))}</b>`, `Tổng: <b>${S.total}</b>${S.value ? ` · giá trị ${money(S.value)}` : ''} · hợp lệ ${S.valid}${pct(S.valid)}`];
+    L.push(`${S.suspicious ? '🔴' : '🟢'} Đáng ngờ (click ảo): <b>${S.suspicious}</b>${pct(S.suspicious)}`);
+    if (sus.length) { const byCamp = [...sus.reduce((m, r) => m.set(r.campaign || r.channel, (m.get(r.campaign || r.channel) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).slice(0, 3);
+      L.push(`   nhiều nhất: ${byCamp.map(([k, n]) => `${k} (${n})`).join(', ')}`); }
+    L.push(`${S.dup ? '🟠' : '🟢'} Trùng: <b>${S.dup}</b>${S.dup ? ` — cùng phiên ${S.dupKind.session}, cùng IP ${S.dupKind.ip}, lead trùng ${S.dupKind.lead}` : ''}`);
+    if (S.dupPushed) L.push(`   ⚠️ ${S.dupPushed} chuyển đổi trùng đã lỡ đẩy về Google Ads → số trong Ads đang cao hơn thật`);
+    if (ipTop.length) L.push(`🔁 IP chuyển đổi nhiều lần: ${ipTop.map(([ip, n]) => `${ip} ×${n}`).join(', ')}`);
+    L.push(`${S.upload.error ? '🔴' : '🟢'} Lỗi đẩy về Google Ads: <b>${S.upload.error}</b> · đã đẩy ${S.upload.sent}`);
+    const base = dashUrl();
+    if (base) L.push(`<a href="${base}/conversions?quality=${S.suspicious ? 'suspicious' : 'dup'}">Mở danh sách chuyển đổi</a>`);
+    return L.join('\n');
+  }
+  async function weekly(at = now(), { force = false } = {}) {
+    if (!telegram?.enabled?.()) return { ok: false, message: 'Chưa kết nối Telegram (Cài đặt → Telegram)' };
+    if (!force) {
+      const vn = new Date(at + 7 * 3600_000);
+      if (!opt('conv.weekly') || vn.getUTCDay() !== 1 || vn.getUTCHours() < 9) return { ok: false };
+      const key = `convweekly|${vn.toISOString().slice(0, 10)}`;
+      if (db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key)) return { ok: false };
+      db.prepare('INSERT INTO alerts_sent (key, at) VALUES (?,?)').run(key, at);
+    }
+    const text = weeklyText(at);
+    if (!text) return { ok: false, message: 'Tuần qua chưa có chuyển đổi nào để báo cáo' };
+    await telegram.send(text);
+    return { ok: true, message: 'Đã gửi báo cáo qua Telegram' };
+  }
+  const config = () => ({ dedupe: opt('conv.dedupe'), weekly: opt('conv.weekly'), telegram: !!telegram?.enabled?.() });
+  function setConfig(b = {}) {
+    if ('dedupe' in b) settings.set({ 'conv.dedupe': b.dedupe ? '1' : '0' });
+    if ('weekly' in b) settings.set({ 'conv.weekly': b.weekly ? '1' : '0' });
+    let marked = 0; if (b.dedupe) marked = markDups();
+    return { ...config(), marked };
+  }
+
+  return { list, detail, csv, rows, markDups, weekly, weeklyText, config, setConfig };
 }

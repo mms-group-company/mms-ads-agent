@@ -105,6 +105,14 @@ Xem **từng chuyển đổi** trên website (gửi form, bấm gọi, bấm Zal
 - **Tải Excel** theo đúng bộ lọc đang chọn (cần quyền tải danh sách khách vì có IP). Bộ lọc nằm trên đường link (`/conversions?upload=error`) nên gửi link là người nhận thấy đúng danh sách.
 - Mục **Việc cần làm hôm nay** tự báo khi có chuyển đổi không đẩy được về Google Ads trong 7 ngày; bảng "Chuyển đổi gần đây" ở Tổng quan có link "Xem tất cả".
 - Quyền xem: như trang Tổng quan (`dashboard.view`); tài khoản Sale không thấy trang này.
+- **Kiểm tra trùng** (ô "Trùng lặp", bộ lọc Chất lượng → Trùng lặp / Trùng đã lỡ đẩy về Ads):
+  - *Cùng phiên*: cùng loại chuyển đổi bắn lại trong cùng lượt truy cập, cách nhau dưới 30 phút (thẻ đo bị lặp).
+  - *Cùng IP*: cùng loại, khác lượt truy cập, dưới 24 giờ.
+  - *Lead trùng SĐT* với lead cũ.
+  - Chi tiết ghi bản gốc (#mã, cách bao lâu) và các bản lặp sau nó; cảnh báo đỏ nếu bản trùng đã lỡ đẩy về Google Ads.
+- **Tự bỏ chuyển đổi trùng khi đẩy về Google Ads** (mặc định bật, tắt ở thẻ "Tự động" cuối trang): bản trùng cùng phiên chưa đẩy được đánh dấu "Không đẩy — Trùng: …" (chạy ngay khi có chuyển đổi mới và mỗi 10 phút). Bật lại thì xử lý luôn các bản trùng đang chờ.
+- **Chọn cột** (☰ Chọn cột): thêm / bớt Giá trị, Chiến dịch, Nhóm QC, Từ khóa, Kiểu khớp, Trang vào đầu, IP, Điểm click ảo, Chất lượng lead, Mã…; lưu trên máy đang dùng. **Tải Excel** xuất đúng các cột đang hiện.
+- **Báo cáo hằng tuần qua Telegram** (thứ Hai 9 giờ, tắt được, có nút "Gửi thử"): tổng chuyển đổi tuần trước, số đáng ngờ và chiến dịch bị nhiều nhất, số trùng + số đã lỡ đẩy về Ads, IP lặp lại, lỗi đẩy về Google Ads, link mở danh sách. Cần kết nối Telegram ở Cài đặt.
 
 ## 3a. Chọn khoảng thời gian
 

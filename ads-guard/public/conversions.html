@@ -83,6 +83,17 @@
     #fBox:not([open]) .filters { display: none; }
   }
   @media (min-width: 641px) { #fBox > summary { display: none; } }
+  .colpick { position: relative; }
+  .colpick > summary { list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 13px; background: var(--card); }
+  .colpick > summary::-webkit-details-marker { display: none; }
+  .colbox { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.16);
+    padding: 10px 12px; width: 280px; display: grid; gap: 4px; max-height: 70vh; overflow: auto; }
+  .colbox label { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; cursor: pointer; }
+  .colbox .row { justify-content: space-between; margin-top: 6px; }
+  .cfg label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .cfg label:last-of-type { border-bottom: 0; }
+  .cfg input[type=checkbox] { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+  @media (max-width: 640px) { .colbox { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); width: auto; z-index: 85; } }
   #fBox > summary { cursor: pointer; font-weight: 600; list-style: none; padding: 4px 0; }
 </style>
 </head>
@@ -113,7 +124,7 @@
         <label>Nguồn<select id="f-group"><option value="">Tất cả</option><option value="ads">Google Ads</option><option value="organic">Google tự nhiên</option><option value="social">Mạng xã hội</option><option value="direct">Truy cập trực tiếp</option><option value="other">Nguồn khác</option></select></label>
         <label>Chiến dịch<select id="f-campaign"><option value="">Tất cả</option></select></label>
         <label>Đẩy về Google Ads<select id="f-upload"><option value="">Tất cả</option><option value="sent">Đã đẩy</option><option value="pending">Chờ đẩy</option><option value="error">Lỗi đẩy</option><option value="skipped">Không đẩy (có lý do)</option><option value="none">Không có mã click Google</option><option value="retracted">Đã rút khỏi Ads</option></select></label>
-        <label>Chất lượng<select id="f-quality"><option value="">Tất cả</option><option value="valid">Hợp lệ</option><option value="suspicious">Đáng ngờ (click ảo)</option><option value="repeat">Cùng IP nhiều lần</option></select></label>
+        <label>Chất lượng<select id="f-quality"><option value="">Tất cả</option><option value="valid">Hợp lệ</option><option value="suspicious">Đáng ngờ (click ảo)</option><option value="repeat">Cùng IP nhiều lần</option><option value="dup">Trùng lặp</option><option value="dup_pushed">Trùng đã lỡ đẩy về Ads</option></select></label>
         <label>Lead<select id="f-lead"><option value="">Tất cả</option><option value="yes">Có lead</option><option value="no">Không có lead</option><option value="new">Lead mới</option><option value="contacted">Đã liên hệ</option><option value="won">Chốt đơn</option><option value="lost">Không mua</option><option value="junk">Rác</option></select></label>
         <label>Thiết bị<select id="f-device"><option value="">Tất cả</option></select></label>
       </div>
@@ -122,12 +133,20 @@
   </section>
 
   <section class="card">
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0" id="listTitle">Chuyển đổi</h2><span class="small muted">Bấm một dòng để xem chi tiết</span></div>
+    <div class="row" style="justify-content:space-between"><div><h2 style="margin:0" id="listTitle">Chuyển đổi</h2><span class="small muted">Bấm một dòng để xem chi tiết</span></div>
+      <details class="colpick" id="colPick"><summary>☰ Chọn cột <span id="colN" class="small muted"></span></summary><div class="colbox" id="colBox"></div></details></div>
     <div class="tbl" style="margin-top:8px"><table>
-      <thead><tr><th>Thời gian</th><th>Loại</th><th>Nguồn · chiến dịch · từ khóa</th><th>Thiết bị</th><th>Trang</th><th>Đẩy về Ads</th><th>Lead</th><th>Kiểm tra</th></tr></thead>
+      <thead><tr id="head"></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
     <div class="more" id="more"></div>
+  </section>
+
+  <section class="card cfg" id="cfgCard">
+    <h2>Tự động</h2>
+    <label><input type="checkbox" id="cfgDedupe"><span><b>Tự bỏ chuyển đổi trùng khi đẩy về Google Ads</b><br><span class="small muted">Khi thẻ đo trên web bắn 2 lần trong cùng một lượt truy cập (cùng loại, cách nhau dưới 30 phút), chỉ bản đầu được đẩy về Google Ads — tránh số chuyển đổi trong Ads cao hơn thật. Bản trùng vẫn hiện trong danh sách, ghi rõ "Trùng".</span></span></label>
+    <label><input type="checkbox" id="cfgWeekly"><span><b>Báo cáo chuyển đổi đáng ngờ & trùng mỗi thứ Hai (9 giờ) qua Telegram</b><br><span class="small muted" id="cfgWeeklyNote">Tổng chuyển đổi tuần trước, số đáng ngờ và chiến dịch bị nhiều nhất, số trùng và số đã lỡ đẩy về Ads, IP lặp lại, lỗi đẩy về Google Ads.</span></span></label>
+    <div class="row" style="margin-top:8px"><button id="cfgTest">Gửi thử báo cáo ngay</button><span class="small muted" id="cfgMsg"></span></div>
   </section>
 </main>
 <div class="scrim" id="scrim" hidden></div>
@@ -188,6 +207,46 @@ function fillSelect(sel, list, cur, label = (x) => x) {
   sel.value = cur || '';
 }
 
+// Cột của bảng — chọn ở "Chọn cột", lưu trên máy này; Excel tải đúng các cột đang hiện
+const ago = (sec) => sec < 120 ? sec + ' giây' : sec < 7200 ? Math.round(sec / 60) + ' phút' : Math.round(sec / 3600) + ' giờ';
+const badgeUp = (r) => { const u = UP[r.upload] || ['–', 'b-muted']; return `<span><span class="badge ${u[1]}" ${r.upload_error ? `title="${esc(r.upload_error)}"` : ''}>${u[0]}</span>${r.upload_error && r.upload !== 'sent' ? `<span class="small muted" style="display:block">${esc(r.upload_error.slice(0, 90))}</span>` : ''}</span>`; };
+const checkOf = (r) => [r.suspicious ? '<span class="badge b-red">Đáng ngờ</span>' : '', r.dup ? `<span class="badge ${r.dup.pushed ? 'b-red' : 'b-amber'}" title="${esc(r.dup.label)}">Trùng${r.dup.of ? ' #' + r.dup.of : ''}${r.dup.pushed ? ' · đã đẩy' : ''}</span>` : '',
+  r.repeat_ip >= 2 ? `<span class="badge b-amber">IP ×${r.repeat_ip}</span>` : ''].filter(Boolean).join(' ') || '<span class="badge b-green">Ổn</span>';
+const COLS = [
+  ['name', 'Loại', (r) => `<span><b>${esc(r.label)}</b>${r.value && !vis.has('value') ? ` <span class="small">${money(r.value)}</span>` : ''}</span>`, 1],
+  ['value', 'Giá trị', (r) => r.value ? money(r.value) : '–', 0, 'num'],
+  ['channel', 'Nguồn · chiến dịch · từ khóa', (r) => { const src = [r.channel, !vis.has('campaign') && r.campaign && r.campaign !== '(Google Ads)' ? r.campaign : '', !vis.has('keyword') && r.keyword ? `“${r.keyword}”` : ''].filter(Boolean);
+    return `<span>${esc(src[0] || '')}${src.length > 1 ? `<span class="small muted" style="display:block">${esc(src.slice(1).join(' · '))}</span>` : ''}</span>`; }, 1],
+  ['campaign', 'Chiến dịch', (r) => esc(r.campaign || '–'), 0], ['ad_group', 'Nhóm quảng cáo', (r) => esc(r.ad_group || '–'), 0],
+  ['keyword', 'Từ khóa', (r) => r.keyword ? `“${esc(r.keyword)}”` : '–', 0], ['match', 'Kiểu khớp', (r) => esc({ EXACT: 'Chính xác', PHRASE: 'Cụm từ', BROAD: 'Rộng' }[r.match] || r.match || '–'), 0],
+  ['device', 'Thiết bị', (r) => esc(r.device), 1],
+  ['page', 'Trang chuyển đổi', (r) => `<span class="url small" title="${esc(r.page)}">${esc(path(r.page))}</span>`, 1],
+  ['landing', 'Trang vào đầu', (r) => `<span class="url small" title="${esc(r.landing)}">${esc(path(r.landing) || '–')}</span>`, 0],
+  ['ip', 'IP', (r) => esc(r.ip || '–'), 0], ['fraud', 'Điểm click ảo', (r) => `${r.fraud}/100`, 0, 'num'],
+  ['upload', 'Đẩy về Ads', badgeUp, 1],
+  ['lead', 'Lead', (r) => r.lead ? `<span>#${r.lead.id} <span class="badge ${(LST[r.lead.status] || ['', 'b-muted'])[1]}">${(LST[r.lead.status] || [r.lead.status])[0]}</span></span>` : '<span class="muted">–</span>', 1],
+  ['lead_quality', 'Chất lượng lead', (r) => r.lead ? esc(LQ[r.lead.quality] || r.lead.quality) : '–', 0],
+  ['check', 'Kiểm tra', (r) => `<span>${checkOf(r)}</span>`, 1],
+  ['id', 'Mã', (r) => '#' + r.id, 0],
+];
+const DEF_COLS = COLS.filter((c) => c[3]).map((c) => c[0]);
+let vis = new Set(DEF_COLS);
+try { const sv = JSON.parse(localStorage.getItem('conv.cols') || 'null'); if (Array.isArray(sv) && sv.length) vis = new Set(sv.filter((k) => COLS.some((c) => c[0] === k))); } catch { /* bỏ qua */ }
+const shown = () => COLS.filter((c) => vis.has(c[0]));
+// Tên cột Excel tương ứng (server): cột "Nguồn…" = nguồn; "Kiểm tra" = đáng ngờ + trùng + số lần cùng IP
+const CSV_KEYS = { name: ['name'], value: ['value'], channel: ['channel'], campaign: ['campaign'], ad_group: ['ad_group'], keyword: ['keyword'], match: ['match'], device: ['device'], page: ['page'], landing: ['landing'],
+  ip: ['ip'], fraud: ['fraud'], upload: ['upload', 'upload_error'], lead: ['lead', 'lead_status'], lead_quality: ['lead_quality'], check: ['suspicious', 'dup', 'repeat'], id: ['id'] };
+function renderColBox() {
+  $('#colBox').innerHTML = COLS.map((c) => `<label><input type="checkbox" data-col="${c[0]}" ${vis.has(c[0]) ? 'checked' : ''}> ${esc(c[1])}</label>`).join('')
+    + '<div class="row"><button class="chip" id="colDef">Về mặc định</button><button class="chip" id="colAll">Hiện tất cả</button></div>';
+  $('#colN').textContent = `(${vis.size})`;
+}
+function saveCols() { try { localStorage.setItem('conv.cols', JSON.stringify([...vis])); } catch { /* bỏ qua */ } renderColBox(); if (data) render(); }
+$('#colBox').addEventListener('change', (e) => { const k = e.target.dataset.col; if (!k) return; if (e.target.checked) vis.add(k); else if (vis.size > 1) vis.delete(k); else e.target.checked = true; saveCols(); });
+$('#colBox').addEventListener('click', (e) => { if (e.target.id === 'colDef') { vis = new Set(DEF_COLS); saveCols(); } if (e.target.id === 'colAll') { vis = new Set(COLS.map((c) => c[0])); saveCols(); } });
+document.addEventListener('click', (e) => { if ($('#colPick').open && !$('#colPick').contains(e.target)) $('#colPick').open = false; });
+renderColBox();
+
 const LB = (k) => (data && data.options.labels[k]) || String(k || '').replace(/_/g, ' ');
 function render() {
   const S = data.summary, U = S.upload, ads = S.ads || 0;
@@ -196,6 +255,7 @@ function render() {
     kpi('Tổng chuyển đổi', nf.format(S.total), S.value ? 'Giá trị ' + money(S.value) : 'trong khoảng ngày đã chọn', '', ''),
     kpi('Đáng ngờ (click ảo)', nf.format(S.suspicious), 'không đẩy về Google Ads', 'quality', 'suspicious', S.suspicious ? 'warn' : ''),
     kpi('Lỗi đẩy về Ads', nf.format(U.error), U.error ? 'bấm để xem lý do' : 'không có lỗi', 'upload', 'error', U.error ? 'warn' : 'ok'),
+    kpi('Trùng lặp', nf.format(S.dup), S.dupPushed ? `<b>${S.dupPushed} đã lỡ đẩy về Ads</b>` : S.dup ? `cùng phiên ${S.dupKind.session} · cùng IP ${S.dupKind.ip} · lead trùng ${S.dupKind.lead}` : 'không có bản trùng', 'quality', 'dup', S.dupPushed ? 'warn' : ''),
     kpi('Cùng IP nhiều lần', nf.format(S.repeat), 'một IP chuyển đổi ≥ 2 lần', 'quality', 'repeat', S.repeat ? 'warn' : ''),
     kpi('Từ Google Ads', nf.format(ads), S.total ? Math.round(ads / S.total * 100) + '% tổng' : '', 'group', 'ads'),
     kpi('Đã đẩy về Google Ads', nf.format(U.sent), sentPct != null ? sentPct + '% số cần đẩy' : '', 'upload', 'sent', 'ok'),
@@ -217,20 +277,12 @@ function render() {
   const Fd = data.filtered;
   $('#listTitle').textContent = act.length || $('#q').value.trim() ? `Đang lọc: ${nf.format(data.total)} chuyển đổi${Fd.value ? ' · ' + money(Fd.value) : ''}` : `${nf.format(data.total)} chuyển đổi`;
 
-  $('#rows').innerHTML = items.length ? items.map((r) => {
-    const u = UP[r.upload] || ['–', 'b-muted'];
-    const src = [r.channel, r.campaign && r.campaign !== '(Google Ads)' ? r.campaign : '', r.keyword ? `“${r.keyword}”` : ''].filter(Boolean);
-    const chk = [r.suspicious ? '<span class="badge b-red">Đáng ngờ</span>' : '', r.repeat_ip >= 2 ? `<span class="badge b-amber">IP ×${r.repeat_ip}</span>` : ''].filter(Boolean).join(' ') || '<span class="badge b-green">Ổn</span>';
-    return `<tr data-id="${r.id}" class="${r.suspicious ? 'bad' : ''}">
-      <td data-label="Thời gian">${dt(r.at)}</td>
-      <td data-label="Loại"><span><b>${esc(r.label)}</b>${r.value ? ` <span class="small">${money(r.value)}</span>` : ''}</span></td>
-      <td data-label="Nguồn"><span>${esc(src[0] || '')}${src.length > 1 ? `<span class="small muted" style="display:block">${esc(src.slice(1).join(' · '))}</span>` : ''}</span></td>
-      <td data-label="Thiết bị">${esc(r.device)}</td>
-      <td data-label="Trang"><span class="url small" title="${esc(r.page)}">${esc(path(r.page))}</span></td>
-      <td data-label="Đẩy về Ads"><span><span class="badge ${u[1]}" ${r.upload_error ? `title="${esc(r.upload_error)}"` : ''}>${u[0]}</span>${r.upload_error && r.upload !== 'sent' ? `<span class="small muted" style="display:block">${esc(r.upload_error.slice(0, 80))}</span>` : ''}</span></td>
-      <td data-label="Lead">${r.lead ? `<span>#${r.lead.id} <span class="badge ${(LST[r.lead.status] || ['', 'b-muted'])[1]}">${(LST[r.lead.status] || [r.lead.status])[0]}</span></span>` : '<span class="muted">–</span>'}</td>
-      <td data-label="Kiểm tra"><span>${chk}</span></td></tr>`; }).join('')
-    : `<tr><td colspan="8" class="empty">${data.summary.total ? 'Không có chuyển đổi nào khớp bộ lọc. <a href="#" id="clear2">Xóa bộ lọc</a>' : 'Chưa có chuyển đổi trong khoảng ngày này. Nếu chắc chắn đã có khách, kiểm tra mã theo dõi website ở trang Kết nối.'}</td></tr>`;
+  const cols = shown();
+  const hdr = (c) => c[0] === 'channel' ? ['Nguồn', !vis.has('campaign') && 'chiến dịch', !vis.has('keyword') && 'từ khóa'].filter(Boolean).join(' · ') : c[1];
+  $('#head').innerHTML = '<th>Thời gian</th>' + cols.map((c) => `<th class="${c[4] || ''}">${esc(hdr(c))}</th>`).join('');
+  $('#rows').innerHTML = items.length ? items.map((r) => `<tr data-id="${r.id}" class="${r.suspicious || r.dup?.pushed ? 'bad' : ''}"><td data-label="Thời gian">${dt(r.at)}</td>`
+      + cols.map((c) => `<td data-label="${esc(c[0] === 'channel' ? 'Nguồn' : c[1])}" class="${c[4] || ''}">${c[2](r)}</td>`).join('') + '</tr>').join('')
+    : `<tr><td colspan="${cols.length + 1}" class="empty">${data.summary.total ? 'Không có chuyển đổi nào khớp bộ lọc. <a href="#" id="clear2">Xóa bộ lọc</a>' : 'Chưa có chuyển đổi trong khoảng ngày này. Nếu chắc chắn đã có khách, kiểm tra mã theo dõi website ở trang Kết nối.'}</td></tr>`;
   $('#more').innerHTML = items.length < data.total ? `<button id="moreBtn">Xem thêm (${nf.format(data.total - items.length)} dòng)</button>` : '';
 }
 
@@ -241,13 +293,34 @@ document.addEventListener('click', (e) => {
   if (c) { F[c.dataset.clear] = ''; return load().catch((er) => toast(er.message)); }
   if (e.target.id === 'clearAll' || e.target.id === 'clear2') { e.preventDefault(); KEYS.forEach((k) => { F[k] = ''; }); $('#q').value = ''; return load().catch((er) => toast(er.message)); }
   if (e.target.id === 'moreBtn') { e.target.disabled = true; return load(true).catch((er) => toast(er.message)); }
+  const op = e.target.closest('[data-open]');
+  if (op) { e.preventDefault(); return openDetail(op.dataset.open); }
   const tr = e.target.closest('#rows tr[data-id]');
   if (tr) openDetail(tr.dataset.id);
 });
 KEYS.forEach((k) => { const s = $('#f-' + k); if (s) s.onchange = () => { F[k] = s.value; load().catch((e) => toast(e.message)); }; });
 $('#sort').onchange = () => load().catch((e) => toast(e.message));
 let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => load().catch((e) => toast(e.message)), 350); };
-$('#csv').onclick = () => { location.href = (window.BASE || '') + '/api/conversions.csv?' + params(); };
+$('#csv').onclick = () => { const p = params(); p.set('cols', [...new Set(shown().flatMap((c) => CSV_KEYS[c[0]] || []))].join(',')); location.href = (window.BASE || '') + '/api/conversions.csv?' + p; };
+
+// Cài đặt tự động
+async function loadCfg() {
+  const c = await api('/api/conversions/settings');
+  $('#cfgDedupe').checked = c.dedupe; $('#cfgWeekly').checked = c.weekly;
+  if (!c.telegram) $('#cfgMsg').innerHTML = 'Chưa kết nối Telegram — <a href="' + (window.BASE || '') + '/settings">kết nối ở Cài đặt</a> để nhận báo cáo.';
+}
+async function post(p, b) {
+  const r = await fetch(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản này không có quyền đổi cài đặt' : j.error || 'Có lỗi'); return j;
+}
+['cfgDedupe', 'cfgWeekly'].forEach((id) => { $('#' + id).onchange = async (e) => {
+  try { const r = await post('/api/conversions/settings', id === 'cfgDedupe' ? { dedupe: e.target.checked } : { weekly: e.target.checked });
+    toast(id === 'cfgDedupe' ? (r.dedupe ? `Đã bật tự bỏ trùng${r.marked ? ` · vừa bỏ ${r.marked} chuyển đổi trùng đang chờ đẩy` : ''}` : 'Đã tắt tự bỏ trùng') : r.weekly ? 'Đã bật báo cáo hằng tuần' : 'Đã tắt báo cáo hằng tuần');
+    if (r.marked) load().catch(() => {}); }
+  catch (er) { e.target.checked = !e.target.checked; toast(er.message); } }; });
+$('#cfgTest').onclick = async (e) => { e.target.disabled = true; try { toast((await post('/api/conversions/weekly-test')).message); } catch (er) { toast(er.message); } finally { e.target.disabled = false; } };
+loadCfg().catch(() => { $('#cfgCard').hidden = true; });
 
 function closeDetail() { $('#panel').hidden = true; $('#scrim').hidden = true; document.documentElement.style.overflow = ''; }
 $('#pClose').onclick = closeDetail; $('#scrim').onclick = closeDetail;
@@ -272,7 +345,11 @@ async function openDetail(id) {
     ${s ? `<div><h3>Hành vi trên web</h3><dl>${row('Thiết bị', esc(s.device))}${row('Thời gian xem', Math.round((s.duration_ms || 0) / 1000) + ' giây')}${row('Số trang', s.pageviews)}${row('Điểm click ảo', `${s.fraud}/100`)}</dl>
       ${s.reasons.length ? `<div class="small" style="margin-top:6px"><b>Dấu hiệu đáng ngờ:</b><ul style="margin:4px 0 0;padding-left:18px">${s.reasons.map((x) => `<li>${esc(typeof x === 'string' ? x : x.msg || JSON.stringify(x))}</li>`).join('')}</ul></div>` : ''}</div>` : ''}
     ${d.pages.length ? `<div><h3>Hành trình (${d.pages.length} trang)</h3><ol class="small">${d.pages.map((p) => `<li>${esc(path(p.url))} <span class="muted">· ${p.sec}s · cuộn ${p.scroll || 0}%</span></li>`).join('')}</ol></div>` : ''}
-    <div><h3>Kiểm tra trùng</h3><div class="small">${d.ip ? `IP ${esc(d.ip)} · ${d.sameIp30d ? `<b>${d.sameIp30d}</b> chuyển đổi khác trong 30 ngày` : 'không có chuyển đổi khác trong 30 ngày'}` : 'Không có IP'}</div></div>
+    <div><h3>Kiểm tra trùng</h3>
+      ${d.dup ? `<div class="row" style="margin-bottom:6px"><span class="badge ${d.dup.pushed ? 'b-red' : 'b-amber'}">Trùng</span><span class="small">${esc(d.dup.label)}${d.dup.of ? ` — bản gốc <a href="#" data-open="${d.dup.of}">#${d.dup.of}</a>, cách ${ago(d.dup.sec)}` : ''}</span></div>
+        ${d.dup.pushed ? '<div class="small" style="color:var(--red)">Bản trùng này đã được đẩy về Google Ads → số chuyển đổi trong Ads cao hơn thật. Bật "Tự bỏ chuyển đổi trùng" ở cuối trang để tránh lần sau.</div>' : ''}` : '<div class="small" style="margin-bottom:4px">✓ Không trùng với chuyển đổi nào trước đó.</div>'}
+      ${d.copies?.length ? `<div class="small" style="margin-bottom:4px">Bản lặp sau nó: ${d.copies.map((x) => `<a href="#" data-open="${x}">#${x}</a>`).join(', ')}</div>` : ''}
+      <div class="small">${d.ip ? `IP ${esc(d.ip)} · ${d.sameIp30d ? `<b>${d.sameIp30d}</b> chuyển đổi khác trong 30 ngày` : 'không có chuyển đổi khác trong 30 ngày'}` : 'Không có IP'}</div></div>
     ${d.lead ? `<div><h3>Lead đi kèm</h3><div class="row"><b>#${d.lead.id}</b><span class="badge ${(LST[d.lead.status] || ['', 'b-muted'])[1]}">${(LST[d.lead.status] || [d.lead.status])[0]}</span><span class="badge b-muted">${LQ[d.lead.quality] || d.lead.quality}</span>${d.lead.value ? money(d.lead.value) : ''}</div>
       ${d.lead.reasons.length ? `<ul class="small muted" style="margin:6px 0 0;padding-left:18px">${d.lead.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       <a class="small" href="${(window.BASE || '')}/leads?range=all&q=%23${d.lead.id}">Mở ở trang Khách hàng →</a></div>` : ''}

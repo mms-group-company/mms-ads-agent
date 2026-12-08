@@ -48,6 +48,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/summary') return 'dashboard.view';
   if (p === '/api/today') return 'login'; // tự lọc theo quyền từng việc
   if (p === '/api/conversions.csv') return 'leads.export'; // có IP → cùng quyền tải danh sách khách
+  if (p === '/api/conversions/settings' || p === '/api/conversions/weekly-test') return GET ? 'dashboard.view' : 'ads.edit';
   if (p === '/api/conversions' || /^\/api\/conversions\/\d+$/.test(p)) return GET ? 'dashboard.view' : 'system';
   if (p === '/api/leads.csv' || p === '/api/cv/audience.csv') return 'leads.export';
   if (p === '/api/leads') return GET ? 'leads.view' : 'leads.edit';

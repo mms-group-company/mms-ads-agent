@@ -108,3 +108,80 @@ test('API + quyền: chủ xem / tải được, sale (không có quyền tổng
   const t = makeToday({ db: A.db }).list().find((x) => x.key === 'conv_upload');
   assert.equal(t.n, 1); assert.equal(t.href, '/conversions?upload=error'); assert.match(t.detail, /too old/);
 });
+
+test('kiểm tra trùng: cùng phiên < 30 phút, cùng IP khác phiên < 24 giờ, lead trùng SĐT; báo trùng đã lỡ đẩy về Ads', () => {
+  const db = openDb(':memory:'), now = Date.now(), MIN = 60_000;
+  const ins = db.prepare('INSERT INTO conversions (session_id, ip, name, gclid, created_at, uploaded_to_ads) VALUES (?,?,?,?,?,?)');
+  ins.run('a', '9.9.9.9', 'form_submit', 'G', now - 5 * HOUR, 1);           // 1 gốc
+  ins.run('a', '9.9.9.9', 'form_submit', 'G', now - 5 * HOUR + 4000, 1);    // 2 trùng cùng phiên, đã lỡ đẩy
+  ins.run('a', '9.9.9.9', 'call_click', 'G', now - 5 * HOUR + 9000, 0);     // 3 khác loại → không trùng
+  ins.run('b', '9.9.9.9', 'form_submit', null, now - 2 * HOUR, 0);          // 4 cùng IP khác phiên
+  ins.run('c', '8.8.8.8', 'form_submit', null, now - 3 * HOUR, 0);          // 5 bình thường
+  ins.run('a', '9.9.9.9', 'form_submit', 'G', now - 5 * HOUR + 45 * MIN, 0); // 6 cùng phiên nhưng > 30 phút → không tính trùng phiên
+  db.prepare("INSERT INTO leads (conv_id, name, created_at, quality) VALUES (5, 'x', ?, 'dup')").run(now);
+  const L = makeConvList({ db }).list(toRange(30));
+  const by = Object.fromEntries(L.items.map((r) => [r.id, r.dup]));
+  assert.equal(by[2].kind, 'session'); assert.equal(by[2].of, 1); assert.equal(by[2].sec, 4); assert.equal(by[2].pushed, true);
+  assert.equal(by[1], null); assert.equal(by[3], null); assert.equal(by[6], null);
+  assert.equal(by[4].kind, 'ip'); assert.equal(by[5].kind, 'lead');
+  assert.equal(L.summary.dup, 3); assert.equal(L.summary.dupPushed, 1); assert.deepEqual(L.summary.dupKind, { session: 1, ip: 1, lead: 1 });
+  assert.deepEqual(makeConvList({ db }).list(toRange(30), { quality: 'dup_pushed' }).items.map((r) => r.id), [2]);
+  assert.equal(L.summary.valid, 3, 'hợp lệ = không đáng ngờ và không trùng');
+  const d = makeConvList({ db }).detail(2);
+  assert.equal(d.dup.of, 1); assert.deepEqual(makeConvList({ db }).detail(1).copies, [2]);
+});
+
+test('tự bỏ trùng: chỉ đánh dấu bản chưa đẩy, ghi lý do; tắt cài đặt thì không đụng', () => {
+  const db = openDb(':memory:'), now = Date.now(), store = {};
+  const settings = { get: (k) => store[k], set: (o) => Object.assign(store, o) };
+  const ins = db.prepare('INSERT INTO conversions (session_id, name, gclid, created_at, uploaded_to_ads) VALUES (?,?,?,?,?)');
+  ins.run('a', 'form_submit', 'G', now - HOUR, 0); ins.run('a', 'form_submit', 'G', now - HOUR + 2000, 0); ins.run('a', 'form_submit', 'G', now - HOUR + 3000, 1);
+  const C = makeConvList({ db, settings });
+  settings.set({ 'conv.dedupe': '0' }); assert.equal(C.markDups(), 0);
+  const r = C.setConfig({ dedupe: true });
+  assert.equal(r.dedupe, true); assert.equal(r.marked, 1);
+  const row = db.prepare('SELECT uploaded_to_ads, upload_error FROM conversions WHERE id = 2').get();
+  assert.equal(row.uploaded_to_ads, 2); assert.match(row.upload_error, /Trùng: cùng phiên đã có chuyển đổi #1 cách 2 giây/);
+  assert.equal(db.prepare('SELECT uploaded_to_ads FROM conversions WHERE id = 1').get().uploaded_to_ads, 0, 'bản gốc vẫn được đẩy');
+  assert.equal(db.prepare('SELECT uploaded_to_ads FROM conversions WHERE id = 3').get().uploaded_to_ads, 1, 'bản đã đẩy thì không sửa');
+  assert.equal(C.markDups(), 0, 'chạy lại không đánh dấu thêm');
+});
+
+test('Excel theo cột đã chọn (luôn có Thời gian), cột lạ bị bỏ qua', () => {
+  const C = makeConvList({ db: A.db });
+  const head = C.csv(toRange(30), {}, ['name', 'dup', 'upload', 'xyz']).text.split('\r\n')[0];
+  assert.equal(head, '﻿"Thời gian","Loại","Trùng","Đẩy về Google Ads"');
+});
+
+test('báo cáo tuần qua Telegram: chỉ thứ Hai từ 9h, một lần mỗi tuần, tắt được; gửi thử bất cứ lúc nào', async () => {
+  const db = openDb(':memory:'), store = {}, sent = [];
+  const settings = { get: (k) => store[k], set: (o) => Object.assign(store, o) };
+  const mon9 = Date.parse('2026-12-07T09:30:00+07:00'), sun = Date.parse('2026-12-06T20:00:00+07:00');
+  const ins = db.prepare('INSERT INTO conversions (session_id, ip, name, gclid, created_at, suspicious, uploaded_to_ads, upload_error) VALUES (?,?,?,?,?,?,?,?)');
+  ins.run('a', '7.7.7.7', 'form_submit', 'G', mon9 - 2 * 86400_000, 0, 1, null);
+  ins.run('a', '7.7.7.7', 'form_submit', 'G', mon9 - 2 * 86400_000 + 3000, 0, 1, null);
+  ins.run('b', '6.6.6.6', 'call_click', 'G', mon9 - 3 * 86400_000, 1, 0, null);
+  ins.run('c', '5.5.5.5', 'zalo_click', 'G', mon9 - 3 * 86400_000, 0, -1, 'too old');
+  const telegram = { enabled: () => true, send: async (t) => sent.push(t) };
+  const C = makeConvList({ db, settings, telegram, dashUrl: () => 'https://x.vn/c/a' });
+  assert.equal((await C.weekly(sun)).ok, false, 'chủ nhật không gửi');
+  assert.equal((await C.weekly(mon9)).ok, true);
+  assert.equal((await C.weekly(mon9 + HOUR)).ok, false, 'một tuần một lần');
+  const t = sent[0];
+  assert.match(t, /Tổng: <b>4<\/b>/); assert.match(t, /Đáng ngờ \(click ảo\): <b>1<\/b>/); assert.match(t, /Trùng: <b>1<\/b>/);
+  assert.match(t, /1 chuyển đổi trùng đã lỡ đẩy về Google Ads/); assert.match(t, /7\.7\.7\.7 ×2/); assert.match(t, /Lỗi đẩy về Google Ads: <b>1<\/b>/);
+  assert.match(t, /https:\/\/x\.vn\/c\/a\/conversions\?quality=suspicious/);
+  C.setConfig({ weekly: false });
+  assert.equal((await C.weekly(mon9 + 7 * 86400_000)).ok, false, 'đã tắt');
+  assert.equal((await C.weekly(sun, { force: true })).ok, true, 'gửi thử luôn được');
+  assert.match((await makeConvList({ db, settings, telegram: { enabled: () => false } }).weekly(mon9, { force: true })).message, /Chưa kết nối Telegram/);
+});
+
+test('API cài đặt: chủ đổi được, gửi thử báo lỗi rõ khi chưa có Telegram', async () => {
+  const pre = (await (await get(owner, '/api/clients')).json()).clients?.find?.((c) => c.id === A.id)?.prefix || `/c/${A.slug || A.id}`;
+  const set = await fetch(base + pre + '/api/conversions/settings', { method: 'POST', headers: { cookie: owner, 'content-type': 'application/json' }, body: JSON.stringify({ weekly: false }) });
+  assert.equal(set.status, 200); assert.equal((await set.json()).weekly, false);
+  assert.equal((await (await get(owner, pre + '/api/conversions/settings')).json()).dedupe, true, 'mặc định bật tự bỏ trùng');
+  const t = await fetch(base + pre + '/api/conversions/weekly-test', { method: 'POST', headers: { cookie: owner } });
+  assert.equal(t.status, 400); assert.match((await t.json()).error, /Telegram/);
+});

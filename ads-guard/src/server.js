@@ -410,12 +410,20 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         f.q = (q.get('q') || '').slice(0, 100);
         const r = rangeFromQuery(q);
         if (url.pathname.endsWith('.csv')) {
-          const out = ws.convList.csv(r, f);
+          const out = ws.convList.csv(r, f, (q.get('cols') || '').split(',').filter(Boolean).slice(0, 40));
           try { ws.privacy.access('export', req.user, out.n); } catch { /* bỏ qua */ }
           res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="chuyen-doi-${r.from}-${r.to}.csv"` });
           return res.end(out.text);
         }
         return json(res, 200, ws.convList.list(r, f, { offset: q.get('offset'), limit: q.get('limit'), sort: q.get('sort') || 'new' }));
+      }
+      if (url.pathname === '/api/conversions/settings') {
+        if (req.method === 'GET') return json(res, 200, ws.convList.config());
+        if (req.method === 'POST') return json(res, 200, ws.convList.setConfig(JSON.parse(await readBody(req) || '{}')));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/conversions/weekly-test') {
+        const r = await ws.convList.weekly(Date.now(), { force: true }).catch((e) => ({ ok: false, message: e.message }));
+        return json(res, r.ok ? 200 : 400, r.ok ? r : { error: r.message || 'Không gửi được' });
       }
       const cdm = /^\/api\/conversions\/(\d+)$/.exec(url.pathname);
       if (req.method === 'GET' && cdm) { const d = ws.convList.detail(cdm[1]); return d ? json(res, 200, d) : json(res, 404, { error: 'Không tìm thấy chuyển đổi' }); }
