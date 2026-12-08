@@ -10,7 +10,7 @@ const LOGO_MAX = 400_000;
 
 export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee = () => true, grant = () => {}, billing = null, benchmark = null }) {
   const get = (k) => rootSettings.get(k) || '';
-  const brand = () => ({ name: get('agency.name'), color: get('agency.color') || '#1f5fd1', phone: get('agency.phone'), website: get('agency.website'), logo: get('agency.logo') });
+  const brand = () => ({ name: get('agency.name'), color: get('agency.color') || '#1f5fd1', phone: get('agency.phone'), website: get('agency.website'), logo: get('agency.logo'), email: get('agency.email'), address: get('agency.address'), appName: get('agency.appName') });
   const smtp = () => ({ host: get('agency.smtpHost'), port: Number(get('agency.smtpPort')) || 465, user: get('agency.smtpUser'), pass: get('agency.smtpPass'), from: get('agency.smtpFrom') || get('agency.smtpUser'), fromName: get('agency.name') });
   const baseUrl = (req) => (req ? publicBaseUrl(req) : (process.env.PUBLIC_URL || get('_publicUrl') || '').replace(/\/$/, ''));
   const logoUrl = (base) => { const l = get('agency.logo'); return l && base ? `${base}/brand/logo?v=${crypto.createHash('md5').update(l).digest('hex').slice(0, 8)}` : ''; };
@@ -87,7 +87,7 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
 
   function agencyState() {
     const b = brand(), s = smtp();
-    return { brand: { name: b.name, color: b.color, phone: b.phone, website: b.website, logo: b.logo },
+    return { brand: { name: b.name, color: b.color, phone: b.phone, website: b.website, logo: b.logo, email: b.email, address: b.address, appName: b.appName },
       smtp: { host: s.host, port: s.port, user: s.user, from: get('agency.smtpFrom'), hasPass: !!s.pass } };
   }
 
@@ -98,6 +98,9 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
     if (b.color !== undefined) { if (b.color && !/^#[0-9a-f]{6}$/i.test(b.color)) throw new Error('Màu không hợp lệ'); v['agency.color'] = str(b.color, 7); }
     if (b.phone !== undefined) v['agency.phone'] = str(b.phone, 50);
     if (b.website !== undefined) v['agency.website'] = str(b.website, 200);
+    if (b.email !== undefined) { const e = str(b.email, 200); if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error('Email liên hệ không hợp lệ'); v['agency.email'] = e; }
+    if (b.address !== undefined) v['agency.address'] = str(b.address, 300);
+    if (b.appName !== undefined) v['agency.appName'] = str(b.appName, 80);
     if (b.logo !== undefined) {
       if (b.logo && !/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(b.logo)) throw new Error('Logo phải là ảnh PNG, JPG, WEBP hoặc SVG');
       if (b.logo.length > LOGO_MAX) throw new Error('Logo quá lớn (tối đa ~300KB)');

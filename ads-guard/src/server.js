@@ -32,6 +32,7 @@ import { readValues, validateValues, suggestValues } from './values.js';
 import { rangeFromQuery, compareRange } from './range.js';
 import { wpPlugin, gtmTemplate } from './open.js';
 import { makeSaas } from './saas.js';
+import { legalPage, langOf } from './legal.js';
 import { maskEmail } from './revenue.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -170,6 +171,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && /^\/cro5\/[a-z0-9-]+\.js$/.test(raw.pathname)) {
         let js; try { js = file(raw.pathname.slice(1)); } catch { return json(res, 404, { error: 'Không có' }); }
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(js);
+      }
+      // ----- Trang công khai cho Google xác minh thương hiệu: /home, /privacy, /terms -----
+      if (req.method === 'GET' && /^\/(home|privacy|terms)$/.test(raw.pathname)) {
+        const ab = agency.brand(), page = legalPage(raw.pathname, langOf(req, raw.searchParams.get('lang')), { ...ab, appName: ab.appName || 'MMS Ads Guard' });
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', vary: 'Accept-Language' }); return res.end(page);
       }
       // ----- 12. Đăng ký dùng thử + cổng thanh toán (công khai) -----
       if (await handleSaasPublic(req, res, raw)) return;

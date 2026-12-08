@@ -614,3 +614,8 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET | `/num?sid=&g=` | (công khai) số điện thoại riêng cho lượt click quảng cáo |
 | GET/POST | `/hook/call/<khóa>` | (công khai, có khóa bí mật) tổng đài báo cuộc gọi |
 | * | `/c/<mã-khách>/...` | Mọi đường dẫn ở trên, cho từng khách (`/c/<mã>/t.js`, `/c/<mã>/collect`, `/c/<mã>/api/...`) |
+
+## 🔐 Trang công khai cho Google xác minh thương hiệu
+
+`/home` (trang chủ ứng dụng), `/privacy` (Chính sách quyền riêng tư), `/terms` (Điều khoản dịch vụ). Không cần đăng nhập, có tiếng Việt và tiếng Anh (`?lang=vi|en`, mặc định theo trình duyệt).
+Tên ứng dụng, tên công ty, địa chỉ, email liên hệ lấy từ **Khách hàng → 🎨 Thương hiệu**. Dán 3 link này vào Google Cloud Console → OAuth consent screen → Branding.

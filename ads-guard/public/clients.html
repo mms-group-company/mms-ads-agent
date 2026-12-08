@@ -74,6 +74,11 @@
         <div><label>Màu thương hiệu</label><input id="bColor" type="color" style="height:40px;padding:4px"></div>
         <div><label>Số điện thoại liên hệ</label><input id="bPhone"></div>
         <div><label>Website công ty</label><input id="bWeb" placeholder="https://mmsgroup.vn"></div>
+        <div><label>Email liên hệ <span class="muted">(hiện ở trang Chính sách)</span></label><input id="bEmail" type="email" placeholder="hotro@mmsgroup.vn"></div>
+        <div><label>Tên ứng dụng <span class="muted">(trùng tên trên màn hình đồng ý Google)</span></label><input id="bApp" placeholder="MMS Ads Guard"></div>
+      </div>
+      <label>Địa chỉ công ty</label><input id="bAddr" placeholder="Số…, đường…, TP. Hồ Chí Minh">
+      <div class="info" style="margin-top:8px">Trang công khai cho Google xác minh: <a href="/home" target="_blank">/home</a> · <a href="/privacy" target="_blank">/privacy</a> · <a href="/terms" target="_blank">/terms</a>
       </div>
       <label>Logo <span class="muted">(PNG/JPG/SVG, nền trong suốt càng đẹp)</span></label>
       <div class="row"><img id="logoPrev" class="logo-prev" alt="" hidden><input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="width:auto"><button class="btn sm" id="logoDel" hidden>Xóa logo</button></div>
@@ -213,7 +218,7 @@ $('#addBtn').onclick = (e) => busy(e.target, async () => {
 
 // ----- Thương hiệu & email -----
 function renderAgency() {
-  $('#bName').value = A.brand.name; $('#bColor').value = A.brand.color || '#1f5fd1'; $('#bPhone').value = A.brand.phone; $('#bWeb').value = A.brand.website;
+  $('#bName').value = A.brand.name; $('#bColor').value = A.brand.color || '#1f5fd1'; $('#bPhone').value = A.brand.phone; $('#bWeb').value = A.brand.website; $('#bEmail').value = A.brand.email || ''; $('#bApp').value = A.brand.appName || ''; $('#bAddr').value = A.brand.address || '';
   $('#logoPrev').hidden = !A.brand.logo; if (A.brand.logo) $('#logoPrev').src = A.brand.logo; $('#logoDel').hidden = !A.brand.logo;
   $('#sHost').value = A.smtp.host || 'smtp.gmail.com'; $('#sPort').value = String(A.smtp.port || 465); $('#sUser').value = A.smtp.user; $('#sFrom').value = A.smtp.from;
   $('#sPassState').textContent = A.smtp.hasPass ? '(đã lưu — để trống nếu không đổi)' : '';
@@ -234,7 +239,7 @@ $('#logoFile').onchange = async () => {
 };
 $('#logoDel').onclick = () => { logoData = ''; $('#logoPrev').hidden = true; };
 $('#saveAgency').onclick = (e) => busy(e.target, async () => {
-  const body = { name: $('#bName').value, color: $('#bColor').value, phone: $('#bPhone').value, website: $('#bWeb').value,
+  const body = { name: $('#bName').value, color: $('#bColor').value, phone: $('#bPhone').value, website: $('#bWeb').value, email: $('#bEmail').value, appName: $('#bApp').value, address: $('#bAddr').value,
     smtpHost: $('#sHost').value, smtpPort: $('#sPort').value, smtpUser: $('#sUser').value, smtpFrom: $('#sFrom').value };
   if ($('#sPass').value) body.smtpPass = $('#sPass').value;
   if (logoData !== undefined) body.logo = logoData;
