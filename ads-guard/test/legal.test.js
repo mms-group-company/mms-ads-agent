@@ -33,7 +33,9 @@ test('3 trang công khai, không cần đăng nhập; luôn tiếng Anh, tiếng
   const home = (await get('/home')).t;
   assert.match(home, /MMS ADS GUARD/);
   const root = await get('/');
-  assert.equal(root.r.status, 200, 'trang chủ / không bắt đăng nhập'); assert.match(root.t, /Purpose of the application/); assert.match(home, /Purpose of the application/); assert.match(home, /AI NCII/);
+  assert.equal(root.r.status, 200, 'trang chủ / không bắt đăng nhập');
+  for (const p of ['/', '/home', '/privacy', '/terms']) assert.equal((await fetch(base + p, { method: 'HEAD', redirect: 'manual' })).status, 200, 'HEAD ' + p);
+  assert.match(root.t, /never uses Google APIs or Google user data for AI-generated non-consensual intimate imagery/); assert.match(root.t, /Purpose of the application/); assert.match(home, /Purpose of the application/); assert.match(home, /AI NCII/);
   assert.ok(priv.length > 10000, 'chính sách đủ chi tiết');
 });
 

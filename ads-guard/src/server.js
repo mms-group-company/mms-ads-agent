@@ -174,7 +174,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       // ----- Trang công khai cho Google xác minh thương hiệu: /home, /privacy, /terms -----
       // Khách chưa đăng nhập mở "/" → thấy trang giới thiệu (Google yêu cầu trang chủ không nằm sau đăng nhập)
-      if (req.method === 'GET' && (/^\/(home|privacy|terms)$/.test(raw.pathname) || (raw.pathname === '/' && !auth.isAuthed(req)))) {
+      if ((req.method === 'GET' || req.method === 'HEAD') && (/^\/(home|privacy|terms)$/.test(raw.pathname) || (raw.pathname === '/' && !auth.isAuthed(req)))) {
         const ab = agency.brand(), page = legalPage(raw.pathname === '/' ? '/home' : raw.pathname, langOf(req, raw.searchParams.get('lang')), { ...ab, appName: ab.appName || 'MMS ADS GUARD' });
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', vary: 'Accept-Language' }); return res.end(page);
       }
