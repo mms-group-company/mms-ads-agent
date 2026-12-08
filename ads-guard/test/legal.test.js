@@ -48,6 +48,7 @@ test('Thông tin công ty lấy từ cài đặt thương hiệu, được escap
   assert.notEqual(bad.status, 200);
   const t = (await get('/privacy')).t;
   assert.ok(t.includes('MMS &lt;Group&gt;') && !t.includes('MMS <Group>'));
+  assert.ok(t.includes('<!--email_off-->') && t.includes('<!--/email_off-->'), 'tắt che email của Cloudflare');
   assert.ok(t.includes('mailto:hotro@mmsgroup.vn') && t.includes('1 Lê Lợi, Q1'));
   const login = (await get('/login')).t, signup = (await get('/signup')).t;
   for (const h of [login, signup]) { assert.ok(h.includes('href="/privacy"')); assert.ok(h.includes('href="/terms"')); }

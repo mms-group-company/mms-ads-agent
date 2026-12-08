@@ -52,11 +52,13 @@ h1{font-size:28px;line-height:1.25;margin:0 0 6px}h2{font-size:19px;margin:28px 
 .btn.o{background:#fff;color:var(--a);border:1px solid var(--a)}footer{text-align:center;color:#718096;font-size:14px;padding:8px 20px 32px}footer a{color:#4a5568}
 @media (max-width:640px){main .in{padding:20px 16px;border-radius:0;margin:0}nav a{margin:0 12px 0 0}h1{font-size:24px}}
 </style></head><body>
+<!--email_off--><!-- Cloudflare không được giấu email: máy kiểm tra của Google không chạy JavaScript -->
 <header><div class="in"><a class="brand" href="/home?lang=${lang}">${logo}${esc(app)}</a>
 <nav><a href="/home?lang=${lang}"${path === '/home' ? ' class="on"' : ''}>${nav[0]}</a><a href="/privacy?lang=${lang}"${path === '/privacy' ? ' class="on"' : ''}>${nav[1]}</a><a href="/terms?lang=${lang}"${path === '/terms' ? ' class="on"' : ''}>${nav[2]}</a><a href="/login">${nav[3]}</a><a href="${path}?lang=${other}">${other === 'vi' ? 'Tiếng Việt' : 'English'}</a></nav></div></header>
 <main><div class="in">${body}</div></main>
 <footer>© ${new Date().getFullYear()} ${esc(brand.name || app)}${brand.address ? ' · ' + esc(brand.address) : ''}${brand.email ? ' · <a href="mailto:' + esc(brand.email) + '">' + esc(brand.email) + '</a>' : ''}<br>
 <a href="/privacy?lang=${lang}">${nav[1]}</a> · <a href="/terms?lang=${lang}">${nav[2]}</a></footer>
+<!--/email_off-->
 </body></html>`;
 }
 
