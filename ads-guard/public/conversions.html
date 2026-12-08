@@ -72,8 +72,13 @@
   .panel h3 { font-size: 14px; margin: 0 0 6px; }
   .x { border: 0; background: none; font-size: 22px; line-height: 1; padding: 4px 8px; color: var(--muted); }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 90; }
+  .leadlink { font-weight: 600; white-space: nowrap; } .leadlink .go { display: none; }
   @media (max-width: 640px) {
     header { position: static; }
+    /* Mã lead: nút bấm đủ to cho ngón tay; dòng lead trống thì ẩn cho thẻ gọn */
+    #rows .leadlink { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px; border: 1px solid var(--blue); border-radius: 999px; background: var(--blue-bg); color: var(--blue); text-decoration: none; }
+    #rows .leadlink .go { display: inline; font-weight: 500; }
+    #rows td.nil { display: none !important; }
     .panel { top: auto; left: 0; width: auto; max-height: 88vh; max-height: 88dvh; border-radius: 16px 16px 0 0; }
     .panel .pb { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
     .panel dl { grid-template-columns: 105px 1fr; }
@@ -224,7 +229,7 @@ const COLS = [
   ['landing', 'Trang vào đầu', (r) => `<span class="url small" title="${esc(r.landing)}">${esc(path(r.landing) || '–')}</span>`, 0],
   ['ip', 'IP', (r) => esc(r.ip || '–'), 0], ['fraud', 'Điểm click ảo', (r) => `${r.fraud}/100`, 0, 'num'],
   ['upload', 'Đẩy về Ads', badgeUp, 1],
-  ['lead_id', 'Mã lead', (r) => r.lead ? `<a href="${window.BASE || ''}/leads?range=all&q=%23${r.lead.id}" title="Mở lead ở trang Khách hàng">#${r.lead.id}</a>` : '<span class="muted">–</span>', 1],
+  ['lead_id', 'Mã lead', (r) => r.lead ? `<a class="leadlink" href="${window.BASE || ''}/leads?range=all&q=%23${r.lead.id}" title="Mở lead ở trang Khách hàng">#${r.lead.id}<span class="go"> Mở ›</span></a>` : '<span class="muted">–</span>', 1],
   ['lead', 'Trạng thái lead', (r) => r.lead ? `<span class="badge ${(LST[r.lead.status] || ['', 'b-muted'])[1]}">${(LST[r.lead.status] || [r.lead.status])[0]}</span>` : '<span class="muted">–</span>', 1],
   ['lead_quality', 'Chất lượng lead', (r) => r.lead ? esc(LQ[r.lead.quality] || r.lead.quality) : '–', 0],
   ['check', 'Kiểm tra', (r) => `<span>${checkOf(r)}</span>`, 1],
@@ -232,7 +237,7 @@ const COLS = [
 ];
 const DEF_COLS = COLS.filter((c) => c[3]).map((c) => c[0]);
 let vis = new Set(DEF_COLS);
-try { const sv = JSON.parse(localStorage.getItem('conv.cols') || 'null'); if (Array.isArray(sv) && sv.length) { vis = new Set(sv.filter((k) => COLS.some((c) => c[0] === k))); if (vis.has('lead') && !sv.includes('lead_id')) vis.add('lead_id'); } } catch { /* bỏ qua */ }
+try { const sv = JSON.parse(localStorage.getItem('conv.cols') || 'null'); if (Array.isArray(sv) && sv.length) { vis = new Set(sv.filter((k) => COLS.some((c) => c[0] === k))); if (localStorage.getItem('conv.cols.v') !== '2') { vis.add('lead_id'); localStorage.setItem('conv.cols.v', '2'); localStorage.setItem('conv.cols', JSON.stringify([...vis])); } } } catch { /* bỏ qua */ }
 const shown = () => COLS.filter((c) => vis.has(c[0]));
 // Tên cột Excel tương ứng (server): cột "Nguồn…" = nguồn; "Kiểm tra" = đáng ngờ + trùng + số lần cùng IP
 const CSV_KEYS = { name: ['name'], value: ['value'], channel: ['channel'], campaign: ['campaign'], ad_group: ['ad_group'], keyword: ['keyword'], match: ['match'], device: ['device'], page: ['page'], landing: ['landing'],
@@ -282,7 +287,7 @@ function render() {
   const hdr = (c) => c[0] === 'channel' ? ['Nguồn', !vis.has('campaign') && 'chiến dịch', !vis.has('keyword') && 'từ khóa'].filter(Boolean).join(' · ') : c[1];
   $('#head').innerHTML = '<th>Thời gian</th>' + cols.map((c) => `<th class="${c[4] || ''}">${esc(hdr(c))}</th>`).join('');
   $('#rows').innerHTML = items.length ? items.map((r) => `<tr data-id="${r.id}" class="${r.suspicious || r.dup?.pushed ? 'bad' : ''}"><td data-label="Thời gian">${dt(r.at)}</td>`
-      + cols.map((c) => `<td data-label="${esc(c[0] === 'channel' ? 'Nguồn' : c[1])}" class="${c[4] || ''}">${c[2](r)}</td>`).join('') + '</tr>').join('')
+      + cols.map((c) => `<td data-label="${esc(c[0] === 'channel' ? 'Nguồn' : c[1])}" class="${c[4] || ''}${!r.lead && /^lead/.test(c[0]) ? ' nil' : ''}">${c[2](r)}</td>`).join('') + '</tr>').join('')
     : `<tr><td colspan="${cols.length + 1}" class="empty">${data.summary.total ? 'Không có chuyển đổi nào khớp bộ lọc. <a href="#" id="clear2">Xóa bộ lọc</a>' : 'Chưa có chuyển đổi trong khoảng ngày này. Nếu chắc chắn đã có khách, kiểm tra mã theo dõi website ở trang Kết nối.'}</td></tr>`;
   $('#more').innerHTML = items.length < data.total ? `<button id="moreBtn">Xem thêm (${nf.format(data.total - items.length)} dòng)</button>` : '';
 }
