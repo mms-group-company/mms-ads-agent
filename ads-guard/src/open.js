@@ -7,11 +7,14 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { config } from './config.js';
 import { rangeFromQuery, compareRange } from './range.js';
+import { nameLabel } from './convlist.js';
 
 const DAY = 86400_000;
 const VN = "date(started_at / 1000 + 25200, 'unixepoch')";
 const r0 = (x) => Math.round(x || 0);
 const r1 = (x) => Math.round((x || 0) * 10) / 10;
+// Chỉ giữ đường dẫn trang (bỏ tên miền + ?tham số có thể chứa thông tin khách)
+const pathOnly = (u) => { const s = String(u || ''); if (!s) return ''; try { return new URL(s).pathname; } catch { return s.split(/[?#]/)[0]; } };
 const maskIp = (ip) => String(ip || '').replace(/\.\d+$/, '.x').replace(/(:[0-9a-f]*){1,4}$/i, ':…');
 const safeTerm = (t) => !/\d{7,}|@/.test(String(t).replace(/[\s.-]/g, ''));
 export const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -153,7 +156,7 @@ MMS Ads Guard
 `;
 }
 
-export function makeOpen({ db, settings, whyCpa }) {
+export function makeOpen({ db, settings, whyCpa, convList }) {
   const key = () => settings.get('openKey') || '';
   const ensureKey = () => { let k = key(); if (!k) { k = crypto.randomBytes(18).toString('base64url'); settings.set({ openKey: k }); } return k; };
   const rotateKey = () => { settings.set({ openKey: crypto.randomBytes(18).toString('base64url') }); return key(); };
@@ -260,6 +263,40 @@ export function makeOpen({ db, settings, whyCpa }) {
         return { from: R.from, to: R.to, by_source: by('source'), by_quality: by('quality'), by_status: by('status'),
           by_campaign: db.prepare(`SELECT COALESCE(utm_campaign, '(không rõ)') campaign, COUNT(*) leads, SUM(status = 'won') won FROM leads WHERE created_at >= ? AND created_at < ? GROUP BY campaign ORDER BY leads DESC LIMIT 30`).all(...w) };
       } },
+    { name: 'conversions_summary', description: 'Tổng hợp Danh sách chuyển đổi: số chuyển đổi theo loại (gửi form, bấm gọi, Zalo…), nguồn, chiến dịch, thiết bị; số hợp lệ / đáng ngờ click ảo / trùng lặp / cùng IP nhiều lần; trạng thái đẩy về Google Ads (đã đẩy, chờ, lỗi, không đẩy) kèm lý do lỗi.',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
+      run(a) {
+        if (!convList) return { error: 'Chưa bật Danh sách chuyển đổi' };
+        const R = rangeOf(a), all = convList.rows(R), S = convList.list(R, {}, { limit: 1 }).summary;
+        const errs = new Map(); for (const r of all) if (r.upload === 'error' || r.upload === 'skipped') { const k = r.upload + ': ' + (r.upload_error || '(không rõ)'); errs.set(k, (errs.get(k) || 0) + 1); }
+        const lbl = (x) => ({ type: x.key, label: nameLabel(x.key), n: x.n });
+        return { from: R.from, to: R.to, total: S.total, value: r0(S.value), valid: S.valid, suspicious: S.suspicious, same_ip_repeat: S.repeat, from_google_ads: S.ads, with_lead: S.withLead,
+          duplicates: S.dup, duplicates_already_pushed: S.dupPushed, duplicates_by_kind: S.dupKind, upload_status: S.upload,
+          upload_problems: [...errs].sort((x, y) => y[1] - x[1]).slice(0, 20).map(([reason, n]) => ({ reason, n })),
+          by_type: S.byName.map(lbl), by_source: S.byGroup.map((x) => ({ source: x.key, n: x.n })), by_campaign: S.byCampaign.map((x) => ({ campaign: x.key, n: x.n })), by_device: S.byDevice.map((x) => ({ device: x.key, n: x.n })) };
+      } },
+    { name: 'conversions', description: 'Danh sách từng chuyển đổi (mới nhất trước), có lọc: loại, nguồn, chiến dịch, thiết bị, chất lượng (hợp lệ / đáng ngờ / trùng), trạng thái đẩy về Ads, lead đi kèm. Có mã lead + trạng thái lead; không có tên / số điện thoại khách, IP đã che số cuối.',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' }, limit: { type: 'integer', description: 'Tối đa (1–100), mặc định 30' },
+        type: { type: 'string', description: 'Loại chuyển đổi, vd. form_submit, call_click, zalo_click (xem conversions_summary.by_type)' },
+        source: { type: 'string', description: 'Nguồn: Google Ads, Mạng xã hội, Tự nhiên, Trực tiếp…' }, campaign: { type: 'string', description: 'Tên chiến dịch' },
+        device: { type: 'string', description: 'Thiết bị: Điện thoại, Máy tính, Máy tính bảng' },
+        quality: { type: 'string', enum: ['valid', 'suspicious', 'repeat', 'dup', 'dup_pushed'], description: 'valid = hợp lệ; suspicious = đáng ngờ click ảo; repeat = cùng IP ≥ 2 lần; dup = trùng lặp; dup_pushed = trùng nhưng đã lỡ đẩy về Ads' },
+        upload: { type: 'string', enum: ['sent', 'pending', 'error', 'skipped', 'none', 'retracted'], description: 'Trạng thái đẩy về Google Ads' },
+        lead: { type: 'string', enum: ['yes', 'no', 'new', 'contacted', 'won', 'lost', 'junk'], description: 'Có lead / không / theo trạng thái lead' },
+        lead_id: { type: 'integer', description: 'Tìm chuyển đổi của 1 mã lead' } },
+      run(a) {
+        if (!convList) return { error: 'Chưa bật Danh sách chuyển đổi' };
+        const R = rangeOf(a), lim = Math.min(100, Math.max(1, Number(a?.limit) || 30));
+        const f = { name: a?.type || '', group: a?.source || '', campaign: a?.campaign || '', device: a?.device || '', quality: a?.quality || '', upload: a?.upload || '', lead: a?.lead || '', q: a?.lead_id ? '#' + Number(a.lead_id) : '' };
+        let out = convList.list(R, f, { limit: 200 });
+        let items = out.items;
+        if (a?.lead_id) items = items.filter((r) => r.lead?.id === Number(a.lead_id));
+        return { from: R.from, to: R.to, total: a?.lead_id ? items.length : out.total, rows: items.slice(0, lim).map((r) => ({
+          id: r.id, at: new Date(r.at).toISOString(), type: r.name, type_label: r.label, value: r0(r.value), source: r.group, channel: r.channel, campaign: r.campaign, ad_group: r.ad_group,
+          keyword: safeTerm(r.keyword) ? r.keyword : '', match: r.match, device: r.device, page: pathOnly(r.page), landing: pathOnly(r.landing), ip: maskIp(r.ip), fraud_score: r.fraud,
+          suspicious: r.suspicious, same_ip_count: r.repeat_ip, upload: r.upload, upload_note: r.upload_error || '',
+          lead: r.lead, duplicate: r.dup ? { kind: r.dup.kind, of: r.dup.of ?? null, label: r.dup.label, pushed: r.dup.pushed } : null })) };
+      } },
     { name: 'pending_actions', description: 'Việc đang chờ Sếp duyệt: đề xuất quy tắc tự động và số IP chờ chặn.',
       input: {},
       run: () => ({ rules: db.prepare("SELECT id, kind, campaign_name, reason, created_at FROM rule_actions WHERE status = 'pending' ORDER BY created_at DESC LIMIT 50").all()
@@ -275,8 +312,8 @@ export function makeOpen({ db, settings, whyCpa }) {
     switch (m.method) {
       case 'initialize':
         return { jsonrpc: '2.0', id: m.id, result: { protocolVersion: MCP_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : MCP_VERSIONS[0],
-          capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'mms-ads-guard', title: 'MMS Ads Guard', version: '1.0.0' },
-          instructions: 'Số liệu quảng cáo Google Ads, click ảo và khách tiềm năng của Ads Guard. Chỉ đọc. Tiền là VND. Trả lời người dùng bằng tiếng Việt.' } };
+          capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'mms-ads-guard', title: 'MMS Ads Guard', version: '1.1.0' },
+          instructions: 'Số liệu quảng cáo Google Ads, click ảo, danh sách chuyển đổi và khách tiềm năng của Ads Guard. Chỉ đọc. Tiền là VND. Trả lời người dùng bằng tiếng Việt.' } };
       case 'ping': return { jsonrpc: '2.0', id: m.id, result: {} };
       case 'tools/list':
         return { jsonrpc: '2.0', id: m.id, result: { tools: TOOLS.map((t) => ({ name: t.name, description: t.description,

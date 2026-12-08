@@ -102,7 +102,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     insights.addSource((R) => MODS.filter((m) => m.insights).flatMap((m) => { try { return m.insights(kpi.croModuleOnly(m.KEY, R), R) || []; } catch (e) { console.error('[cro5]', m.KEY, e.message); return []; } }));
     const whyCpa = makeWhyCpa({ db });
     const nlRules = makeNlRules({ settings, rules, fetchImpl: aiFetch || undefined });
-    const open = makeOpen({ db, settings, whyCpa });
+    const open = makeOpen({ db, settings, whyCpa, convList });
     const ai = makeAi({ db, settings, leads, competitors, rules, send: tgSend, dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
     const collector = makeCollector(db, {

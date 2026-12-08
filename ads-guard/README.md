@@ -558,7 +558,7 @@ Sếp gõ yêu cầu, ví dụ *"Chiến dịch nào CPA trên 300k trong 7 ngà
 
 - **Gắn mã 1 lần bấm:** tải **plugin WordPress** (.zip, địa chỉ điền sẵn: Plugin → Cài mới → Tải plugin lên → Kích hoạt) hoặc **mẫu thẻ Google Tag Manager** (.tpl: Mẫu → Mẫu thẻ → Mới → Nhập → tạo thẻ, kích hoạt All Pages).
 - **Khoá dữ liệu:** dùng chung cho 2 mục dưới. Khoá chỉ cho xem số tổng hợp: không có SĐT, tên hay email khách, IP bị che số cuối. Bấm **Đổi khoá** thì link cũ hết hiệu lực ngay.
-- **Trợ lý AI (MCP):** dán đường dẫn `…/mcp/<khoá>` vào Claude (Connectors → Thêm connector tuỳ chỉnh), ChatGPT, Cursor hoặc Claude Code, rồi hỏi bằng tiếng Việt. Máy chủ chỉ cho đọc, gồm 8 công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), việc chờ duyệt.
+- **Trợ lý AI (MCP):** dán đường dẫn `…/mcp/<khoá>` vào Claude (Connectors → Thêm connector tuỳ chỉnh), ChatGPT, Cursor hoặc Claude Code, rồi hỏi bằng tiếng Việt. Máy chủ chỉ cho đọc, gồm 10 công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), tổng hợp chuyển đổi (loại, nguồn, hợp lệ / đáng ngờ / trùng, trạng thái đẩy về Ads + lý do lỗi), danh sách chuyển đổi từng dòng (lọc được, có mã lead; không tên / SĐT, IP che số cuối, trang bỏ ?tham số), việc chờ duyệt.
 - **Google Sheets / Looker Studio:** dán `=IMPORTDATA("…/x/<khoá>/daily.csv?days=90")` vào ô A1. Có 5 bảng: theo ngày, chiến dịch, thiết bị, cụm từ tìm kiếm, click ảo. Looker Studio đọc dữ liệu qua Google Sheets.
 
 ### 🌐 Click ảo trên các kênh khác (trang 🛡 Bảo vệ)

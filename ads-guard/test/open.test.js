@@ -122,7 +122,7 @@ test('8. MCP: initialize / tools/list / tools/call (chỉ đọc), khoá đườ
   assert.equal(r.status, 202);
   j = await (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
   const names = j.result.tools.map((t) => t.name);
-  assert.deepEqual(names, ['overview', 'daily', 'campaigns', 'why_cpa', 'fraud_ips', 'wasted_terms', 'leads_summary', 'pending_actions']);
+  assert.deepEqual(names, ['overview', 'daily', 'campaigns', 'why_cpa', 'fraud_ips', 'wasted_terms', 'leads_summary', 'conversions_summary', 'conversions', 'pending_actions']);
   assert.ok(j.result.tools.every((t) => t.annotations.readOnlyHint && t.inputSchema.type === 'object'));
   j = await (await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'overview', arguments: { days: 7 } } }, { authorization: 'Bearer ' + key }, '/mcp')).json();
   assert.equal(j.result.isError, false); assert.equal(j.result.structuredContent.cost, 21e6); assert.equal(j.result.structuredContent.ips_waiting_approval, 1);
@@ -168,4 +168,32 @@ test('10. Plugin WordPress (.zip hợp lệ, địa chỉ điền sẵn) + mẫu
   const { permFor } = await import('../src/roles.js');
   assert.equal(permFor('GET', '/api/open/wp-plugin.zip'), 'settings'); assert.equal(permFor('POST', '/api/open/rotate'), 'settings');
   assert.ok((await req('/')).t.includes('href="/connect"'));
+});
+
+test('8b. MCP: danh sách chuyển đổi (tổng hợp + từng dòng) — có mã lead, không tên/SĐT, che IP, bỏ ?tham số trang', async () => {
+  const now = Date.now(), H = 3600_000;
+  const ins = db.prepare('INSERT INTO conversions (session_id, ip, name, value, gclid, page_url, created_at, suspicious, uploaded_to_ads, upload_error) VALUES (?,?,?,?,?,?,?,?,?,?)');
+  const c1 = Number(ins.run('m1', '9.8.7.6', 'form_submit', 0, 'GX', 'https://a.vn/lien-he?email=khach@x.vn&phone=0987654321', now - 5 * H, 0, -1, 'Mã click quá hạn').lastInsertRowid);
+  ins.run('m1', '9.8.7.6', 'form_submit', 0, 'GX', 'https://a.vn/lien-he', now - 5 * H + 60_000, 0, 0, null);
+  ins.run('m2', '5.5.5.5', 'call_click', 0, null, 'https://a.vn/', now - 3 * H, 1, 0, null);
+  const lid = Number(db.prepare("INSERT INTO leads (conv_id, name, phone, created_at, status, quality) VALUES (?, 'Bình', '0987654321', ?, 'contacted', 'ok')").run(c1, now - 5 * H).lastInsertRowid);
+  const key = (await req('/api/open')).j.mcpUrl.split('/').pop();
+  const call = async (name, args) => (await (await fetch(base + '/mcp/' + key, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json()).result;
+  let r = await call('conversions_summary', { days: 7 });
+  const S = r.structuredContent;
+  assert.equal(r.isError, false); assert.equal(S.total, 3); assert.equal(S.suspicious, 1); assert.equal(S.duplicates, 1); assert.equal(S.with_lead, 1);
+  assert.equal(S.upload_status.error, 1); assert.match(S.upload_problems[0].reason, /quá hạn/);
+  assert.equal(S.by_type.find((x) => x.type === 'form_submit').label, 'Gửi form');
+  r = await call('conversions', { days: 7, lead_id: lid });
+  assert.equal(r.structuredContent.rows.length, 1);
+  const row = r.structuredContent.rows[0];
+  assert.deepEqual(row.lead, { id: lid, status: 'contacted', quality: 'ok' });
+  assert.equal(row.ip, '9.8.7.x'); assert.equal(row.page, '/lien-he'); assert.equal(row.upload, 'error');
+  r = await call('conversions', { days: 7, quality: 'dup' });
+  assert.equal(r.structuredContent.rows.length, 1); assert.equal(r.structuredContent.rows[0].duplicate.kind, 'session');
+  r = await call('conversions', { days: 7, quality: 'suspicious' });
+  assert.equal(r.structuredContent.rows[0].type_label, 'Bấm gọi');
+  const all = JSON.stringify(await call('conversions', { days: 7 }));
+  assert.ok(!/0987654321|Bình|khach@x|9\.8\.7\.6/.test(all), 'không lộ tên / SĐT / email / IP đầy đủ');
 });
