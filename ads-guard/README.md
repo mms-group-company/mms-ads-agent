@@ -63,6 +63,17 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
   Script gửi số liệu chiến dịch về dashboard và tự chặn các IP đã duyệt. (Không đẩy được chuyển đổi offline — cần API.)
 - Chạy sau proxy (Railway, Nginx…) cần `TRUST_PROXY=true` để Redirect URI là `https://`. Có thể ép bằng biến `PUBLIC_URL`.
 
+## 3a0. Giao diện & menu
+
+Mọi trang làm việc dùng chung một bộ giao diện (`public/ui.css`) và một menu (`public/nav.js`):
+
+- **Máy tính:** menu cố định bên trái, gom theo 4 nhóm: **Tổng quan · Quảng cáo** (Tối ưu tự động, Ads nâng cao, Chống click ảo) **· Khách hàng** (Lead, Chuyển đổi website) **· Báo cáo** (Chỉ số, Cơ hội, Kinh doanh). Bên dưới có **Thiết lập** (Kết nối, Cài đặt) và **Agency** (bấm để mở/thu gọn).
+- **Điện thoại:** thanh 5 nút dưới đáy màn hình (Tổng quan, Quảng cáo, Khách hàng, Báo cáo, Thêm). Trong mỗi nhóm có hàng nút nhỏ ở đầu trang để chuyển qua lại giữa các trang cùng nhóm.
+- **Chọn khách hàng** ở đầu menu: đổi khách mà vẫn ở nguyên trang đang xem.
+- Nhân viên chỉ thấy những mục mình có quyền vào.
+- Số tiền quá dài trong ô số liệu tự thu nhỏ chữ. Nếu vẫn không vừa thì viết gọn (vd. `51,5 tr ₫`); bấm vào để xem số đầy đủ.
+- Các đường dẫn cũ vẫn dùng được như trước.
+
 ## 3a. Chọn khoảng thời gian
 
 Nút **📅** trên Dashboard, trang Lead và trang Chuyển đổi chọn khoảng thời gian giống Google Ads:

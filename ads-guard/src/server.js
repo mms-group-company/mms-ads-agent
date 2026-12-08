@@ -52,7 +52,18 @@ const file = (f) => {
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
+const rawPages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
+// Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
+const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas']);
+const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
+// Khung app dùng chung: ui.css (bộ giao diện) + nav.js (menu). Không có JS vẫn xem được trang như cũ.
+function shell(html, ag) {
+  const cfg = JSON.stringify(ag).replace(/</g, '\\u003c');
+  const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script>window.AG=${cfg}</script>`;
+  return String(html).replace('</head>', () => head + '</head>')
+    .replace('<body>', () => '<body><div id="agShell">' + (ag.wsName ? `<div class="ag-pre">Khách hàng: <b>${esc(ag.wsName)}</b></div>` : '') + '<span id="agMe"></span></div>')
+    .replace('</body>', () => `<script src="/nav.js?v=${verOf('nav.js')}"></script></body>`);
+}
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
@@ -144,20 +155,18 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   }
 
   // Trang HTML của 1 khách hàng: thêm thanh chọn khách + tự thêm tiền tố /c/<tên> vào đường dẫn
-  const wsPages = (ws) => Object.fromEntries(Object.entries(pages).map(([k, f]) => [k, () => withBar(f(), ws)]));
+  const NO_SHELL = new Set(['login', 'signup', 'portal']);
+  const wsPages = (ws) => Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, NO_SHELL.has(k) ? f : () => withBar(f(), ws)]));
   function withBar(html, ws) {
     const B = JSON.stringify(ws.prefix);
-    const others = clients.all().length > 1 || ws.id;
-    const bar = `<div style="background:#1b1f24;color:#e7eaee;font:13px/1.4 system-ui,sans-serif;padding:7px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <span>Khách hàng: <b>${esc(ws.id ? ws.name : (rootSettings.get('agency.name') || 'Website chính'))}</b></span>
-      <a href="/clients" id="agClients" style="color:#9cc0ff">${others ? '⇄ Đổi khách hàng / Báo cáo' : '+ Quản lý nhiều khách hàng'}</a>
-      <span id="agMe" style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap"></span></div>`;
+    const ab = agency.brand();
     const script = `<script>(function(){var B=window.BASE=${B};if(!B)return;var f=window.fetch;
       var fix=function(u){return typeof u==='string'&&/^\\/(api|leads|settings|t\\.js)(\\/|\\?|\\.|$)/.test(u)&&!/^\\/api\\/(auth|clients|agency|backup|me|users|audit|tasks|billing|status|portal|audits|exec|time|mcc)(\\/|\\?|$)/.test(u)?B+u:u};
       window.fetch=function(u,o){return f.call(this,fix(u),o)};
-      document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a)return;var h=a.getAttribute('href');
-        if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|team|tasks|billing|status|portal|audits?|exec|mcc|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
-    return String(html).replace('<head>', () => '<head>' + script).replace('<body>', () => '<body>' + bar).replace('</body>', () => ME_SCRIPT + '</body>');
+      document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a||a.closest('#agShell'))return;var h=a.getAttribute('href');
+        if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|team|tasks|billing|status|portal|audits?|exec|mcc|saas|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
+    const out = shell(html, { wsName: ws.id ? ws.name : (rootSettings.get('agency.name') || 'Website chính'), app: ab.appName || '' });
+    return out.replace('<head>', () => '<head>' + script);
   }
 
   return Object.assign(http.createServer(async (req, res) => {
@@ -170,6 +179,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       if (req.method === 'GET' && raw.pathname === '/chart.umd.js') {
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' }); return res.end(CHARTJS);
+      }
+      if (req.method === 'GET' && (raw.pathname === '/ui.css' || raw.pathname === '/nav.js')) {
+        const css = raw.pathname === '/ui.css';
+        res.writeHead(200, { 'content-type': (css ? 'text/css' : 'application/javascript') + '; charset=utf-8', 'cache-control': raw.searchParams.get('v') ? 'public, max-age=31536000, immutable' : 'no-cache' });
+        return res.end(readPublic(raw.pathname.slice(1)));
       }
       if (req.method === 'GET' && raw.pathname === '/range.js') {
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(file('range.js'));
@@ -863,21 +877,6 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
 }
 
 // Thanh trên cùng: tên người đăng nhập + vai trò, đổi khách hàng được giao, ẩn nút dẫn tới trang không có quyền
-const ME_SCRIPT = `<script>(function(){var B=window.BASE||'';if(/\\/login$/.test(location.pathname))return;fetch('/api/me?ws='+encodeURIComponent(B.replace(/^\\/c\\//,''))).then(function(r){return r.ok?r.json():null}).then(function(me){if(!me)return;
-  var e=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
-  var box=document.getElementById('agMe'),cl=document.getElementById('agClients');if(!box)return;
-  if(!me.pages['/clients']&&cl){if(me.clients.length>1){var sel='<select id="agWs" style="font:inherit;padding:2px 6px;border-radius:6px">'+me.clients.map(function(c){return '<option value="'+e(c.prefix)+'"'+(c.prefix===B?' selected':'')+'>'+e(c.name)+'</option>'}).join('')+'</select>';cl.outerHTML=sel;
-    document.getElementById('agWs').onchange=function(){location.href=this.value+'/'}}else cl.remove();}
-  box.innerHTML='<span>👤 '+e(me.name)+' · <span style="color:#9aa5b1">'+e(me.roleLabel)+'</span></span><a href="/team" style="color:#9cc0ff">'+(me.role==='owner'?'👥 Nhân viên & phân quyền':'Tài khoản')+'</a><a href="/tasks" style="color:#9cc0ff">📋 Việc cần làm'+(me.tasksOpen?' <b style="background:#d64545;color:#fff;border-radius:9px;padding:0 6px">'+me.tasksOpen+'</b>':'')+'</a>'+(me.pages&&me.pages['/clients']?'<a href="/status" style="color:#9cc0ff">🩺 Kiểm tra hệ thống</a>':'')+(me.billing?'<a href="/billing" style="color:#9cc0ff">💵 Phí dịch vụ</a>':'')+'<a href="#" id="agOut" style="color:#9cc0ff">Đăng xuất</a>';
-  if(me.saas){var sb=document.createElement('div');var k=me.saas.kind;sb.innerHTML=(k==='trial'?'🎁 Đang dùng thử — còn <b>'+me.saas.daysLeft+' ngày</b>.':k==='paid'?'Gói '+e(me.saas.plan.name)+' — còn '+me.saas.daysLeft+' ngày.':'Đã hết hạn.')+' <a href="'+B+'/subscribe" style="color:#fff;font-weight:600">'+(k==='paid'?'Gia hạn':'Chọn gói & thanh toán')+' →</a>';
-    sb.style.cssText='background:'+(k==='trial'||me.saas.daysLeft<=5?'#7a4b00':'#1f5130')+';color:#fff;font:13px system-ui;padding:6px 16px';if(k!=='paid'||me.saas.daysLeft<=7)box.parentNode.after(sb)}
-  document.getElementById('agOut').onclick=function(ev){ev.preventDefault();fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login'})};
-  document.querySelectorAll('a[href]').forEach(function(a){var h=a.getAttribute('href');if(B&&h.indexOf(B+'/')===0)h=h.slice(B.length)||'/';h=h.split('?')[0].split('#')[0];if(h==='/dashboard')h='/';
-    if(Object.prototype.hasOwnProperty.call(me.pages,h)&&!me.pages[h]&&!a.closest('#agMe'))a.style.display='none'});
-  if(me.perms.indexOf('leads.export')<0){var cv=document.getElementById('csv');if(cv)cv.style.display='none';document.querySelectorAll('a[href*="audience.csv"]').forEach(function(a){a.style.display='none'})}
-  if(me.perms.indexOf('ads.edit')<0&&me.perms.indexOf('convert.edit')<0&&me.perms.indexOf('leads.edit')<0){var n=document.createElement('div');n.textContent='Chế độ chỉ xem — các nút thay đổi sẽ không có tác dụng.';n.style.cssText='background:#3a3119;color:#f0b429;font:13px system-ui;padding:6px 16px';box.parentNode.after(n)}
-}).catch(function(){})})();</script>`;
-
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
