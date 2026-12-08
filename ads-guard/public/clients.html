@@ -54,7 +54,7 @@
 <body>
 <header>
   <h1>🏢 Khách hàng</h1>
-  <div class="row"><span class="muted small" id="meName"></span><a class="btn sm" href="/exec" id="lnkExec">👔 Điều hành</a><a class="btn sm" href="/status">🩺 Kiểm tra hệ thống</a><a class="btn sm" href="/audits">🔍 Audit khách tiềm năng</a><a class="btn sm" href="/tasks">📋 Việc cần làm</a><a class="btn sm" href="/billing" id="billLink">💵 Phí dịch vụ</a><a class="btn sm" href="/team" id="teamLink">👥 Nhân viên & phân quyền</a><button class="btn sm" id="logout">Đăng xuất</button></div>
+  <div class="row"><span class="muted small" id="meName"></span><a class="btn sm" href="/exec" id="lnkExec">👔 Điều hành</a><a class="btn sm" href="/status">🩺 Kiểm tra hệ thống</a><a class="btn sm" href="/audits">🔍 Audit khách tiềm năng</a><a class="btn sm" href="/tasks">📋 Việc cần làm</a><a class="btn sm" href="/billing" id="billLink">💵 Phí dịch vụ</a><a class="btn sm" href="/saas" id="saasLink">🏪 Bán phần mềm</a><a class="btn sm" href="/team" id="teamLink">👥 Nhân viên & phân quyền</a><button class="btn sm" id="logout">Đăng xuất</button></div>
 </header>
 <main>
   <section class="card">
@@ -250,7 +250,7 @@ $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: '
 load();
 api('/api/me').then((me) => {
   $('#meName').textContent = `👤 ${me.name} · ${me.roleLabel}`;
-  if (me.role !== 'owner') { $('#agencyCard').hidden = true; $('#billLink').hidden = true; $('#teamLink').textContent = 'Tài khoản'; return; }
+  if (me.role !== 'owner') { $('#agencyCard').hidden = true; $('#billLink').hidden = true; $('#saasLink').hidden = true; $('#teamLink').textContent = 'Tài khoản'; return; }
   api('/api/agency').then((a) => { A = a; renderAgency(); });
 }).catch(() => {});
 </script>

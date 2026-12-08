@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dùng thử MMS Ads Guard</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+  .copy { display: flex; gap: 6px; align-items: center; min-width: 0; } .copy code { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; background: var(--soft); padding: 6px 8px; border-radius: 6px; font-size: 12px; }
+  .copy button { flex: none; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 18px; }
+  .hero h1 { font-size: 24px; } .hero p { color: var(--muted); margin: 6px 0 0; }
+  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .plan { border: 2px solid var(--line); border-radius: 10px; padding: 14px; cursor: pointer; background: var(--card); display: grid; gap: 4px; }
+  .plan.on { border-color: var(--accent); background: var(--blue-bg); }
+  .plan .p { font-size: 20px; font-weight: 700; }
+  form.card { display: grid; gap: 10px; max-width: 560px; width: 100%; justify-self: center; }
+  form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); } form input { width: 100%; }
+  .chk { display: flex !important; gap: 8px; align-items: flex-start; } .chk input { width: auto; margin-top: 4px; }
+  .err { color: var(--red); min-height: 1em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero"><h1>🛡 MMS Ads Guard — chống click ảo Google Ads</h1>
+    <p id="lead">Chặn click ảo tự động, đo khách thật, tối ưu chi phí quảng cáo. Dùng thử miễn phí, không cần thẻ.</p></div>
+  <div id="closed" class="note warn" hidden>Hiện chưa mở đăng ký dùng thử. Vui lòng liên hệ để được hỗ trợ.</div>
+  <div id="open" hidden>
+    <h2>1. Chọn gói (dùng thử miễn phí trước, trả tiền sau)</h2>
+    <div class="plans" id="plans"></div>
+    <h2 style="margin-top:18px">2. Tạo tài khoản</h2>
+    <form class="card" id="f">
+      <label>Tên doanh nghiệp<input id="company" required maxlength="100" placeholder="Nha khoa An Bình"></label>
+      <label>Họ tên người phụ trách<input id="name" required maxlength="80"></label>
+      <label>Số điện thoại (dùng để đăng nhập)<input id="phone" required inputmode="tel" placeholder="0912345678"></label>
+      <label>Email<input id="email" type="email" required></label>
+      <label>Website chạy quảng cáo<input id="website" placeholder="nhakhoaanbinh.vn"></label>
+      <label>Mật khẩu (tối thiểu 8 ký tự)<input id="password" type="password" minlength="8" required autocomplete="new-password"></label>
+      <label class="chk"><input type="checkbox" id="agree"> <span>Tôi đồng ý <a href="#" id="termsLink">điều khoản sử dụng</a></span></label>
+      <div id="terms" class="note small" hidden></div>
+      <button class="primary" id="go">🚀 Bắt đầu dùng thử</button>
+      <div class="err" id="err"></div>
+      <p class="muted small" style="margin:0">Đã có tài khoản? <a href="/login">Đăng nhập</a></p>
+    </form>
+  </div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (v) => new Intl.NumberFormat('vi-VN').format(v) + ' ₫';
+let I = null, plan = '';
+function renderPlans() {
+  $('#plans').innerHTML = I.plans.map((p) => `<div class="plan ${p.key === plan ? 'on' : ''}" data-k="${esc(p.key)}"><b>${esc(p.name)}</b><span class="p">${money(p.price)}<span class="muted small" style="font-weight:400">/tháng</span></span><span class="muted small">${esc(p.desc)}</span></div>`).join('');
+}
+fetch('/api/signup').then((r) => r.json()).then((i) => {
+  I = i;
+  if (!i.on) { $('#closed').hidden = false; return; }
+  $('#open').hidden = false; plan = i.defaultPlan; renderPlans();
+  $('#lead').textContent = `Chặn click ảo tự động, đo khách thật, tối ưu chi phí quảng cáo. Dùng thử miễn phí ${i.trialDays} ngày, không cần thẻ.`;
+  $('#go').textContent = `🚀 Dùng thử ${i.trialDays} ngày miễn phí`;
+  if (i.terms) $('#terms').textContent = i.terms; else $('#termsLink').parentNode.innerHTML = 'Tôi đồng ý điều khoản sử dụng và cho phép liên hệ hỗ trợ cài đặt';
+});
+$('#plans').addEventListener('click', (e) => { const c = e.target.closest('.plan'); if (c) { plan = c.dataset.k; renderPlans(); } });
+document.addEventListener('click', (e) => { if (e.target.id === 'termsLink') { e.preventDefault(); $('#terms').hidden = !$('#terms').hidden; } });
+$('#f').addEventListener('submit', async (e) => {
+  e.preventDefault(); $('#err').textContent = ''; $('#go').disabled = true;
+  try {
+    const body = { plan, agree: $('#agree').checked };
+    for (const k of ['company', 'name', 'phone', 'email', 'website', 'password']) body[k] = $('#' + k).value;
+    const r = await fetch('/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+    location.href = j.next;
+  } catch (er) { $('#err').textContent = er.message; } finally { $('#go').disabled = false; }
+});
+</script>
+</body>
+</html>

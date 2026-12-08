@@ -169,6 +169,14 @@
       <a id="rCsv" href="#"><button>⬇ Tải danh sách chi tiết (CSV)</button></a><button id="rCopy">📋 Sao chép nội dung gửi Google</button></div>
     <div id="rOut" style="margin-top:10px"></div>
   </section>
+  <section class="card" id="sChannels">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">🌐 Click ảo trên các kênh quảng cáo</h2>
+      <select id="chDays"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></div>
+    <p class="muted small">Ads Guard chấm điểm cả lượt click từ Facebook/Instagram, TikTok, Zalo Ads, Cốc Cốc Ads. Để nhận đúng kênh, gắn vào link quảng cáo:
+      <code>utm_source=zalo</code> / <code>coccoc</code> / <code>facebook</code> / <code>tiktok</code> và <code>utm_medium=cpc</code> (Facebook, TikTok tự thêm mã click).
+      Tiền lãng phí ước tính = số click nghi ảo × giá click trung bình của kênh (cần nhập chi phí kênh ở trang 📈 Tăng trưởng).</p>
+    <div id="chOut"><div class="empty">Đang tải…</div></div>
+  </section>
 </main>
 <div id="toast"></div>
 <script>
@@ -216,7 +224,17 @@ function render() {
   $('#expStat').textContent = s.expiry.days ? `30 ngày qua đã tự gỡ ${num(s.expiry.done30)} IP hết hạn.` : '';
 }
 function showPreset() { const p = S.presets.find((x) => x.key === $('#preset').value); $('#presetWhy').innerHTML = p ? `<b>${esc(p.label)}:</b> nghi ngờ từ ${p.threshold} điểm · ${p.auto ? 'tự chặn từ ' + p.auto + ' điểm' : 'không tự chặn'} · ${p.ranges ? 'chặn cả dải IP' : 'không chặn cả dải'} · ${p.expiry ? 'IP hết hạn sau ' + p.expiry + ' ngày' : 'không tự gỡ'}<br><span class="muted">${esc(p.why)}</span>` : ''; }
-async function load() { S = await api('/api/protect'); render(); loadRefund(); }
+async function load() { S = await api('/api/protect'); render(); loadRefund(); loadChannels().catch((e) => toast(e.message)); }
+async function loadChannels() {
+  const d = await api('/api/protect/channels?days=' + $('#chDays').value);
+  if (!d.items.length) { $('#chOut').innerHTML = '<div class="empty">Chưa có lượt click quảng cáo nào trong khoảng này.</div>'; return; }
+  $('#chOut').innerHTML = `<div class="tbl"><table><tr><th>Kênh</th><th class="num">Click QC</th><th class="num">Nghi ảo</th><th class="num">Tỉ lệ</th><th class="num">IP</th><th class="num">Lãng phí ước tính</th><th>Cách chặn</th><th></th></tr>${d.items.map((x) =>
+    `<tr><td><b>${esc(x.label)}</b></td><td class="num">${num(x.visits)}</td><td class="num">${num(x.fraud)}</td><td class="num"><span class="badge ${x.pct >= 20 ? 'b-red' : x.pct >= 10 ? 'b-amber' : 'b-green'}">${x.pct}%</span></td>
+    <td class="num">${num(x.ips)}</td><td class="num">${x.cpc ? money(x.waste) : '<span class="muted small">chưa có chi phí</span>'}</td><td class="small" style="min-width:220px">${esc(x.how)}</td>
+    <td>${x.channel !== 'google_ads' && x.ips ? `<a href="/api/protect/channel-ips.csv?ch=${x.channel}&days=${$('#chDays').value}"><button class="sm">⬇️ IP</button></a>` : ''}</td></tr>`).join('')}</table></div>`;
+}
+$('#chDays').addEventListener('change', () => loadChannels().catch((e) => toast(e.message)));
+
 async function loadRefund() {
   const d = $('#rDays').value; $('#rCsv').href = (window.BASE || '') + '/api/protect/refund.csv?days=' + d;
   RF = await api('/api/protect/refund?days=' + d);

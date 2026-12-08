@@ -37,8 +37,10 @@
   </div>
   <button id="btn">Đăng nhập</button>
   <div class="err" id="err"></div>
+  <p id="trial" hidden style="margin:14px 0 0;text-align:center">Chưa có tài khoản? <a href="/signup" style="color:var(--accent);font-weight:600">Dùng thử miễn phí</a></p>
 </form>
 <script>
+fetch('/api/signup').then((r) => r.json()).then((i) => { if (i.on) { const t = document.getElementById('trial'); t.hidden = false; t.querySelector('a').textContent = `Dùng thử miễn phí ${i.trialDays} ngày`; } }).catch(() => {});
 let setup = false, ticket = null;
 function reset2() { ticket = null; document.getElementById('codeWrap').hidden = true; for (const id of ['u', 'p']) document.getElementById(id).readOnly = false; document.getElementById('btn').textContent = 'Đăng nhập'; document.getElementById('p').value = ''; }
 fetch('/api/auth/status').then((r) => r.json()).then((s) => {

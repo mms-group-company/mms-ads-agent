@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bán phần mềm</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+  .copy { display: flex; gap: 6px; align-items: center; min-width: 0; } .copy code { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; background: var(--soft); padding: 6px 8px; border-radius: 6px; font-size: 12px; }
+  .copy button { flex: none; }
+  .pl { display: grid; grid-template-columns: minmax(0, 1.2fr) 140px minmax(0, 2fr) auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .pl input { width: 100%; } @media (max-width: 640px) { .pl { grid-template-columns: minmax(0, 1fr) 120px; } .pl .d { grid-column: 1 / -1; } }
+  .pl .del { width: auto; justify-self: start; } .f2 label.cb { display: flex; gap: 6px; align-items: center; color: var(--text); }
+  .f2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; } .f2 label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); } .f2 input { width: 100%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏪 Bán phần mềm (khách tự đăng ký)</h1>
+  <div class="row"><a href="/clients" style="text-decoration:none"><button>← Khách hàng</button></a><a href="/billing" style="text-decoration:none"><button>💵 Phí dịch vụ</button></a></div>
+</header>
+<main>
+  <section class="card"><div class="kpis" id="kpis"></div></section>
+  <section class="card" id="sCfg">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Cài đặt</h2><label class="row"><input type="checkbox" id="on"> <b>Mở đăng ký dùng thử</b></label></div>
+    <p class="muted small">Trang đăng ký: <a id="signupUrl" target="_blank"></a> — gửi link này trong quảng cáo / website. Khách đăng ký xong có ngay website riêng, đăng nhập bằng số điện thoại.</p>
+    <div class="row"><label>Số ngày dùng thử <input type="number" id="trialDays" min="0" max="90"></label><label>Gói mặc định <select id="defaultPlan"></select></label></div>
+    <h3 style="margin-top:14px">Gói & giá mỗi tháng</h3>
+    <div id="plans"></div><button class="sm" id="addPlan">+ Thêm gói</button>
+    <h3 style="margin-top:14px">VNPay</h3>
+    <div class="f2"><label>Mã website (vnp_TmnCode)<input id="vnTmn"></label><label>Khoá bí mật (vnp_HashSecret)<input id="vnSecret" type="password" autocomplete="off"></label>
+      <label class="cb" style="align-self:end"><input type="checkbox" id="vnSandbox" style="width:auto"> Chế độ thử (sandbox)</label></div>
+    <p class="muted small">Đăng ký với VNPay đường dẫn IPN: <code id="vnIpn"></code></p>
+    <h3 style="margin-top:14px">MoMo</h3>
+    <div class="f2"><label>Partner code<input id="mmPartner"></label><label>Access key<input id="mmAccess"></label><label>Secret key<input id="mmSecret" type="password" autocomplete="off"></label>
+      <label class="cb" style="align-self:end"><input type="checkbox" id="mmSandbox" style="width:auto"> Chế độ thử (sandbox)</label></div>
+    <p class="muted small">Đường dẫn IPN MoMo tự gửi kèm mỗi giao dịch: <code id="mmIpn"></code></p>
+    <h3 style="margin-top:14px">Chuyển khoản</h3>
+    <p class="muted small" id="bankNote"></p>
+    <label style="display:grid;gap:4px;margin-top:10px"><span class="muted small">Điều khoản sử dụng (hiện ở trang đăng ký)</span><textarea id="terms" rows="3"></textarea></label>
+    <div class="row" style="margin-top:12px"><button class="primary" id="save">💾 Lưu</button></div>
+  </section>
+  <section class="card"><h2>Khách đăng ký</h2><div class="tbl"><table id="subs"></table></div></section>
+  <section class="card"><h2>Thanh toán</h2><div class="tbl"><table id="orders"></table></div></section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(v || 0)) + ' ₫';
+const day = (ms) => ms ? new Date(ms).toLocaleDateString('vi-VN') : '–';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=/saas'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? 'Chỉ chủ agency dùng được trang này' : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
+const KIND = { trial: ['Dùng thử', 'b-blue'], paid: ['Đã trả tiền', 'b-green'], expired: ['Hết hạn', 'b-red'] };
+const OST = { pending: ['Chờ', 'b-amber'], paid: ['Đã nhận', 'b-green'], failed: ['Lỗi / huỷ', 'b-red'] };
+let D = null, P = [];
+const planRow = (p, i) => `<div class="pl" data-i="${i}"><input class="n" value="${esc(p.name)}" placeholder="Tên gói"><input class="p" type="number" min="10000" step="10000" value="${p.price}"><input class="d" value="${esc(p.desc)}" placeholder="Mô tả ngắn"><button class="sm del" title="Xoá gói">✕</button></div>`;
+function readPlans() { return [...document.querySelectorAll('.pl')].map((r, i) => ({ key: P[i]?.key, name: r.querySelector('.n').value, price: Number(r.querySelector('.p').value), desc: r.querySelector('.d').value })); }
+function render() {
+  const c = D.cfg, k = D.kpi;
+  $('#kpis').innerHTML = [['Khách đăng ký', k.total], ['Đang dùng thử', k.trial], ['Đang trả tiền', k.paid], ['Hết hạn', k.expired], ['Doanh thu định kỳ / tháng', money(k.mrr)], ['Đã thu 30 ngày', money(k.paid30)]]
+    .map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  $('#on').checked = c.on; $('#trialDays').value = c.trialDays; $('#signupUrl').textContent = $('#signupUrl').href = D.signupUrl || '';
+  P = c.plans; $('#plans').innerHTML = P.map(planRow).join('');
+  $('#defaultPlan').innerHTML = P.map((p) => `<option value="${esc(p.key)}" ${p.key === c.defaultPlan ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  $('#vnTmn').value = c.vnpay.tmn; $('#vnSandbox').checked = c.vnpay.sandbox; $('#vnSecret').placeholder = c.vnpay.hasSecret ? '•••••• (đã lưu, nhập để đổi)' : '';
+  $('#mmPartner').value = c.momo.partner; $('#mmAccess').value = c.momo.access; $('#mmSandbox').checked = c.momo.sandbox; $('#mmSecret').placeholder = c.momo.hasSecret ? '•••••• (đã lưu, nhập để đổi)' : '';
+  $('#vnIpn').textContent = D.ipn?.vnpay || ''; $('#mmIpn').textContent = D.ipn?.momo || '';
+  $('#bankNote').innerHTML = c.bank ? '✅ Dùng tài khoản ngân hàng ở <a href="/billing">Phí dịch vụ → Cài đặt</a>. Khách chuyển khoản xong, Sếp bấm <b>Đã nhận tiền</b> ở bảng Thanh toán.' : 'Chưa có tài khoản nhận tiền — cài ở <a href="/billing">Phí dịch vụ → Cài đặt</a>.';
+  $('#terms').value = c.terms || '';
+  $('#subs').innerHTML = D.subs.length ? '<tr><th>Doanh nghiệp</th><th>Liên hệ</th><th>Gói</th><th>Tình trạng</th><th>Đến ngày</th><th>Đăng ký</th><th></th></tr>' + D.subs.map((s) =>
+    `<tr><td><b>${esc(s.company)}</b><div class="muted small">${esc(s.website || '')}</div></td><td>${esc(s.contact)}<div class="muted small">${esc(s.phone)} · ${esc(s.email)}</div></td><td>${esc(s.plan)}</td>
+    <td><span class="badge ${KIND[s.kind][1]}">${KIND[s.kind][0]}</span></td><td>${day(s.until)}</td><td>${day(s.created)}</td><td><button class="sm" data-ext="${s.clientId}">+ Ngày</button></td></tr>`).join('') : '<tr><td class="empty">Chưa có khách đăng ký.</td></tr>';
+  $('#orders').innerHTML = D.orders.length ? '<tr><th>Mã</th><th>Khách</th><th>Gói</th><th class="num">Số tiền</th><th>Cách</th><th>Trạng thái</th><th>Ngày</th><th></th></tr>' + D.orders.map((o) =>
+    `<tr><td>${esc(o.ref)}</td><td>${esc(o.company || '')}</td><td>${esc((P.find((p) => p.key === o.plan) || {}).name || o.plan)} · ${o.months} th</td><td class="num">${money(o.amount)}</td><td>${esc(o.method.toUpperCase())}</td>
+    <td><span class="badge ${OST[o.status][1]}">${OST[o.status][0]}</span>${o.note ? `<div class="muted small">${esc(o.note)}</div>` : ''}</td><td>${day(o.paid_at || o.created_at)}</td>
+    <td>${o.status === 'pending' && o.method === 'bank' ? `<button class="sm ok" data-paid="${esc(o.ref)}">Đã nhận tiền</button>` : ''}</td></tr>`).join('') : '<tr><td class="empty">Chưa có.</td></tr>';
+}
+async function load() { D = await api('/api/saas'); render(); }
+$('#addPlan').onclick = () => { P = readPlans(); P.push({ name: '', price: 490000, desc: '' }); $('#plans').innerHTML = P.map(planRow).join(''); };
+$('#plans').addEventListener('click', (e) => { if (!e.target.classList.contains('del')) return; P = readPlans(); P.splice(Number(e.target.closest('.pl').dataset.i), 1); $('#plans').innerHTML = P.map(planRow).join(''); });
+$('#save').onclick = (e) => busy(e.target, async () => {
+  const b = { on: $('#on').checked, trialDays: Number($('#trialDays').value), plans: readPlans(), defaultPlan: $('#defaultPlan').value, terms: $('#terms').value,
+    vnpay: { tmn: $('#vnTmn').value, sandbox: $('#vnSandbox').checked, ...($('#vnSecret').value ? { secret: $('#vnSecret').value } : {}) },
+    momo: { partner: $('#mmPartner').value, access: $('#mmAccess').value, sandbox: $('#mmSandbox').checked, ...($('#mmSecret').value ? { secret: $('#mmSecret').value } : {}) } };
+  const r = await api('/api/saas/config', b); D = { ...D, ...r }; $('#vnSecret').value = $('#mmSecret').value = ''; render(); toast('Đã lưu.');
+});
+document.addEventListener('click', (e) => {
+  const p = e.target.dataset.paid, x = e.target.dataset.ext;
+  if (p) busy(e.target, async () => { if (!confirm(`Xác nhận đã nhận tiền cho đơn ${p}? Gói của khách sẽ được kích hoạt.`)) return; const r = await api(`/api/saas/orders/${p}/paid`, {}); D = { ...D, ...r }; render(); toast('Đã kích hoạt gói.'); });
+  if (x) busy(e.target, async () => { const d = prompt('Cộng thêm bao nhiêu ngày?', '7'); if (!d) return; const r = await api('/api/saas/extend', { clientId: Number(x), days: Number(d) }); D = { ...D, ...r }; render(); toast('Đã cộng ngày.'); });
+});
+load().catch((e) => { if (e.message !== 'login') toast(e.message); });
+</script>
+</body>
+</html>

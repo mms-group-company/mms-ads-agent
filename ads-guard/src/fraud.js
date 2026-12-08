@@ -53,12 +53,17 @@ function isDatacenter(ip) {
 }
 export function _setDatacenterCidrs(cidrs) { dcMatcher = makeCidrMatcher(cidrs); }
 
+// Click quảng cáo trên kênh khác Google (Facebook/Instagram, TikTok, Zalo Ads, Cốc Cốc Ads… có gắn utm_medium trả tiền)
+export const PAID_MEDIUMS = ['cpc', 'ppc', 'paid', 'ad', 'ads', 'paidsocial', 'paid_social', 'cpm', 'display'];
+export const otherAdClick = (s) => /[?&](fbclid|ttclid)=/.test(String(s.landing_url || '')) || PAID_MEDIUMS.includes(String(s.utm_medium || '').toLowerCase());
+export const OTHER_AD_SQL = (a = '') => `(${a}landing_url LIKE '%fbclid=%' OR ${a}landing_url LIKE '%ttclid=%' OR lower(${a}utm_medium) IN (${PAID_MEDIUMS.map((x) => `'${x}'`).join(',')}))`;
+
 // ---------- Điểm theo từng session ----------
 export function scoreSession(s, now = Date.now()) {
   const reasons = [];
   let score = 0;
   const add = (pts, why) => { score += pts; reasons.push(`+${pts} ${why}`); };
-  const isAdClick = !!(s.gclid || s.gbraid || s.wbraid);
+  const isAdClick = !!(s.gclid || s.gbraid || s.wbraid) || otherAdClick(s);
   const interactions = (s.mouse_moves || 0) + (s.key_presses || 0) + (s.touches || 0) + (s.clicks || 0) + (s.max_scroll || 0);
   const finished = s.ended || now - (s.last_seen_at || s.started_at) > 60_000;
 

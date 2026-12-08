@@ -69,7 +69,7 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
     const cur = list.find((w) => w.slug === slug) || null;
     return { id: u.id, name: u.name, username: u.username, role: u.role, roleLabel: ROLES[u.role]?.label, perms: ROLES[u.role]?.perms || [],
       mustChange: u.mustChange, saleName: u.saleName, tg: u.tg || '', twofa: auth.twofaState(u), clients: list.map(({ slug: s, name, prefix }) => ({ slug: s, name, prefix })), current: cur?.slug ?? null,
-      tasksOpen: extra.tasksOpen ? extra.tasksOpen(u) : 0, billing: u.role === 'owner',
+      tasksOpen: extra.tasksOpen ? extra.tasksOpen(u) : 0, saas: extra.saas ? extra.saas(u) : null, billing: u.role === 'owner',
       pages: { '/': can(u, 'dashboard.view'), '/leads': can(u, 'leads.view'), '/optimize': can(u, 'optimize.view'), '/convert': can(u, 'convert.view'), '/growth': can(u, 'optimize.view'), '/business': can(u, 'optimize.view'), '/kpi': can(u, 'dashboard.view'), '/exec': can(u, 'clients.manage'), '/settings': can(u, 'settings'), '/clients': can(u, 'clients.manage') } };
   };
 

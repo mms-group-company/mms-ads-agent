@@ -31,6 +31,7 @@ import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues } from './values.js';
 import { rangeFromQuery, compareRange } from './range.js';
 import { wpPlugin, gtmTemplate } from './open.js';
+import { makeSaas } from './saas.js';
 import { maskEmail } from './revenue.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,7 +39,7 @@ const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), connect: () => file('connect.html'), exec: () => file('exec.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html') };
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
@@ -71,6 +72,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : Promise.reject(new Error('Chưa kết nối Telegram cho agency'))) });
   if (background && !monitorFetch) exec.start();
 
+  // 12. Bán phần mềm: tự đăng ký, dùng thử, gói, thanh toán VNPay / MoMo / chuyển khoản
+  const saas = makeSaas({ rootDb: db, rootSettings, clients, auth, notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : null) });
+  team.extra.saas = (u) => (u.role === 'subscriber' && Array.isArray(u.clients) ? saas.state(u.clients[0]) : null);
   const rate = new Map(); // giới hạn 120 sự kiện/phút/IP để chống spam DB
   setInterval(() => rate.clear(), 60_000).unref();
 
@@ -158,6 +162,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         let js; try { js = file(raw.pathname.slice(1)); } catch { return json(res, 404, { error: 'Không có' }); }
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(js);
       }
+      // ----- 12. Đăng ký dùng thử + cổng thanh toán (công khai) -----
+      if (await handleSaasPublic(req, res, raw)) return;
       // Phân quyền nhân viên cho các trang cấp agency (khách hàng, sao lưu, nhân viên…)
       if (team.gateRoot(req, res, raw.pathname)) return;
       if (await team.handle(req, res, raw)) return;
@@ -169,6 +175,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (await portal.handle(req, res, raw, pages)) return;
       if (await audits.handle(req, res, raw, pages)) return;
       if (await agency.handle(req, res, raw)) return;
+      if (await handleSaasAdmin(req, res, raw)) return;
       if (await backup.handle(req, res, raw)) return;
 
       // ----- Chọn khách hàng theo đường dẫn /c/<tên>/… (không có = website chính) -----
@@ -185,7 +192,51 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       console.error(e);
       if (!res.headersSent) return json(res, 400, { error: 'bad request' });
     }
-  }), { clients, root, agency, backup, team, auth, tasks, billing, benchmark, checkup, portal, audits, exec });
+  }), { clients, root, agency, backup, team, auth, tasks, billing, benchmark, checkup, portal, audits, exec, saas });
+
+  async function handleSaasPublic(req, res, raw) {
+    const p = raw.pathname, q = Object.fromEntries(raw.searchParams);
+    const html = (body) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(body); return true; };
+    const back = (r) => {
+      const w = r.clientId ? clients.byId(r.clientId) : null, prefix = w?.prefix || '';
+      res.writeHead(302, { location: `${prefix}/subscribe?paid=${r.ok ? 1 : 0}&msg=${encodeURIComponent(r.message || '')}` }); res.end(); return true;
+    };
+    if (req.method === 'GET' && p === '/signup') return html(pages.signup());
+    if (p === '/api/signup') {
+      if (req.method === 'GET') return json(res, 200, saas.publicInfo()), true;
+      if (req.method !== 'POST') return json(res, 405, {}), true;
+      const ip = clientIp(req), n = (rate.get('su:' + ip) || 0) + 1; rate.set('su:' + ip, n);
+      if (n > 10) return json(res, 429, { error: 'Thử lại sau ít phút' }), true;
+      try {
+        const { ws, user } = saas.signup(JSON.parse(await readBody(req) || '{}'), { ip });
+        auth.issue(res, req, user);
+        return json(res, 200, { next: ws.prefix + '/settings', username: user.username }), true;
+      } catch (e) { return json(res, 400, { error: e.message }), true; }
+    }
+    if (req.method === 'GET' && p === '/pay/vnpay/ipn') return json(res, 200, saas.vnpayIpn(q)), true;
+    if (req.method === 'GET' && p === '/pay/vnpay/return') return back(saas.vnpayReturn(q));
+    if (req.method === 'GET' && p === '/pay/momo/return') return back(saas.momoResult(q));
+    if (req.method === 'POST' && p === '/pay/momo/ipn') {
+      let b = {}; try { b = JSON.parse(await readBody(req, 65_536) || '{}'); } catch { b = {}; }
+      saas.momoResult(b); res.writeHead(204); res.end(); return true;
+    }
+    return false;
+  }
+  async function handleSaasAdmin(req, res, raw) {
+    const p = raw.pathname;
+    if (req.method === 'GET' && p === '/saas') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(pages.saas()); return true; }
+    if (p !== '/api/saas' && !p.startsWith('/api/saas/')) return false;
+    if (!req.user) { json(res, 401, { error: 'login' }); return true; }
+    try {
+      if (req.method === 'GET' && p === '/api/saas') return json(res, 200, { ...saas.admin(), signupUrl: publicBaseUrl(req) + '/signup', ipn: { vnpay: publicBaseUrl(req) + '/pay/vnpay/ipn', momo: publicBaseUrl(req) + '/pay/momo/ipn' } }), true;
+      const b = JSON.parse(await readBody(req) || '{}');
+      if (req.method === 'POST' && p === '/api/saas/config') { saas.saveCfg(b); return json(res, 200, saas.admin()), true; }
+      const om = /^\/api\/saas\/orders\/([\w-]+)\/paid$/.exec(p);
+      if (req.method === 'POST' && om) { const r = saas.markPaid(om[1], { note: `Xác nhận tay: ${req.user.name || 'Chủ'}` }); if (r === 'notfound') throw new Error('Không tìm thấy đơn'); return json(res, 200, saas.admin()), true; }
+      if (req.method === 'POST' && p === '/api/saas/extend') { saas.extend(Number(b.clientId), b.days); return json(res, 200, saas.admin()), true; }
+      return json(res, 404, { error: 'not found' }), true;
+    } catch (e) { return json(res, 400, { error: e.message }), true; }
+  }
 
   async function handleWs(ws, req, res, url) {
     const { collector, adsScript, telegram, actions, leads, monitor, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights } = ws;
@@ -274,6 +325,23 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       // ----- Phân quyền: vai trò + khách hàng được giao (chưa đăng nhập thì phần dưới tự chuyển tới trang đăng nhập) -----
       if (team.gateWs(req, res, ws, url.pathname)) return;
 
+      // ----- 12. Khách tự đăng ký: hết hạn dùng thử / hết gói → chỉ vào được trang Gia hạn -----
+      if (req.user?.role === 'subscriber' && !/^\/(subscribe|api\/subscribe|api\/auth)(\/|$)/.test(url.pathname) && !saas.active(ws.id)) {
+        if (url.pathname.startsWith('/api/')) return json(res, 402, { error: 'Hết hạn dùng thử / gói dịch vụ. Vào trang Gia hạn để tiếp tục.', code: 'EXPIRED' });
+        res.writeHead(302, { location: ws.prefix + '/subscribe' }); return res.end();
+      }
+      if (req.method === 'GET' && url.pathname === '/subscribe') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.subscribe()); }
+      if (url.pathname === '/api/subscribe' || url.pathname.startsWith('/api/subscribe/')) {
+        try {
+          if (!saas.subOf(ws.id)) return json(res, 404, { error: 'Website này không thuê theo gói' });
+          if (req.method === 'GET') return json(res, 200, saas.mine(ws.id));
+          if (req.method === 'POST' && url.pathname === '/api/subscribe/order') {
+            const o = saas.createOrder(ws.id, JSON.parse(await readBody(req) || '{}'), { base: publicBaseUrl(req), ip: clientIp(req) });
+            return json(res, 200, { ref: o.ref, amount: o.amount, ...(await saas.payLink(o)) });
+          }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
       // ----- Đăng nhập, cài đặt, kết nối Google (tự kiểm tra quyền bên trong) -----
       if (await admin(req, res, url, pages)) return;
 
@@ -522,6 +590,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && p === '/retract.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="rut-chuyen-doi.csv"' }); return res.end(pr.retractCsv()); }
           if (req.method === 'POST' && p === '/retract-done') return json(res, 200, { ...pr.retractDone(), status: pr.status() });
           if (req.method === 'GET' && p === '/refund') return json(res, 200, pr.refund(rangeFromQuery(q, { def: 30 })));
+          if (req.method === 'GET' && p === '/channels') return json(res, 200, pr.channels(rangeFromQuery(q, { def: 30 })));
+          if (req.method === 'GET' && p === '/channel-ips.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-click-ao-${String(q.get('ch') || '').replace(/[^a-z_]/g, '')}.csv"` }); return res.end(pr.channelIpsCsv(String(q.get('ch') || ''), rangeFromQuery(q, { def: 30 }))); }
           if (req.method === 'GET' && p === '/refund.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="click-ao-de-nghi-hoan-tien.csv"' }); return res.end(pr.refundCsv(rangeFromQuery(q, { def: 30 }))); }
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
@@ -711,6 +781,8 @@ const ME_SCRIPT = `<script>(function(){var B=window.BASE||'';if(/\\/login$/.test
   if(!me.pages['/clients']&&cl){if(me.clients.length>1){var sel='<select id="agWs" style="font:inherit;padding:2px 6px;border-radius:6px">'+me.clients.map(function(c){return '<option value="'+e(c.prefix)+'"'+(c.prefix===B?' selected':'')+'>'+e(c.name)+'</option>'}).join('')+'</select>';cl.outerHTML=sel;
     document.getElementById('agWs').onchange=function(){location.href=this.value+'/'}}else cl.remove();}
   box.innerHTML='<span>👤 '+e(me.name)+' · <span style="color:#9aa5b1">'+e(me.roleLabel)+'</span></span><a href="/team" style="color:#9cc0ff">'+(me.role==='owner'?'👥 Nhân viên & phân quyền':'Tài khoản')+'</a><a href="/tasks" style="color:#9cc0ff">📋 Việc cần làm'+(me.tasksOpen?' <b style="background:#d64545;color:#fff;border-radius:9px;padding:0 6px">'+me.tasksOpen+'</b>':'')+'</a>'+(me.pages&&me.pages['/clients']?'<a href="/status" style="color:#9cc0ff">🩺 Kiểm tra hệ thống</a>':'')+(me.billing?'<a href="/billing" style="color:#9cc0ff">💵 Phí dịch vụ</a>':'')+'<a href="#" id="agOut" style="color:#9cc0ff">Đăng xuất</a>';
+  if(me.saas){var sb=document.createElement('div');var k=me.saas.kind;sb.innerHTML=(k==='trial'?'🎁 Đang dùng thử — còn <b>'+me.saas.daysLeft+' ngày</b>.':k==='paid'?'Gói '+e(me.saas.plan.name)+' — còn '+me.saas.daysLeft+' ngày.':'Đã hết hạn.')+' <a href="'+B+'/subscribe" style="color:#fff;font-weight:600">'+(k==='paid'?'Gia hạn':'Chọn gói & thanh toán')+' →</a>';
+    sb.style.cssText='background:'+(k==='trial'||me.saas.daysLeft<=5?'#7a4b00':'#1f5130')+';color:#fff;font:13px system-ui;padding:6px 16px';if(k!=='paid'||me.saas.daysLeft<=7)box.parentNode.after(sb)}
   document.getElementById('agOut').onclick=function(ev){ev.preventDefault();fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login'})};
   document.querySelectorAll('a[href]').forEach(function(a){var h=a.getAttribute('href');if(B&&h.indexOf(B+'/')===0)h=h.slice(B.length)||'/';h=h.split('?')[0].split('#')[0];if(h==='/dashboard')h='/';
     if(Object.prototype.hasOwnProperty.call(me.pages,h)&&!me.pages[h]&&!a.closest('#agMe'))a.style.display='none'});

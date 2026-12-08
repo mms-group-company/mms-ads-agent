@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gói dịch vụ</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+  .copy { display: flex; gap: 6px; align-items: center; min-width: 0; } .copy code { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; background: var(--soft); padding: 6px 8px; border-radius: 6px; font-size: 12px; }
+  .copy button { flex: none; }
+  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .plan, .opt { border: 2px solid var(--line); border-radius: 10px; padding: 12px; cursor: pointer; background: var(--card); display: grid; gap: 3px; }
+  .plan.on, .opt.on { border-color: var(--accent); background: var(--blue-bg); }
+  .opts { display: flex; gap: 8px; flex-wrap: wrap; } .opt { padding: 8px 14px; }
+  .total { font-size: 22px; font-weight: 700; }
+  .qr svg { width: 220px; height: 220px; background: #fff; padding: 8px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💳 Gói dịch vụ</h1>
+  <div class="row"><a href="/" style="text-decoration:none"><button>← Dashboard</button></a></div>
+</header>
+<main>
+  <div id="result"></div>
+  <section class="card" id="sState"><h2>Tình trạng</h2><div id="state"></div></section>
+  <section class="card" id="sBuy">
+    <h2>Chọn gói</h2>
+    <div class="plans" id="plans"></div>
+    <h3 style="margin-top:14px">Số tháng</h3>
+    <div class="opts" id="months"></div>
+    <h3 style="margin-top:14px">Thanh toán bằng</h3>
+    <div class="opts" id="methods"></div>
+    <div class="row" style="margin-top:14px;justify-content:space-between"><div>Tổng: <span class="total" id="total"></span></div><button class="primary" id="pay">Thanh toán</button></div>
+    <div id="bank" style="margin-top:14px"></div>
+  </section>
+  <section class="card"><h2>Lịch sử thanh toán</h2><div class="tbl"><table id="orders"></table></div></section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(v || 0)) + ' ₫';
+const day = (ms) => ms ? new Date(ms).toLocaleDateString('vi-VN') : '–';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/subscribe'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+  return j;
+}
+const METHOD = { vnpay: '🏦 VNPay (thẻ ATM, QR ngân hàng)', momo: '🟣 Ví MoMo', bank: '💸 Chuyển khoản (VietQR)' };
+const STATUS = { pending: ['Chờ thanh toán', 'b-amber'], paid: ['Đã thanh toán', 'b-green'], failed: ['Không thành công', 'b-red'] };
+let D = null, pick = { plan: '', months: 1, method: '' };
+function render() {
+  const s = D.state;
+  $('#state').innerHTML = s.kind === 'trial' ? `<div class="lvl info">🎁 Đang <b>dùng thử</b> — còn <b>${s.daysLeft} ngày</b> (đến ${day(s.until)}). Thanh toán bây giờ, thời gian gói được cộng tiếp sau ngày hết dùng thử.</div>`
+    : s.kind === 'paid' ? `<div class="lvl ok">✅ Gói <b>${esc(s.plan.name)}</b> — dùng đến <b>${day(s.until)}</b> (còn ${s.daysLeft} ngày).</div>`
+    : `<div class="lvl bad">⛔ Đã hết hạn từ ${day(s.until)}. Website vẫn thu số liệu nhưng Sếp cần gia hạn để xem và dùng tiếp các chức năng.</div>`;
+  if (!pick.plan) pick.plan = s.plan.key;
+  if (!pick.method) pick.method = Object.keys(D.methods).find((k) => D.methods[k]) || '';
+  $('#plans').innerHTML = D.plans.map((p) => `<div class="plan ${p.key === pick.plan ? 'on' : ''}" data-plan="${esc(p.key)}"><b>${esc(p.name)}</b><span>${money(p.price)}<span class="muted small">/tháng</span></span><span class="muted small">${esc(p.desc)}</span></div>`).join('');
+  $('#months').innerHTML = D.months.map((m) => `<div class="opt ${m === pick.months ? 'on' : ''}" data-months="${m}">${m} tháng</div>`).join('');
+  const ms = Object.keys(METHOD).filter((k) => D.methods[k]);
+  $('#methods').innerHTML = ms.length ? ms.map((k) => `<div class="opt ${k === pick.method ? 'on' : ''}" data-method="${k}">${METHOD[k]}</div>`).join('') : '<span class="muted">Chưa có cách thanh toán online — liên hệ bên cung cấp để gia hạn.</span>';
+  const p = D.plans.find((x) => x.key === pick.plan);
+  $('#total').textContent = p ? money(p.price * pick.months) : '–';
+  $('#pay').disabled = !ms.length || !p;
+  $('#orders').innerHTML = D.orders.length ? '<tr><th>Mã</th><th>Gói</th><th class="num">Số tiền</th><th>Cách</th><th>Trạng thái</th><th>Ngày</th></tr>' + D.orders.map((o) =>
+    `<tr><td>${esc(o.ref)}</td><td>${esc((D.plans.find((x) => x.key === o.plan) || {}).name || o.plan)} · ${o.months} tháng</td><td class="num">${money(o.amount)}</td><td>${esc(o.method.toUpperCase())}</td><td><span class="badge ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span></td><td>${day(o.paid_at || o.created_at)}</td></tr>`).join('') : '<tr><td class="empty">Chưa có.</td></tr>';
+}
+async function load() { D = await api('/api/subscribe'); render(); }
+document.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-plan],[data-months],[data-method]'); if (!o) return;
+  if (o.dataset.plan) pick.plan = o.dataset.plan; if (o.dataset.months) pick.months = Number(o.dataset.months); if (o.dataset.method) pick.method = o.dataset.method;
+  $('#bank').innerHTML = ''; render();
+});
+$('#pay').addEventListener('click', async (e) => {
+  e.target.disabled = true;
+  try {
+    const r = await api('/api/subscribe/order', pick);
+    if (r.url) { location.href = r.url; return; }
+    const b = r.bank;
+    $('#bank').innerHTML = `<div class="grid2"><div class="qr">${b.qr}</div><div><h3>Chuyển khoản theo thông tin sau</h3>
+      <p>Ngân hàng: <b>${esc(b.name)}</b><br>Số tài khoản: <b>${esc(b.account)}</b><br>Chủ tài khoản: <b>${esc(b.holder)}</b><br>Số tiền: <b>${money(b.amount)}</b><br>Nội dung: <b>${esc(b.content)}</b></p>
+      <p class="muted small">Quét mã bằng ứng dụng ngân hàng là đủ (đã điền sẵn số tiền và nội dung). Gói được kích hoạt khi bên cung cấp xác nhận đã nhận tiền.</p></div></div>`;
+    load();
+  } catch (er) { if (er.message !== 'login') toast(er.message); } finally { e.target.disabled = false; }
+});
+const q = new URLSearchParams(location.search);
+if (q.has('paid')) $('#result').innerHTML = `<div class="lvl ${q.get('paid') === '1' ? 'ok' : 'warn'}">${q.get('paid') === '1' ? '✅ ' : '⚠️ '}${esc(q.get('msg') || '')}</div>`;
+load().catch((e) => { if (e.message !== 'login') toast(e.message); });
+</script>
+</body>
+</html>

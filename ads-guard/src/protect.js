@@ -8,6 +8,8 @@
 import { config, enabled } from './config.js';
 import { ROTATE_BY, EXPIRE_BY } from './ipblocks.js';
 import * as g from './google.js';
+import { OTHER_AD_SQL } from './fraud.js';
+import { channelOf, CHANNEL } from './channels.js';
 
 const DAY = 86400_000;
 export const FRAUD_LIST = 'Ads Guard - Click ảo';
@@ -64,7 +66,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     if (vid && db.prepare("SELECT 1 FROM leads WHERE visitor_id = ? AND (status IN ('won','contacted') OR quality = 'ok') LIMIT 1").get(String(vid))) return { b: 0 };
     let why = null;
     if (ip && db.prepare("SELECT 1 FROM ip_flags WHERE ip = ? AND status IN ('approved','pushed','push_failed') LIMIT 1").get(ip)) why = 'IP bị chặn';
-    else if (vid && db.prepare(`SELECT 1 FROM sessions s WHERE s.visitor_id = ? AND s.started_at >= ? AND s.fraud_score >= ? AND ${AD} LIMIT 1`).get(String(vid), now - 30 * DAY, thr())) why = 'Thiết bị có click ảo';
+    else if (vid && db.prepare(`SELECT 1 FROM sessions s WHERE s.visitor_id = ? AND s.started_at >= ? AND s.fraud_score >= ? AND (${AD} OR ${OTHER_AD_SQL('s.')}) LIMIT 1`).get(String(vid), now - 30 * DAY, thr())) why = 'Thiết bị có click ảo';
     else if (fp && db.prepare(`SELECT 1 FROM sessions s JOIN ip_flags f ON f.ip = s.ip WHERE s.fingerprint = ? AND s.started_at >= ? AND f.status IN ('approved','pushed') LIMIT 1`).get(String(fp), now - 30 * DAY)) why = 'Thiết bị từng dùng IP bị chặn';
     if (!why) return { b: 0 };
     if (vid) db.prepare('INSERT OR IGNORE INTO fraud_marks (vid, at, reason) VALUES (?,?,?)').run(String(vid).slice(0, 64), now, why);
@@ -208,6 +210,42 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     return '﻿' + out.join('\n') + '\n';
   }
 
+  // 11. Click ảo theo kênh: Google Ads, Facebook/Instagram, TikTok, Zalo Ads, Cốc Cốc Ads, kênh khác
+  const ADV = { facebook_ads: 'Đối tượng tuỳ chỉnh từ sự kiện "AgFraud" của Pixel → loại trừ trong nhóm quảng cáo (bật ở mục Chặn theo đối tượng).',
+    tiktok_ads: 'Đối tượng từ sự kiện "AgFraud" của TikTok Pixel → loại trừ trong nhóm quảng cáo (bật ở mục Chặn theo đối tượng).',
+    zalo_ads: 'Tải danh sách IP click ảo, gửi kèm khi khiếu nại click không hợp lệ với Zalo Ads; nếu trình quản lý quảng cáo có mục loại trừ IP thì dán vào đó.',
+    coccoc_ads: 'Tải danh sách IP click ảo, gửi kèm khi khiếu nại với Cốc Cốc Ads; nếu trình quản lý quảng cáo có mục loại trừ IP thì dán vào đó.',
+    other_ads: 'Tải danh sách IP click ảo để khiếu nại / loại trừ trên nền tảng quảng cáo đó.',
+    google_ads: 'Ads Guard tự chặn IP, chặn theo đối tượng và chặn IP cấp tài khoản.' };
+  function channelRows(R) {
+    return db.prepare(`SELECT ip, gclid, gbraid, wbraid, utm_source, utm_medium, landing_url, referrer, fraud_score, started_at FROM sessions s
+      WHERE started_at >= ? AND started_at < ? AND webdriver >= 0 AND (${AD} OR ${OTHER_AD_SQL('s.')})`).all(R.since, R.until + DAY)
+      .map((r) => ({ ...r, ch: channelOf(r) })).filter((r) => r.ch === 'google_ads' || r.ch.endsWith('_ads'));
+  }
+  function channels(R) {
+    const by = new Map();
+    for (const r of channelRows(R)) {
+      const x = by.get(r.ch) || { channel: r.ch, label: CHANNEL[r.ch] || r.ch, visits: 0, fraud: 0, ips: new Set() };
+      x.visits++; if (r.fraud_score >= thr()) { x.fraud++; x.ips.add(r.ip); }
+      by.set(r.ch, x);
+    }
+    const cpcOf = (ch) => {
+      const t = ch === 'google_ads' ? db.prepare('SELECT COALESCE(SUM(cost),0) c, COALESCE(SUM(clicks),0) k FROM ads_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to)
+        : (() => { try { return db.prepare('SELECT COALESCE(SUM(spend),0) c, COALESCE(SUM(clicks),0) k FROM channel_daily WHERE channel = ? AND date BETWEEN ? AND ?').get(ch, R.from, R.to); } catch { return { c: 0, k: 0 }; } })();
+      return t.k ? t.c / t.k : 0;
+    };
+    const items = [...by.values()].map((x) => { const cpc = cpcOf(x.channel); return { channel: x.channel, label: x.label, visits: x.visits, fraud: x.fraud, pct: x.visits ? Math.round(x.fraud / x.visits * 1000) / 10 : 0,
+      ips: x.ips.size, cpc: Math.round(cpc), waste: Math.round(cpc * x.fraud), how: ADV[x.channel] || ADV.other_ads }; }).sort((a, b) => b.visits - a.visits);
+    return { from: R.from, to: R.to, items, total: { visits: items.reduce((a, x) => a + x.visits, 0), fraud: items.reduce((a, x) => a + x.fraud, 0), waste: items.reduce((a, x) => a + x.waste, 0) } };
+  }
+  function channelIpsCsv(ch, R) {
+    const m = new Map();
+    for (const r of channelRows(R)) if (r.ch === ch && r.fraud_score >= thr()) { const x = m.get(r.ip) || { n: 0, last: 0, max: 0 }; x.n++; x.last = Math.max(x.last, r.started_at); x.max = Math.max(x.max, r.fraud_score); m.set(r.ip, x); }
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    return '\ufeff' + [['IP', 'Số lượt click nghi ảo', 'Điểm cao nhất', 'Lần cuối (giờ VN)'].map(q).join(','),
+      ...[...m].sort((a, b) => b[1].n - a[1].n).map(([ip, x]) => [ip, x.n, x.max, new Date(x.last + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 16)].map(q).join(','))].join('\n') + '\n';
+  }
+
   function status() {
     const c = cfg(), n = (k) => Number(settings.get(k) || 0);
     const rq = db.prepare('SELECT COALESCE(SUM(retract = 1),0) q, COALESCE(SUM(retract = 2),0) done, COALESCE(SUM(retract = -1),0) err FROM conversions').get();
@@ -232,7 +270,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
   }
 
   return { cfg, save, applyPreset, verdict, trackerConfig, accountWant, accountPlan, accountReport, syncAccountApi, audienceReport, syncAudienceApi,
-    markRetractions, retractQueue, retractApi, retractCsv, retractDone, expireTick, refund, refundCsv, status, tick };
+    markRetractions, retractQueue, retractApi, retractCsv, retractDone, expireTick, refund, refundCsv, channels, channelIpsCsv, status, tick };
 }
 
 export const REMOVED_BY_AUTO = [ROTATE_BY, EXPIRE_BY];

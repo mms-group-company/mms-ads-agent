@@ -13,10 +13,10 @@ const pct = (v) => (v == null ? '–' : `${Math.round(v * 100)}%`);
 const div = (a, b) => (b ? a / b : null);
 
 export const CHANNEL = {
-  google_ads: 'Google Ads', facebook_ads: 'Facebook / Instagram Ads', tiktok_ads: 'TikTok Ads', zalo_ads: 'Zalo Ads', other_ads: 'Quảng cáo khác',
+  google_ads: 'Google Ads', facebook_ads: 'Facebook / Instagram Ads', tiktok_ads: 'TikTok Ads', zalo_ads: 'Zalo Ads', coccoc_ads: 'Cốc Cốc Ads', other_ads: 'Quảng cáo khác',
   google_org: 'Google tự nhiên (SEO)', social: 'Mạng xã hội (không trả tiền)', zalo: 'Zalo', referral: 'Website khác', direct: 'Gõ trực tiếp / không rõ',
 };
-const PAID = new Set(['google_ads', 'facebook_ads', 'tiktok_ads', 'zalo_ads', 'other_ads']);
+const PAID = new Set(['google_ads', 'facebook_ads', 'tiktok_ads', 'zalo_ads', 'coccoc_ads', 'other_ads']);
 const PAID_MED = /^(cpc|ppc|paid|ads?|paidsocial|paid_social|cpm|display)$/i;
 
 // Phân loại 1 lượt truy cập / 1 lead vào kênh
@@ -27,6 +27,7 @@ export function channelOf({ gclid, gbraid, wbraid, utm_source: src, utm_medium: 
   if (/fbclid=/.test(u) || /^(facebook|fb|ig|instagram|meta)/.test(s)) return paid || /fbclid=/.test(u) ? 'facebook_ads' : 'social';
   if (/ttclid=/.test(u) || /^tiktok/.test(s)) return paid || /ttclid=/.test(u) ? 'tiktok_ads' : 'social';
   if (/^zalo/.test(s)) return paid ? 'zalo_ads' : 'zalo';
+  if (/^(coccoc|cốc ?cốc|cococ)/.test(s)) return paid ? 'coccoc_ads' : 'google_org';
   if (/^google/.test(s) && paid) return 'google_ads';
   if (s && paid) return 'other_ads';
   if (/(^|\.)(google|bing|coccoc|yahoo|duckduckgo)\./.test(r.replace(/^https?:\/\//, ''))) return 'google_org';
@@ -102,7 +103,7 @@ export function makeChannels({ db, settings, fetchImpl = (...a) => fetch(...a), 
     return { rows: rows.length, days: dates.size, from: [...dates].sort()[0], to: [...dates].sort().pop(), spend: rows.reduce((s, r) => s + r.spend, 0) };
   }
   function importCsv(channel, text) {
-    if (!['facebook_ads', 'tiktok_ads', 'zalo_ads', 'other_ads'].includes(channel)) throw new Error('Chọn kênh');
+    if (!['facebook_ads', 'tiktok_ads', 'zalo_ads', 'coccoc_ads', 'other_ads'].includes(channel)) throw new Error('Chọn kênh');
     return save(channel, parseChannelCsv(text), 'csv');
   }
   const log = (source, ok, message) => db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run(source, ok ? 1 : 0, String(message).slice(0, 300), Date.now());

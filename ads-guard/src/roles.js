@@ -24,6 +24,8 @@ export const ROLES = {
   sale: { label: 'Sale', desc: 'Chỉ trang Lead: gọi khách, cập nhật trạng thái, giá trị đơn. Có thể giới hạn chỉ thấy lead được giao cho mình.', perms: ['leads.view', 'leads.edit'] },
   viewer: { label: 'Chỉ xem', desc: 'Xem dashboard, Tối ưu, Chuyển đổi; không sửa gì, không thấy thông tin khách. Hợp để cấp cho chủ doanh nghiệp (khách của agency).',
     perms: ['dashboard.view', 'optimize.view', 'convert.view'] },
+  subscriber: { label: 'Khách tự đăng ký (thuê phần mềm)', desc: 'Doanh nghiệp tự đăng ký dùng thử / trả phí: toàn quyền với website của mình, không thấy khách hàng khác, không quản lý agency.',
+    perms: ALL.filter((p) => !['system', 'clients.manage', 'tasks.manage'].includes(p)) },
   client: { label: 'Khách hàng (cổng riêng)', desc: 'Chủ doanh nghiệp đăng nhập cổng riêng: xem kết quả, báo cáo, phí dịch vụ, duyệt đề xuất tăng ngân sách / tạm dừng, gửi yêu cầu. Không thấy số điện thoại khách, không vào trang làm việc.',
     perms: ['portal'], only: ['/portal', '/api/portal', '/team', '/api/me'] },
 };
@@ -37,6 +39,7 @@ export const canWs = (u, wsId) => !!u && (u.role === 'owner' || u.clients === 'a
 export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
+  if (p === '/subscribe' || p === '/api/subscribe' || p.startsWith('/api/subscribe/')) return 'login';
   const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/protect': 'dashboard.view', '/connect': 'settings', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
@@ -55,7 +58,7 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/cv/')) return GET ? 'convert.view' : 'convert.edit';
   if (p.startsWith('/api/growth/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p.startsWith('/api/biz/')) return GET ? 'optimize.view' : 'ads.edit';
-  if (p === '/api/protect' || p.startsWith('/api/protect/')) return GET ? (p === '/api/protect/refund.csv' || p === '/api/protect/retract.csv' ? 'ads.edit' : 'dashboard.view') : 'ads.edit';
+  if (p === '/api/protect' || p.startsWith('/api/protect/')) return GET ? (p === '/api/protect/refund.csv' || p === '/api/protect/retract.csv' || p === '/api/protect/channel-ips.csv' ? 'ads.edit' : 'dashboard.view') : 'ads.edit';
   if (p === '/api/kpi' || p === '/api/kpi.csv' || p.startsWith('/api/kpi/')) return GET ? 'dashboard.view' : 'ads.edit';
   if (p === '/api/open' || p.startsWith('/api/open/')) return 'settings';
   if (p.startsWith('/api/channels/')) return 'settings';
@@ -74,6 +77,7 @@ export function rootPermFor(method, p) {
   if (p === '/tasks' || p === '/api/tasks' || p.startsWith('/api/tasks/')) return 'login'; // tự lọc theo người
   if (p === '/api/time' || p.startsWith('/api/time/')) return 'login'; // ghi giờ công của chính mình
   if (p === '/exec' || p.startsWith('/api/exec')) return 'clients.manage';
+  if (p === '/saas' || p.startsWith('/api/saas')) return 'system';
   if (p === '/billing' || p.startsWith('/api/billing')) return 'system';
   if (p === '/clients' || p.startsWith('/api/clients') || p === '/status' || p.startsWith('/api/status') || p === '/audits' || p.startsWith('/api/audits')) return 'clients.manage';
   if (p.startsWith('/api/agency') || p.startsWith('/api/backup') || p.startsWith('/api/users') || p === '/api/audit') return 'system';
@@ -93,7 +97,7 @@ const ACTIONS = [
   [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
   [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
   [/^\/api\/flags\/.+\/approve$/, 'Chặn IP'], [/^\/api\/flags\/.+\/(reject|reset)$/, 'Bỏ chặn / bỏ qua IP'],
-  [/^\/api\/ip-blocks\/unblock$/, 'Bỏ chặn IP trên Google Ads'], [/^\/api\/ip-blocks\/queue\/\d+\/cancel$/, 'Huỷ bỏ chặn IP'], [/^\/api\/ip-blocks\/rotate$/, 'Bật/tắt tự xoay vòng IP'], [/^\/api\/ip-blocks\/unblock-all$/, 'Bỏ chặn TẤT CẢ IP trên Google Ads'], [/^\/api\/rules\/nl\/apply$/, 'Áp dụng quy tắc viết bằng lời'], [/^\/api\/open\/(enable|rotate|disable)$/, 'Bật / đổi / tắt khoá dữ liệu (MCP, Google Sheets)'], [/^\/api\/rules\/nl\/apply$/, 'Áp dụng quy tắc viết bằng lời'], [/^\/api\/open\/(enable|rotate|disable)$/, 'Bật / đổi / tắt khoá dữ liệu (MCP, Google Sheets)'], [/^\/api\/protect\/settings$/, 'Đổi cài đặt Bảo vệ nâng cao'], [/^\/api\/protect\/preset$/, 'Áp dụng mẫu bảo vệ theo ngành'], [/^\/api\/protect\/retract-done$/, 'Đánh dấu đã rút chuyển đổi'], [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
+  [/^\/api\/ip-blocks\/unblock$/, 'Bỏ chặn IP trên Google Ads'], [/^\/api\/ip-blocks\/queue\/\d+\/cancel$/, 'Huỷ bỏ chặn IP'], [/^\/api\/ip-blocks\/rotate$/, 'Bật/tắt tự xoay vòng IP'], [/^\/api\/ip-blocks\/unblock-all$/, 'Bỏ chặn TẤT CẢ IP trên Google Ads'], [/^\/api\/saas\/config$/, 'Sửa cài đặt bán phần mềm (gói, thanh toán)'], [/^\/api\/saas\/orders\/[\w-]+\/paid$/, 'Xác nhận đã nhận tiền thuê phần mềm'], [/^\/api\/saas\/extend$/, 'Gia hạn thêm ngày cho khách thuê'], [/^\/api\/rules\/nl\/apply$/, 'Áp dụng quy tắc viết bằng lời'], [/^\/api\/open\/(enable|rotate|disable)$/, 'Bật / đổi / tắt khoá dữ liệu (MCP, Google Sheets)'], [/^\/api\/protect\/settings$/, 'Đổi cài đặt Bảo vệ nâng cao'], [/^\/api\/protect\/preset$/, 'Áp dụng mẫu bảo vệ theo ngành'], [/^\/api\/protect\/retract-done$/, 'Đánh dấu đã rút chuyển đổi'], [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],
   [/^\/api\/opt\/budget$/, 'Sửa ngân sách tháng'], [/^\/api\/opt\/rsa\/\d+\/push$/, 'Đẩy mẫu quảng cáo lên Google Ads'], [/^\/api\/opt\/rsa/, 'Mẫu quảng cáo AI'],
   [/^\/api\/opt\/health/, 'Kiểm tra link quảng cáo'], [/^\/api\/opt\/changes\/.+\/revert$/, 'Hoàn tác thay đổi Google Ads'], [/^\/api\/opt\/watch\/check$/, 'Kiểm tra bất thường'], [/^\/api\/opt\/watch$/, 'Cài đặt cảnh báo bất thường'], [/^\/api\/competitors/, 'Dữ liệu đối thủ'], [/^\/api\/ai\/run$/, 'Chạy phân tích AI'],
   [/^\/api\/biz\/settings$/, 'Sửa mục tiêu / biên lợi nhuận'], [/^\/api\/biz\/allocation\/apply$/, 'Đề xuất chia lại ngân sách'], [/^\/api\/biz\/experiments/, 'Sổ thí nghiệm'],

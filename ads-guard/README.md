@@ -510,6 +510,30 @@ Sếp gõ yêu cầu, ví dụ *"Chiến dịch nào CPA trên 300k trong 7 ngà
 - **Trợ lý AI (MCP):** dán đường dẫn `…/mcp/<khoá>` vào Claude (Connectors → Thêm connector tuỳ chỉnh), ChatGPT, Cursor hoặc Claude Code, rồi hỏi bằng tiếng Việt. Máy chủ chỉ cho đọc, gồm 8 công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), việc chờ duyệt.
 - **Google Sheets / Looker Studio:** dán `=IMPORTDATA("…/x/<khoá>/daily.csv?days=90")` vào ô A1. Có 5 bảng: theo ngày, chiến dịch, thiết bị, cụm từ tìm kiếm, click ảo. Looker Studio đọc dữ liệu qua Google Sheets.
 
+### 🌐 Click ảo trên các kênh khác (trang 🛡 Bảo vệ)
+
+- Ads Guard chấm điểm cả lượt click quảng cáo từ **Facebook/Instagram, TikTok, Zalo Ads, Cốc Cốc Ads**. Facebook và TikTok tự thêm mã click vào link. Với Zalo Ads và Cốc Cốc Ads, gắn `utm_source=zalo` hoặc `utm_source=coccoc` cùng `utm_medium=cpc` vào link quảng cáo.
+- Bảng theo từng kênh gồm: số click, số click nghi ảo, tỉ lệ, số IP, tiền lãng phí ước tính (lấy giá click trung bình từ chi phí kênh đã nhập ở 📈 Tăng trưởng) và cách chặn cho từng kênh.
+- Cách chặn theo kênh:
+  - **Meta / TikTok:** dùng đối tượng từ sự kiện `AgFraud` để loại trừ.
+  - **Zalo Ads / Cốc Cốc Ads:** tải danh sách IP để khiếu nại hoặc dán vào mục loại trừ IP (nếu nền tảng có).
+- Cốc Cốc Ads có thể nhập chi phí bằng file CSV như các kênh khác.
+
+### 🏪 Bán phần mềm: khách tự đăng ký, dùng thử, gói cước, thanh toán (trang `/saas`, chỉ chủ agency)
+
+1. **Cài đặt:**
+   - Bật "Mở đăng ký dùng thử" và đặt số ngày dùng thử (mặc định 14).
+   - Đặt các gói và giá mỗi tháng.
+   - Nhập thông tin **VNPay** (TmnCode, HashSecret) và/hoặc **MoMo** (Partner code, Access key, Secret key). Khoá bí mật chỉ lưu trên máy chủ.
+   - **Chuyển khoản VietQR** dùng tài khoản ngân hàng đã cài ở 💵 Phí dịch vụ.
+2. **Gửi link `/signup`** cho khách (trang đăng nhập cũng có nút "Dùng thử miễn phí"). Khách điền thông tin là có ngay website riêng và đăng nhập bằng **số điện thoại**. Tài khoản này chỉ thấy website của mình, không thấy khách khác và không vào được phần quản lý agency.
+3. **Trong thời gian dùng thử**, thanh trên cùng báo số ngày còn lại. **Hết hạn** thì khách chỉ vào được trang **Gói dịch vụ**; mã theo dõi trên website vẫn tiếp tục thu số liệu.
+4. **Thanh toán:**
+   - VNPay / MoMo kích hoạt gói **tự động** khi cổng thanh toán báo về. Ads Guard kiểm tra chữ ký và số tiền, và không cộng ngày 2 lần cho cùng một đơn.
+   - Chuyển khoản: khách quét mã VietQR (đã điền sẵn số tiền và nội dung), sau đó Sếp bấm **Đã nhận tiền** ở trang `/saas`.
+   - Trả tiền khi còn dùng thử thì gói được cộng tiếp sau ngày hết dùng thử.
+5. **Đăng ký đường dẫn IPN** với VNPay: `https://<địa chỉ>/pay/vnpay/ipn`. MoMo tự nhận đường dẫn IPN gửi kèm mỗi giao dịch. **Chạy thử ở chế độ sandbox trước** rồi mới tắt sandbox.
+
 **Lưu ý thực tế ở Việt Nam:** mạng 4G (Viettel/Vina/Mobi) dùng chung IP cho nhiều người (CGNAT) và đổi IP liên tục,
 nên chặn IP chỉ hiệu quả với click ảo dùng wifi/IP cố định/datacenter. Vì vậy hệ thống để **Sếp duyệt** chứ không tự chặn.
 Thêm IP văn phòng/nhân viên vào `WHITELIST_IPS`. Google vẫn tự lọc và hoàn tiền click không hợp lệ (cột *Click không hợp lệ*).
