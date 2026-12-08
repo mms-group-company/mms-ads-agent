@@ -54,6 +54,8 @@ test('Danh sách chiến dịch: số liệu kỳ này / kỳ trước, lead th�
   const a = L.items.find((x) => x.id === '11'), b = L.items.find((x) => x.id === '22');
   assert.equal(a.cost, 15_000_000); assert.equal(a.conversions, 60); assert.equal(a.cpa, 250000); assert.equal(a.prev.cost, 12_000_000);
   assert.equal(a.leads_valid, 6); assert.equal(a.won, 1); assert.equal(a.budget, 500000); assert.equal(Math.round(a.budget_use * 100), 100);
+  // CPA = chi phí ÷ chuyển đổi Google (250.000 ₫), KHÔNG phải chi phí ÷ lead thật (2.500.000 ₫) → tốt hơn trung bình 450.000 ₫
+  assert.equal(a.cost_per_lead, 2_500_000); assert.equal(a.verdict.level, 'ok'); assert.doesNotMatch(a.verdict.text, /2\.500\.000/);
   assert.equal(b.verdict.level, 'bad', 'Implant chi 12 triệu không ra khách'); assert.match(b.verdict.text, /chưa ra khách/);
   assert.equal(L.items.at(-1).id, '33'); assert.equal(L.items.at(-1).verdict.text, 'Đang tạm dừng');
   assert.equal(L.total.leads_valid, 6);

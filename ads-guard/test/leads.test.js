@@ -179,7 +179,7 @@ test('giám sát website: sập 2 lần liên tiếp mới báo, báo khi hoạt
 
 test('phát hiện tracking hỏng + đối chiếu chuyển đổi Ads / web', () => {
   const db = openDb(':memory:');
-  const now = Date.now();
+  const now = Date.parse('2026-06-10T05:00:00Z'); // giờ cố định: tránh lỗi khi chạy lúc 0–1h sáng giờ VN
   const ins = db.prepare('INSERT INTO sessions (id, ip, gclid, started_at, last_seen_at) VALUES (?,?,?,?,?)');
   // 7 ngày trước: mỗi ngày 10 lượt trong cùng khung 3 giờ; 3 giờ qua: 0 lượt
   for (let d = 1; d <= 7; d++) for (let i = 0; i < 10; i++) ins.run(`s${d}-${i}`, '1.1.1.1', i < 5 ? `g${d}${i}` : null, now - d * 86400_000 - 3600_000, now);

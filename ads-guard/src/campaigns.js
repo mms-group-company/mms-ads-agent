@@ -48,7 +48,7 @@ Bạn nhận số liệu TỔNG HỢP của 1 chiến dịch (kỳ hiện tại 
 
 Yêu cầu:
 - Tiếng Việt, ngắn gọn, dễ hiểu cho người không chuyên. Tiền là VND. Mỗi nhận định / đề xuất phải dẫn số cụ thể có trong dữ liệu. Không bịa số.
-- Ưu tiên lead thật (leads_valid, won) hơn "chuyển đổi" Google báo. So với target (max_cpa / target_cpa) nếu có, nếu không thì so với CPA trung bình tài khoản.
+- CPA = chi phí ÷ chuyển đổi Google (cpa). Chi phí / lead thật (cost_per_lead) = chi phí ÷ lead thật — là chỉ số KHÁC, không gọi nó là CPA. So CPA với target (max_cpa / target_cpa) nếu có, nếu không thì với CPA trung bình tài khoản (account_cpa_30d). Dùng lead thật (leads_valid, won) để kiểm tra chuyển đổi Google có đúng không (chênh nhiều = đo lường sai / trùng).
 - Đề xuất có thể THỰC HIỆN NGAY dùng type budget / pause / enable / negative / add_keyword với tham số đầy đủ; còn lại dùng manual và ghi rõ các bước trong how.
 - negative: chỉ chọn cụm từ có trong search_terms, tốn tiền mà 0 chuyển đổi và rõ ràng không phải khách mua; KHÔNG phủ định từ đang ra chuyển đổi hoặc trùng từ khóa chính. Tối đa 15 từ.
 - add_keyword: chỉ thêm cụm từ đang ra chuyển đổi mà chưa có trong keywords; ad_group_id phải lấy từ ad_groups.
@@ -77,10 +77,11 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
     const ref = T.max_cpa || (T.account_cpa_30d ? T.account_cpa_30d * 1.5 : null);
     if (c.status && c.status !== 'ENABLED') return { level: 'muted', text: 'Đang tạm dừng' };
     if (c.cost < 1) return { level: 'muted', text: 'Chưa chi tiêu' };
-    const res = c.leads_valid || c.conversions;
+    // CPA = chi phí ÷ chuyển đổi Google (cùng gốc với mức so sánh). Chỉ khi Google chưa ghi chuyển đổi mới dùng chi phí ÷ lead thật.
+    const byConv = c.conversions > 0, res = byConv ? c.conversions : c.leads_valid;
     if (!res) return ref && c.cost >= ref * 2 ? { level: 'bad', text: `Chi ${money(c.cost)} chưa ra khách` } : { level: 'info', text: 'Chưa đủ dữ liệu' };
-    const cpa = c.cost / res;
-    if (ref && cpa > ref) return { level: 'bad', text: `CPA ${money(cpa)} cao hơn mức chịu được` };
+    const cpa = c.cost / res, label = byConv ? 'CPA' : 'Chi phí / lead';
+    if (ref && cpa > ref) return { level: 'bad', text: `${label} ${money(cpa)} cao hơn mức chịu được (${money(ref)})` };
     if (T.target_cpa && cpa <= T.target_cpa) return { level: 'ok', text: 'Tốt' };
     if (!T.target_cpa && T.account_cpa_30d && cpa <= T.account_cpa_30d) return { level: 'ok', text: 'Tốt hơn trung bình' };
     return { level: 'warn', text: 'Theo dõi' };
