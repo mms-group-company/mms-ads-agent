@@ -510,6 +510,23 @@ Nâng cấp thêm:
   - **⏳ Doanh thu khi lead chín**: chu kỳ chốt thật (90% đơn chốt trong N ngày), dự kiến thêm bao nhiêu đơn / doanh thu khi khách của kỳ này chốt xong, ROAS khi chín theo chiến dịch ("Chờ chín" hay "Lỗ thật") → không cắt nhầm chiến dịch mới; danh sách lead "Đã liên hệ" treo quá chu kỳ theo sale / chiến dịch.
   - Bảng chỉ số có thêm 8 chỉ số: chi phí ở chiến dịch Google học sai, chi phí/khách đối sánh rộng, khách ngoài giờ, thời gian chờ ngoài giờ, bấm gọi thành cuộc gọi, khách bỏ dở quay lại, ROAS khi lead chín, lead treo quá chu kỳ (**80 chỉ số**). Bản tin thứ Hai có thêm các dòng tương ứng.
 
+## 3v. 🪄 Dựng chiến dịch chuẩn chuyên gia (trang `/setup`, menu Quảng cáo → Dựng chiến dịch)
+
+Dành cho người mới chạy Google Ads. Làm lần lượt 8 bước, mỗi bước tránh 1 lỗi tốn tiền phổ biến. Không có gì được đẩy lên Google Ads nếu chưa bấm nút xác nhận; chiến dịch mới luôn tạo ở trạng thái **Tạm dừng**.
+
+1. **Hồ sơ & ngân sách:** nhập ngành, dịch vụ, khu vực, lợi nhuận mỗi đơn, tỉ lệ chốt → tính CPA tối đa, CPA mục tiêu, chi phí mỗi khách dự kiến và 3 mức ngân sách/ngày.
+2. **Đo lường:** kiểm tra mã theo dõi, tự gắn thẻ (GCLID), đẩy chuyển đổi về Ads; nút "Gửi thử" tạo 1 chuyển đổi thử để xem có về không.
+3. **Từ khóa & chiến dịch:** dựng cấu trúc mỗi dịch vụ 1 nhóm, từ khóa theo ý định mua (Cụm từ / Chính xác), từ phủ định theo ngành, mẫu quảng cáo. Tải file CSV cho Google Ads Editor hoặc tạo thẳng (cần API).
+4. **Tiện ích:** chú thích, liên kết trang web, đoạn mô tả có cấu trúc, số gọi.
+5. **Soát cài đặt:** phát hiện "bẫy mặc định" (Mạng hiển thị, Đối tác tìm kiếm, vị trí "quan tâm", tự động áp dụng đề xuất, đối sánh rộng…) và nút **Sửa giúp**. Tài khoản chạy Script có danh sách tự tích.
+6. **Giai đoạn học & giá thầu:** cảnh báo khi sửa quá nhiều trong giai đoạn học; lộ trình khi nào chuyển sang CPA / ROAS mục tiêu.
+7. **Lịch 30 ngày:** 15 việc theo ngày, tích hoàn thành, nhắc qua Telegram 9h sáng.
+8. **Soát chính sách:** kiểm tra tiêu đề / mô tả trước khi đăng (độ dài, viết hoa, ký tự, từ ngữ dễ bị từ chối).
+
+Thuật ngữ (CPA, CTR, CVR, QS, GCLID…) trên mọi trang có dấu **?** nhỏ — rê chuột hoặc chạm để xem giải thích.
+
+Cần Google Ads API: tạo chiến dịch, đẩy tiện ích, đọc cài đặt để soát, "Sửa giúp". Tài khoản chạy Script dùng file CSV + danh sách tự kiểm tra.
+
 ## 4. Cách chấm điểm click ảo
 
 Điểm session (cộng dồn): trình duyệt tự động/webdriver (+60), User-Agent bot (+60), IP datacenter/VPN (+40),
@@ -558,7 +575,7 @@ Sếp gõ yêu cầu, ví dụ *"Chiến dịch nào CPA trên 300k trong 7 ngà
 
 - **Gắn mã 1 lần bấm:** tải **plugin WordPress** (.zip, địa chỉ điền sẵn: Plugin → Cài mới → Tải plugin lên → Kích hoạt) hoặc **mẫu thẻ Google Tag Manager** (.tpl: Mẫu → Mẫu thẻ → Mới → Nhập → tạo thẻ, kích hoạt All Pages).
 - **Khoá dữ liệu:** dùng chung cho 2 mục dưới. Khoá chỉ cho xem số tổng hợp: không có SĐT, tên hay email khách, IP bị che số cuối. Bấm **Đổi khoá** thì link cũ hết hiệu lực ngay.
-- **Trợ lý AI (MCP):** dán đường dẫn `…/mcp/<khoá>` vào Claude (Connectors → Thêm connector tuỳ chỉnh), ChatGPT, Cursor hoặc Claude Code, rồi hỏi bằng tiếng Việt. Máy chủ chỉ cho đọc, gồm 10 công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), tổng hợp chuyển đổi (loại, nguồn, hợp lệ / đáng ngờ / trùng, trạng thái đẩy về Ads + lý do lỗi), danh sách chuyển đổi từng dòng (lọc được, có mã lead; không tên / SĐT, IP che số cuối, trang bỏ ?tham số), việc chờ duyệt.
+- **Trợ lý AI (MCP):** dán đường dẫn `…/mcp/<khoá>` vào Claude (Connectors → Thêm connector tuỳ chỉnh), ChatGPT, Cursor hoặc Claude Code, rồi hỏi bằng tiếng Việt. Máy chủ chỉ cho đọc, gồm 11 công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), tổng hợp chuyển đổi (loại, nguồn, hợp lệ / đáng ngờ / trùng, trạng thái đẩy về Ads + lý do lỗi), danh sách chuyển đổi từng dòng (lọc được, có mã lead; không tên / SĐT, IP che số cuối, trang bỏ ?tham số), tình trạng dựng chiến dịch (CPA tối đa / mục tiêu, ngân sách đề xuất, đo lường, giai đoạn học, lộ trình giá thầu, lịch 30 ngày), việc chờ duyệt.
 - **Google Sheets / Looker Studio:** dán `=IMPORTDATA("…/x/<khoá>/daily.csv?days=90")` vào ô A1. Có 5 bảng: theo ngày, chiến dịch, thiết bị, cụm từ tìm kiếm, click ảo. Looker Studio đọc dữ liệu qua Google Sheets.
 
 ### 🌐 Click ảo trên các kênh khác (trang 🛡 Bảo vệ)

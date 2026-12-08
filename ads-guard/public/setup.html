@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dựng chiến dịch chuẩn chuyên gia</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+  .qs { display: inline-block; min-width: 30px; text-align: center; font-weight: 700; border-radius: 6px; padding: 1px 6px; }
+  .q-lo { background: var(--red-bg); color: var(--red); } .q-mid { background: var(--amber-bg); color: var(--amber); } .q-hi { background: var(--green-bg); color: var(--green); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; } .d1 { background: var(--red); } .d2 { background: var(--amber); } .d3 { background: var(--green); } .d0 { background: var(--line); }
+  .asset { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px dashed var(--line); } .asset span.t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .spark { display: flex; gap: 2px; align-items: flex-end; height: 50px; }
+  .spark i { flex: 1; background: var(--accent); opacity: .75; border-radius: 2px; min-height: 3px; }
+  .switch { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; } .switch input { margin-top: 4px; }
+  .steps-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+  .steps-bar button { text-align: left; padding: 8px 10px; display: grid; gap: 2px; }
+  .steps-bar button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .steps-bar button .s { font-size: 11px; opacity: .8; }
+  @media (max-width: 640px) { .steps-bar { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 2px; } .steps-bar::-webkit-scrollbar { display: none; } .steps-bar button { flex: 0 0 auto; max-width: 190px; } }
+  .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+  .form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); } .form label input, .form label select, .form label textarea { color: var(--text); width: 100%; }
+  .form .full { grid-column: 1 / -1; }
+  .hint { font-size: 12px; color: var(--muted); }
+  .tier { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 4px; } .tier.rec { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .chk { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: start; }
+  .chk .ic { font-size: 18px; line-height: 1.2; } .chk .t { font-weight: 600; } .chk .d { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .grp { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; } .grp + .grp { margin-top: 10px; }
+  .kw { display: flex; gap: 6px; align-items: center; padding: 2px 0; font-size: 13px; } .kw input[type=checkbox] { margin: 0; } .kw .m { font-size: 11px; }
+  .kwl { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 14px; }
+  .pol { font-size: 12px; margin-top: 2px; } .pol.bad { color: var(--red); } .pol.warn { color: var(--amber); }
+  .plan { display: grid; gap: 0; } .pi { display: grid; grid-template-columns: 70px 26px minmax(0, 1fr) auto; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: start; }
+  .pi.done { opacity: .55; } .pi.today { background: var(--blue-bg); border-radius: 8px; padding: 10px 8px; } .pi.late .dd { color: var(--red); font-weight: 600; }
+  .pi .dd { font-size: 12px; color: var(--muted); } .pi .t { font-weight: 600; } .pi .w { font-size: 13px; color: var(--muted); }
+  .progress { height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; } .progress i { display: block; height: 100%; background: var(--green); }
+  .lrn { border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 8px; padding: 12px; display: grid; gap: 4px; } .lrn + .lrn { margin-top: 8px; }
+  .lrn.on { border-left-color: var(--amber); } .lrn.ready { border-left-color: var(--green); } .lrn.warn { border-left-color: var(--red); }
+  @media (max-width: 640px) { .pi { grid-template-columns: 56px 22px minmax(0, 1fr); } .pi > :last-child { grid-column: 3; } .chk { grid-template-columns: 22px minmax(0, 1fr); } .chk > :last-child { grid-column: 2; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧭 Dựng chiến dịch chuẩn chuyên gia</h1>
+  <div class="row"><span class="muted small" id="modeTag"></span></div>
+</header>
+<main>
+  <div class="note" id="intro">Làm lần lượt từng bước. Mỗi bước tránh 1 lỗi khiến người mới mất tiền nhiều nhất. Không có thay đổi nào được đẩy lên Google Ads nếu chưa bấm nút xác nhận.</div>
+  <div class="steps-bar" id="tabs">
+    <button data-t="budget" class="active"><b>1. Hồ sơ &amp; ngân sách</b><span class="s" id="s-budget"></span></button>
+    <button data-t="tracking"><b>2. Đo lường</b><span class="s" id="s-tracking"></span></button>
+    <button data-t="build"><b>3. Từ khóa &amp; chiến dịch</b><span class="s">nhóm, phủ định, mẫu QC</span></button>
+    <button data-t="assets"><b>4. Tiện ích</b><span class="s">chú thích, link, gọi</span></button>
+    <button data-t="audit"><b>5. Soát cài đặt</b><span class="s">bẫy mặc định</span></button>
+    <button data-t="learning"><b>6. Giai đoạn học &amp; giá thầu</b><span class="s">khi nào được sửa</span></button>
+    <button data-t="plan"><b>7. Lịch 30 ngày</b><span class="s" id="s-plan"></span></button>
+    <button data-t="policy"><b>Soát chính sách</b><span class="s">trước khi đăng</span></button>
+  </div>
+
+  <section class="tab card" id="t-budget">
+    <h2>Hồ sơ doanh nghiệp</h2>
+    <p class="hint">Dùng để tính ngân sách, dựng từ khóa và viết sẵn quảng cáo. Chỉ là thông tin doanh nghiệp, không có thông tin khách hàng.</p>
+    <form class="form" id="pf">
+      <label>Ngành<select name="industry" id="pfInd"></select></label>
+      <label>Khu vực phục vụ<input name="area" placeholder="vd. Hà Nội, Hồ Chí Minh"></label>
+      <label>Website / trang đích<input name="website" placeholder="https://…"></label>
+      <label>Số điện thoại doanh nghiệp<input name="phone" inputmode="tel" placeholder="vd. 0901234567"></label>
+      <label class="full">Dịch vụ / sản phẩm chính (mỗi dòng 1 cái, tối đa 10)<textarea name="services" rows="3" placeholder="niềng răng&#10;trồng răng implant"></textarea></label>
+      <label>Giá trị trung bình 1 đơn (₫)<input name="price" inputmode="numeric" placeholder="vd. 30000000"></label>
+      <label>Lợi nhuận mỗi đơn (₫) <span class="hint">sau giá vốn, chưa trừ quảng cáo</span><input name="profit" inputmode="numeric"></label>
+      <label>Tỉ lệ chốt (% khách liên hệ thành đơn)<input name="close" inputmode="decimal" id="pfClose"></label>
+      <label>Tỉ lệ ra khách (% click thành liên hệ)<input name="cvr" inputmode="decimal" id="pfCvr"></label>
+      <label>Giá mỗi click ước tính (₫)<input name="cpc" inputmode="numeric" id="pfCpc"></label>
+      <label>Ngày bắt đầu chạy<input name="start" type="date"></label>
+      <div class="full row"><button class="primary" type="submit">Lưu &amp; tính lại</button><span class="hint">Để trống ô tỉ lệ / giá click → dùng số thật của tài khoản (nếu đã chạy) hoặc ước tính theo ngành.</span></div>
+    </form>
+    <div id="calc" style="margin-top:16px"></div>
+  </section>
+
+  <section class="tab card" id="t-tracking" hidden>
+    <h2>Kiểm tra đo lường trước khi chi tiền</h2>
+    <p class="hint">Đo sai thì Google học sai và mọi tối ưu sau đều sai. Sửa hết mục đỏ trước khi bật quảng cáo.</p>
+    <div id="trk"></div>
+    <div class="note" style="margin-top:12px">
+      <b>Gửi thử 1 chuyển đổi</b>: bấm nút, mở website trên điện thoại, gửi form hoặc bấm nút gọi / Zalo. Trang này tự báo khi Ads Guard nhận được.
+      <div class="row" style="margin-top:8px"><button class="primary" id="testBtn">Bắt đầu gửi thử</button><a id="testLink" target="_blank" rel="noopener" hidden>Mở website ↗</a><span id="testState" class="small"></span></div>
+    </div>
+  </section>
+
+  <section class="tab card" id="t-build" hidden>
+    <h2>Từ khóa, cấu trúc nhóm &amp; phủ định ban đầu</h2>
+    <p class="hint">Mỗi dịch vụ 1 nhóm quảng cáo, từ khóa theo ý định mua (giá, báo giá, địa chỉ, uy tín) với kiểu khớp Cụm từ / Chính xác. Bỏ tích từ không muốn, sửa tiêu đề cho đúng thực tế rồi tạo.</p>
+    <div class="row"><button class="primary" id="buildBtn">Dựng cấu trúc từ hồ sơ</button><span class="hint" id="buildNote"></span></div>
+    <div id="build" style="margin-top:12px"></div>
+  </section>
+
+  <section class="tab card" id="t-assets" hidden>
+    <h2>Tiện ích quảng cáo</h2>
+    <p class="hint">Quảng cáo đủ tiện ích to hơn, nhiều chỗ bấm hơn và được Google chấm điểm cao hơn. Nên có: ≥ 4 đường liên kết, ≥ 4 chú thích, 1 đoạn nội dung có cấu trúc, số điện thoại.</p>
+    <div id="assets"></div>
+  </section>
+
+  <section class="tab card" id="t-audit" hidden>
+    <h2>Soát cài đặt chiến dịch — "bẫy mặc định" của Google</h2>
+    <div class="row"><button id="auditBtn">Đọc lại từ Google Ads</button><span class="hint" id="auditAt"></span></div>
+    <div id="audit" style="margin-top:10px"></div>
+  </section>
+
+  <section class="tab card" id="t-learning" hidden>
+    <h2>Giai đoạn học</h2>
+    <p class="hint">Chiến dịch mới hoặc vừa đổi lớn cần ~1–2 tuần để Google học. Sửa liên tục trong thời gian này làm chi phí thất thường và kéo dài thời gian học.</p>
+    <div id="learn"></div>
+    <h2 style="margin-top:18px">Lộ trình nâng cấp giá thầu</h2>
+    <ol class="steps" id="bidSteps"></ol>
+    <div id="bid"></div>
+  </section>
+
+  <section class="tab card" id="t-plan" hidden>
+    <h2>Lịch việc 30 ngày đầu</h2>
+    <div class="row" style="justify-content:space-between"><div style="flex:1;min-width:200px"><div class="progress"><i id="planBar"></i></div><div class="hint" id="planInfo"></div></div>
+      <label class="row small"><input type="checkbox" id="remind"> Nhắc việc qua Telegram 9 giờ sáng</label><button class="sm" id="remindTest">Gửi thử</button></div>
+    <div class="note" id="planOld" hidden style="margin-top:8px">Tài khoản đã chạy hơn 1 tháng — lịch này dành cho giai đoạn đầu. Nếu vừa dựng chiến dịch mới, bấm <button class="sm" id="planRestart">Bắt đầu lại từ hôm nay</button></div>
+    <div class="plan" id="plan" style="margin-top:8px"></div>
+  </section>
+
+  <section class="tab card" id="t-policy" hidden>
+    <h2>Soát chính sách trước khi đăng</h2>
+    <p class="hint">Dán tiêu đề / mô tả (mỗi dòng 1 câu). Kiểm tra độ dài, viết hoa, dấu câu, biểu tượng, từ ngữ dễ bị từ chối (y tế, tài chính, cam kết tuyệt đối, so sánh nhất…).</p>
+    <textarea id="polIn" rows="6" placeholder="Niềng răng uy tín Hà Nội&#10;Cam kết hiệu quả 100%"></textarea>
+    <div class="row" style="margin-top:8px"><button class="primary" id="polBtn">Kiểm tra</button></div>
+    <div id="polOut" style="margin-top:10px"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const money = (v) => v == null ? '–' : nf.format(Math.round(v || 0)) + ' ₫';
+const pct = (v, d = 1) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: d }) + '%';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const B = () => window.BASE || '';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 8000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + B() + '/setup'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? (j.error || 'Tài khoản của bạn không có quyền làm việc này') : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+const busy = async (btn, fn) => { btn.disabled = true; try { return await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } };
+const ICON = { ok: '✅', warn: '⚠️', bad: '❌', todo: '⏳', wait: '⏳', manual: '📝', info: 'ℹ️' };
+const fixLink = (f) => !f ? '' : f === 'test' ? '<a href="#" data-go-test>Gửi thử ↓</a>' : f.startsWith('/') ? `<a href="${B()}${f}">Sửa ở đây →</a>` : `<span class="small muted">${esc(f)}</span>`;
+let O = null, PLAN = null, AUD = null, STRUCT = null;
+const loaded = {};
+
+// ---------- 1. Hồ sơ & ngân sách ----------
+function renderProfile() {
+  const p = O.profile, f = $('#pf');
+  $('#pfInd').innerHTML = '<option value="">— Chọn ngành —</option>' + Object.entries(O.industries).map(([k, v]) => `<option value="${k}" ${k === p.industry ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  for (const k of ['area', 'website', 'phone', 'price', 'profit', 'close', 'cvr', 'cpc', 'start']) f.elements[k].value = p[k] ?? '';
+  f.elements.services.value = (p.services || []).join('\n');
+  const d = O.defaults[p.industry] || O.defaults['dich-vu'];
+  $('#pfClose').placeholder = `mặc định ${(d.close * 100).toLocaleString('vi-VN')}%`; $('#pfCvr').placeholder = `mặc định ${(d.cvr * 100).toLocaleString('vi-VN')}%`; $('#pfCpc').placeholder = `mặc định ${nf.format(d.cpc)} ₫`;
+  $('#modeTag').textContent = O.api ? 'Kết nối: Google Ads API' : 'Kết nối: Google Ads Script (một số bước làm tay)';
+  $('#s-budget').textContent = p.profit ? `CPA tối đa ${money(O.calc.maxCpa)}` : 'chưa điền';
+  $('#s-tracking').textContent = O.tracking.bad ? `${O.tracking.bad} lỗi cần sửa` : O.tracking.warn ? `${O.tracking.warn} cảnh báo` : 'ổn';
+  $('#s-plan').textContent = O.plan.start ? `ngày ${O.plan.day + 1} · ${O.plan.done}/${O.plan.total}` : `${O.plan.done}/${O.plan.total} việc`;
+  renderCalc();
+}
+function renderCalc() {
+  const C = O.calc, v = C.verdict;
+  $('#calc').innerHTML = `<div class="lvl ${v.level === 'todo' ? 'info' : v.level}">${esc(v.text)}</div>
+    <div class="kpis">
+      <div class="kpi"><div class="l">CPA tối đa chịu được <span class="hint">= lợi nhuận × tỉ lệ chốt</span></div><div class="v">${money(C.maxCpa)}</div></div>
+      <div class="kpi"><div class="l">CPA mục tiêu an toàn (70%)</div><div class="v">${money(C.targetCpa)}</div></div>
+      <div class="kpi"><div class="l">Chi phí mỗi khách dự kiến <span class="hint">= giá click ÷ tỉ lệ ra khách</span></div><div class="v">${money(C.cpl)}</div></div>
+      <div class="kpi"><div class="l">Giá click · tỉ lệ ra khách · chốt</div><div class="v" style="font-size:15px">${money(C.cpc)} · ${pct(C.cvr)} · ${pct(C.close, 0)}</div>
+        <div class="hint">${esc(C.src.cpc)} · ${esc(C.src.cvr)} · ${esc(C.src.close)}</div></div>
+    </div>
+    <h3>Ngân sách gợi ý</h3>
+    <div class="tiers">${C.tiers.map((t, i) => `<div class="tier ${i === 1 ? 'rec' : ''}"><b>${esc(t.label)}${i === 1 ? ' ⭐' : ''}</b><div class="big">${money(t.daily)}<span class="small muted">/ngày</span></div>
+      <div class="small">${money(t.monthly)}/tháng · ~${t.clicks} click/ngày</div><div class="small">Dự kiến ${nf.format(t.leads)} khách, ${nf.format(t.orders)} đơn/tháng</div>
+      <div class="small ${t.profit >= 0 ? 'up' : 'down'}">Lợi nhuận sau quảng cáo ≈ ${money(t.profit)}/tháng</div><div class="hint">${esc(t.why)}</div></div>`).join('')}</div>
+    <p class="hint">Giới hạn giá mỗi click gợi ý khi mới chạy (Tối đa hoá lượt click): <b>${money(C.maxCpc)}</b>. Đây là ước tính để lập kế hoạch — sau 2–4 tuần sẽ thay bằng số thật của tài khoản.</p>`;
+}
+$('#pf').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target, b = {};
+  for (const k of ['industry', 'area', 'website', 'phone', 'price', 'profit', 'close', 'cvr', 'cpc', 'start', 'services']) b[k] = f.elements[k].value;
+  busy(f.querySelector('button'), async () => { O = await api('/api/setup/profile', b); renderProfile(); toast('Đã lưu hồ sơ'); }); });
+
+// ---------- 2. Đo lường ----------
+async function loadTracking() {
+  const T = await api('/api/setup/tracking');
+  $('#trk').innerHTML = T.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || '•'}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div><div>${fixLink(x.fix)}</div></div>`).join('');
+  const t = T.items.find((x) => x.key === 'test');
+  if (t) { $('#testState').textContent = (ICON[t.status] || '') + ' ' + t.detail; if (t.status === 'wait') setTimeout(() => loadTracking().catch(() => {}), 8000); }
+}
+$('#testBtn').onclick = (e) => busy(e.target, async () => { const r = await api('/api/setup/test', {}); if (r.url) { $('#testLink').href = r.url; $('#testLink').hidden = false; } await loadTracking(); });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-go-test]')) { e.preventDefault(); $('#testBtn').scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
+
+// ---------- 3. Dựng chiến dịch ----------
+const MATCH = { EXACT: '[Chính xác]', PHRASE: '"Cụm từ"', BROAD: 'Rộng' };
+function polHtml(list) { return list.map((x) => `<div class="pol ${x.level}">${x.level === 'bad' ? '❌' : '⚠️'} ${esc(x.msg)}</div>`).join(''); }
+function renderBuild() {
+  const S = STRUCT;
+  $('#build').innerHTML = `<div class="form">
+      <label>Tên chiến dịch<input id="bName" value="${esc(S.name)}"></label>
+      <label>Ngân sách / ngày (₫) <span class="hint">mức "Đủ để Google học"</span><input id="bBudget" inputmode="numeric" value="${S.budget}"></label>
+      <label>Giới hạn giá click (₫)<input id="bCpc" inputmode="numeric" value="${S.maxCpc}"></label>
+      <label>Vùng (cách nhau bằng dấu phẩy)<input id="bArea" value="${esc(S.area || '')}" placeholder="Hà Nội, Bắc Ninh"></label></div>
+    ${S.groups.map((gp, gi) => `<div class="grp" data-g="${gi}" style="margin-top:12px"><div class="row" style="justify-content:space-between"><b>Nhóm: <input data-f="name" value="${esc(gp.name)}" style="width:220px"></b>
+        <label class="small" style="flex:1;min-width:220px">Trang đích <input data-f="url" value="${esc(gp.final_url)}" placeholder="https://…" style="width:100%"></label></div>
+      <div class="kwl">${gp.keywords.map((k, ki) => `<label class="kw"><input type="checkbox" data-k="${ki}" ${k.on ? 'checked' : ''}> <span>${esc(k.text)}</span> <span class="m muted">${MATCH[k.match]}</span>${k.searches != null ? ` <span class="m muted">${nf.format(k.searches)}/th</span>` : ''}</label>`).join('')}</div>
+      <details><summary>Mẫu quảng cáo (${gp.ad.headlines.length} tiêu đề, ${gp.ad.descriptions.length} mô tả) — bản nháp, sửa cho đúng thực tế</summary>
+        <div class="ed" style="margin-top:8px">${gp.ad.headlines.map((h) => `<div class="line"><input data-h value="${esc(h)}" maxlength="30"></div>`).join('')}
+        ${gp.ad.descriptions.map((d) => `<div class="line"><input data-d value="${esc(d)}" maxlength="90"></div>`).join('')}</div></details>
+      <div data-pol></div></div>`).join('')}
+    <div class="grp" style="margin-top:12px"><b>Từ phủ định ban đầu (${S.negatives.length})</b><textarea id="bNeg" rows="4">${esc(S.negatives.join(', '))}</textarea>
+      <div class="hint">Người tìm các cụm này hầu như không phải khách mua (tìm việc, đồ miễn phí, tự học, chỉ tìm thông tin + riêng theo ngành).</div></div>
+    <div class="row" style="margin-top:12px">${S.api ? '<button class="primary" id="createBtn">Tạo chiến dịch trên Google Ads (TẠM DỪNG)</button>' : ''}<button id="csvBtn">Tải file Google Ads Editor</button><button id="polAllBtn">Soát chính sách</button></div>
+    <p class="hint">${S.api ? 'Chiến dịch được tạo ở trạng thái TẠM DỪNG với cài đặt chuẩn: chỉ Tìm kiếm, tắt Hiển thị & đối tác, vùng "Hiện diện", tiếng Việt, Tối đa hoá lượt click có giới hạn CPC. Xem lại trong Google Ads rồi bật.' : 'Google Ads Editor: Tài khoản → Nhập → Từ tệp… → chọn file vừa tải → Xem lại → Đăng.'}</p>`;
+  showPol(S.issues);
+}
+function collect() {
+  const groups = [...document.querySelectorAll('#build .grp[data-g]')].map((el) => { const gp = STRUCT.groups[+el.dataset.g];
+    return { name: el.querySelector('[data-f=name]').value, final_url: el.querySelector('[data-f=url]').value,
+      keywords: gp.keywords.map((k, ki) => ({ ...k, on: el.querySelector(`[data-k="${ki}"]`).checked })),
+      ad: { headlines: [...el.querySelectorAll('[data-h]')].map((i) => i.value).filter((x) => x.trim()), descriptions: [...el.querySelectorAll('[data-d]')].map((i) => i.value).filter((x) => x.trim()), path1: gp.ad.path1, path2: gp.ad.path2 } }; });
+  return { name: $('#bName').value, budget: $('#bBudget').value, maxCpc: $('#bCpc').value, area: $('#bArea').value, negatives: $('#bNeg').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), groups };
+}
+function showPol(issues) {
+  document.querySelectorAll('#build [data-pol]').forEach((el) => { el.innerHTML = ''; });
+  const by = new Map(); for (const x of issues) { const k = x.text; by.set(k, [...(by.get(k) || []), x]); }
+  document.querySelectorAll('#build .grp[data-g]').forEach((el) => { const out = [];
+    el.querySelectorAll('[data-h],[data-d]').forEach((i) => { const l = by.get(i.value); i.style.borderColor = l?.some((x) => x.level === 'bad') ? 'var(--red)' : l ? 'var(--amber)' : ''; if (l) out.push(`<div class="small"><b>"${esc(i.value)}"</b>${polHtml(l)}</div>`); });
+    el.querySelector('[data-pol]').innerHTML = out.join(''); });
+}
+$('#buildBtn').onclick = (e) => busy(e.target, async () => { STRUCT = await api('/api/setup/structure', { useIdeas: true }); $('#buildNote').textContent = STRUCT.ideaNote || ''; renderBuild(); });
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'polAllBtn') busy(e.target, async () => { const b = collect(); const r = await api('/api/setup/policy', { texts: b.groups.flatMap((g) => [...g.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...g.ad.descriptions.map((text) => ({ text, kind: 'description' }))]) });
+    showPol(r.issues); toast(r.issues.length ? `${r.issues.filter((x) => x.level === 'bad').length} lỗi, ${r.issues.filter((x) => x.level === 'warn').length} cảnh báo` : 'Không thấy lỗi chính sách'); });
+  if (e.target.id === 'createBtn') { if (!confirm('Tạo chiến dịch mới trên Google Ads ở trạng thái TẠM DỪNG?')) return; busy(e.target, async () => { const r = await api('/api/setup/create', collect()); toast(r.message); loaded.plan = false; }); }
+  if (e.target.id === 'csvBtn') busy(e.target, async () => {
+    const r = await fetch('/api/setup/editor.csv', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(collect()) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Lỗi ' + r.status);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'chien-dich-google-ads-editor.csv'; a.click(); });
+});
+
+// ---------- 4. Tiện ích ----------
+async function loadAssets() {
+  const { draft: D, audit: A } = await api('/api/setup/assets');
+  const camps = (A.campaigns || []).filter((c) => c.type === 'SEARCH');
+  const miss = (A.issues || []).filter((x) => x.key === 'assets');
+  $('#assets').innerHTML = `${miss.length ? miss.map((x) => `<div class="lvl warn"><b>${esc(x.campaign)}</b>: ${esc(x.text)}</div>`).join('') : A.fresh ? '<div class="lvl ok">Các chiến dịch Tìm kiếm đã đủ tiện ích cơ bản.</div>' : ''}
+    <div class="grid2"><div><h3>Chú thích (≤ 25 ký tự)</h3><div class="ed">${D.callouts.concat(['', '']).slice(0, 8).map((t) => `<div class="line"><input data-co value="${esc(t)}" maxlength="25"></div>`).join('')}</div>
+      <h3 style="margin-top:10px">Đoạn nội dung có cấu trúc — Dịch vụ</h3><input id="snip" value="${esc(D.snippet.values.join(', '))}" style="width:100%"><div class="hint">Ít nhất 3 mục, cách nhau dấu phẩy</div>
+      <h3 style="margin-top:10px">Số điện thoại</h3><input id="aPhone" value="${esc(D.phone || '')}" inputmode="tel"></div>
+    <div><h3>Đường liên kết trang web (mỗi link 1 trang khác nhau)</h3>${D.sitelinks.map((s) => `<div class="grp" data-sl><input data-t value="${esc(s.text)}" maxlength="25" placeholder="Tên link"> <input data-u value="${esc(s.url)}" placeholder="https://…" style="width:100%">
+      <div class="row"><input data-d1 value="${esc(s.d1)}" maxlength="35" placeholder="Mô tả dòng 1"><input data-d2 value="${esc(s.d2)}" maxlength="35" placeholder="Mô tả dòng 2"></div></div>`).join('')}</div></div>
+    ${O.api ? `<h3 style="margin-top:12px">Thêm vào chiến dịch</h3><div class="row">${camps.length ? camps.map((c) => `<label class="kw"><input type="checkbox" data-camp="${c.id}" checked> ${esc(c.name)}</label>`).join('') : '<span class="hint">Chưa đọc được chiến dịch — mở bước 5 bấm "Đọc lại từ Google Ads"</span>'}</div>
+      <div class="row" style="margin-top:8px"><button class="primary" id="assetBtn" ${camps.length ? '' : 'disabled'}>Thêm tiện ích lên Google Ads</button></div>`
+      : '<div class="note">Tài khoản chạy bằng Script: vào Google Ads → Quảng cáo → Thành phần → dấu + → chọn loại tiện ích, dán nội dung ở trên.</div>'}`;
+}
+document.addEventListener('click', (e) => { if (e.target.id !== 'assetBtn') return;
+  const b = { campaigns: [...document.querySelectorAll('[data-camp]:checked')].map((i) => i.dataset.camp), callouts: [...document.querySelectorAll('[data-co]')].map((i) => i.value).filter((x) => x.trim()),
+    sitelinks: [...document.querySelectorAll('[data-sl]')].map((el) => ({ text: el.querySelector('[data-t]').value, url: el.querySelector('[data-u]').value, d1: el.querySelector('[data-d1]').value, d2: el.querySelector('[data-d2]').value })).filter((s) => s.text.trim() && s.url.trim()),
+    snippet: { header: 'Dịch vụ', values: $('#snip').value.split(',').map((x) => x.trim()).filter(Boolean) }, phone: $('#aPhone').value };
+  if (!confirm(`Thêm tiện ích cho ${b.campaigns.length} chiến dịch trên Google Ads?`)) return;
+  busy(e.target, async () => { const r = await api('/api/setup/assets', b); toast(r.message); loaded.audit = false; });
+});
+
+// ---------- 5. Soát cài đặt ----------
+const FIXN = { display: 'Tắt Mạng Hiển thị', partners: 'Tắt Đối tác', presence: 'Chuyển sang "Hiện diện"', assets: 'Thêm tiện ích →' };
+function renderAudit() {
+  const A = AUD;
+  $('#auditBtn').hidden = A.mode !== 'api';
+  $('#auditAt').textContent = A.at ? 'Đọc lúc ' + new Date(A.at).toLocaleString('vi-VN') : A.mode === 'api' ? 'Chưa đọc — bấm nút để kiểm tra' : '';
+  const issues = A.issues || [];
+  $('#audit').innerHTML = (A.fresh ? (issues.length ? issues.map((x) => `<div class="chk"><div class="ic">${ICON[x.level]}</div><div><div class="t">${esc(x.campaign)}</div><div class="d">${esc(x.text)}${x.how ? `<br><span class="small">Cách sửa: ${esc(x.how)}</span>` : ''}</div></div>
+        <div>${x.fix === 'assets' ? `<a href="#assets" data-tab="assets">${FIXN.assets}</a>` : x.fix ? `<button class="sm" data-fix="${x.fix}" data-c="${esc(x.campaign_id)}">${FIXN[x.fix]}</button>` : ''}</div></div>`).join('')
+        : '<div class="lvl ok">Không thấy lỗi cài đặt nào ở các chiến dịch đang chạy.</div>') + (A.warnings?.length ? `<p class="hint">Không đọc được: ${esc(A.warnings.join(' · '))}</p>` : '') : '')
+    + `<h3 style="margin-top:14px">${A.mode === 'api' ? 'Danh sách tự kiểm tra (những mục Google không cho đọc qua API)' : 'Danh sách tự kiểm tra trong Google Ads'}</h3>`
+    + A.manual.map((m) => `<label class="chk"><div class="ic"><input type="checkbox" data-tick="${m.key}" ${m.done ? 'checked' : ''}></div><div><div class="t">${esc(m.label)}</div><div class="d">${esc(m.how)}</div></div><div></div></label>`).join('');
+}
+async function loadAudit() { AUD = await api('/api/setup/audit'); renderAudit(); if (AUD.mode === 'api' && !AUD.fresh) $('#auditBtn').click(); }
+$('#auditBtn').onclick = (e) => busy(e.target, async () => { AUD = await api('/api/setup/audit/refresh', {}); renderAudit(); });
+document.addEventListener('click', (e) => {
+  const f = e.target.closest('[data-fix]'); if (f) { if (!confirm(`${FIXN[f.dataset.fix]} cho chiến dịch này trên Google Ads?`)) return; busy(f, async () => { const r = await api('/api/setup/audit/fix', { campaign: f.dataset.c, kind: f.dataset.fix }); AUD = r.audit; renderAudit(); toast(r.message); }); }
+  const t = e.target.closest('[data-tab]'); if (t) { e.preventDefault(); tab(t.dataset.tab); }
+});
+document.addEventListener('change', (e) => { const t = e.target.closest('[data-tick]'); if (t) api('/api/setup/audit/tick', { key: t.dataset.tick, done: t.checked }).then((a) => { AUD = a; }).catch((er) => toast(er.message)); });
+
+// ---------- 6. Giai đoạn học & giá thầu ----------
+async function loadLearning() {
+  const [L, G] = await Promise.all([api('/api/setup/learning'), api('/api/setup/bidding')]);
+  $('#learn').innerHTML = L.items.length ? L.items.map((x) => `<div class="lrn ${x.learning ? 'on' : x.warn.length ? 'warn' : ''}"><div class="row" style="justify-content:space-between"><b>${esc(x.name)}</b><span class="badge ${x.learning ? 'b-amber' : 'b-green'}">${esc(x.statusLabel)}</span></div>
+      <div class="small muted">Chạy ${x.age} ngày · ${x.changes7} lần sửa trong 7 ngày${x.until ? ` · học tới khoảng ${x.until.split('-').reverse().join('/')}` : ''}</div>
+      ${x.warn.map((w) => `<div class="pol warn">⚠️ ${esc(w)}</div>`).join('')}<div>${esc(x.advice)}</div></div>`).join('') : '<p class="empty">Chưa có chiến dịch nào có chi tiêu.</p>';
+  $('#bidSteps').innerHTML = G.steps.map((s) => `<li>${esc(s)}</li>`).join('');
+  $('#bid').innerHTML = G.items.length ? G.items.map((x) => `<div class="lrn ${x.level === 'warn' ? 'warn' : x.ready ? 'ready' : 'on'}"><div class="row" style="justify-content:space-between"><b>${esc(x.name)}</b><span class="badge b-muted">${/Chưa rõ/.test(x.current) ? 'Chiến lược hiện tại: chưa rõ' : `Bước ${x.step}: ${esc(x.current)}`}</span></div>
+      <div>${x.ready ? '✅ <b>Đủ điều kiện</b>' : '⏳ Chưa đủ điều kiện'} → bước tiếp: <b>${esc(x.next)}</b></div><div class="small muted">${esc(x.cond)}${x.cpa30 ? ` · CPA 30 ngày ${money(x.cpa30)}` : ''}</div>
+      ${x.ready && x.how ? `<div class="small">Cách làm: ${esc(x.how)}</div>` : ''}</div>`).join('') : '';
+}
+
+// ---------- 7. Lịch 30 ngày ----------
+function renderPlan() {
+  const P = PLAN; $('#planBar').style.width = Math.round(P.doneCount / P.total * 100) + '%';
+  $('#planInfo').textContent = P.start ? `Bắt đầu ${P.start.split('-').reverse().join('/')} · hôm nay là ngày ${P.day + 1} · đã xong ${P.doneCount}/${P.total}` : `Chưa có ngày bắt đầu — điền ở bước 1 (hoặc tự lấy ngày đầu tiên có chi tiêu) · đã xong ${P.doneCount}/${P.total}`;
+  $('#remind').checked = P.remind;
+  $('#planOld').hidden = !(P.start && P.day > 35);
+  $('#plan').innerHTML = P.items.map((x) => `<div class="pi ${x.state}"><div class="dd">Ngày ${x.day + 1}${x.due ? `<br>${x.due.slice(8)}/${x.due.slice(5, 7)}` : ''}${x.state === 'late' ? '<br>quá hạn' : x.state === 'today' ? '<br><b>hôm nay</b>' : ''}</div>
+    <div><input type="checkbox" data-done="${x.key}" ${x.done ? 'checked' : ''}></div><div><div class="t">${esc(x.title)}</div><div class="w">${esc(x.why)}</div></div>
+    <div>${x.tab ? `<a href="#" data-tab="${x.tab === 'bidding' ? 'learning' : x.tab}">Làm →</a>` : `<a href="${B()}${x.link}">Làm →</a>`}</div></div>`).join('');
+}
+async function loadPlan() { PLAN = await api('/api/setup/plan'); renderPlan(); }
+document.addEventListener('change', (e) => { const d = e.target.closest('[data-done]'); if (d) api('/api/setup/plan/done', { key: d.dataset.done, done: d.checked }).then((p) => { PLAN = p; renderPlan(); }).catch((er) => toast(er.message)); });
+$('#remind').onchange = (e) => api('/api/setup/plan/remind', { on: e.target.checked }).then((p) => { PLAN = p; toast(p.remind ? 'Đã bật nhắc việc' : 'Đã tắt nhắc việc'); }).catch((er) => toast(er.message));
+$('#planRestart').onclick = (e) => { if (!confirm('Đặt ngày bắt đầu là hôm nay và làm lại lịch 30 ngày?')) return; busy(e.target, async () => { PLAN = await api('/api/setup/plan/restart', {}); renderPlan(); }); };
+$('#remindTest').onclick = (e) => busy(e.target, async () => { const r = await api('/api/setup/plan/remind', { test: true }); toast(r.message || (r.ok ? 'Đã gửi' : 'Không gửi')); });
+
+// ---------- Soát chính sách ----------
+$('#polBtn').onclick = (e) => busy(e.target, async () => {
+  const texts = $('#polIn').value.split('\n').map((x) => x.trim()).filter(Boolean);
+  const r = await api('/api/setup/policy', { texts });
+  const by = new Map(); for (const x of r.issues) by.set(x.text, [...(by.get(x.text) || []), x]);
+  $('#polOut').innerHTML = texts.map((t) => { const l = by.get(t) || []; const len = [...t.normalize('NFC')].length;
+    return `<div class="chk"><div class="ic">${l.some((x) => x.level === 'bad') ? '❌' : l.length ? '⚠️' : '✅'}</div><div><div class="t">${esc(t)} <span class="small muted">${len} ký tự · ${len <= 30 ? 'tiêu đề' : 'mô tả'}</span></div>${polHtml(l)}</div><div></div></div>`; }).join('');
+});
+
+function tab(t) {
+  if (t === 'bidding') t = 'learning';
+  if (!document.getElementById('t-' + t)) t = 'budget';
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+  document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.id !== 't-' + t; });
+  const L = { tracking: loadTracking, assets: loadAssets, audit: loadAudit, learning: loadLearning, plan: loadPlan };
+  if (!loaded[t] && L[t]) { loaded[t] = true; L[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  history.replaceState(null, '', '#' + t);
+  const ab = document.querySelector('#tabs button.active'); if (ab && innerWidth < 700) ab.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (b) tab(b.dataset.t); });
+window.addEventListener('hashchange', () => tab(location.hash.slice(1)));
+api('/api/setup').then((o) => { O = o; renderProfile(); tab(location.hash.slice(1) || (O.profile.profit ? 'plan' : 'budget')); }).catch((e) => { if (e.message !== 'login') toast(e.message); });
+</script>
+</body>
+</html>

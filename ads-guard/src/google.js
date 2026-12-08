@@ -1124,3 +1124,104 @@ export async function setCampaignUrlSuffixes(items) {
   await gfetch(`${adsBase()}/campaigns:mutate`, { partialFailure: true, operations: items.map((i) => ({ update: { resourceName: i.rn, finalUrlSuffix: i.suffix }, updateMask: 'final_url_suffix' })) }, adsHeaders());
   return items.length;
 }
+
+// ---------------- 🧭 Trợ lý dựng chiến dịch (setup.js) ----------------
+// Đọc cài đặt các chiến dịch đang chạy để soát "bẫy mặc định" của Google. Mỗi truy vấn phụ lỗi → bỏ qua phần đó (không chặn cả trang).
+export async function fetchCampaignSetup() {
+  const camps = (await adsQuery(`SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign.bidding_strategy_type,
+      campaign.network_settings.target_google_search, campaign.network_settings.target_search_network, campaign.network_settings.target_content_network,
+      campaign.geo_target_type_setting.positive_geo_target_type, campaign_budget.amount_micros
+    FROM campaign WHERE campaign.status = 'ENABLED'`)).filter((r) => inScope(r.campaign.id)).map((r) => {
+    const c = r.campaign, n = c.networkSettings || {};
+    return { id: String(c.id), name: c.name, type: c.advertisingChannelType || '', bidding: c.biddingStrategyType || '', budget: micros(r.campaignBudget?.amountMicros),
+      search: !!n.targetGoogleSearch, partners: !!n.targetSearchNetwork, display: !!n.targetContentNetwork, geoType: c.geoTargetTypeSetting?.positiveGeoTargetType || '',
+      learning: '', start: '', crit: { LOCATION: 0, PROXIMITY: 0, LANGUAGE: 0, AD_SCHEDULE: 0 }, assets: {} };
+  });
+  const by = new Map(camps.map((c) => [c.id, c])), warn = [];
+  const opt = async (what, fn) => { try { await fn(); } catch (e) { warn.push(`${what}: ${e.message}`.slice(0, 200)); } };
+  await opt('Trạng thái học', async () => { for (const r of await adsQuery("SELECT campaign.id, campaign.bidding_strategy_system_status FROM campaign WHERE campaign.status = 'ENABLED'")) {
+    const c = by.get(String(r.campaign.id)); if (c) c.learning = r.campaign.biddingStrategySystemStatus || ''; } });
+  await opt('Ngày bắt đầu', async () => { for (const r of await adsQuery("SELECT campaign.id, campaign.start_date_time FROM campaign WHERE campaign.status = 'ENABLED'")) {
+    const c = by.get(String(r.campaign.id)); if (c) c.start = String(r.campaign.startDateTime || '').slice(0, 10); } });
+  await opt('Vùng / ngôn ngữ / lịch', async () => { for (const r of await adsQuery(`SELECT campaign.id, campaign_criterion.type, campaign_criterion.negative FROM campaign_criterion
+      WHERE campaign.status = 'ENABLED' AND campaign_criterion.type IN ('LOCATION', 'PROXIMITY', 'LANGUAGE', 'AD_SCHEDULE')`)) {
+    const c = by.get(String(r.campaign.id)), k = r.campaignCriterion?.type; if (c && k && !r.campaignCriterion.negative) c.crit[k] = (c.crit[k] || 0) + 1; } });
+  let account = {};
+  await opt('Tiện ích', async () => {
+    for (const r of await adsQuery("SELECT campaign.id, campaign_asset.field_type FROM campaign_asset WHERE campaign.status = 'ENABLED' AND campaign_asset.status = 'ENABLED'")) {
+      const c = by.get(String(r.campaign.id)), f = r.campaignAsset?.fieldType; if (c && f) c.assets[f] = (c.assets[f] || 0) + 1; }
+    for (const r of await adsQuery("SELECT customer_asset.field_type FROM customer_asset WHERE customer_asset.status = 'ENABLED'")) { const f = r.customerAsset?.fieldType; if (f) account[f] = (account[f] || 0) + 1; }
+  });
+  let autoApply = null;
+  await opt('Tự áp dụng gợi ý', async () => { autoApply = (await adsQuery('SELECT recommendation_subscription.type, recommendation_subscription.status FROM recommendation_subscription'))
+    .filter((r) => r.recommendationSubscription?.status === 'ENABLED').map((r) => r.recommendationSubscription.type); });
+  let tagging = null;
+  await opt('Tự gắn thẻ', async () => { tagging = (await fetchTrackingSettings()).autoTagging ?? null; });
+  return { campaigns: camps, accountAssets: account, autoApply, autoTagging: tagging, warnings: warn };
+}
+
+// Sửa nhanh 1 cài đặt chiến dịch (người dùng bấm "Sửa giúp")
+export async function fixCampaignSetting(campaignId, kind) {
+  const rn = `customers/${config.ads.customerId}/campaigns/${Number(campaignId)}`;
+  const M = { display: [{ networkSettings: { targetContentNetwork: false } }, 'network_settings.target_content_network'],
+    partners: [{ networkSettings: { targetSearchNetwork: false } }, 'network_settings.target_search_network'],
+    presence: [{ geoTargetTypeSetting: { positiveGeoTargetType: 'PRESENCE' } }, 'geo_target_type_setting.positive_geo_target_type'] }[kind];
+  if (!M) throw new Error('Không sửa được mục này tự động');
+  await gfetch(`${adsBase()}/campaigns:mutate`, { operations: [{ update: { resourceName: rn, ...M[0] }, updateMask: M[1] }] }, adsHeaders());
+  return { ok: true };
+}
+
+// Tìm mã vùng của Google theo tên (vd "Hà Nội", "Hồ Chí Minh") — chỉ trong Việt Nam
+export async function suggestGeo(names) {
+  const j = await gfetch(`${ADS_ROOT()}/geoTargetConstants:suggest`, { locale: 'vi', countryCode: 'VN', locationNames: { names: names.slice(0, 20) } }, adsHeaders());
+  return (j.geoTargetConstantSuggestions || []).map((s) => ({ rn: s.geoTargetConstant?.resourceName, name: s.geoTargetConstant?.name, type: s.geoTargetConstant?.targetType, q: s.searchTerm }))
+    .filter((x) => x.rn && x.type !== 'Country');
+}
+
+// Tạo 1 chiến dịch Tìm kiếm hoàn chỉnh ở trạng thái TẠM DỪNG: ngân sách, cài đặt chuẩn, vùng, tiếng Việt, phủ định, nhóm + từ khóa + mẫu quảng cáo.
+// Gửi 1 lần (nguyên khối): lỗi bất kỳ chỗ nào → không tạo gì cả.
+export async function createSearchCampaign(p) {
+  const cid = config.ads.customerId, R = (k, id) => `customers/${cid}/${k}/${id}`, ops = [];
+  ops.push({ campaignBudgetOperation: { create: { resourceName: R('campaignBudgets', -1), name: `${p.name} – ngân sách #${Date.now().toString(36)}`, amountMicros: String(Math.round(p.budget) * 1e6), deliveryMethod: 'STANDARD', explicitlyShared: false } } });
+  const bid = p.maxCpc ? { targetSpend: { cpcBidCeilingMicros: String(Math.round(p.maxCpc) * 1e6) } } : { targetSpend: {} };
+  ops.push({ campaignOperation: { create: { resourceName: R('campaigns', -2), name: p.name, status: 'PAUSED', advertisingChannelType: 'SEARCH', campaignBudget: R('campaignBudgets', -1),
+    networkSettings: { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false, targetPartnerSearchNetwork: false },
+    geoTargetTypeSetting: { positiveGeoTargetType: 'PRESENCE', negativeGeoTargetType: 'PRESENCE' }, containsEuPoliticalAdvertising: 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING', ...bid } } });
+  const camp = R('campaigns', -2);
+  for (const g of (p.geo?.length ? p.geo : ['geoTargetConstants/2704'])) ops.push({ campaignCriterionOperation: { create: { campaign: camp, location: { geoTargetConstant: g } } } });
+  ops.push({ campaignCriterionOperation: { create: { campaign: camp, language: { languageConstant: 'languageConstants/1040' } } } });
+  for (const w of p.negatives || []) ops.push({ campaignCriterionOperation: { create: { campaign: camp, negative: true, keyword: { text: w, matchType: 'PHRASE' } } } });
+  p.groups.forEach((g, i) => {
+    const ag = R('adGroups', -10 - i);
+    ops.push({ adGroupOperation: { create: { resourceName: ag, campaign: camp, name: g.name, status: 'ENABLED', type: 'SEARCH_STANDARD' } } });
+    for (const k of g.keywords) ops.push({ adGroupCriterionOperation: { create: { adGroup: ag, status: 'ENABLED', keyword: { text: k.text, matchType: k.match } } } });
+    if (g.ad) ops.push({ adGroupAdOperation: { create: { adGroup: ag, status: 'ENABLED', ad: { finalUrls: [g.final_url], responsiveSearchAd: {
+      headlines: g.ad.headlines.map((text) => ({ text })), descriptions: g.ad.descriptions.map((text) => ({ text })), ...(g.ad.path1 ? { path1: g.ad.path1 } : {}), ...(g.ad.path1 && g.ad.path2 ? { path2: g.ad.path2 } : {}) } } } } });
+  });
+  const j = await gfetch(`${adsBase()}/googleAds:mutate`, { mutateOperations: ops }, adsHeaders());
+  const rn = (j.mutateOperationResponses || []).map((x) => x.campaignResult?.resourceName).find(Boolean) || '';
+  return { ok: true, campaignId: rn.split('/').pop(), operations: ops.length };
+}
+
+// Thêm tiện ích (chú thích, đường liên kết, đoạn nội dung có cấu trúc, số điện thoại) cho các chiến dịch
+export async function addCampaignAssets(campaignIds, a) {
+  const cid = config.ads.customerId, assets = [];
+  for (const t of a.callouts || []) assets.push([{ calloutAsset: { calloutText: t } }, 'CALLOUT']);
+  for (const s of a.sitelinks || []) assets.push([{ finalUrls: [s.url], sitelinkAsset: { linkText: s.text, ...(s.d1 && s.d2 ? { description1: s.d1, description2: s.d2 } : {}) } }, 'SITELINK']);
+  if (a.phone) assets.push([{ callAsset: { countryCode: 'VN', phoneNumber: a.phone } }, 'CALL']);
+  const run = async (list) => {
+    if (!list.length) return 0;
+    const ops = list.map(([asset], i) => ({ assetOperation: { create: { resourceName: `customers/${cid}/assets/${-1 - i}`, ...asset } } }));
+    for (const c of campaignIds) list.forEach(([, f], i) => ops.push({ campaignAssetOperation: { create: { campaign: `customers/${cid}/campaigns/${Number(c)}`, asset: `customers/${cid}/assets/${-1 - i}`, fieldType: f } } }));
+    await gfetch(`${adsBase()}/googleAds:mutate`, { mutateOperations: ops }, adsHeaders());
+    return list.length;
+  };
+  let n = await run(assets), snippetNote = '';
+  if (a.snippet?.values?.length >= 3) {
+    // Tiêu đề đoạn nội dung phải đúng danh sách của Google → thử tiếng Việt trước, không được thì dùng tiếng Anh
+    for (const header of [a.snippet.header || 'Dịch vụ', 'Services']) {
+      try { n += await run([[{ structuredSnippetAsset: { header, values: a.snippet.values } }, 'STRUCTURED_SNIPPET']]); snippetNote = header; break; } catch (e) { snippetNote = 'lỗi: ' + e.message; }
+    }
+  }
+  return { ok: true, added: n, snippet: snippetNote };
+}

@@ -1,0 +1,469 @@
+// 🧭 Trợ lý dựng chiến dịch chuẩn chuyên gia — cho người mới chạy Google Ads.
+//  1. Hồ sơ + tính CPA tối đa chịu được và ngân sách tối thiểu để thoát giai đoạn học
+//  2. Kiểm tra đo lường trước khi chi tiền (+ gửi thử 1 chuyển đổi)
+//  3. Nghiên cứu từ khóa + dựng cấu trúc nhóm theo ý định mua + phủ định ban đầu theo ngành → tạo chiến dịch TẠM DỪNG / tải file Google Ads Editor
+//  4. Soát "bẫy mặc định" của Google (mạng Hiển thị, đối tác, Hiện diện hoặc quan tâm, tự áp dụng gợi ý…) + sửa giúp
+//  5. Đủ tiện ích quảng cáo (chú thích, đường liên kết, đoạn nội dung, số điện thoại)
+//  6. Soát chính sách quảng cáo khi soạn
+//  7. Theo dõi giai đoạn học + cảnh báo sửa quá nhiều
+//  8. Lộ trình nâng cấp chiến lược giá thầu theo điều kiện rõ ràng
+//  9. Lịch việc 30 ngày đầu (+ nhắc Telegram mỗi sáng)
+// Không gửi thông tin khách hàng ra ngoài: chỉ dùng số liệu tổng hợp + hồ sơ doanh nghiệp do người dùng nhập.
+import { config, enabled } from './config.js';
+import * as g from './google.js';
+import { INDUSTRIES } from './benchmark.js';
+import { NEG_PRESETS } from './adsplus.js';
+import { LIMITS } from './rsa.js';
+
+const DAY = 86400_000;
+const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+const len = (s) => [...String(s ?? '').normalize('NFC')].length;
+const clean = (s, n = 200) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, n);
+const num = (v, d = 0) => { const n = Number(String(v ?? '').replace(/[^\d.-]/g, '')); return Number.isFinite(n) && String(v ?? '').trim() !== '' ? n : d; };
+const r0 = (x) => Math.round(Number(x) || 0);
+const cap = (s) => (s ? s[0].toLocaleUpperCase('vi') + s.slice(1) : s);
+const round1k = (x) => Math.ceil((Number(x) || 0) / 1000) * 1000;
+
+// Mặc định theo ngành (ước tính thị trường VN — người dùng sửa được; có số liệu thật của tài khoản thì dùng số thật)
+export const IND_DEF = {
+  'nha-khoa': { cpc: 12000, cvr: 0.06, close: 0.3 }, 'tham-my': { cpc: 10000, cvr: 0.06, close: 0.25 }, 'y-te': { cpc: 8000, cvr: 0.07, close: 0.35 },
+  'bat-dong-san': { cpc: 9000, cvr: 0.03, close: 0.03 }, 'noi-that': { cpc: 7000, cvr: 0.04, close: 0.15 }, 'giao-duc': { cpc: 6000, cvr: 0.06, close: 0.2 },
+  'du-lich': { cpc: 5000, cvr: 0.04, close: 0.25 }, 'o-to': { cpc: 6000, cvr: 0.03, close: 0.1 }, 'tai-chinh': { cpc: 15000, cvr: 0.04, close: 0.15 },
+  luat: { cpc: 8000, cvr: 0.05, close: 0.2 }, 'thuong-mai': { cpc: 3000, cvr: 0.02, close: 0.5 }, 'cong-nghiep': { cpc: 6000, cvr: 0.03, close: 0.15 }, 'dich-vu': { cpc: 5000, cvr: 0.05, close: 0.25 },
+};
+// Từ phủ định ban đầu theo ngành (cộng thêm các bộ chung: tìm việc, đồ miễn phí, học / tự làm, chỉ tìm thông tin)
+export const NEG_INDUSTRY = {
+  'nha-khoa': ['tại nhà', 'bảo hiểm y tế', 'bệnh viện công', 'trường đại học', 'học nha khoa'], 'tham-my': ['học spa', 'dạy nghề', 'mỹ phẩm sỉ', 'hàng xách tay'],
+  'y-te': ['thuốc nam', 'bài thuốc', 'triệu chứng', 'bảo hiểm y tế'], 'bat-dong-san': ['phong thủy', 'mẫu hợp đồng', 'thuế', 'luật đất đai', 'thủ tục sang tên'],
+  'noi-that': ['mẫu cad', 'file 3d', 'sketchup', 'autocad', 'phong thủy'], 'giao-duc': ['đáp án', 'giải bài tập', 'bài giảng', 'ebook'],
+  'du-lich': ['visa', 'thời tiết', 'bản đồ', 'review'], 'o-to': ['đồ chơi', 'mô hình', 'game', 'sửa lỗi'], 'tai-chinh': ['lừa đảo', 'tín dụng đen', 'cách tính', 'công thức'],
+  luat: ['luận văn', 'bộ luật', 'văn bản', 'thông tư', 'nghị định'], 'thuong-mai': ['tự chế', 'cách làm', 'review'], 'cong-nghiep': ['sơ đồ', 'nguyên lý', 'datasheet', 'giáo trình'], 'dich-vu': [],
+};
+const BASE_NEG = ['jobs', 'free', 'learn', 'info'];
+
+// Chiến lược giá thầu → tên dễ hiểu
+export const BID_LABEL = { MANUAL_CPC: 'CPC thủ công', TARGET_SPEND: 'Tối đa hoá lượt click', MAXIMIZE_CONVERSIONS: 'Tối đa hoá chuyển đổi', TARGET_CPA: 'CPA mục tiêu',
+  MAXIMIZE_CONVERSION_VALUE: 'Tối đa hoá giá trị chuyển đổi', TARGET_ROAS: 'ROAS mục tiêu', TARGET_IMPRESSION_SHARE: 'Tỷ lệ hiển thị mục tiêu', ENHANCED_CPC: 'CPC nâng cao', MANUAL_CPM: 'CPM thủ công' };
+const SMART = new Set(['MAXIMIZE_CONVERSIONS', 'TARGET_CPA', 'MAXIMIZE_CONVERSION_VALUE', 'TARGET_ROAS']);
+const LEARNING = { LEARNING_NEW: 'Mới tạo — đang học', LEARNING_SETTING_CHANGE: 'Đang học lại vì đổi cài đặt', LEARNING_BUDGET_CHANGE: 'Đang học lại vì đổi ngân sách',
+  LEARNING_COMPOSITION_CHANGE: 'Đang học lại vì thêm / bớt chiến dịch', LEARNING_CONVERSION_TYPE_CHANGE: 'Đang học lại vì đổi loại chuyển đổi', LEARNING_CONVERSION_SETTING_CHANGE: 'Đang học lại vì đổi cài đặt chuyển đổi',
+  LIMITED_BY_BUDGET: 'Bị giới hạn bởi ngân sách', LIMITED_BY_LOW_PRIORITY_SPEND: 'Bị giới hạn chi tiêu', LIMITED_BY_LOW_QUALITY: 'Bị giới hạn vì chất lượng thấp', LIMITED_BY_INVENTORY: 'Ít lượt tìm kiếm',
+  LIMITED_BY_DATA: 'Thiếu dữ liệu chuyển đổi', MISCONFIGURED_ZERO_ELIGIBILITY: 'Cài đặt sai — không chạy được', MISCONFIGURED_CONVERSION_TYPES: 'Cài đặt chuyển đổi sai', ENABLED: 'Đã học xong', PAUSED: 'Tạm dừng', PENDING: 'Chờ chạy' };
+
+// ---------- 6. Soát chính sách khi soạn quảng cáo ----------
+const SENSITIVE = [
+  [/(chữa khỏi|khỏi hẳn|dứt điểm|trị dứt|đặc trị|thần dược|không tái phát)/i, 'Y tế: không hứa chữa khỏi / dứt điểm (Google từ chối "tuyên bố y tế chưa chứng minh")'],
+  [/(giảm \d+ ?kg|giảm cân cấp tốc|trước và sau|trước sau)/i, 'Sức khỏe / thẩm mỹ: không hứa kết quả cụ thể, không dùng "trước – sau"'],
+  [/(vay nhanh|giải ngân trong|không cần thẩm định|nợ xấu vẫn vay|lãi suất 0)/i, 'Tài chính: dễ bị hạn chế — cần ghi rõ lãi suất, phí; không hứa "nợ xấu vẫn vay"'],
+  [/(cá cược|nhà cái|casino|lô đề|xổ số online)/i, 'Cờ bạc: bị cấm / cần giấy phép'],
+  [/(thuốc lá điện tử|vape|pod|rượu)/i, 'Sản phẩm bị hạn chế (thuốc lá điện tử, đồ uống có cồn)'],
+  [/(\b100 ?%|cam kết tuyệt đối|bảo đảm tuyệt đối|chắc chắn đậu|đảm bảo đỗ)/i, 'Cam kết tuyệt đối dễ bị coi là gây hiểu lầm — chỉ dùng nếu chứng minh được trên trang đích'],
+  [/(số 1|số một|tốt nhất|rẻ nhất|duy nhất|hàng đầu)/i, 'So sánh nhất ("tốt nhất", "số 1"…) cần bằng chứng trên trang đích, nếu không dễ bị hạn chế'],
+];
+export function policyCheck(texts = []) {
+  const out = [];
+  for (const raw of texts) {
+    const t = String(raw ?? ''), kind = raw && typeof raw === 'object' ? raw.kind : null;
+    const s = kind ? String(raw.text ?? '') : t, k = kind || (len(s) <= LIMITS.headline ? 'headline' : 'description');
+    const add = (level, msg) => out.push({ text: s, kind: k, level, msg });
+    const max = k === 'headline' ? LIMITS.headline : k === 'callout' ? 25 : k === 'sitelink' ? 25 : LIMITS.description;
+    if (!s.trim()) continue;
+    if (len(s) > max) add('bad', `Dài ${len(s)} ký tự — tối đa ${max}`);
+    if (k === 'headline' && s.includes('!')) add('bad', 'Tiêu đề không được có dấu chấm than');
+    if (/([!?.,])\1/.test(s)) add('bad', 'Lặp dấu câu (!!, ??, ..) — Google từ chối');
+    if (/(\p{Lu}{2,}\s+){1,}\p{Lu}{2,}/u.test(s) || /\b\p{Lu}{5,}\b/u.test(s) && !/\b(HCM|TPHCM|SEO|CEO|VIP|COVID|ISO|BHYT|HCMC)\b/.test(s)) add('bad', 'Viết hoa toàn bộ từ — chỉ được viết hoa chữ viết tắt');
+    if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}★☆✓✔→←]/u.test(s)) add('bad', 'Có biểu tượng / emoji — Google không cho dùng trong quảng cáo');
+    if (/(\d[\s.-]?){9,11}/.test(s)) add('warn', 'Có số điện thoại trong nội dung — dùng tiện ích "Số điện thoại" thay vì ghi vào chữ');
+    if (/(https?:\/\/|www\.|\.com\b|\.vn\b)/i.test(s)) add('warn', 'Có địa chỉ web trong nội dung — Google dễ từ chối');
+    if (/(click (vào )?đây|bấm vào đây|nhấp vào đây)/i.test(s)) add('warn', '"Bấm vào đây" là lời kêu gọi chung chung, Google không khuyến khích — ghi rõ hành động (Nhận báo giá, Đặt lịch…)');
+    for (const [re, msg] of SENSITIVE) if (re.test(s)) add('warn', msg);
+  }
+  return out;
+}
+
+// ---------- 3. Dựng cấu trúc từ khóa / nhóm quảng cáo ----------
+const PATTERNS = [
+  ['{s}', 'PHRASE'], ['{s}', 'EXACT'], ['giá {s}', 'PHRASE'], ['{s} giá bao nhiêu', 'PHRASE'], ['báo giá {s}', 'PHRASE'], ['{s} {a}', 'PHRASE'],
+  ['{s} uy tín', 'PHRASE'], ['{s} ở đâu', 'PHRASE'], ['dịch vụ {s}', 'PHRASE'],
+];
+const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 15);
+function fit(list, max, n) { const out = [], seen = new Set(); for (const x of list) { const t = clean(x); if (t && len(t) <= max && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t); } if (out.length >= n) break; } return out; }
+export function draftAd(service, area) {
+  const S = cap(service), A = area ? clean(area, 20) : '';
+  const headlines = fit([S, A && `${S} ${A}`, `Báo giá ${service}`, `${S} uy tín`, `Giá ${service} hợp lý`, A && `Phục vụ tại ${A}`, 'Tư vấn miễn phí', 'Nhận báo giá trong ngày',
+    'Gọi ngay để được tư vấn', 'Đặt lịch nhanh chóng', 'Đội ngũ giàu kinh nghiệm', 'Giá rõ ràng, minh bạch', 'Hỗ trợ tận tình', `${S} chuyên nghiệp`, 'Liên hệ qua Zalo', 'Ưu đãi cho khách mới'].filter(Boolean), LIMITS.headline, 15);
+  const descriptions = fit([`${S} chuyên nghiệp${A ? ` tại ${A}` : ''}. Tư vấn miễn phí, báo giá rõ ràng trước khi làm.`, `Đội ngũ giàu kinh nghiệm, hỗ trợ tận tình. Gọi ngay hoặc nhắn Zalo để được tư vấn.`,
+    `Nhận báo giá ${service} nhanh trong ngày. Giá minh bạch, không phát sinh chi phí ẩn.`, 'Đặt lịch dễ dàng, phục vụ đúng hẹn. Liên hệ ngay hôm nay để nhận ưu đãi cho khách mới.',
+    `${S} uy tín${A ? ` tại ${A}` : ''}. Tư vấn miễn phí, báo giá rõ ràng.`, 'Báo giá nhanh trong ngày, giá minh bạch, không phát sinh chi phí ẩn.', 'Tư vấn miễn phí. Gọi ngay hoặc nhắn Zalo để được hỗ trợ.'], LIMITS.description, 4);
+  return { headlines, descriptions, path1: slug(service), path2: A ? slug(A) : '' };
+}
+export function buildStructure(profile, ideas = []) {
+  const services = (profile.services || []).map((s) => clean(s, 60).toLowerCase()).filter(Boolean).slice(0, 10);
+  const area = clean(profile.area, 30), ar = area.toLowerCase(), byKw = new Map(ideas.map((i) => [String(i.keyword).toLowerCase(), i]));
+  const groups = services.map((s) => {
+    const kws = [], seen = new Set();
+    for (const [p, m] of PATTERNS) {
+      if (p.includes('{a}') && !ar) continue;
+      const text = p.replace('{s}', s).replace('{a}', ar).replace(/\s+/g, ' ').trim(), key = text + '|' + m;
+      if (len(text) > 80 || seen.has(key)) continue; seen.add(key);
+      const i = byKw.get(text); kws.push({ text, match: m, searches: i?.searches ?? null, bid: i?.high ?? null, on: true });
+    }
+    // Ý tưởng từ Keyword Planner có chứa dịch vụ → thêm vào nhưng để người dùng tự tích
+    const toks = s.split(' ').filter((w) => w.length > 1);
+    for (const i of ideas) { const t = String(i.keyword).toLowerCase(); if (toks.every((w) => t.includes(w)) && !kws.some((k) => k.text === t) && kws.length < 25 && i.searches >= 10)
+      kws.push({ text: t, match: 'PHRASE', searches: i.searches, bid: i.high ?? null, on: false }); }
+    return { name: cap(s), final_url: profile.website || '', keywords: kws, ad: draftAd(s, area) };
+  });
+  const negatives = [...new Set([...BASE_NEG.flatMap((k) => NEG_PRESETS[k]?.words || []), ...(NEG_INDUSTRY[profile.industry] || [])])];
+  return { groups, negatives };
+}
+// File nhập Google Ads Editor (cho tài khoản chạy bằng Script): Tệp → Nhập → Dán / Từ tệp
+export function editorCsv(plan) {
+  const H = ['Campaign', 'Campaign Type', 'Campaign Status', 'Budget', 'Bid Strategy Type', 'Networks', 'Languages', 'Location', 'Ad Group', 'Keyword', 'Criterion Type', 'Final URL',
+    ...Array.from({ length: 15 }, (_, i) => `Headline ${i + 1}`), ...Array.from({ length: 4 }, (_, i) => `Description ${i + 1}`), 'Path 1', 'Path 2'];
+  const q = (v) => { const s = String(v ?? ''); return /^[=+\-@]/.test(s) ? `'${s}` : /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const row = (o) => H.map((h) => q(o[h])).join(',');
+  const C = plan.name, lines = [row({ Campaign: C, 'Campaign Type': 'Search', 'Campaign Status': 'Paused', Budget: r0(plan.budget), 'Bid Strategy Type': 'Maximize clicks',
+    Networks: 'Google search', Languages: 'vi', Location: (plan.areaNames || []).join(';') || 'Vietnam' })];
+  for (const w of plan.negatives || []) lines.push(row({ Campaign: C, Keyword: w, 'Criterion Type': 'Campaign negative phrase' }));
+  for (const gp of plan.groups) {
+    lines.push(row({ Campaign: C, 'Ad Group': gp.name }));
+    for (const k of gp.keywords) lines.push(row({ Campaign: C, 'Ad Group': gp.name, Keyword: k.text, 'Criterion Type': k.match === 'EXACT' ? 'Exact' : k.match === 'BROAD' ? 'Broad' : 'Phrase' }));
+    if (gp.ad) { const o = { Campaign: C, 'Ad Group': gp.name, 'Final URL': gp.final_url, 'Path 1': gp.ad.path1, 'Path 2': gp.ad.path2 };
+      gp.ad.headlines.forEach((h, i) => { o[`Headline ${i + 1}`] = h; }); gp.ad.descriptions.forEach((d, i) => { o[`Description ${i + 1}`] = d; }); lines.push(row(o)); }
+  }
+  return '﻿' + [H.join(','), ...lines].join('\r\n');
+}
+
+// ---------- 9. Lịch việc 30 ngày đầu ----------
+export const PLAN = [
+  { key: 'profile', day: 0, title: 'Điền hồ sơ & tính ngân sách', why: 'Biết CPA tối đa chịu được trước khi chi đồng nào', tab: 'budget' },
+  { key: 'tracking', day: 0, title: 'Kiểm tra đo lường + gửi thử 1 chuyển đổi', why: 'Đo sai thì mọi tối ưu sau đều sai', tab: 'tracking' },
+  { key: 'settings', day: 0, title: 'Soát cài đặt chiến dịch', why: 'Tắt mạng Hiển thị, chỉ người ở trong vùng, tắt tự áp dụng gợi ý', tab: 'audit' },
+  { key: 'negatives', day: 0, title: 'Thêm danh sách phủ định ban đầu', why: 'Chặn người tìm việc, đồ miễn phí, tự học… ngay từ đầu', tab: 'build' },
+  { key: 'assets', day: 1, title: 'Thêm đủ tiện ích quảng cáo', why: 'Quảng cáo to hơn, nhiều chỗ bấm hơn, điểm chất lượng tốt hơn', tab: 'assets' },
+  { key: 'approved', day: 1, title: 'Xem quảng cáo đã được duyệt và có hiển thị', why: 'Bị từ chối hoặc link lỗi thì tiền không chạy', link: '/optimize#suc-khoe' },
+  { key: 'terms3', day: 3, title: 'Lọc cụm từ tìm kiếm lần 1', why: 'Phủ định từ không liên quan trước khi tốn nhiều tiền', link: '/optimize' },
+  { key: 'fraud5', day: 5, title: 'Xem click ảo & IP đáng ngờ', why: 'Chặn sớm đối thủ / bot', link: '/protect' },
+  { key: 'leads7', day: 7, title: 'Đối chiếu lead thật với chuyển đổi Google đếm', why: 'Phát hiện đếm trùng hoặc đếm thiếu', link: '/conversions' },
+  { key: 'time7', day: 7, title: 'Xem giờ & thiết bị ra khách', why: 'Chưa nên chỉnh mạnh — chỉ ghi nhận xu hướng', link: '/kpi' },
+  { key: 'terms10', day: 10, title: 'Lọc cụm từ tìm kiếm lần 2', why: 'Dữ liệu nhiều hơn → phủ định chính xác hơn', link: '/optimize' },
+  { key: 'learn14', day: 14, title: 'Kiểm tra chiến dịch đã học xong chưa', why: 'Học xong mới nên đổi giá thầu / ngân sách', tab: 'learning' },
+  { key: 'ads14', day: 14, title: 'Thêm 1 mẫu quảng cáo mới để so sánh', why: 'Xem điểm chất lượng và tiêu đề nào được Google chấm thấp', link: '/adsplus#assets' },
+  { key: 'bid21', day: 21, title: 'Xem lộ trình giá thầu', why: 'Đủ chuyển đổi thì chuyển sang Tối đa hoá chuyển đổi', tab: 'bidding' },
+  { key: 'review30', day: 30, title: 'Đánh giá tháng đầu: CPA thật so với CPA tối đa', why: 'Quyết định tăng ngân sách, giữ nguyên hay sửa trang đích', tab: 'budget' },
+];
+
+// Mục giải thích thuật ngữ (dùng chung với nav.js qua API /api/setup/glossary nếu cần)
+export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', api = g, now = () => Date.now(), isApi = () => enabled.ads }) {
+  const getJ = (k, d) => { try { return JSON.parse(settings.get(k) || '') ?? d; } catch { return d; } };
+  const setJ = (k, v) => settings.set({ [k]: JSON.stringify(v) });
+
+  // ---------- 1. Hồ sơ + tính ngân sách ----------
+  function profile() {
+    const p = getJ('setup.profile', {});
+    return { industry: p.industry || '', services: Array.isArray(p.services) ? p.services : [], area: p.area || '', website: p.website || '', phone: p.phone || '',
+      price: p.price ?? '', profit: p.profit ?? '', close: p.close ?? '', cvr: p.cvr ?? '', cpc: p.cpc ?? '', start: p.start || '' };
+  }
+  function saveProfile(b = {}) {
+    const p = profile();
+    if (b.industry !== undefined) { if (b.industry && !INDUSTRIES[b.industry]) throw new Error('Ngành không hợp lệ'); p.industry = b.industry; }
+    if (b.services !== undefined) p.services = (Array.isArray(b.services) ? b.services : String(b.services).split(/\n|,/)).map((s) => clean(s, 60)).filter(Boolean).slice(0, 10);
+    if (b.area !== undefined) p.area = clean(b.area, 60);
+    if (b.website !== undefined) { const w = clean(b.website, 300); if (w && !/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(w)) throw new Error('Website phải bắt đầu bằng https://'); p.website = w; }
+    if (b.phone !== undefined) { const ph = String(b.phone).replace(/[^\d+]/g, '').slice(0, 15); if (ph && !/^(\+?84|0)\d{8,10}$/.test(ph)) throw new Error('Số điện thoại doanh nghiệp không hợp lệ'); p.phone = ph; }
+    for (const k of ['price', 'profit', 'cpc']) if (b[k] !== undefined) p[k] = b[k] === '' ? '' : Math.max(0, num(b[k]));
+    for (const k of ['close', 'cvr']) if (b[k] !== undefined) { const v = b[k] === '' ? '' : num(b[k]); if (v !== '' && (v <= 0 || v > 100)) throw new Error('Tỉ lệ phải từ 0,1 đến 100%'); p[k] = v; }
+    if (b.start !== undefined) { if (b.start && !/^\d{4}-\d{2}-\d{2}$/.test(b.start)) throw new Error('Ngày bắt đầu không hợp lệ'); p.start = b.start; }
+    setJ('setup.profile', p);
+    markDone('profile', !!(p.industry && p.profit));
+    return p;
+  }
+  // Số thật của tài khoản 30 ngày (nếu đã chạy)
+  function actual(days = 30) {
+    const from = vnDate(now() - days * DAY);
+    const a = db.prepare('SELECT SUM(cost) cost, SUM(clicks) clicks, SUM(conversions) conv FROM ads_daily WHERE date >= ?').get(from) || {};
+    const s = db.prepare("SELECT COUNT(*) n FROM sessions WHERE started_at >= ? AND gclid IS NOT NULL").get(now() - days * DAY).n;
+    const l = db.prepare("SELECT COUNT(*) n, SUM(status = 'won') won FROM leads WHERE created_at >= ? AND quality IN ('ok','suspect')").get(now() - days * DAY) || {};
+    return { cost: a.cost || 0, clicks: a.clicks || 0, conv: a.conv || 0, adSessions: s, leads: l.n || 0, won: l.won || 0 };
+  }
+  function calc(p = profile()) {
+    const d = IND_DEF[p.industry] || IND_DEF['dich-vu'], A = actual(30), src = {};
+    const pick = (k, v, own, def) => { if (v !== '' && v != null && Number(v) > 0) { src[k] = 'Sếp nhập'; return Number(v); } if (own) { src[k] = 'Số thật 30 ngày'; return own; } src[k] = 'Ước tính theo ngành'; return def; };
+    const cpc = pick('cpc', p.cpc, A.clicks >= 50 ? A.cost / A.clicks : 0, d.cpc);
+    const cvr = pick('cvr', p.cvr === '' ? '' : Number(p.cvr) / 100, A.clicks >= 100 && Math.max(A.leads, A.conv) >= 10 ? Math.max(A.leads, A.conv) / A.clicks : 0, d.cvr);
+    const close = pick('close', p.close === '' ? '' : Number(p.close) / 100, A.leads >= 20 && A.won ? A.won / A.leads : 0, d.close);
+    const profit = Number(p.profit) || (Number(p.price) ? Number(p.price) * 0.3 : 0);
+    src.profit = p.profit ? 'Sếp nhập' : p.price ? 'Ước 30% giá bán' : 'Chưa có';
+    const maxCpa = profit * close, targetCpa = maxCpa * 0.7, cpl = cvr ? cpc / cvr : 0;
+    const tier = (clicks, label, why) => ({ label, why, daily: round1k(cpc * clicks), monthly: round1k(cpc * clicks * 30.4), clicks, leads: Math.round(clicks * cvr * 30.4 * 10) / 10,
+      orders: Math.round(clicks * cvr * close * 30.4 * 10) / 10, profit: r0(clicks * cvr * close * 30.4 * profit - cpc * clicks * 30.4) });
+    const learnClicks = cvr ? Math.max(10, Math.ceil(1 / cvr)) : 20; // ~1 khách/ngày = 30 chuyển đổi/tháng → đủ cho Google học
+    const tiers = [tier(10, 'Thử nghiệm', 'Tối thiểu ~10 click/ngày để có dữ liệu — chưa đủ cho Google tự tối ưu'),
+      tier(learnClicks, 'Đủ để Google học', '≈ 1 khách/ngày (30 chuyển đổi/tháng) — mức khuyên dùng'), tier(learnClicks * 2, 'Tăng tốc', '≈ 2 khách/ngày, khi CPA đã ổn')];
+    const verdict = !profit ? { level: 'todo', text: 'Nhập lợi nhuận mỗi đơn để biết CPA tối đa chịu được' }
+      : cpl > maxCpa ? { level: 'bad', text: `Chi phí mỗi khách dự kiến ${r0(cpl).toLocaleString('vi')} ₫ cao hơn mức chịu được ${r0(maxCpa).toLocaleString('vi')} ₫ → dễ lỗ. Cần tăng tỉ lệ ra khách của trang (form, nút gọi, ưu đãi), tỉ lệ chốt, hoặc chọn dịch vụ lãi cao hơn để chạy trước.` }
+      : cpl > targetCpa ? { level: 'warn', text: 'Có lãi nhưng mỏng — để dư địa, nên tối ưu trang đích và lọc từ khóa kỹ ngay từ đầu.' }
+      : { level: 'ok', text: 'Kinh tế đơn vị ổn: chi phí mỗi khách dự kiến thấp hơn mức chịu được.' };
+    return { cpc: r0(cpc), cvr, close, profit: r0(profit), maxCpa: r0(maxCpa), targetCpa: r0(targetCpa), cpl: r0(cpl), maxCpc: r0(cpc * 1.6), tiers, verdict, src, actual: A };
+  }
+
+  // ---------- 2. Kiểm tra đo lường ----------
+  function tracking() {
+    const t = now(), items = [], add = (key, label, status, detail, fix) => items.push({ key, label, status, detail, fix });
+    const s7 = db.prepare('SELECT COUNT(*) n, SUM(gclid IS NOT NULL) ads FROM sessions WHERE started_at >= ?').get(t - 7 * DAY);
+    add('tag', 'Mã theo dõi Ads Guard trên website', s7.n ? 'ok' : 'bad', s7.n ? `${s7.n.toLocaleString('vi')} lượt truy cập 7 ngày qua` : 'Chưa nhận lượt truy cập nào — chưa gắn mã hoặc gắn sai trang', s7.n ? null : '/connect');
+    const cv = db.prepare('SELECT name, COUNT(*) n FROM conversions WHERE created_at >= ? GROUP BY name ORDER BY n DESC').all(t - 30 * DAY);
+    const tot = cv.reduce((a, x) => a + x.n, 0), names = cv.map((x) => x.name);
+    add('conv', 'Ghi nhận chuyển đổi (form, gọi, Zalo)', tot ? 'ok' : s7.n ? 'warn' : 'bad', tot ? `${tot} chuyển đổi 30 ngày: ${cv.slice(0, 5).map((x) => `${x.name} ${x.n}`).join(', ')}` : 'Chưa có chuyển đổi nào — gửi thử 1 chuyển đổi bên dưới', tot ? null : 'test');
+    const miss = ['form_submit', 'call_click', 'zalo_click'].filter((k) => !names.some((n) => n === k || n.startsWith(k.split('_')[0])));
+    if (tot && miss.length) add('types', 'Đủ loại liên hệ', 'warn', `Chưa thấy: ${miss.map((k) => ({ form_submit: 'gửi form', call_click: 'bấm gọi', zalo_click: 'bấm Zalo' }[k])).join(', ')} — nếu website có nút này thì kiểm tra lại`, '/convert');
+    const api = isApi(), scriptAt = Number(settings.get('_scriptLastAt') || 0);
+    add('ads', 'Kết nối Google Ads', api ? 'ok' : scriptAt > t - 3 * DAY ? 'ok' : 'bad', api ? 'Google Ads API' : scriptAt ? `Google Ads Script — chạy lần cuối ${new Date(scriptAt + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')}` : 'Chưa kết nối', api || scriptAt > t - 3 * DAY ? null : '/connect');
+    const cost7 = db.prepare('SELECT SUM(cost) c FROM ads_daily WHERE date >= ?').get(vnDate(t - 7 * DAY)).c || 0;
+    add('gclid', 'Click quảng cáo về tới website (mã click Google)', !cost7 ? 'todo' : s7.ads ? 'ok' : 'bad',
+      !cost7 ? 'Chưa chạy quảng cáo — sẽ kiểm tra khi có chi tiêu' : s7.ads ? `${s7.ads} lượt từ quảng cáo 7 ngày qua` : 'Đã tiêu tiền nhưng không thấy click quảng cáo nào về website → tự gắn thẻ đang tắt, hoặc trang đích chưa có mã theo dõi, hoặc trang chuyển hướng làm mất mã', cost7 && !s7.ads ? '/connect' : null);
+    const au = getJ('setup.audit', null);
+    if (au?.autoTagging != null) add('autotag', 'Tự động gắn thẻ (auto-tagging)', au.autoTagging ? 'ok' : 'bad', au.autoTagging ? 'Đang bật' : 'Đang TẮT — Google không gắn mã click, không đẩy được chuyển đổi về', au.autoTagging ? null : 'Google Ads → Quản trị → Cài đặt tài khoản → Tự động gắn thẻ → Bật');
+    const ca = db.prepare("SELECT * FROM ads_conv_actions WHERE status = 'ENABLED'").all();
+    if (ca.length) {
+      const prim = ca.filter((c) => c.primary_goal), weak = prim.filter((c) => /PAGE_VIEW|ENGAGEMENT|DEFAULT/.test(c.category || '')), many = prim.filter((c) => c.counting === 'MANY_PER_CLICK' && !/PURCHASE/.test(c.category || ''));
+      add('primary', 'Chuyển đổi chính trong Google Ads', !prim.length ? 'bad' : weak.length || many.length ? 'warn' : 'ok',
+        !prim.length ? 'Chưa có hành động chuyển đổi nào là "Chính" → Google không biết tối ưu theo cái gì'
+          : [`${prim.length} chuyển đổi chính: ${prim.slice(0, 4).map((c) => c.name).join(', ')}`, weak.length ? `⚠ "${weak[0].name}" là xem trang / tương tác — không nên là chuyển đổi chính` : '', many.length ? `⚠ "${many[0].name}" đang đếm "Mọi lần" — khách liên hệ nên đếm "Một lần"` : ''].filter(Boolean).join(' · '),
+        !prim.length || weak.length || many.length ? '/adsplus#diag' : null);
+    } else add('primary', 'Chuyển đổi chính trong Google Ads', api ? 'todo' : 'manual', api ? 'Chưa đọc được danh sách chuyển đổi — bấm "Đồng bộ" ở Ads nâng cao' : 'Tự kiểm tra: Google Ads → Mục tiêu → Chuyển đổi: chỉ "Gửi form / Gọi / Zalo" là Chính, đếm "Một lần"', null);
+    const up = api ? enabled.offlineConversions : settings.get('offlineViaScript') === '1';
+    add('upload', 'Đẩy chuyển đổi (đã lọc click ảo) về Google Ads', up ? 'ok' : 'warn', up ? 'Đang bật' : 'Chưa bật — Google sẽ học cả chuyển đổi ảo / trùng', up ? null : '/settings');
+    const test = getJ('setup.test', null);
+    if (test?.at) {
+      const got = db.prepare('SELECT name, COUNT(*) n FROM conversions WHERE created_at >= ? GROUP BY name').all(test.at);
+      add('test', 'Gửi thử 1 chuyển đổi', got.length ? 'ok' : t - test.at > 30 * 60_000 ? 'bad' : 'wait', got.length ? `Đã nhận: ${got.map((x) => `${x.name} ×${x.n}`).join(', ')}` : t - test.at > 30 * 60_000 ? 'Quá 30 phút chưa nhận — kiểm tra mã theo dõi trên trang có form / nút' : 'Đang chờ… mở website, gửi form hoặc bấm nút gọi / Zalo', null);
+    }
+    const bad = items.filter((x) => x.status === 'bad').length;
+    if (!bad && items.some((x) => x.key === 'test' && x.status === 'ok')) markDone('tracking', true);
+    return { items, bad, warn: items.filter((x) => x.status === 'warn').length, ok: items.filter((x) => x.status === 'ok').length };
+  }
+  function startTest() { const at = now(); setJ('setup.test', { at }); return { at, url: profile().website || '' }; }
+
+  // ---------- 4 + 5. Soát cài đặt + tiện ích ----------
+  async function refreshAudit() {
+    if (!isApi()) throw new Error('Cần kết nối Google Ads API để đọc cài đặt. Tài khoản chạy bằng Script: dùng danh sách tự kiểm tra bên dưới.');
+    const r = await api.fetchCampaignSetup();
+    setJ('setup.audit', { ...r, at: now() });
+    return audit();
+  }
+  const MANUAL = [
+    ['display', 'Chiến dịch Tìm kiếm: TẮT "Mạng hiển thị"', 'Cài đặt chiến dịch → Mạng → bỏ tích "Mạng hiển thị của Google"'],
+    ['partners', 'Người mới: tắt "Đối tác tìm kiếm"', 'Cài đặt chiến dịch → Mạng → bỏ tích "Đối tác tìm kiếm của Google"'],
+    ['presence', 'Vị trí: chỉ "Hiện diện" (người đang ở trong vùng)', 'Cài đặt chiến dịch → Vị trí → Tùy chọn vị trí → "Hiện diện: người ở hoặc thường xuyên ở vị trí đã chọn"'],
+    ['location', 'Chọn đúng tỉnh / thành phục vụ', 'Không để "Tất cả quốc gia và lãnh thổ"'],
+    ['language', 'Ngôn ngữ: Tiếng Việt (+ Tiếng Anh nếu cần)', 'Cài đặt chiến dịch → Ngôn ngữ'],
+    ['schedule', 'Lịch chạy theo giờ có người nghe máy', 'Cài đặt chiến dịch → Lịch quảng cáo'],
+    ['autoapply', 'Tắt "Tự động áp dụng đề xuất"', 'Đề xuất → Tự động áp dụng → bỏ tích tất cả'],
+    ['bidding', 'Giá thầu: mới chạy dùng "Tối đa hoá lượt click" có giới hạn CPC', 'Chưa có ≥15 chuyển đổi/30 ngày thì chưa dùng CPA / ROAS mục tiêu'],
+    ['broad', 'Không dùng từ khóa "Đối sánh rộng" khi chưa có giá thầu thông minh', 'Dùng Cụm từ / Chính xác'],
+  ];
+  function audit() {
+    const au = getJ('setup.audit', null), manual = getJ('setup.manual', {}), C = calc();
+    if (!au) return { mode: isApi() ? 'api' : 'manual', fresh: false, manual: MANUAL.map(([key, label, how]) => ({ key, label, how, done: !!manual[key] })), campaigns: [], issues: [] };
+    const kwBroad = new Map(db.prepare("SELECT campaign_id, COUNT(*) n FROM ads_keywords WHERE match_type = 'BROAD' GROUP BY campaign_id").all().map((x) => [x.campaign_id, x.n]));
+    const conv30 = new Map(db.prepare('SELECT campaign_id, SUM(conversions) c FROM ads_daily WHERE date >= ? GROUP BY campaign_id').all(vnDate(now() - 30 * DAY)).map((x) => [x.campaign_id, x.c]));
+    const issues = [], push = (c, key, level, text, fix, how) => issues.push({ campaign_id: c?.id || '', campaign: c?.name || 'Toàn tài khoản', key, level, text, fix: fix || null, how: how || '' });
+    for (const c of au.campaigns) {
+      const search = c.type === 'SEARCH';
+      if (search && c.display) push(c, 'display', 'bad', 'Chiến dịch Tìm kiếm đang bật Mạng Hiển thị — tiền bị chia sang banner kém chất lượng', 'display');
+      if (search && c.partners) push(c, 'partners', 'warn', 'Đang bật Đối tác tìm kiếm — người mới nên tắt để dễ kiểm soát', 'partners');
+      if (c.geoType === 'PRESENCE_OR_INTEREST') push(c, 'presence', 'bad', 'Vị trí đang là "Hiện diện hoặc quan tâm" — người ở nơi khác chỉ tìm về vùng này cũng thấy quảng cáo', 'presence');
+      if (!c.crit.LOCATION && !c.crit.PROXIMITY) push(c, 'location', 'bad', 'Chưa chọn vùng — quảng cáo hiện ở mọi nơi trên thế giới', null, 'Cài đặt chiến dịch → Vị trí → nhập tỉnh / thành phục vụ');
+      if (!c.crit.LANGUAGE) push(c, 'language', 'warn', 'Chưa chọn ngôn ngữ', null, 'Cài đặt chiến dịch → Ngôn ngữ → Tiếng Việt');
+      if (search && !c.crit.AD_SCHEDULE) push(c, 'schedule', 'info', 'Chưa đặt lịch chạy — nếu ngoài giờ không ai nghe máy thì nên giới hạn giờ', null, 'Cài đặt chiến dịch → Lịch quảng cáo');
+      const conv = conv30.get(c.id) || 0;
+      if (SMART.has(c.bidding) && conv < 15) push(c, 'bidding', 'warn', `Dùng "${BID_LABEL[c.bidding] || c.bidding}" nhưng mới có ${Math.round(conv)} chuyển đổi/30 ngày — Google thiếu dữ liệu, chi phí dễ thất thường`, null, 'Cân nhắc "Tối đa hoá lượt click" có giới hạn CPC tới khi đủ 15–30 chuyển đổi/tháng');
+      if (kwBroad.get(c.id) && !SMART.has(c.bidding)) push(c, 'broad', 'warn', `${kwBroad.get(c.id)} từ khóa Đối sánh rộng nhưng giá thầu không phải thông minh — dễ khớp từ không liên quan`, null, 'Đổi sang Cụm từ / Chính xác');
+      if (search && c.budget && C.tiers[1].daily && c.budget < C.tiers[0].daily) push(c, 'budget', 'warn', `Ngân sách ${r0(c.budget).toLocaleString('vi')} ₫/ngày thấp hơn mức thử nghiệm tối thiểu ${C.tiers[0].daily.toLocaleString('vi')} ₫ — khó có dữ liệu`, null, 'Tăng ngân sách hoặc gộp bớt chiến dịch / nhóm');
+      if (search) {
+        const has = (f) => (c.assets[f] || 0) + (au.accountAssets?.[f] || 0);
+        const miss = [['SITELINK', 4, 'đường liên kết'], ['CALLOUT', 4, 'chú thích'], ['STRUCTURED_SNIPPET', 1, 'đoạn nội dung có cấu trúc'], ['CALL', 1, 'số điện thoại']].filter(([f, n]) => has(f) < n);
+        if (miss.length) push(c, 'assets', 'warn', `Thiếu tiện ích: ${miss.map(([f, n, l]) => `${l} (có ${has(f)}/${n})`).join(', ')}`, 'assets');
+      }
+    }
+    if (au.autoApply?.length) push(null, 'autoapply', 'bad', `Đang bật tự áp dụng ${au.autoApply.length} loại đề xuất của Google (vd tự tăng ngân sách, đổi kiểu khớp) — tắt để không bị đổi tài khoản mà không biết`, null, 'Google Ads → Đề xuất → Tự động áp dụng → bỏ tích');
+    if (au.autoTagging === false) push(null, 'autotag', 'bad', 'Tự động gắn thẻ đang TẮT', null, 'Quản trị → Cài đặt tài khoản → Tự động gắn thẻ');
+    const order = { bad: 0, warn: 1, info: 2 };
+    issues.sort((a, b) => order[a.level] - order[b.level]);
+    if (!issues.some((x) => x.level === 'bad')) markDone('settings', true);
+    return { mode: 'api', fresh: true, at: au.at, warnings: au.warnings || [], campaigns: au.campaigns.map((c) => ({ id: c.id, name: c.name, type: c.type, bidding: BID_LABEL[c.bidding] || c.bidding, budget: c.budget, assets: c.assets })),
+      issues, manual: MANUAL.map(([key, label, how]) => ({ key, label, how, done: !!manual[key] })) };
+  }
+  function tick(key, done) { const m = getJ('setup.manual', {}); if (!MANUAL.some((x) => x[0] === key)) throw new Error('Mục không hợp lệ'); if (done) m[key] = now(); else delete m[key]; setJ('setup.manual', m);
+    if (MANUAL.every(([k]) => m[k])) markDone('settings', true); return audit(); }
+  async function fix(campaignId, kind) {
+    if (!isApi()) throw new Error('Cần Google Ads API để sửa tự động');
+    if (!/^\d+$/.test(String(campaignId))) throw new Error('Chiến dịch không hợp lệ');
+    await api.fixCampaignSetting(campaignId, kind);
+    const au = getJ('setup.audit', null), c = au?.campaigns.find((x) => x.id === String(campaignId));
+    if (c) { if (kind === 'display') c.display = false; if (kind === 'partners') c.partners = false; if (kind === 'presence') c.geoType = 'PRESENCE'; setJ('setup.audit', au); }
+    return { ok: true, message: { display: 'Đã tắt Mạng Hiển thị', partners: 'Đã tắt Đối tác tìm kiếm', presence: 'Đã chuyển sang "Hiện diện"' }[kind], audit: audit() };
+  }
+
+  // Tiện ích: bản nháp từ hồ sơ + link đích sẵn có
+  function assetDraft() {
+    const p = profile(), svc = p.services.map((s) => cap(clean(s, 25)));
+    const urls = [...new Set(db.prepare("SELECT final_url FROM ads_ad_groups WHERE final_url != ''").all().map((x) => x.final_url))];
+    const callouts = fit(['Tư vấn miễn phí', 'Báo giá trong ngày', 'Giá minh bạch', 'Hỗ trợ qua Zalo', 'Đội ngũ kinh nghiệm', 'Đặt lịch nhanh', p.area ? `Phục vụ tại ${clean(p.area, 14)}` : ''], 25, 6);
+    const sitelinks = svc.slice(0, 4).map((s, i) => ({ text: s.slice(0, 25), url: urls[i] || p.website || '', d1: 'Tư vấn miễn phí', d2: 'Báo giá rõ ràng' }));
+    for (const [t] of [['Liên hệ'], ['Bảng giá'], ['Giới thiệu']]) if (sitelinks.length < 4) sitelinks.push({ text: t, url: p.website || '', d1: '', d2: '' });
+    return { callouts, sitelinks, snippet: { header: 'Dịch vụ', values: svc.slice(0, 10).map((s) => s.slice(0, 25)) }, phone: p.phone };
+  }
+  async function pushAssets(b = {}) {
+    if (!isApi()) throw new Error('Cần Google Ads API. Tài khoản chạy Script: thêm tay trong Google Ads → Quảng cáo → Thành phần.');
+    const camps = (Array.isArray(b.campaigns) ? b.campaigns : []).map(String).filter((x) => /^\d+$/.test(x));
+    if (!camps.length) throw new Error('Chọn ít nhất 1 chiến dịch');
+    const a = { callouts: fit(b.callouts || [], 25, 10), sitelinks: (b.sitelinks || []).filter((s) => s && clean(s.text) && /^https?:\/\//.test(s.url || '')).slice(0, 8).map((s) => ({ text: clean(s.text, 25), url: clean(s.url, 1000), d1: clean(s.d1, 35), d2: clean(s.d2, 35) })),
+      snippet: b.snippet?.values?.length ? { header: clean(b.snippet.header, 30) || 'Dịch vụ', values: fit(b.snippet.values, 25, 10) } : null, phone: b.phone ? String(b.phone).replace(/[^\d+]/g, '') : '' };
+    const issues = policyCheck([...a.callouts.map((text) => ({ text, kind: 'callout' })), ...a.sitelinks.map((s) => ({ text: s.text, kind: 'sitelink' }))]).filter((x) => x.level === 'bad');
+    if (issues.length) throw new Error(`Có ${issues.length} lỗi chính sách: "${issues[0].text}" — ${issues[0].msg}`);
+    if (new Set(a.sitelinks.map((s) => s.url)).size < a.sitelinks.length) throw new Error('Mỗi đường liên kết phải trỏ tới 1 trang khác nhau (Google từ chối link trùng)');
+    const r = await api.addCampaignAssets(camps, a);
+    markDone('assets', true);
+    return { ...r, message: `Đã thêm ${r.added} tiện ích cho ${camps.length} chiến dịch${r.snippet?.startsWith('lỗi') ? ' (đoạn nội dung có cấu trúc chưa thêm được: ' + r.snippet.slice(5) + ')' : ''}` };
+  }
+
+  // ---------- 3. Dựng chiến dịch ----------
+  async function structure({ useIdeas = true } = {}) {
+    const p = profile();
+    if (!p.services.length) throw new Error('Nhập ít nhất 1 dịch vụ / sản phẩm ở phần Hồ sơ');
+    let ideas = [], ideaNote = '';
+    if (useIdeas && isApi()) { try { ideas = await api.fetchKeywordIdeas({ keywords: p.services.slice(0, 10), url: p.website || '' }); } catch (e) { ideaNote = 'Không lấy được số lượt tìm từ Keyword Planner: ' + e.message; } }
+    else if (!isApi()) ideaNote = 'Tài khoản chạy Script: chưa có số lượt tìm (Keyword Planner cần Google Ads API) — vẫn dựng được cấu trúc.';
+    const s = buildStructure(p, ideas), C = calc(p);
+    return { name: `Tìm kiếm – ${INDUSTRIES[p.industry] || 'Dịch vụ'} – ${p.area || 'Việt Nam'}`, budget: C.tiers[1].daily, maxCpc: C.maxCpc, area: p.area, ...s, ideaNote, api: isApi(),
+      issues: policyCheck(s.groups.flatMap((gp) => [...gp.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...gp.ad.descriptions.map((text) => ({ text, kind: 'description' }))])) };
+  }
+  function sanitizePlan(b = {}) {
+    const groups = (b.groups || []).slice(0, 20).map((gp) => ({ name: clean(gp.name, 80), final_url: clean(gp.final_url, 1000),
+      keywords: (gp.keywords || []).filter((k) => k && k.on !== false && clean(k.text)).slice(0, 50).map((k) => ({ text: clean(k.text, 80).toLowerCase(), match: ['EXACT', 'PHRASE', 'BROAD'].includes(k.match) ? k.match : 'PHRASE' })),
+      ad: gp.ad ? { headlines: fit(gp.ad.headlines || [], LIMITS.headline, 15), descriptions: fit(gp.ad.descriptions || [], LIMITS.description, 4), path1: slug(gp.ad.path1 || ''), path2: slug(gp.ad.path2 || '') } : null }))
+      .filter((gp) => gp.name && gp.keywords.length);
+    if (!groups.length) throw new Error('Chưa có nhóm quảng cáo nào có từ khóa');
+    for (const gp of groups) {
+      if (!/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(gp.final_url)) throw new Error(`Nhóm "${gp.name}": thiếu link trang đích (https://…)`);
+      if (gp.ad && (gp.ad.headlines.length < LIMITS.minH || gp.ad.descriptions.length < LIMITS.minD)) throw new Error(`Nhóm "${gp.name}": cần ít nhất ${LIMITS.minH} tiêu đề và ${LIMITS.minD} mô tả hợp lệ`);
+    }
+    const budget = Math.max(10000, Math.min(1e9, num(b.budget, 0)));
+    const bad = policyCheck(groups.flatMap((gp) => gp.ad ? [...gp.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...gp.ad.descriptions.map((text) => ({ text, kind: 'description' }))] : [])).filter((x) => x.level === 'bad');
+    if (bad.length) throw new Error(`Có ${bad.length} lỗi chính sách: "${bad[0].text}" — ${bad[0].msg}`);
+    return { name: clean(b.name, 120) || 'Tìm kiếm – Ads Guard', budget, maxCpc: Math.max(0, num(b.maxCpc, 0)), negatives: [...new Set((b.negatives || []).map((w) => clean(w, 80).toLowerCase()).filter(Boolean))].slice(0, 200),
+      groups, area: clean(b.area, 120) };
+  }
+  async function createCampaign(b) {
+    if (!isApi()) throw new Error('Cần Google Ads API để tạo chiến dịch. Tài khoản chạy Script: bấm "Tải file Google Ads Editor".');
+    const plan = sanitizePlan(b);
+    let geo = [], geoNote = '';
+    const names = plan.area.split(/[,;]/).map((s) => clean(s, 60)).filter(Boolean);
+    if (names.length) { try { const sg = await api.suggestGeo(names); geo = [...new Set(sg.map((x) => x.rn))].slice(0, 20); geoNote = sg.map((x) => x.name).join(', '); } catch (e) { geoNote = 'không tìm được vùng (' + e.message + ') → để Việt Nam'; } }
+    const r = await api.createSearchCampaign({ ...plan, geo });
+    markDone('negatives', plan.negatives.length > 0);
+    if (!profile().start) saveProfile({ start: vnDate(now()) });
+    return { ...r, message: `Đã tạo chiến dịch "${plan.name}" ở trạng thái TẠM DỪNG: ${plan.groups.length} nhóm, ${plan.groups.reduce((a, x) => a + x.keywords.length, 0)} từ khóa, ${plan.negatives.length} từ phủ định, vùng: ${geoNote || 'Việt Nam'}. Xem lại trong Google Ads rồi bật.` };
+  }
+  function csv(b) { const plan = sanitizePlan(b); return editorCsv({ ...plan, areaNames: plan.area.split(/[,;]/).map((s) => clean(s, 60)).filter(Boolean) }); }
+
+  // ---------- 7. Giai đoạn học + 8. Lộ trình giá thầu ----------
+  function campaignStats() {
+    const rows = db.prepare(`SELECT campaign_id id, MAX(campaign_name) name, MIN(date) first, SUM(CASE WHEN date >= ? THEN conversions END) conv30, SUM(CASE WHEN date >= ? THEN cost END) cost30,
+      SUM(CASE WHEN date >= ? THEN conversions END) conv7, SUM(CASE WHEN date >= ? THEN cost END) cost7, SUM(CASE WHEN date >= ? AND date < ? THEN conversions END) convP, SUM(CASE WHEN date >= ? AND date < ? THEN cost END) costP
+      FROM ads_daily WHERE date >= ? GROUP BY campaign_id HAVING SUM(cost) > 0`).all(vnDate(now() - 30 * DAY), vnDate(now() - 30 * DAY), vnDate(now() - 7 * DAY), vnDate(now() - 7 * DAY),
+      vnDate(now() - 14 * DAY), vnDate(now() - 7 * DAY), vnDate(now() - 14 * DAY), vnDate(now() - 7 * DAY), vnDate(now() - 120 * DAY));
+    const au = getJ('setup.audit', null), meta = new Map((au?.campaigns || []).map((c) => [c.id, c]));
+    return rows.map((r) => ({ ...r, conv30: r.conv30 || 0, cost30: r.cost30 || 0, conv7: r.conv7 || 0, cost7: r.cost7 || 0, convP: r.convP || 0, costP: r.costP || 0, meta: meta.get(r.id) || null }));
+  }
+  function learning() {
+    const t = now(), out = [];
+    const chg = db.prepare("SELECT campaign_id, COUNT(*) n, SUM(type = 'CAMPAIGN_BUDGET') budget, MAX(at) last FROM ads_changes WHERE at >= ? AND campaign_id != '' GROUP BY campaign_id");
+    let changes = new Map(); try { changes = new Map(chg.all(t - 7 * DAY).map((x) => [x.campaign_id, x])); } catch { /* chưa có bảng thay đổi */ }
+    const bud = new Map(db.prepare('SELECT campaign_id, MIN(budget) lo, MAX(budget) hi FROM ads_daily WHERE date >= ? AND budget > 0 GROUP BY campaign_id').all(vnDate(t - 7 * DAY)).map((x) => [x.campaign_id, x]));
+    for (const c of campaignStats()) {
+      const start = c.meta?.start || c.first, age = Math.floor((t - Date.parse(start + 'T00:00:00+07:00')) / DAY), st = c.meta?.learning || '';
+      const ch = changes.get(c.id), b = bud.get(c.id), bj = b && b.lo ? (b.hi - b.lo) / b.lo : 0;
+      const learningNow = /^LEARNING/.test(st) || (!st && age < 14);
+      const warn = [];
+      if (ch && ch.n >= 5) warn.push(`${ch.n} lần sửa trong 7 ngày — mỗi lần sửa lớn Google có thể phải học lại`);
+      if (bj > 0.2) warn.push(`Ngân sách thay đổi ${Math.round(bj * 100)}% trong 7 ngày — nên thay đổi mỗi lần ≤ 20%, cách nhau vài ngày`);
+      const until = learningNow ? vnDate(Date.parse(start + 'T00:00:00+07:00') + 14 * DAY) : null;
+      out.push({ id: c.id, name: c.name, age, start, status: st, statusLabel: LEARNING[st] || (learningNow ? 'Mới chạy (< 14 ngày) — coi như đang học' : st ? st : 'Đã chạy ổn định'),
+        learning: learningNow, until: until && until > vnDate(t) ? until : null, changes7: ch?.n || 0, warn,
+        advice: learningNow ? `Chưa nên đổi giá thầu, ngân sách lớn, hay thêm / xoá nhiều từ khóa${until && until > vnDate(t) ? ` tới ${until.split('-').reverse().join('/')}` : ''}. Chỉ nên: thêm từ phủ định, sửa lỗi link / quảng cáo bị từ chối.`
+          : /^LIMITED_BY_BUDGET/.test(st) ? 'Bị giới hạn ngân sách: nếu CPA đang tốt thì tăng ≤ 20% mỗi lần.' : warn.length ? 'Giảm tần suất sửa để chiến dịch ổn định.' : 'Có thể tối ưu bình thường.' });
+    }
+    if (out.length && out.every((x) => !x.learning)) markDone('learn14', true);
+    return { items: out.sort((a, b) => (b.learning - a.learning) || b.warn.length - a.warn.length) };
+  }
+  function bidding() {
+    const C = calc(), items = [];
+    for (const c of campaignStats()) {
+      if (c.meta?.type && !['SEARCH', 'DISPLAY'].includes(c.meta.type)) continue; // PMax / Video… không có bước "lượt click"
+      const bs = c.meta ? (Object.keys(BID_LABEL).find((k) => BID_LABEL[k] === c.meta.bidding) || c.meta.bidding) : '';
+      const cpa30 = c.conv30 ? c.cost30 / c.conv30 : null, cpa7 = c.conv7 ? c.cost7 / c.conv7 : null, cpaP = c.convP ? c.costP / c.convP : null;
+      const stable = cpa7 && cpaP ? Math.abs(cpa7 - cpaP) / cpaP <= 0.3 : false;
+      let step, next, cond, ready = false, level = 'info';
+      if (!bs || ['MANUAL_CPC', 'TARGET_SPEND', 'ENHANCED_CPC'].includes(bs)) {
+        step = 1; next = 'Tối đa hoá chuyển đổi'; cond = `${bs ? '' : 'Nếu đang dùng Tối đa hoá lượt click / CPC thủ công: '}cần ≥ 15 chuyển đổi thật / 30 ngày và đo lường đúng (đang có ${Math.round(c.conv30)})`; ready = c.conv30 >= 15;
+      } else if (bs === 'MAXIMIZE_CONVERSIONS') {
+        step = 2; next = `CPA mục tiêu ≈ ${cpa30 ? round1k(cpa30 * 1.1).toLocaleString('vi') : '…'} ₫`; cond = `Cần ≥ 30 chuyển đổi / 30 ngày (đang có ${Math.round(c.conv30)}) và CPA 2 tuần gần nhất chênh nhau ≤ 30% (${stable ? 'đạt' : 'chưa'})`;
+        ready = c.conv30 >= 30 && stable;
+        if (c.conv30 < 10) { level = 'warn'; cond += '. ⚠ Quá ít chuyển đổi cho giá thầu thông minh — cân nhắc quay về Tối đa hoá lượt click.'; }
+      } else if (bs === 'TARGET_CPA') {
+        step = 3; next = 'Giữ CPA mục tiêu, chỉnh ≤ 15% mỗi lần'; cond = C.maxCpa && cpa30 ? `CPA 30 ngày ${r0(cpa30).toLocaleString('vi')} ₫ so với CPA tối đa chịu được ${C.maxCpa.toLocaleString('vi')} ₫` : 'Theo dõi CPA thật';
+        ready = !!(C.maxCpa && cpa30 && cpa30 < C.targetCpa); if (C.maxCpa && cpa30 > C.maxCpa) { level = 'warn'; next = 'Hạ CPA mục tiêu 10–15% hoặc sửa trang đích'; }
+        else if (ready) next = 'CPA tốt — có thể tăng ngân sách 15–20%';
+      } else { step = 3; next = 'Theo dõi'; cond = BID_LABEL[bs] || bs; }
+      items.push({ id: c.id, name: c.name, current: BID_LABEL[bs] || (bs || 'Chưa rõ (cần Google Ads API)'), step, next, cond, ready, level, conv30: Math.round(c.conv30 * 10) / 10, cpa30: cpa30 && r0(cpa30),
+        how: step === 1 ? 'Cài đặt chiến dịch → Giá thầu → Tối đa hoá lượt chuyển đổi (không đặt CPA mục tiêu ở bước này)' : step === 2 ? 'Cài đặt chiến dịch → Giá thầu → tích "Đặt CPA mục tiêu" → nhập con số trên' : '' });
+    }
+    if (items.length && items.every((x) => x.step >= 2)) markDone('bid21', true);
+    return { steps: ['Tối đa hoá lượt click (có giới hạn CPC) — thu thập dữ liệu', 'Tối đa hoá chuyển đổi — khi ≥ 15 chuyển đổi/tháng', 'CPA mục tiêu — khi ≥ 30 chuyển đổi/tháng và CPA ổn định'], items };
+  }
+
+  // ---------- 9. Lịch 30 ngày ----------
+  function markDone(key, ok) { if (!ok) return; const d = getJ('setup.done', {}); if (!d[key]) { d[key] = now(); setJ('setup.done', d); } }
+  function startDate() {
+    const p = profile(); if (p.start) return p.start;
+    return db.prepare('SELECT MIN(date) d FROM ads_daily WHERE cost > 0').get().d || '';
+  }
+  function plan() {
+    const st = startDate(), done = getJ('setup.done', {}), today = vnDate(now());
+    const day = st ? Math.floor((Date.parse(today + 'T00:00:00Z') - Date.parse(st + 'T00:00:00Z')) / DAY) : 0;
+    const items = PLAN.map((x) => {
+      const due = st ? vnDate(Date.parse(st + 'T00:00:00+07:00') + x.day * DAY + 3600_000) : '';
+      return { ...x, due, done: !!done[x.key], doneAt: done[x.key] || null, state: done[x.key] ? 'done' : !st ? 'todo' : x.day < day ? 'late' : x.day === day ? 'today' : 'later' };
+    });
+    return { start: st, day, items, doneCount: items.filter((x) => x.done).length, total: items.length, remind: settings.get('setup.remind') !== '0' };
+  }
+  function setDone(key, d) { if (!PLAN.some((x) => x.key === key)) throw new Error('Việc không hợp lệ'); const m = getJ('setup.done', {}); if (d) m[key] = now(); else delete m[key]; setJ('setup.done', m); return plan(); }
+  // Nhắc việc mỗi sáng 9 giờ qua Telegram (1 lần/ngày), chỉ trong 35 ngày đầu
+  async function remind({ force = false } = {}) {
+    if (!telegram?.enabled?.()) return { ok: false, message: 'Chưa kết nối Telegram' };
+    const P = plan(), vn = new Date(now() + 7 * 3600_000);
+    if (!force && (!P.remind || !P.start || P.day > 35 || vn.getUTCHours() < 9)) return { ok: false };
+    const key = `setup|${vnDate(now())}`;
+    if (!force && db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key)) return { ok: false };
+    const due = P.items.filter((x) => x.state === 'today' || x.state === 'late');
+    if (!due.length) return { ok: false, message: 'Hôm nay không có việc' };
+    const url = dashUrl() ? dashUrl() + '/setup#plan' : '';
+    await telegram.send(`🧭 <b>Ngày ${P.day + 1} chạy quảng cáo — việc cần làm</b>\n${due.map((x) => `${x.state === 'late' ? '⏰' : '•'} ${x.title}\n   <i>${x.why}</i>`).join('\n')}${url ? `\n\n👉 ${url}` : ''}`);
+    db.prepare('INSERT OR REPLACE INTO alerts_sent (key, at) VALUES (?, ?)').run(key, now());
+    return { ok: true, message: 'Đã gửi nhắc việc qua Telegram' };
+  }
+
+  function overview() {
+    const P = plan(), T = tracking(), C = calc();
+    return { profile: profile(), calc: C, tracking: { bad: T.bad, warn: T.warn, ok: T.ok }, plan: { day: P.day, start: P.start, done: P.doneCount, total: P.total, today: P.items.filter((x) => x.state === 'today' || x.state === 'late').map((x) => x.title) },
+      api: isApi(), industries: INDUSTRIES, defaults: IND_DEF };
+  }
+  function restart() { saveProfile({ start: vnDate(now()) }); const d = getJ('setup.done', {}); const keep = {}; for (const k of ['profile', 'tracking', 'settings']) if (d[k]) keep[k] = d[k]; setJ('setup.done', keep); return plan(); }
+  function setRemind(on) { settings.set({ 'setup.remind': on ? '1' : '0' }); return plan(); }
+
+  return { profile, saveProfile, calc, tracking, startTest, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck };
+}

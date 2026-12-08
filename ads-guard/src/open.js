@@ -156,7 +156,7 @@ MMS Ads Guard
 `;
 }
 
-export function makeOpen({ db, settings, whyCpa, convList }) {
+export function makeOpen({ db, settings, whyCpa, convList, setup }) {
   const key = () => settings.get('openKey') || '';
   const ensureKey = () => { let k = key(); if (!k) { k = crypto.randomBytes(18).toString('base64url'); settings.set({ openKey: k }); } return k; };
   const rotateKey = () => { settings.set({ openKey: crypto.randomBytes(18).toString('base64url') }); return key(); };
@@ -296,6 +296,18 @@ export function makeOpen({ db, settings, whyCpa, convList }) {
           keyword: safeTerm(r.keyword) ? r.keyword : '', match: r.match, device: r.device, page: pathOnly(r.page), landing: pathOnly(r.landing), ip: maskIp(r.ip), fraud_score: r.fraud,
           suspicious: r.suspicious, same_ip_count: r.repeat_ip, upload: r.upload, upload_note: r.upload_error || '',
           lead: r.lead, duplicate: r.dup ? { kind: r.dup.kind, of: r.dup.of ?? null, label: r.dup.label, pushed: r.dup.pushed } : null })) };
+      } },
+    { name: 'setup_status', description: 'Trợ lý dựng chiến dịch cho người mới: CPA tối đa chịu được, ngân sách gợi ý (thử nghiệm / đủ để Google học / tăng tốc), kiểm tra đo lường, chiến dịch đang trong giai đoạn học (có nên sửa không), lộ trình nâng cấp giá thầu và việc cần làm hôm nay trong lịch 30 ngày.',
+      input: {},
+      run() {
+        if (!setup) return { error: 'Chưa bật trợ lý dựng chiến dịch' };
+        const C = setup.calc(), T = setup.tracking(), P = setup.plan();
+        return { max_cpa: C.maxCpa, target_cpa: C.targetCpa, expected_cost_per_lead: C.cpl, assumptions: { cpc: C.cpc, click_to_lead: C.cvr, close_rate: C.close, source: C.src }, verdict: C.verdict,
+          budgets: C.tiers.map((t) => ({ tier: t.label, daily: t.daily, monthly: t.monthly, leads_per_month: t.leads, orders_per_month: t.orders })),
+          tracking: T.items.map((x) => ({ check: x.label, status: x.status, detail: x.detail })),
+          learning: setup.learning().items.map((x) => ({ campaign: x.name, days_running: x.age, learning: x.learning, status: x.statusLabel, changes_7d: x.changes7, warnings: x.warn, advice: x.advice })),
+          bidding: setup.bidding().items.map((x) => ({ campaign: x.name, current: x.current, next: x.next, ready: x.ready, condition: x.cond })),
+          plan: { start: P.start, day: P.day + 1, done: P.doneCount, total: P.total, due: P.items.filter((x) => x.state === 'today' || x.state === 'late').map((x) => ({ task: x.title, why: x.why, late: x.state === 'late' })) } };
       } },
     { name: 'pending_actions', description: 'Việc đang chờ Sếp duyệt: đề xuất quy tắc tự động và số IP chờ chặn.',
       input: {},

@@ -209,3 +209,9 @@ body.ag-app > header { top: 0; }
 @media (prefers-reduced-motion: reduce) { .ag-side { transition: none; } }
 @media print { .ag-side, .ag-bottom, .ag-sub, .ag-mtop, .ag-note { display: none !important; } body.ag-app { padding: 0 !important; } }
 #toast { z-index: 90 !important; }
+
+/* Giải thích thuật ngữ (nav.js) */
+.ag-gl { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 4px; border-radius: 50%; border: 1px solid currentColor; font-size: 10px; font-weight: 700; line-height: 1; opacity: .55; cursor: help; vertical-align: middle; user-select: none; text-transform: none; letter-spacing: 0; }
+.ag-gl:hover, .ag-gl:focus { opacity: 1; outline: none; }
+.ag-gltip { position: fixed; z-index: 95; display: none; background: #1b1f24; color: #fff; font-size: 13px; line-height: 1.45; font-weight: 400; padding: 9px 12px; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.25); text-align: left; white-space: normal; }
+@media (pointer: coarse) { .ag-gl { width: 18px; height: 18px; font-size: 11px; } }

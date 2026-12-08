@@ -16,6 +16,7 @@
     rocket: 'M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M9 15l-3-3c1-3 3.5-7 9-8 1.5 0 3 0 4 1 1 1 1 2.5 1 4-1 5.5-5 8-8 9zM15 9.5a1 1 0 1 0 0-.01',
     shield: 'M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3zM9 12l2 2 4-4',
     lead: 'M4 5h16v11H8l-4 4V5zM8 9h8M8 12h5',
+    wand: 'M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M3 21l9-9M12.2 6.2 11 5',
     list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
     funnel: 'M3 5h18l-7 8v6l-4 2v-8L3 5z',
     gauge: 'M4 19a9 9 0 1 1 16 0M12 14l4-5M12 15a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
@@ -42,7 +43,7 @@
   // ---------- Sơ đồ trang ----------
   var GROUPS = [
     { k: 'home', t: 'Tổng quan', i: 'home', items: [['/', 'Tổng quan', 'home']] },
-    { k: 'ads', t: 'Quảng cáo', i: 'ads', items: [['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/protect', 'Chống click ảo', 'shield']] },
+    { k: 'ads', t: 'Quảng cáo', i: 'ads', items: [['/setup', 'Dựng chiến dịch', 'wand'], ['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/protect', 'Chống click ảo', 'shield']] },
     { k: 'cus', t: 'Khách hàng', i: 'users', items: [['/leads', 'Khách hàng (lead)', 'lead'], ['/conversions', 'Danh sách chuyển đổi', 'list'], ['/convert', 'Chuyển đổi website', 'funnel']] },
     { k: 'rep', t: 'Báo cáo', i: 'chart', items: [['/kpi', 'Chỉ số', 'gauge'], ['/growth', 'Cơ hội', 'bulb'], ['/business', 'Kinh doanh', 'wallet']] }
   ];
@@ -308,17 +309,62 @@
     var ths = t.tHead ? t.tHead.rows[0] && t.tHead.rows[0].cells : null;
     if (!ths || ths.length < 4) return;
     t.classList.add('ag-stack');
-    var labels = []; for (var i = 0; i < ths.length; i++) { var sp = ths[i].colSpan || 1, tx = ths[i].textContent.trim(); while (sp--) labels.push(tx); }
+    var labels = []; for (var i = 0; i < ths.length; i++) { var sp = ths[i].colSpan || 1, tx = ths[i].textContent.replace(/\?$/, '').trim(); while (sp--) labels.push(tx); }
     for (var b = 0; b < t.tBodies.length; b++) for (var r = 0; r < t.tBodies[b].rows.length; r++) {
       var cells = t.tBodies[b].rows[r].cells;
       for (var c = 0, col = 0; c < cells.length; c++) { if (!cells[c].hasAttribute('data-label')) cells[c].setAttribute('data-label', labels[col] || ''); wrap(cells[c]); col += cells[c].colSpan || 1; }
     }
   }
   var stackQ = null;
-  function stackAll() { stackQ = null; doc.querySelectorAll('table').forEach(stack); }
+  // ---------- Giải thích thuật ngữ ngay tại chỗ (di chuột / chạm vào dấu ?) ----------
+  var GL = [
+    ['CPA', /\bCPA\b/, 'Chi phí cho mỗi chuyển đổi (mỗi khách liên hệ / mỗi đơn) = tiền quảng cáo ÷ số chuyển đổi. Càng thấp càng tốt — so với CPA tối đa chịu được = lợi nhuận mỗi đơn × tỉ lệ chốt.'],
+    ['CPC', /\bCPC\b|giá (mỗi )?click/i, 'Giá trung bình phải trả cho 1 lần bấm vào quảng cáo. Ngành cạnh tranh (nha khoa, tài chính) thường 8.000–20.000 ₫; bán lẻ 2.000–5.000 ₫.'],
+    ['CTR', /\bCTR\b|tỷ lệ click|tỉ lệ click/i, 'Tỉ lệ người thấy quảng cáo rồi bấm vào. Quảng cáo tìm kiếm tốt thường ≥ 5%; dưới 2% là tiêu đề chưa hấp dẫn hoặc từ khóa chưa đúng.'],
+    ['CVR', /\bCVR\b|tỉ lệ (ra khách|chuyển đổi)|tỷ lệ chuyển đổi/i, 'Tỉ lệ click thành khách liên hệ / đơn hàng. Trang dịch vụ tốt thường 5–10%; dưới 2% nên xem lại trang đích (tốc độ, form, nút gọi).'],
+    ['CPL', /\bCPL\b|chi phí (mỗi|\/) ?(khách|lead)/i, 'Chi phí cho mỗi khách tiềm năng (lead) = tiền quảng cáo ÷ số lead thật.'],
+    ['ROAS', /\bROAS\b/, 'Doanh thu ÷ tiền quảng cáo. ROAS 4 = mỗi 1 đồng quảng cáo mang về 4 đồng doanh thu. Hoà vốn khi ROAS = 1 ÷ tỉ lệ lãi gộp.'],
+    ['QS', /\bQS\b|điểm chất lượng/i, 'Điểm chất lượng (1–10) Google chấm cho từ khóa: tỉ lệ click dự kiến, mức liên quan của quảng cáo, trải nghiệm trang đích. Điểm ≥ 7 thì giá click rẻ hơn; ≤ 4 là đắt.'],
+    ['IS', /tỷ lệ hiển thị|tỉ lệ hiển thị|impression share/i, 'Phần trăm số lần quảng cáo được hiện trên tổng số lần có thể hiện. Mất do ngân sách → thiếu tiền; mất do thứ hạng → giá thầu hoặc điểm chất lượng thấp.'],
+    ['MATCH', /kiểu khớp|đối sánh/i, 'Cách Google so từ khóa với cụm khách gõ. Chính xác [ ]: đúng nghĩa; Cụm từ " ": chứa ý đó; Rộng: liên quan rộng — chỉ nên dùng với giá thầu thông minh và nhiều dữ liệu.'],
+    ['GCLID', /\bgclid\b|mã click/i, 'Mã Google gắn vào đường link khi khách bấm quảng cáo (cần bật Tự động gắn thẻ). Nhờ mã này Ads Guard mới đẩy được chuyển đổi đúng click về Google Ads.'],
+    ['LEARN', /giai đoạn học|đang học/i, 'Khoảng 1–2 tuần sau khi tạo hoặc sửa lớn chiến dịch, Google thử nghiệm để tìm khách phù hợp. Trong thời gian này chi phí dao động — hạn chế sửa.'],
+    ['NEG', /phủ định/i, 'Từ khóa phủ định: cụm từ mà nếu khách gõ có chứa thì KHÔNG hiện quảng cáo (vd "tuyển dụng", "miễn phí") — chặn click không phải khách mua.'],
+    ['CONV', /^chuyển đổi$|chuyển đổi chính/i, 'Chuyển đổi = hành động có giá trị của khách (gửi form, bấm gọi, nhắn Zalo, mua hàng). Chuyển đổi "chính" là cái Google dùng để tối ưu giá thầu — chỉ nên là khách liên hệ thật.'],
+    ['FRAUD', /click ảo/i, 'Click không phải khách thật: đối thủ bấm, bot, công cụ tự động. Ads Guard chấm điểm từng lượt và chặn IP đáng ngờ.'],
+  ];
+  var glTip = null;
+  function glShow(el) {
+    if (!glTip) { glTip = doc.createElement('div'); glTip.className = 'ag-gltip'; glTip.setAttribute('role', 'tooltip'); doc.body.appendChild(glTip); }
+    var it = GL.filter(function (g) { return g[0] === el.getAttribute('data-gl'); })[0]; if (!it) return;
+    glTip.textContent = it[2]; glTip.style.display = 'block';
+    var r = el.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 24);
+    glTip.style.width = w + 'px'; glTip.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + 'px';
+    var top = r.bottom + 8; glTip.style.top = top + 'px';
+    if (top + glTip.offsetHeight > window.innerHeight - 70) glTip.style.top = Math.max(8, r.top - glTip.offsetHeight - 8) + 'px';
+  }
+  function glHide() { if (glTip) glTip.style.display = 'none'; }
+  function gloss() {
+    var els = doc.querySelectorAll('th, .kpi .l, .kpi .label, .label, dt, h2, h3, .ag-glossable');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i]; if (el.querySelector('.ag-gl') || el.closest('.ag-side, .ag-bottom, nav, #toast')) continue;
+      var tx = (el.textContent || '').trim(); if (!tx || tx.length > 70) continue;
+      for (var j = 0; j < GL.length; j++) if (GL[j][1].test(tx)) {
+        var q = doc.createElement('span'); q.className = 'ag-gl'; q.setAttribute('data-gl', GL[j][0]); q.setAttribute('tabindex', '0'); q.setAttribute('aria-label', 'Giải thích'); q.textContent = '?';
+        el.appendChild(q); break;
+      }
+    }
+  }
+  doc.addEventListener('mouseover', function (e) { var q = e.target.closest && e.target.closest('.ag-gl'); if (q) glShow(q); });
+  doc.addEventListener('mouseout', function (e) { if (e.target.closest && e.target.closest('.ag-gl')) glHide(); });
+  doc.addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('ag-gl')) glShow(e.target); });
+  doc.addEventListener('focusout', function (e) { if (e.target.classList && e.target.classList.contains('ag-gl')) glHide(); });
+  doc.addEventListener('click', function (e) { var q = e.target.closest && e.target.closest('.ag-gl'); if (q) { e.preventDefault(); e.stopPropagation(); glShow(q); } else glHide(); }, true);
+  window.addEventListener('scroll', glHide, { passive: true });
+  function stackAll() { stackQ = null; doc.querySelectorAll('table').forEach(stack); try { gloss(); } catch (e) { /* bỏ qua */ } }
   function queueStack() { if (!stackQ) stackQ = setTimeout(stackAll, 60); }
   new MutationObserver(function (ms) {
-    for (var i = 0; i < ms.length; i++) { var t = ms[i].target; if (t.nodeType === 1 && (t.tagName === 'TBODY' || t.tagName === 'TABLE' || t.querySelector('table'))) { queueStack(); return; } }
+    for (var i = 0; i < ms.length; i++) { var t = ms[i].target; if (t.nodeType === 1 && !(t.classList && (t.classList.contains('ag-gltip') || t.classList.contains('ag-gl')))) { queueStack(); return; } }
   }).observe(doc.body, { childList: true, subtree: true });
   queueStack();
 
@@ -326,6 +372,7 @@
   var TABS = {
     '/': [['flagsCard', 'IP nghi click ảo chờ duyệt', 'click ảo chặn ip'], ['ipbCard', 'IP đang chặn trên Google Ads', 'bỏ chặn ip 500'], ['wasteCard', 'Từ khóa lãng phí tiền', 'phủ định từ khóa rác cụm từ tìm kiếm negative'], ['healthCard', 'Sức khỏe website & tracking', 'web sập gclid đối chiếu']],
     '/optimize': [['quy-tac', 'Quy tắc tự động', 'đề xuất duyệt rule'], ['ngan-sach', 'Ngân sách', 'dự báo cuối tháng chi tiêu'], ['suc-khoe', 'Sức khỏe quảng cáo', 'từ chối link lỗi disapproved'], ['bien-dong', 'Bất thường & thay đổi', 'cảnh báo'], ['mau-qc', 'AI viết quảng cáo', 'tiêu đề rsa'], ['doi-thu', 'Đối thủ', 'auction insights'], ['ai', 'Trợ lý AI', 'phân tích tuần']],
+    '/setup': [['budget', 'Tính ngân sách & CPA tối đa', 'người mới hồ sơ'], ['tracking', 'Kiểm tra đo lường', 'gửi thử chuyển đổi'], ['build', 'Dựng từ khóa & chiến dịch', 'cấu trúc nhóm phủ định ban đầu'], ['assets', 'Tiện ích quảng cáo', 'chú thích sitelink'], ['audit', 'Soát cài đặt chiến dịch', 'mạng hiển thị hiện diện'], ['learning', 'Giai đoạn học & lộ trình giá thầu', 'learning'], ['plan', 'Lịch 30 ngày đầu', 'việc cần làm'], ['policy', 'Soát chính sách quảng cáo', 'bị từ chối']],
     '/adsplus': [['qs', 'Điểm chất lượng', 'quality score qs'], ['assets', 'Tiêu đề & mô tả', 'asset'], ['neg', 'Phủ định chung', 'danh sách phủ định'], ['ideas', 'Gợi ý từ khóa', 'keyword planner'], ['diag', 'Chẩn đoán chuyển đổi', 'theo dõi từ khóa'], ['recs', 'Gợi ý của Google', 'recommendation'], ['exp', 'Thử nghiệm chiến dịch', 'a/b experiment'], ['data', 'Khớp khách hàng', 'customer match ecl']],
     '/convert': [['sale', 'Sale & gọi khách', 'chia lead'], ['gia-tri', 'Giá trị chuyển đổi', ''], ['pheu', 'Phễu & form', 'bỏ dở form'], ['ban-do', 'Bản đồ click', 'heatmap'], ['trang-dich', 'Trang đích AI', 'landing page'], ['ab', 'A/B & tiêu đề', 'thử nghiệm'], ['nut', 'Nút liên hệ', 'zalo gọi'], ['goi', 'Theo dõi cuộc gọi', ''], ['remarketing', 'Remarketing', 'tiếp thị lại'], ['doanh-thu', 'Nhập doanh thu', 'đơn chốt']],
     '/growth': [['co-hoi', 'Cơ hội tuần này', ''], ['pheu', 'Phễu & thiết bị', ''], ['seo', 'Quảng cáo × SEO', 'search console'], ['trang-dich', 'Trang đích', ''], ['do-luong', 'Đo lường chuyển đổi', ''], ['hanh-trinh', 'Hành trình khách', 'điểm chạm'], ['da-kenh', 'Đa kênh', 'facebook zalo tiktok'], ['chat-luong', 'Chất lượng lead', '']],
