@@ -35,7 +35,16 @@ import { makeSaas } from './saas.js';
 import { maskEmail } from './revenue.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const file = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
+const readPublic = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
+// Gắn số phiên bản (theo nội dung) vào /range.js, /cro5/*.js trong trang HTML: Cloudflare / Safari giữ file .js tới 4 giờ,
+// sửa xong đường dẫn đổi → trình duyệt tải bản mới ngay
+const assetV = new Map();
+const verOf = (f) => { const st = fs.statSync(path.join(ROOT, 'public', f)), k = `${f}|${st.mtimeMs}|${st.size}`; if (!assetV.has(k)) assetV.set(k, crypto.createHash('sha1').update(readPublic(f)).digest('hex').slice(0, 10)); return assetV.get(k); };
+const file = (f) => {
+  const b = readPublic(f);
+  if (!f.endsWith('.html')) return b;
+  return String(b).replace(/src="\/(range\.js|cro5\/[a-z0-9-]+\.js)"/g, (m, a) => { try { return `src="/${a}?v=${verOf(a)}"`; } catch { return m; } });
+};
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
