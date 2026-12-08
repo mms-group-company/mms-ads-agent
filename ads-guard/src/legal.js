@@ -8,8 +8,8 @@ export const LIMITED_USE = "The use and transfer of information received from Go
 const POLICY_URL = 'https://developers.google.com/terms/api-services-user-data-policy';
 
 export function langOf(req, q) {
-  if (q === 'vi' || q === 'en') return q;
-  return /(^|,)\s*vi\b/i.test(req.headers['accept-language'] || '') ? 'vi' : 'en';
+  // Luôn tiếng Anh trừ khi bấm "Tiếng Việt" (?lang=vi): người duyệt/máy kiểm tra của Google đọc tiếng Anh
+  return q === 'vi' ? 'vi' : 'en';
 }
 
 // Mỗi quyền Google: quyền, dữ liệu đọc (vi/en), dùng để (vi/en), có lưu không (vi/en)
@@ -37,7 +37,8 @@ function shell({ lang, title, brand, path, body }) {
   const nav = lang === 'vi' ? ['Trang chủ', 'Quyền riêng tư', 'Điều khoản', 'Đăng nhập'] : ['Home', 'Privacy Policy', 'Terms of Service', 'Sign in'];
   const logo = brand.logo ? '<img src="/brand/logo" alt="" style="height:32px;vertical-align:middle;margin-right:8px">' : '';
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} — ${esc(app)}</title>
+<title>${path === '/home' ? `${esc(app)} — ${lang === 'vi' ? 'Chống click ảo và báo cáo Google Ads' : 'Google Ads click-fraud protection and reporting'}` : `${esc(title)} — ${esc(app)}`}</title>
+<meta name="description" content="${esc(app)}: ${lang === 'vi' ? 'phần mềm chống click ảo, đo khách thật và báo cáo Google Ads cho doanh nghiệp.' : 'web app that protects Google Ads campaigns from click fraud, tracks real leads and reports advertising performance.'}">
 <style>
 :root{--a:${color}}*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1d2430;background:#f6f8fb}
 header{background:#fff;border-bottom:1px solid #e3e8ef}.in{max-width:880px;margin:0 auto;padding:0 20px}

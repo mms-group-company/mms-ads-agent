@@ -18,12 +18,12 @@ before(async () => {
 });
 after(() => server.close());
 
-test('3 trang công khai, không cần đăng nhập; tiếng Anh mặc định, tiếng Việt theo trình duyệt hoặc ?lang', async () => {
+test('3 trang công khai, không cần đăng nhập; luôn tiếng Anh, tiếng Việt khi ?lang=vi', async () => {
   for (const p of ['/home', '/privacy', '/terms']) {
     const { r, t } = await get(p);
     assert.equal(r.status, 200, p); assert.match(r.headers.get('content-type'), /text\/html/);
     assert.match(t, /<html lang="en">/); assert.match(t, /href="\/privacy\?lang=en"/); assert.match(t, /href="\/terms\?lang=en"/);
-    assert.match((await get(p, { 'accept-language': 'vi-VN,vi;q=0.9,en;q=0.8' })).t, /<html lang="vi">/);
+    assert.match((await get(p, { 'accept-language': 'vi-VN,vi;q=0.9' })).t, /<html lang="en">/, 'luôn tiếng Anh cho Google');
     assert.match((await get(p + '?lang=vi')).t, /<html lang="vi">/);
   }
   const priv = (await get('/privacy')).t;
