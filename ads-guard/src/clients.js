@@ -112,7 +112,19 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
     return rows.map((r) => ({ row: { ...r, name: displayName(r) }, ws: !r.slug ? root : r.archived ? null : open(r) }));
   }
 
-  return { bySlug, byId, byToken, create, update, all, rootRow, live };
+  // Xóa vĩnh viễn 1 khách đã lưu trữ: bỏ hàng trong danh sách + xóa file CSDL riêng. Không hoàn tác được.
+  function remove(id) {
+    const r = row(id);
+    if (!r) throw new Error('Không tìm thấy khách hàng');
+    if (!r.slug) throw new Error('Không thể xóa website chính');
+    if (!r.archived) throw new Error('Hãy lưu trữ khách hàng trước khi xóa vĩnh viễn');
+    if (live.has(id)) { try { live.get(id).close(); } catch { /* bỏ qua */ } live.delete(id); }
+    rootDb.prepare('DELETE FROM clients WHERE id = ?').run(id);
+    if (dir) for (const f of [`${r.slug}.db`, `${r.slug}.db-wal`, `${r.slug}.db-shm`]) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* không có */ } }
+    return { id, name: r.name, slug: r.slug };
+  }
+
+  return { bySlug, byId, byToken, create, update, remove, all, rootRow, live };
 }
 
 function cleanSite(w) {

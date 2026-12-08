@@ -169,6 +169,25 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
         grant(req, ws); // quản lý chỉ được giao vài khách → tự thêm khách vừa tạo vào danh sách của mình
         return json(res, 200, { ok: true, id: ws.id, dashboard: ws.prefix + '/', settings: ws.prefix + '/settings', onboard: `/status?c=${ws.id}&new=1` }), true;
       }
+      const dm = /^\/api\/clients\/(\d+)\/delete$/.exec(p);
+      if (dm && req.method === 'POST') {
+        const id = Number(dm[1]), u = auth.user(req);
+        if (u?.role !== 'owner') throw new Error('Chỉ chủ tài khoản mới được xóa vĩnh viễn');
+        const r = rootDb.prepare('SELECT name, archived FROM clients WHERE id = ?').get(id);
+        if (!r) throw new Error('Không tìm thấy khách hàng');
+        const b = await readJson(req);
+        if (String(b.confirm || '').trim().toLowerCase() !== String(r.name).trim().toLowerCase()) throw new Error('Gõ đúng tên khách hàng để xác nhận xóa');
+        clients.remove(id);
+        // Dọn dữ liệu liên quan ở CSDL chung (giữ hóa đơn / đơn thanh toán làm chứng từ)
+        for (const sql of ['DELETE FROM tasks WHERE ws_id = ?', 'DELETE FROM billing_plans WHERE client_id = ?', 'DELETE FROM saas_subs WHERE client_id = ?']) { try { rootDb.prepare(sql).run(id); } catch { /* bảng chưa có */ } }
+        try {
+          for (const x of rootDb.prepare("SELECT id, clients FROM users WHERE clients != 'all'").all()) {
+            let ids = []; try { ids = JSON.parse(x.clients || '[]'); } catch { continue; }
+            if (ids.includes(id)) rootDb.prepare('UPDATE users SET clients = ? WHERE id = ?').run(JSON.stringify(ids.filter((v) => v !== id)), x.id);
+          }
+        } catch { /* bỏ qua */ }
+        return json(res, 200, { ok: true }), true;
+      }
       const m = /^\/api\/clients\/(\d+)(\/send-report)?$/.exec(p);
       if (m && req.method === 'POST') {
         if (!canSee(req, Number(m[1]))) throw new Error('Tài khoản của bạn không được giao khách hàng này');
