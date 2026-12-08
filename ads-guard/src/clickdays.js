@@ -22,7 +22,7 @@ export function missingGclids(db, now = Date.now()) {
 export function missingClickDays(db, now = Date.now(), max = 10) {
   ensure(db);
   const done = new Set(db.prepare('SELECT date FROM click_days_done').all().map((r) => r.date));
-  const today = vn(now), yest = vn(now - DAY), oldest = vn(now - 89 * DAY);
+  const today = vn(now), yest = vn(now - DAY), oldest = vn(now - 88 * DAY); // chừa 1–2 ngày vì múi giờ tài khoản có thể khác
   const days = new Set();
   for (const g of missingGclids(db, now)) for (const d of [vn(g.t), vn(g.t - DAY)]) if (d < yest && d !== today && d >= oldest && !done.has(d)) days.add(d);
   return [...days].sort().reverse().slice(0, max);

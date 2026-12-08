@@ -210,8 +210,13 @@ async function doSync(db) {
   await step(db, 'click_view_backfill', enabled.ads && missingClickDays(db).length > 0, async () => {
     const days = missingClickDays(db);
     let n = 0;
-    for (const d of days) { const rows = await g.fetchClickView(d); saveGclidMap(db, rows); n += rows.length; markClickDays(db, [d]); }
-    return `Tra lại ${days.length} ngày (${n} click)`;
+    let skipped = 0;
+    for (const d of days) {
+      try { const rows = await g.fetchClickView(d); saveGclidMap(db, rows); n += rows.length; }
+      catch (e) { if (!/lỗi 400/.test(e.message)) throw e; skipped++; } // Google từ chối ngày này (vd. quá cũ) → bỏ qua, không hỏi lại mãi
+      markClickDays(db, [d]);
+    }
+    return `Tra lại ${days.length} ngày (${n} click)${skipped ? ` · ${skipped} ngày Google không cho tra` : ''}`;
   });
 
   // Dự án chỉ giữ chiến dịch của mình (1 tài khoản Ads chạy cho nhiều website)

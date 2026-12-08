@@ -39,7 +39,39 @@ function friendly(status, j, text, url) {
   if (status === 401 || /invalid_grant|UNAUTHENTICATED/i.test(msg + details)) {
     return new GoogleError('Phiên đăng nhập Google đã hết hạn hoặc bị thu hồi. Bấm "Đăng nhập Google" lại.', { code: 'REAUTH', raw: msg });
   }
+  const ads = adsFailure(err);
+  if (ads) return new GoogleError(`${api} lỗi ${status}: ${ads.text}`, { code: ads.code || undefined, raw: details.slice(0, 800) });
   return new GoogleError(`${api} lỗi ${status}: ${msg}`, { raw: details.slice(0, 500) });
+}
+
+// Google Ads chỉ ghi chung "Request contains an invalid argument" — lý do thật nằm trong details (GoogleAdsFailure)
+const ADS_HINT = {
+  DATE_RANGE_TOO_OLD: 'ngày hỏi quá cũ (Google chỉ giữ chi tiết click 90 ngày)',
+  INVALID_DATE: 'ngày không hợp lệ',
+  PROHIBITED_FIELD_COMBINATION_IN_SELECT_CLAUSE: 'không lấy được các cột này cùng nhau (phiên bản Google Ads API mới đổi quy tắc)',
+  PROHIBITED_SEGMENT_WITH_METRIC_IN_SELECT_OR_WHERE_CLAUSE: 'không chia theo ngày được với cột này',
+  UNRECOGNIZED_FIELD: 'phiên bản Google Ads API mới đã đổi / bỏ một cột dữ liệu',
+  INVALID_TAG_IN_FINAL_URL_SUFFIX: 'đuôi link quảng cáo có thẻ {…} không hợp lệ',
+  INVALID_TAG_IN_URL: 'link có thẻ {…} không hợp lệ',
+  OPERATION_NOT_PERMITTED_FOR_CONTEXT: 'tài khoản này không cho phép thao tác đó',
+  NOT_ALLOWLISTED: 'tính năng chưa được Google mở cho tài khoản này',
+  CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE: 'tính năng chưa được Google mở cho tài khoản này',
+  INVALID_CUSTOMER_ID: 'mã tài khoản Google Ads (Customer ID) không đúng',
+  REQUESTED_METRICS_FOR_MANAGER: 'đang chọn tài khoản quản lý (MCC) — hãy chọn tài khoản quảng cáo con',
+  CUSTOMER_NOT_FOUND: 'không tìm thấy tài khoản Google Ads này',
+  CAN_NOT_UPDATE_IMMUTABLE_FIELD: 'trường này không sửa được sau khi tạo',
+};
+export function adsFailure(err) {
+  const f = (err?.details || []).find((d) => /GoogleAdsFailure/.test(d?.['@type'] || ''));
+  const list = f?.errors || [];
+  if (!list.length) return null;
+  const parts = list.slice(0, 3).map((e) => {
+    const [kind, code] = Object.entries(e.errorCode || {})[0] || [];
+    const field = (e.location?.fieldPathElements || []).map((x) => x.fieldName + (x.index != null ? `[${x.index}]` : '')).join('.');
+    const hint = ADS_HINT[code];
+    return { code: code || kind || '', text: `${hint ? hint + ' — ' : ''}${e.message || code || 'lỗi không rõ'}${code ? ` [${code}]` : ''}${field ? ` (trường: ${field})` : ''}${e.trigger?.stringValue ? ` (giá trị: ${String(e.trigger.stringValue).slice(0, 80)})` : ''}` };
+  });
+  return { code: parts[0].code, text: parts.map((x) => x.text).join(' · ') + (list.length > 3 ? ` · và ${list.length - 3} lỗi khác` : '') };
 }
 
 // fetch có báo lỗi mạng bằng tiếng Việt
