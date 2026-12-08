@@ -2,6 +2,7 @@
 // Không cần thư viện ngoài.
 import { inScope, ipScoped } from './scope.js';
 import { config } from './config.js';
+import { userIdentifiers } from './hashid.js';
 
 let tokenCache = { token: '', exp: 0, rt: '' };
 export function resetTokenCache() { tokenCache = { token: '', exp: 0, rt: '' }; }
@@ -266,7 +267,9 @@ export async function uploadClickConversions(convs, action = config.ads.conversi
   const body = {
     partialFailure: true,
     conversions: convs.map((c) => ({
-      gclid: c.gclid,
+      ...(c.gclid ? { gclid: c.gclid } : {}),
+      // Enhanced Conversions for Leads: thêm email / SĐT đã băm SHA-256 → Google khớp được cả lead không có gclid
+      ...(c.ids?.length ? { userIdentifiers: c.ids.map((x) => ({ ...x, userIdentifierSource: 'FIRST_PARTY' })) } : {}),
       conversionAction: action,
       conversionDateTime: fmt(c.created_at),
       conversionValue: c.value || 0,
@@ -783,9 +786,9 @@ export async function createUserList(name) {
   const j = await gfetch(`${adsBase()}/userLists:mutate`, { operations: [{ create: fraudListSpec(name) }] }, adsHeaders());
   return j.results?.[0]?.resourceName || '';
 }
-export async function excludeUserListInCampaigns(listRn) {
+export async function excludeUserListInCampaigns(listRn, { scope = ipScoped() } = {}) {
   const camps = await adsQuery(`SELECT campaign.resource_name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'`);
-  const targets = camps.filter((c) => ['SEARCH', 'DISPLAY', 'VIDEO'].includes(c.campaign.advertisingChannelType) && (!ipScoped() || inScope(c.campaign.resourceName))).map((c) => c.campaign.resourceName);
+  const targets = camps.filter((c) => ['SEARCH', 'DISPLAY', 'VIDEO'].includes(c.campaign.advertisingChannelType) && (!scope || inScope(c.campaign.resourceName))).map((c) => c.campaign.resourceName);
   const have = new Set((await adsQuery(`SELECT campaign.resource_name, campaign_criterion.user_list.user_list FROM campaign_criterion
     WHERE campaign_criterion.type = 'USER_LIST' AND campaign_criterion.negative = TRUE`)).filter((r) => r.campaignCriterion?.userList?.userList === listRn).map((r) => r.campaign.resourceName));
   const ops = targets.filter((rn) => !have.has(rn)).map((rn) => ({ create: { campaign: rn, negative: true, userList: { userList: listRn } } }));
@@ -799,4 +802,131 @@ export async function retractConversions(items, action = config.ads.conversionAc
   return gfetch(`${adsBase()}:uploadConversionAdjustments`, { partialFailure: true, conversionAdjustments: items.map((c) => ({
     conversionAction: c.action || action, adjustmentType: 'RETRACTION', adjustmentDateTime: fmt(Math.max(Date.now() - 60_000, c.created_at + 60_000)),
     gclidDateTimePair: { gclid: c.gclid, conversionDateTime: fmt(c.created_at) } })) }, adsHeaders());
+}
+
+// ================= 🚀 Google Ads nâng cao (nhóm 1 + 2) =================
+const micros = (v) => Number(v || 0) / 1e6;
+const QS_LEVEL = { BELOW_AVERAGE: 1, AVERAGE: 2, ABOVE_AVERAGE: 3 };
+
+// 1. Điểm chất lượng từng từ khóa + 3 thành phần (tỷ lệ click dự kiến, mức liên quan quảng cáo, trải nghiệm trang đích)
+export async function fetchKeywordQuality() {
+  const rows = await adsQuery(`SELECT campaign.id, campaign.name, ad_group.id, ad_group.name, ad_group_criterion.criterion_id, ad_group_criterion.keyword.text,
+      ad_group_criterion.keyword.match_type, ad_group_criterion.quality_info.quality_score, ad_group_criterion.quality_info.search_predicted_ctr,
+      ad_group_criterion.quality_info.creative_quality_score, ad_group_criterion.quality_info.post_click_quality_score,
+      metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
+    FROM keyword_view WHERE segments.date DURING LAST_30_DAYS AND ad_group_criterion.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`);
+  return rows.filter((r) => inScope(r.campaign.id)).map((r) => { const k = r.adGroupCriterion, q = k.qualityInfo || {}, m = r.metrics || {};
+    return { campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name, criterion_id: String(k.criterionId),
+      keyword: k.keyword?.text || '', match_type: k.keyword?.matchType || '', qs: q.qualityScore == null ? null : Number(q.qualityScore),
+      ctr: QS_LEVEL[q.searchPredictedCtr] || 0, rel: QS_LEVEL[q.creativeQualityScore] || 0, lp: QS_LEVEL[q.postClickQualityScore] || 0,
+      impressions: Number(m.impressions || 0), clicks: Number(m.clicks || 0), cost: micros(m.costMicros), conversions: Number(m.conversions || 0) }; });
+}
+
+// 2. Hiệu quả từng tiêu đề / mô tả của quảng cáo thích ứng (Google chấm Tốt nhất / Tốt / Thấp)
+export async function fetchAssetLabels() {
+  const sel = (label) => `SELECT campaign.id, campaign.name, ad_group.id, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.final_urls, asset.text_asset.text,
+      ad_group_ad_asset_view.field_type${label ? ', ad_group_ad_asset_view.performance_label' : ''}, metrics.impressions, metrics.clicks, metrics.conversions
+    FROM ad_group_ad_asset_view WHERE segments.date DURING LAST_30_DAYS AND ad_group_ad_asset_view.field_type IN ('HEADLINE', 'DESCRIPTION')
+      AND ad_group_ad_asset_view.enabled = TRUE AND ad_group_ad.status = 'ENABLED' AND campaign.status = 'ENABLED' AND ad_group.status = 'ENABLED'`;
+  let rows, labeled = true;
+  try { rows = await adsQuery(sel(true)); } catch { rows = await adsQuery(sel(false)); labeled = false; } // phiên bản API mới có thể đã bỏ nhãn
+  return rows.filter((r) => inScope(r.campaign.id) && r.asset?.textAsset?.text).map((r) => ({ campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
+    ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name, ad_id: String(r.adGroupAd?.ad?.id || ''), final_url: r.adGroupAd?.ad?.finalUrls?.[0] || '',
+    field: r.adGroupAdAssetView.fieldType, text: r.asset.textAsset.text, label: labeled ? (r.adGroupAdAssetView.performanceLabel || '') : '',
+    impressions: Number(r.metrics?.impressions || 0), clicks: Number(r.metrics?.clicks || 0), conversions: Number(r.metrics?.conversions || 0) }));
+}
+
+// 3. Danh sách từ khóa phủ định dùng chung (shared set) gắn vào nhiều chiến dịch
+export async function findSharedNegativeSet(name) {
+  const rows = await adsQuery(`SELECT shared_set.id, shared_set.resource_name, shared_set.name, shared_set.member_count FROM shared_set
+    WHERE shared_set.type = 'NEGATIVE_KEYWORDS' AND shared_set.status = 'ENABLED'`);
+  const r = rows.find((x) => x.sharedSet.name === name);
+  return r ? { id: String(r.sharedSet.id), rn: r.sharedSet.resourceName, count: Number(r.sharedSet.memberCount || 0) } : null;
+}
+export async function createSharedNegativeSet(name) {
+  const j = await gfetch(`${adsBase()}/sharedSets:mutate`, { operations: [{ create: { name, type: 'NEGATIVE_KEYWORDS' } }] }, adsHeaders());
+  const rn = j.results?.[0]?.resourceName || '';
+  return { id: rn.split('/').pop(), rn, count: 0 };
+}
+export async function listSharedNegatives(setId) {
+  const rows = await adsQuery(`SELECT shared_criterion.criterion_id, shared_criterion.keyword.text, shared_criterion.keyword.match_type FROM shared_criterion
+    WHERE shared_set.id = ${Number(setId)} AND shared_criterion.type = 'KEYWORD'`);
+  return rows.map((r) => ({ id: String(r.sharedCriterion.criterionId), text: r.sharedCriterion.keyword?.text || '', match: r.sharedCriterion.keyword?.matchType || '' }));
+}
+export async function addSharedNegatives(setRn, items) {
+  if (!items.length) return 0;
+  const j = await gfetch(`${adsBase()}/sharedCriteria:mutate`, { partialFailure: true,
+    operations: items.map((k) => ({ create: { sharedSet: setRn, keyword: { text: k.text, matchType: k.match || 'PHRASE' } } })) }, adsHeaders());
+  return (j.results || []).filter((r) => r.resourceName).length;
+}
+export async function removeSharedNegatives(setId, ids) {
+  if (!ids.length) return 0;
+  await gfetch(`${adsBase()}/sharedCriteria:mutate`, { partialFailure: true,
+    operations: ids.map((id) => ({ remove: `customers/${config.ads.customerId}/sharedCriteria/${Number(setId)}~${Number(id)}` })) }, adsHeaders());
+  return ids.length;
+}
+// Gắn danh sách vào mọi chiến dịch Tìm kiếm / Mua sắm đang chạy thuộc dự án
+export async function attachSharedSet(setRn) {
+  const camps = await adsQuery(`SELECT campaign.id, campaign.resource_name, campaign.advertising_channel_type FROM campaign WHERE campaign.status = 'ENABLED'`);
+  const targets = camps.filter((c) => ['SEARCH', 'SHOPPING'].includes(c.campaign.advertisingChannelType) && inScope(c.campaign.id)).map((c) => c.campaign.resourceName);
+  const have = new Set((await adsQuery(`SELECT campaign.resource_name, campaign_shared_set.shared_set FROM campaign_shared_set WHERE campaign_shared_set.status = 'ENABLED'`))
+    .filter((r) => r.campaignSharedSet?.sharedSet === setRn).map((r) => r.campaign.resourceName));
+  const ops = targets.filter((rn) => !have.has(rn)).map((rn) => ({ create: { campaign: rn, sharedSet: setRn } }));
+  if (ops.length) await gfetch(`${adsBase()}/campaignSharedSets:mutate`, { operations: ops, partialFailure: true }, adsHeaders());
+  return { total: targets.length, added: ops.length };
+}
+
+// 4. Gợi ý từ khóa (Keyword Planner): lượt tìm/tháng, mức cạnh tranh, giá thầu đầu trang — Việt Nam, tiếng Việt
+export async function fetchKeywordIdeas({ keywords = [], url = '' } = {}) {
+  const kw = keywords.map((k) => String(k).trim()).filter(Boolean).slice(0, 20);
+  const seed = kw.length && url ? { keywordAndUrlSeed: { keywords: kw, url } } : kw.length ? { keywordSeed: { keywords: kw } } : url ? { urlSeed: { url } } : null;
+  if (!seed) throw new Error('Nhập ít nhất 1 từ khóa hoặc link trang web');
+  const j = await gfetch(`${adsBase()}:generateKeywordIdeas`, { language: 'languageConstants/1040', geoTargetConstants: ['geoTargetConstants/2704'],
+    keywordPlanNetwork: 'GOOGLE_SEARCH', includeAdultKeywords: false, ...seed }, adsHeaders());
+  return (j.results || []).map((r) => { const m = r.keywordIdeaMetrics || {};
+    return { keyword: r.text, searches: Number(m.avgMonthlySearches || 0), competition: m.competition || 'UNSPECIFIED', index: Number(m.competitionIndex || 0),
+      low: micros(m.lowTopOfPageBidMicros), high: micros(m.highTopOfPageBidMicros) }; });
+}
+
+// 5. Chẩn đoán chuyển đổi offline: Google báo tỷ lệ nhận thành công + lỗi theo từng hành động chuyển đổi
+export async function fetchOfflineUploadDiagnostics() {
+  const alerts = (a) => (a || []).map((x) => ({ error: Object.values(x.error || {})[0] || 'UNKNOWN', pct: Number(x.errorPercentage || 0) }));
+  const client = await adsQuery(`SELECT offline_conversion_upload_client_summary.client, offline_conversion_upload_client_summary.status,
+      offline_conversion_upload_client_summary.total_event_count, offline_conversion_upload_client_summary.successful_event_count,
+      offline_conversion_upload_client_summary.success_rate, offline_conversion_upload_client_summary.last_upload_date_time, offline_conversion_upload_client_summary.alerts
+    FROM offline_conversion_upload_client_summary`).catch(() => []);
+  const actions = await adsQuery(`SELECT offline_conversion_upload_conversion_action_summary.conversion_action_name, offline_conversion_upload_conversion_action_summary.client,
+      offline_conversion_upload_conversion_action_summary.status, offline_conversion_upload_conversion_action_summary.total_event_count,
+      offline_conversion_upload_conversion_action_summary.successful_event_count, offline_conversion_upload_conversion_action_summary.last_upload_date_time,
+      offline_conversion_upload_conversion_action_summary.alerts
+    FROM offline_conversion_upload_conversion_action_summary`).catch(() => []);
+  return {
+    clients: client.map((r) => { const s = r.offlineConversionUploadClientSummary; return { client: s.client, status: s.status, total: Number(s.totalEventCount || 0),
+      ok: Number(s.successfulEventCount || 0), rate: Number(s.successRate || 0), last: s.lastUploadDateTime || '', alerts: alerts(s.alerts) }; }),
+    actions: actions.map((r) => { const s = r.offlineConversionUploadConversionActionSummary; return { name: s.conversionActionName, client: s.client, status: s.status,
+      total: Number(s.totalEventCount || 0), ok: Number(s.successfulEventCount || 0), last: s.lastUploadDateTime || '', alerts: alerts(s.alerts) }; }),
+  };
+}
+
+// 7. Customer Match: danh sách khách đã mua (email / SĐT đã băm) → loại trừ hoặc làm tệp tương tự
+export async function createCustomerMatchList(name) {
+  const j = await gfetch(`${adsBase()}/userLists:mutate`, { operations: [{ create: { name, description: 'Ads Guard: khách đã mua (email / SĐT đã mã hoá SHA-256)',
+    membershipLifeSpan: 10000, crmBasedUserList: { uploadKeyType: 'CONTACT_INFO', dataSourceType: 'FIRST_PARTY' } } }] }, adsHeaders());
+  return j.results?.[0]?.resourceName || '';
+}
+export async function findCrmList(name) {
+  const rows = await adsQuery(`SELECT user_list.resource_name, user_list.name, user_list.size_for_search, user_list.size_for_display, user_list.match_rate_percentage
+    FROM user_list WHERE user_list.type = 'CRM_BASED'`);
+  const r = rows.find((x) => x.userList.name === name);
+  return r ? { rn: r.userList.resourceName, search: Number(r.userList.sizeForSearch || 0), display: Number(r.userList.sizeForDisplay || 0), match: Number(r.userList.matchRatePercentage || 0) } : null;
+}
+// people: [{ email, phone }] — mã hoá ngay tại đây, không gửi dữ liệu gốc
+export async function uploadCustomerMatch(listRn, people) {
+  const ops = people.map((p) => userIdentifiers(p)).filter((ids) => ids.length).map((ids) => ({ create: { userIdentifiers: ids } }));
+  if (!ops.length) return { sent: 0 };
+  const job = await gfetch(`${adsBase()}/offlineUserDataJobs:create`, { job: { type: 'CUSTOMER_MATCH_USER_LIST', customerMatchUserListMetadata: { userList: listRn } } }, adsHeaders());
+  const rn = job.resourceName;
+  for (let i = 0; i < ops.length; i += 1000) await gfetch(`${ADS_ROOT()}/${rn}:addOperations`, { enablePartialFailure: true, operations: ops.slice(i, i + 1000) }, adsHeaders());
+  await gfetch(`${ADS_ROOT()}/${rn}:run`, {}, adsHeaders());
+  return { sent: ops.length, job: rn };
 }

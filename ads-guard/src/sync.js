@@ -6,6 +6,7 @@ import { saveInventory, inventoryAt } from './inventory.js';
 import { openDb } from './db.js';
 import * as g from './google.js';
 import { readValues, valueFor } from './values.js';
+import { userIdentifiers } from './hashid.js';
 
 const ymd = (d) => d.toISOString().slice(0, 10);
 const daysAgo = (n) => ymd(new Date(Date.now() + 7 * 3600_000 - n * 86400_000));
@@ -232,10 +233,16 @@ async function doSync(db) {
 
   await step(db, 'offline_conversions', enabled.offlineConversions, async () => {
     const vc = readValues({ get: (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null });
-    const all = db.prepare(`SELECT * FROM conversions WHERE gclid IS NOT NULL AND gclid != '' AND uploaded_to_ads = 0 AND suspicious = 0 AND created_at < ? LIMIT 200`)
+    // Bật Enhanced Conversions for Leads → gửi cả chuyển đổi KHÔNG có gclid nếu lead có email / SĐT (Google khớp bằng chuỗi đã băm)
+    const ecl = !!config.ads.ecl;
+    const all = db.prepare(`SELECT c.*, l.email AS l_email, l.phone AS l_phone FROM conversions c LEFT JOIN leads l ON l.id = (SELECT id FROM leads WHERE conv_id = c.id ORDER BY id LIMIT 1)
+      WHERE c.uploaded_to_ads = 0 AND c.suspicious = 0 AND c.created_at < ? AND ((c.gclid IS NOT NULL AND c.gclid != '')
+        ${ecl ? "OR (c.created_at > " + (Date.now() - 60 * 86400_000) + " AND ((l.email IS NOT NULL AND l.email != '') OR (l.phone IS NOT NULL AND l.phone != '')))" : ''}) LIMIT 200`)
       .all(Date.now() - (vc.mode === 'quality' ? vc.holdHours * 3600_000 : 10 * 60_000)); // chờ để chắc gclid đã ghi nhận / sale kịp phân loại lead
+    for (const c of all) { if (ecl) c.ids = userIdentifiers({ email: c.l_email, phone: c.l_phone }); delete c.l_email; delete c.l_phone; }
     const pending = [];
     for (const c of all) {
+      if (!c.gclid && !c.ids?.length) { db.prepare('UPDATE conversions SET uploaded_to_ads = 2, upload_error = ? WHERE id = ?').run('Không có gclid, email / SĐT không hợp lệ', c.id); continue; }
       const v = valueFor(db, c, vc);
       if (v.value === null) db.prepare('UPDATE conversions SET uploaded_to_ads = 2, upload_error = ? WHERE id = ?').run(v.reason, c.id);
       else pending.push({ ...c, value: v.value });
@@ -250,10 +257,13 @@ async function doSync(db) {
 
   // Đơn chốt (lead Chốt đơn) kèm doanh thu thật
   await step(db, 'won_leads', enabled.ads && !!config.ads.wonConversionAction, async () => {
-    const pending = db.prepare(`SELECT id, gclid, value, won_at AS created_at, created_at AS lead_at FROM leads WHERE status = 'won' AND won_uploaded = 0
-      AND gclid IS NOT NULL AND gclid != '' AND won_at < ? AND created_at > ? LIMIT 200`).all(Date.now() - 10 * 60_000, Date.now() - 85 * 86400_000);
+    const ecl = !!config.ads.ecl;
+    const pending = db.prepare(`SELECT id, gclid, value, email, phone, won_at AS created_at, created_at AS lead_at FROM leads WHERE status = 'won' AND won_uploaded = 0
+      AND ((gclid IS NOT NULL AND gclid != '') ${ecl ? "OR (created_at > " + (Date.now() - 60 * 86400_000) + " AND ((email IS NOT NULL AND email != '') OR (phone IS NOT NULL AND phone != '')))" : ''})
+      AND won_at < ? AND created_at > ? LIMIT 200`).all(Date.now() - 10 * 60_000, Date.now() - 85 * 86400_000);
     if (!pending.length) return 'Không có đơn chốt mới';
-    const res = await g.uploadClickConversions(pending.map((p) => ({ ...p, created_at: Math.max(p.created_at, p.lead_at + 60_000), currency: 'VND' })), config.ads.wonConversionAction);
+    const res = await g.uploadClickConversions(pending.map(({ email, phone, ...p }) => ({ ...p, ids: ecl ? userIdentifiers({ email, phone }) : [],
+      created_at: Math.max(p.created_at, p.lead_at + 60_000), currency: 'VND' })), config.ads.wonConversionAction);
     const failedIdx = failures(res);
     const up = db.prepare('UPDATE leads SET won_uploaded = ?, won_upload_error = ? WHERE id = ?');
     pending.forEach((c, i) => up.run(failedIdx.has(i) ? -1 : 1, failedIdx.get(i) || null, c.id));

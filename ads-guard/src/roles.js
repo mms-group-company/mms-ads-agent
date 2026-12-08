@@ -40,7 +40,7 @@ export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
   if (p === '/subscribe' || p === '/api/subscribe' || p.startsWith('/api/subscribe/')) return 'login';
-  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/protect': 'dashboard.view', '/connect': 'settings', '/settings': 'settings' };
+  const page = { '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/protect': 'dashboard.view', '/adsplus': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
@@ -60,6 +60,8 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/biz/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/protect' || p.startsWith('/api/protect/')) return GET ? (p === '/api/protect/refund.csv' || p === '/api/protect/retract.csv' || p === '/api/protect/channel-ips.csv' ? 'ads.edit' : 'dashboard.view') : 'ads.edit';
   if (p === '/api/kpi' || p === '/api/kpi.csv' || p.startsWith('/api/kpi/')) return GET ? 'dashboard.view' : 'ads.edit';
+  if (p === '/api/adsplus/settings') return 'settings';
+  if (p === '/api/adsplus' || p.startsWith('/api/adsplus/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/open' || p.startsWith('/api/open/')) return 'settings';
   if (p.startsWith('/api/channels/')) return 'settings';
   if (p === '/api/privacy' || p.startsWith('/api/privacy/')) return 'settings';
@@ -95,6 +97,8 @@ export function homePage(u) {
 const ACTIONS = [
   [/^\/api\/leads\/\d+$/, 'Cập nhật lead'], [/^\/api\/leads$/, 'Thêm lead'],
   [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
+  [/^\/api\/adsplus\/settings$/, 'Cài đặt Ads nâng cao (EC for Leads, Customer Match)'], [/^\/api\/adsplus\/negatives/, 'Sửa danh sách phủ định chung'], [/^\/api\/adsplus\/ideas\/add$/, 'Thêm từ khóa từ Keyword Planner'],
+  [/^\/api\/adsplus\/assets\/\d+\/rewrite$/, 'AI viết lại tiêu đề / mô tả yếu'], [/^\/api\/adsplus\/cm$/, 'Gửi danh sách khách đã mua (Customer Match)'], [/^\/api\/adsplus\//, 'Ads nâng cao'],
   [/^\/api\/settings\/campaigns$/, 'Chọn chiến dịch thuộc dự án'], [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
   [/^\/api\/flags\/.+\/approve$/, 'Chặn IP'], [/^\/api\/flags\/.+\/(reject|reset)$/, 'Bỏ chặn / bỏ qua IP'],
   [/^\/api\/ip-blocks\/unblock$/, 'Bỏ chặn IP trên Google Ads'], [/^\/api\/ip-blocks\/queue\/\d+\/cancel$/, 'Huỷ bỏ chặn IP'], [/^\/api\/ip-blocks\/rotate$/, 'Bật/tắt tự xoay vòng IP'], [/^\/api\/ip-blocks\/unblock-all$/, 'Bỏ chặn TẤT CẢ IP trên Google Ads'], [/^\/api\/saas\/config$/, 'Sửa cài đặt bán phần mềm (gói, thanh toán)'], [/^\/api\/saas\/orders\/[\w-]+\/paid$/, 'Xác nhận đã nhận tiền thuê phần mềm'], [/^\/api\/saas\/extend$/, 'Gia hạn thêm ngày cho khách thuê'], [/^\/api\/rules\/nl\/apply$/, 'Áp dụng quy tắc viết bằng lời'], [/^\/api\/open\/(enable|rotate|disable)$/, 'Bật / đổi / tắt khoá dữ liệu (MCP, Google Sheets)'], [/^\/api\/protect\/settings$/, 'Đổi cài đặt Bảo vệ nâng cao'], [/^\/api\/protect\/preset$/, 'Áp dụng mẫu bảo vệ theo ngành'], [/^\/api\/protect\/retract-done$/, 'Đánh dấu đã rút chuyển đổi'], [/^\/api\/negatives$/, 'Thêm từ khóa phủ định'], [/^\/api\/sync$/, 'Đồng bộ Google'],

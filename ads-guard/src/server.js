@@ -50,7 +50,7 @@ const file = (f) => {
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html') };
+const pages = { dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html') };
 
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
@@ -613,6 +613,35 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && p === '/channels') return json(res, 200, pr.channels(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/channel-ips.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-click-ao-${String(q.get('ch') || '').replace(/[^a-z_]/g, '')}.csv"` }); return res.end(pr.channelIpsCsv(String(q.get('ch') || ''), rangeFromQuery(q, { def: 30 }))); }
           if (req.method === 'GET' && p === '/refund.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="click-ao-de-nghi-hoan-tien.csv"' }); return res.end(pr.refundCsv(rangeFromQuery(q, { def: 30 }))); }
+        } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 404, { error: 'Không có' });
+      }
+      // 🚀 Google Ads nâng cao (Điểm chất lượng, tiêu đề yếu, phủ định chung, Keyword Planner, chẩn đoán chuyển đổi, EC for Leads, Customer Match)
+      if (req.method === 'GET' && url.pathname === '/adsplus') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.adsplus()); }
+      if (url.pathname === '/api/adsplus' || url.pathname.startsWith('/api/adsplus/')) {
+        const ap = ws.adsplus, p = url.pathname.slice('/api/adsplus'.length), q = url.searchParams;
+        const b = async () => JSON.parse(await readBody(req, 65_536) || '{}');
+        try {
+          if (req.method === 'GET') {
+            if (p === '') return json(res, 200, ap.status());
+            if (p === '/qs') return json(res, 200, ap.qsView());
+            if (p === '/qs/history') return json(res, 200, ap.qsHistory(q.get('ag') || '', q.get('k') || ''));
+            if (p === '/assets') return json(res, 200, ap.assetsView());
+            if (p === '/negatives') return json(res, 200, await ap.negatives());
+            if (p === '/adgroups') return json(res, 200, ap.adGroups());
+            if (p === '/diagnostics') return json(res, 200, await ap.diagnostics({ refresh: q.get('refresh') === '1' }));
+          } else if (req.method === 'POST') {
+            if (p === '/settings') return json(res, 200, { ok: true, cfg: ap.save(await b()), status: ap.status() });
+            if (p === '/sync') { const r = await ap.tick({ force: true }); return json(res, 200, { ok: true, result: r, status: ap.status() }); }
+            if (p === '/negatives/add') return json(res, 200, await ap.addNegatives(await b()));
+            if (p === '/negatives/remove') return json(res, 200, await ap.removeNegatives((await b()).ids || []));
+            if (p === '/negatives/attach') return json(res, 200, await ap.attachNegatives());
+            if (p === '/ideas') return json(res, 200, await ap.ideas(await b()));
+            if (p === '/ideas/add') return json(res, 200, await ap.addIdeas(await b()));
+            if (p === '/cm') return json(res, 200, await ap.customerMatch({ force: true }));
+            const rw = /^\/assets\/(\d+)\/rewrite$/.exec(p);
+            if (rw) return json(res, 200, { ok: true, draft: await ap.aiRewrite(rw[1]), message: 'AI đã viết bộ mới — xem và đẩy lên ở Tối ưu → Mẫu quảng cáo AI (tạo ở trạng thái TẠM DỪNG).' });
+          }
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
       }

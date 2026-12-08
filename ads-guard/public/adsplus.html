@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Ads nâng cao</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+  .qs { display: inline-block; min-width: 30px; text-align: center; font-weight: 700; border-radius: 6px; padding: 1px 6px; }
+  .q-lo { background: var(--red-bg); color: var(--red); } .q-mid { background: var(--amber-bg); color: var(--amber); } .q-hi { background: var(--green-bg); color: var(--green); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; } .d1 { background: var(--red); } .d2 { background: var(--amber); } .d3 { background: var(--green); } .d0 { background: var(--line); }
+  .asset { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px dashed var(--line); } .asset span.t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .spark { display: flex; gap: 2px; align-items: flex-end; height: 50px; }
+  .spark i { flex: 1; background: var(--accent); opacity: .75; border-radius: 2px; min-height: 3px; }
+  .switch { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; } .switch input { margin-top: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚀 Google Ads nâng cao</h1>
+  <div class="row">
+    <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
+    <a href="/optimize" style="text-decoration:none"><button>🎯 Tối ưu</button></a>
+    <a href="/protect" style="text-decoration:none"><button>🛡 Bảo vệ</button></a>
+    <button id="syncNow" title="Lấy ngay Điểm chất lượng + hiệu quả tiêu đề từ Google Ads">🔄 Cập nhật từ Google</button>
+  </div>
+</header>
+<main>
+  <div id="modeNote"></div>
+  <div class="tabs" id="tabs">
+    <button data-t="qs" class="active">⭐ Điểm chất lượng</button>
+    <button data-t="assets">✍️ Tiêu đề &amp; mô tả</button>
+    <button data-t="neg">🚫 Phủ định chung</button>
+    <button data-t="ideas">💡 Gợi ý từ khóa</button>
+    <button data-t="diag">🩺 Chẩn đoán chuyển đổi</button>
+    <button data-t="data">🔐 Khớp khách hàng</button>
+  </div>
+
+  <section class="tab card" id="t-qs">
+    <h2>⭐ Điểm chất lượng (Quality Score) từng từ khóa</h2>
+    <div class="note">Google chấm mỗi từ khóa 1–10 điểm từ 3 phần: <b>tỷ lệ click dự kiến</b>, <b>mức liên quan của quảng cáo</b>, <b>trải nghiệm trang đích</b>. Điểm càng thấp → giá mỗi click càng cao và quảng cáo hiển thị càng thấp. Hệ thống lưu điểm mỗi ngày và báo Telegram khi điểm tụt.</div>
+    <div id="qsOut"><div class="empty">Đang tải…</div></div>
+    <div class="row small" style="margin-top:10px"><label class="switch" style="margin:0"><input type="checkbox" id="cQsAlert"> Báo Telegram khi điểm tụt từ</label>
+      <select id="cQsDrop"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select> điểm trở lên (so với 7 ngày trước) <button class="sm" id="qsSave">Lưu</button></div>
+  </section>
+
+  <section class="tab card" id="t-assets" hidden>
+    <h2>✍️ Hiệu quả từng tiêu đề / mô tả</h2>
+    <div class="note">Google chấm từng câu trong quảng cáo thích ứng: <span class="badge b-green">Tốt nhất</span> <span class="badge b-blue">Tốt</span> <span class="badge b-red">Thấp</span>. Câu <b>Thấp</b> làm quảng cáo kém hấp dẫn → bấm <b>AI viết lại</b>: AI viết bộ mới tránh các câu yếu, giữ tinh thần câu tốt nhất. Bộ mới được tạo ở trạng thái <b>TẠM DỪNG</b> để Sếp xem trước ở Tối ưu → Mẫu quảng cáo AI.</div>
+    <div id="asOut"><div class="empty">Đang tải…</div></div>
+  </section>
+
+  <section class="tab card" id="t-neg" hidden>
+    <h2>🚫 Danh sách phủ định dùng chung</h2>
+    <div class="note">1 danh sách <b>"Ads Guard - Phủ định chung"</b> trên Google Ads, tự gắn vào mọi chiến dịch Tìm kiếm của dự án. Thêm 1 lần, áp dụng cho tất cả — chiến dịch mới cũng được gắn khi bấm "Gắn lại".</div>
+    <h3 style="margin-top:12px">Bộ từ mẫu (người tìm các cụm này hầu như không mua)</h3>
+    <div id="negPresets" class="row"></div>
+    <h3 style="margin-top:12px">Hoặc tự nhập (mỗi dòng 1 từ)</h3>
+    <textarea id="negWords" rows="4" placeholder="vd: tuyển dụng&#10;miễn phí"></textarea>
+    <div class="row" style="margin-top:6px">Kiểu khớp <select id="negMatch"><option value="PHRASE">Cụm từ (khuyên dùng)</option><option value="EXACT">Chính xác</option><option value="BROAD">Rộng</option></select>
+      <button class="primary" id="negAdd">➕ Thêm vào danh sách</button><button id="negAttach">🔗 Gắn lại vào chiến dịch</button></div>
+    <div id="negOut" style="margin-top:12px"><div class="empty">Đang tải…</div></div>
+  </section>
+
+  <section class="tab card" id="t-ideas" hidden>
+    <h2>💡 Gợi ý từ khóa (Keyword Planner của Google)</h2>
+    <div class="note">Nhập vài từ khóa và / hoặc link trang web → Google gợi ý từ khóa liên quan kèm <b>lượt tìm mỗi tháng ở Việt Nam</b>, mức cạnh tranh và <b>giá thầu để lên đầu trang</b>. Tích chọn → thêm thẳng vào nhóm quảng cáo.</div>
+    <div class="grid2" style="margin-top:10px">
+      <div><label class="small muted">Từ khóa gốc (mỗi dòng 1 từ, tối đa 20)</label><textarea id="idKw" rows="3" placeholder="vd: niềng răng&#10;niềng răng trong suốt"></textarea></div>
+      <div><label class="small muted">Link trang web (không bắt buộc)</label><input class="text" id="idUrl" placeholder="https://…"><div style="margin-top:8px"><button class="primary" id="idGo">🔍 Lấy gợi ý</button></div></div>
+    </div>
+    <div id="idOut" style="margin-top:12px"></div>
+  </section>
+
+  <section class="tab card" id="t-diag" hidden>
+    <h2>🩺 Chẩn đoán chuyển đổi</h2>
+    <div class="note">Vì sao số chuyển đổi trên Google Ads khác số khách thật? Google có nhận được chuyển đổi Ads Guard gửi lên không? Mục này đối chiếu cả hai phía và chỉ ra chỗ cần sửa.</div>
+    <div class="row" style="margin-top:8px"><button id="dgRefresh">🔄 Hỏi lại Google</button></div>
+    <div id="dgOut" style="margin-top:10px"><div class="empty">Đang tải…</div></div>
+  </section>
+
+  <section class="tab card" id="t-data" hidden>
+    <h2>🔐 Khớp khách hàng bằng email / số điện thoại</h2>
+    <div class="note">Cả 2 tính năng dưới đây gửi email / số điện thoại của khách cho Google <b>sau khi đã mã hoá một chiều SHA-256</b> (Google không đọc được số gốc, chỉ so khớp với tài khoản Google của người đó). Mặc định TẮT. Chỉ bật khi website đã có chính sách bảo mật nói rõ việc này và Sếp đồng ý với <a href="https://support.google.com/adspolicy/answer/7475709" target="_blank" rel="noopener">Điều khoản dữ liệu khách hàng của Google</a>.</div>
+    <div class="rule" style="margin-top:12px">
+      <div class="head"><h3>📨 Enhanced Conversions for Leads</h3><span id="eclBadge"></span></div>
+      <label class="switch"><input type="checkbox" id="cEcl"><span>Gửi kèm email / SĐT đã mã hoá khi đẩy chuyển đổi offline và đơn chốt. Google khớp được cả khách <b>không có gclid</b> (vào web từ điện thoại khác, gọi điện…), Smart Bidding học tốt hơn.</span></label>
+      <div class="muted small" id="eclHint"></div>
+    </div>
+    <div class="rule">
+      <div class="head"><h3>👥 Customer Match — danh sách khách đã mua</h3><span id="cmBadge"></span></div>
+      <label class="switch"><input type="checkbox" id="cCm"><span>Mỗi ngày gửi khách <b>Chốt đơn</b> mới vào danh sách "Ads Guard - Khách đã mua" trên Google Ads.</span></label>
+      <label class="switch"><input type="checkbox" id="cCmEx"><span>Loại trừ danh sách này khỏi các chiến dịch của dự án (không trả tiền quảng cáo tìm khách mới cho người đã mua). Bỏ chọn nếu Sếp muốn bán lại cho khách cũ.</span></label>
+      <div class="muted small" id="cmHint"></div>
+      <div class="row" style="margin-top:6px"><button id="cmNow">⬆ Gửi ngay</button></div>
+    </div>
+    <div class="row" style="margin-top:8px"><button class="primary" id="dataSave">Lưu</button></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const num = (v) => v == null ? '–' : nf.format(Math.round(v));
+const money = (v) => v == null ? '–' : nf.format(Math.round(v || 0)) + ' ₫';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dt = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '–';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 7000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/adsplus'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? (j.error || 'Tài khoản của bạn không có quyền làm việc này') : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
+const COMP = { ctr: 'Tỷ lệ click dự kiến', rel: 'Liên quan quảng cáo', lp: 'Trải nghiệm trang đích' };
+const LV = ['chưa có', 'Dưới TB', 'Trung bình', 'Trên TB'];
+const qsCls = (q) => q == null ? 'b-muted' : q <= 4 ? 'q-lo' : q <= 6 ? 'q-mid' : 'q-hi';
+const dot = (v, k) => `<span title="${COMP[k]}: ${LV[v || 0]}"><span class="dot d${v || 0}"></span></span>`;
+const LBL = { BEST: ['b-green', 'Tốt nhất'], GOOD: ['b-blue', 'Tốt'], LOW: ['b-red', 'Thấp'], LEARNING: ['b-muted', 'Đang học'], PENDING: ['b-muted', 'Đang học'] };
+const MT = { EXACT: 'Chính xác', PHRASE: 'Cụm từ', BROAD: 'Rộng' };
+let S = null, NEG = null, IDEAS = null;
+const loaded = {};
+
+function tab(t) {
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+  document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.id !== 't-' + t; });
+  if (!loaded[t]) { loaded[t] = true; ({ qs: loadQs, assets: loadAssets, neg: loadNeg, ideas: () => {}, diag: () => loadDiag(false), data: renderData })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  history.replaceState(null, '', '#' + t);
+}
+$('#tabs').addEventListener('click', (e) => { if (e.target.dataset.t) tab(e.target.dataset.t); });
+
+async function loadStatus() {
+  S = await api('/api/adsplus');
+  const st = S.state || {};
+  $('#modeNote').innerHTML = !S.on ? `<div class="lvl warn">⚠️ Trang này cần kết nối <b>Google Ads API</b> (Cài đặt → Google Ads → Cách 1). ${S.scriptOnly ? 'Gói dùng thử chạy bằng Google Ads Script nên chưa dùng được các tính năng này.' : ''}</div>`
+    : `<div class="muted small">Cập nhật từ Google lần cuối: ${dt(st.at)}${(st.errors || []).length ? ` · <span class="down">Lỗi: ${esc(st.errors.join(' · '))}</span>` : ''}</div>`;
+  $('#cQsAlert').checked = !!S.cfg.qsAlert; $('#cQsDrop').value = String(S.cfg.qsDrop || 2);
+}
+
+async function loadQs() {
+  const R = await api('/api/adsplus/qs');
+  if (!R.latest) { $('#qsOut').innerHTML = '<div class="empty">Chưa có dữ liệu. Bấm "🔄 Cập nhật từ Google" (cần Google Ads API).</div>'; return; }
+  const s = R.summary, max = 10;
+  const main = s.main ? `<div class="lvl warn">Phần yếu nhất của tài khoản: <b>${COMP[s.main]}</b> (${s.weak[s.main]} từ khóa dưới trung bình). ${{ ctr: 'Viết tiêu đề chứa đúng từ khóa + ưu đãi rõ ràng (tab Tiêu đề & mô tả).', rel: 'Tách từ khóa thành nhóm nhỏ, mỗi nhóm có quảng cáo nói đúng từ khóa đó.', lp: 'Trang đích chậm hoặc không khớp thứ khách tìm — xem Tối ưu → Chấm trang đích.' }[s.main]}</div>` : '';
+  const drops = R.drops.length ? `<h3 style="margin-top:12px">📉 Tụt điểm so với ${esc(R.drops[0].ref)}</h3><div class="tbl"><table><tr><th>Từ khóa</th><th>Chiến dịch</th><th class="num">Trước</th><th class="num">Nay</th><th>Phần bị tụt</th></tr>${R.drops.map((d) => `<tr><td><b>${esc(d.keyword)}</b></td><td class="small">${esc(d.campaign_name)}</td><td class="num">${d.old_qs}</td><td class="num"><span class="qs ${qsCls(d.qs)}">${d.qs}</span></td><td class="small">${esc(d.why.join('; ') || '–')}</td></tr>`).join('')}</table></div>` : '';
+  const trend = R.trend.length > 1 ? `<div class="muted small" style="margin-top:10px">Điểm trung bình theo ngày (${R.trend.length} lần chụp)</div><div class="spark">${R.trend.map((t) => `<i title="${esc(t.date)}: ${t.avg}" style="height:${Math.max(3, t.avg / max * 50)}px"></i>`).join('')}</div>` : '';
+  $('#qsOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Điểm TB (theo lượt hiển thị)</div><div class="v">${s.avg ?? '–'}/10</div></div>
+    <div class="kpi"><div class="l">Từ khóa có điểm</div><div class="v">${num(s.rated)}/${num(s.keywords)}</div></div>
+    <div class="kpi"><div class="l">Từ khóa điểm thấp (≤4)</div><div class="v ${s.low ? 'down' : ''}">${num(s.low)}</div></div>
+    <div class="kpi"><div class="l">Chi phí 30 ngày ở từ khóa điểm thấp</div><div class="v">${money(s.lowCost)}</div></div></div>${main}${drops}${trend}
+    <h3 style="margin-top:12px">Chi tiết (ngày ${esc(R.latest)}) <span class="muted small">— chấm màu: <span class="dot d1"></span>dưới TB <span class="dot d2"></span>TB <span class="dot d3"></span>trên TB, theo thứ tự ${Object.values(COMP).join(' · ')}</span></h3>
+    <div class="row small" style="margin:6px 0"><input id="qsFilter" placeholder="Lọc từ khóa / chiến dịch…"><label><input type="checkbox" id="qsLow"> Chỉ điểm ≤ 6</label></div>
+    <div class="tbl"><table id="qsTbl"><tr><th>Từ khóa</th><th>Nhóm / chiến dịch</th><th class="num">Điểm</th><th>3 phần</th><th class="num">Click</th><th class="num">Chi phí 30n</th><th>Nên làm</th></tr>
+    ${R.rows.map((r) => `<tr data-q="${esc((r.keyword + ' ' + r.campaign_name + ' ' + r.ad_group_name).toLowerCase())}" data-s="${r.qs ?? 99}"><td><b>${esc(r.keyword)}</b><div class="muted small">${MT[r.match_type] || esc(r.match_type)}</div></td>
+      <td class="small">${esc(r.ad_group_name)}<div class="muted">${esc(r.campaign_name)}</div></td><td class="num"><span class="qs ${qsCls(r.qs)}">${r.qs ?? '–'}</span></td>
+      <td style="white-space:nowrap">${dot(r.ctr, 'ctr')}${dot(r.rel, 'rel')}${dot(r.lp, 'lp')}</td><td class="num">${num(r.clicks)}</td><td class="num">${money(r.cost)}</td><td class="small">${esc(r.advice)}</td></tr>`).join('')}</table></div>`;
+  const f = () => { const q = $('#qsFilter').value.trim().toLowerCase(), lo = $('#qsLow').checked; document.querySelectorAll('#qsTbl tr[data-q]').forEach((tr) => { tr.hidden = (q && !tr.dataset.q.includes(q)) || (lo && Number(tr.dataset.s) > 6); }); };
+  $('#qsFilter').addEventListener('input', f); $('#qsLow').addEventListener('change', f);
+}
+$('#qsSave').addEventListener('click', (e) => busy(e.target, async () => { await api('/api/adsplus/settings', { qsAlert: $('#cQsAlert').checked, qsDrop: Number($('#cQsDrop').value) }); toast('Đã lưu'); }));
+
+async function loadAssets() {
+  const R = await api('/api/adsplus/assets');
+  if (!R.groups.length) { $('#asOut').innerHTML = '<div class="empty">Chưa có dữ liệu quảng cáo thích ứng. Bấm "🔄 Cập nhật từ Google".</div>'; return; }
+  $('#asOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Nhóm quảng cáo</div><div class="v">${num(R.groups.length)}</div></div><div class="kpi"><div class="l">Câu bị chấm Thấp</div><div class="v ${R.low ? 'down' : ''}">${num(R.low)}</div></div></div>
+    ${R.labeled ? '' : '<div class="lvl info">Phiên bản Google Ads API hiện tại không trả nhãn Tốt/Thấp → hệ thống tự xếp theo tỷ lệ click của từng câu so với trung bình quảng cáo (cần ≥ 200 lượt hiển thị).</div>'}
+    ${R.groups.map((g) => `<div class="rule"><div class="head"><div><b>${esc(g.ad_group_name)}</b> <span class="muted small">· ${esc(g.campaign_name)}</span></div>
+      <div class="row">${g.low ? `<span class="badge b-red">${g.low} câu Thấp</span>` : '<span class="badge b-green">Không có câu Thấp</span>'}<button class="sm ${g.low ? 'primary' : ''}" data-rw="${esc(g.ad_group_id)}">🤖 AI viết lại</button></div></div>
+      ${g.ads.map((a) => `<details ${g.low ? 'open' : ''}><summary class="small muted">Quảng cáo #${esc(a.ad_id)} — ${a.items.length} câu</summary>${a.items.sort((x, y) => (x.label === 'LOW' ? -1 : 0) - (y.label === 'LOW' ? -1 : 0)).map((i) => `<div class="asset"><span class="badge ${(LBL[i.label] || ['b-muted'])[0]}">${(LBL[i.label] || [0, 'Chưa chấm'])[1]}</span><span class="small muted">${i.field === 'HEADLINE' ? 'Tiêu đề' : 'Mô tả'}</span><span class="t">${esc(i.text)}</span><span class="small muted">${num(i.impressions)} hiển thị</span></div>`).join('')}</details>`).join('')}
+    </div>`).join('')}`;
+}
+$('#asOut').addEventListener('click', (e) => { const id = e.target.dataset.rw; if (id) busy(e.target, async () => { if (!confirm('AI sẽ viết 1 bộ tiêu đề / mô tả mới cho nhóm này (tốn 1 lượt gọi AI). Tiếp tục?')) return; const r = await api(`/api/adsplus/assets/${id}/rewrite`, {}); toast(r.message); }); });
+
+async function loadNeg() {
+  NEG = await api('/api/adsplus/negatives');
+  $('#negPresets').innerHTML = Object.entries(NEG.presets).map(([k, p]) => `<label class="switch" style="margin:0 12px 0 0" title="${esc(p.words.join(', '))}"><input type="checkbox" data-p="${k}"> ${esc(p.label)} <span class="muted small">(${p.words.length})</span></label>`).join('');
+  $('#negOut').innerHTML = !NEG.set ? '<div class="empty">Chưa có danh sách — thêm từ đầu tiên để hệ thống tự tạo trên Google Ads.</div>'
+    : `<div class="row"><b>${esc('Ads Guard - Phủ định chung')}</b><span class="muted small">${NEG.items.length} từ</span><button class="sm" id="negDel">🗑 Xoá từ đã chọn</button></div>
+      <div class="tbl" style="max-height:420px;overflow:auto"><table><tr><th></th><th>Từ</th><th>Kiểu khớp</th></tr>${NEG.items.map((i) => `<tr><td><input type="checkbox" data-id="${esc(i.id)}"></td><td>${esc(i.text)}</td><td class="small">${MT[i.match] || esc(i.match)}</td></tr>`).join('')}</table></div>`;
+}
+$('#negAdd').addEventListener('click', (e) => busy(e.target, async () => {
+  const presets = [...document.querySelectorAll('#negPresets input:checked')].map((x) => x.dataset.p);
+  const r = await api('/api/adsplus/negatives/add', { words: $('#negWords').value, presets, match: $('#negMatch').value });
+  toast(r.message); $('#negWords').value = ''; await loadNeg();
+}));
+$('#negAttach').addEventListener('click', (e) => busy(e.target, async () => { const r = await api('/api/adsplus/negatives/attach', {}); toast(r.message); }));
+$('#negOut').addEventListener('click', (e) => { if (e.target.id === 'negDel') busy(e.target, async () => {
+  const ids = [...document.querySelectorAll('#negOut input[data-id]:checked')].map((x) => x.dataset.id);
+  if (!ids.length) return toast('Chọn từ cần xoá'); if (!confirm(`Xoá ${ids.length} từ khỏi danh sách phủ định chung?`)) return;
+  const r = await api('/api/adsplus/negatives/remove', { ids }); toast(`Đã xoá ${r.removed} từ`); await loadNeg(); }); });
+
+const COMPV = { LOW: ['b-green', 'Thấp'], MEDIUM: ['b-amber', 'Vừa'], HIGH: ['b-red', 'Cao'] };
+$('#idGo').addEventListener('click', (e) => busy(e.target, async () => {
+  IDEAS = await api('/api/adsplus/ideas', { keywords: $('#idKw').value, url: $('#idUrl').value });
+  if (!IDEAS.ideas.length) { $('#idOut').innerHTML = '<div class="empty">Google không có gợi ý cho từ này.</div>'; return; }
+  $('#idOut').innerHTML = `<div class="row" style="margin-bottom:8px">Thêm từ đã chọn vào nhóm <select id="idAg">${IDEAS.adGroups.map((g) => `<option value="${esc(g.ad_group_id)}">${esc(g.campaign_name)} › ${esc(g.ad_group_name)}</option>`).join('')}</select>
+      <select id="idMatch"><option value="PHRASE">Cụm từ</option><option value="EXACT">Chính xác</option><option value="BROAD">Rộng</option></select><button class="primary" id="idAdd">➕ Thêm</button><label class="small"><input type="checkbox" id="idHide"> Ẩn từ đã có / từ rác</label></div>
+    <div class="tbl" style="max-height:560px;overflow:auto"><table id="idTbl"><tr><th></th><th>Từ khóa</th><th class="num">Lượt tìm / tháng</th><th>Cạnh tranh</th><th class="num">Giá thầu đầu trang</th><th></th></tr>
+    ${IDEAS.ideas.map((i, n) => `<tr data-skip="${i.have || i.junk ? 1 : 0}"><td><input type="checkbox" data-n="${n}" ${i.have ? 'disabled' : ''}></td><td><b>${esc(i.keyword)}</b></td><td class="num">${num(i.searches)}</td>
+      <td>${COMPV[i.competition] ? `<span class="badge ${COMPV[i.competition][0]}">${COMPV[i.competition][1]}</span>` : '<span class="muted small">–</span>'}</td>
+      <td class="num">${i.low || i.high ? `${money(i.low)} – ${money(i.high)}` : '–'}</td><td>${i.have ? '<span class="badge b-muted">Đã có</span>' : i.junk ? '<span class="badge b-amber">Có thể rác</span>' : ''}</td></tr>`).join('')}</table></div>`;
+  if (!IDEAS.adGroups.length) $('#idAdd').disabled = true;
+}));
+$('#idOut').addEventListener('change', (e) => { if (e.target.id === 'idHide') document.querySelectorAll('#idTbl tr[data-skip="1"]').forEach((tr) => { tr.hidden = e.target.checked; }); });
+$('#idOut').addEventListener('click', (e) => { if (e.target.id === 'idAdd') busy(e.target, async () => {
+  const keywords = [...document.querySelectorAll('#idTbl input[data-n]:checked')].map((x) => IDEAS.ideas[Number(x.dataset.n)].keyword);
+  if (!keywords.length) return toast('Tích chọn từ khóa cần thêm');
+  const r = await api('/api/adsplus/ideas/add', { ad_group_id: $('#idAg').value, keywords, match: $('#idMatch').value });
+  toast(r.message + (r.errors.length ? ` · Lỗi: ${r.errors.slice(0, 2).join('; ')}` : ''));
+}); });
+
+async function loadDiag(refresh) {
+  const R = await api('/api/adsplus/diagnostics' + (refresh ? '?refresh=1' : ''));
+  const lv = { red: 'bad', amber: 'warn' };
+  const issues = R.issues.length ? R.issues.map((i) => `<div class="lvl ${lv[i.level] || 'info'}"><b>${esc(i.text)}</b><div>👉 ${esc(i.fix)}</div></div>`).join('') : '<div class="lvl ok">✅ Chưa thấy vấn đề đo lường nào.</div>';
+  const g = R.google;
+  const st = { EXCELLENT: ['b-green', 'Rất tốt'], GOOD: ['b-green', 'Tốt'], NEEDS_ATTENTION: ['b-amber', 'Cần xem'], NO_RECENT_UPLOAD: ['b-muted', 'Chưa gửi gần đây'] };
+  const gHtml = R.googleError ? `<div class="lvl warn">Không hỏi được Google: ${esc(R.googleError)}</div>` : !g ? '<div class="muted small">Cần Google Ads API để xem phía Google.</div>'
+    : !g.actions.length && !g.clients.length ? '<div class="empty">Google chưa ghi nhận lần gửi chuyển đổi offline nào trong 90 ngày.</div>'
+    : `<div class="tbl"><table><tr><th>Hành động chuyển đổi</th><th>Tình trạng</th><th class="num">Đã gửi</th><th class="num">Google nhận</th><th>Lỗi Google báo</th></tr>${g.actions.map((a) => `<tr><td>${esc(a.name)}</td><td>${st[a.status] ? `<span class="badge ${st[a.status][0]}">${st[a.status][1]}</span>` : esc(a.status)}</td>
+      <td class="num">${num(a.total)}</td><td class="num">${num(a.ok)}${a.total ? ` <span class="muted small">(${Math.round(a.ok / a.total * 100)}%)</span>` : ''}</td><td class="small">${a.alerts.map((x) => `${esc(x.error)} (${Math.round(x.pct * 100)}%)`).join('<br>') || '–'}</td></tr>`).join('')}</table></div>`;
+  const u = R.upload;
+  $('#dgOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Chuyển đổi Google Ads báo (${R.days} ngày)</div><div class="v">${num(R.ads.conv)}</div></div>
+    <div class="kpi"><div class="l">Khách thật về website</div><div class="v">${num(R.leads.n)}</div></div><div class="kpi"><div class="l">Tỷ lệ Ads / thật</div><div class="v ${R.ratio > 2 ? 'down' : ''}">${R.ratio == null ? '–' : R.ratio + '×'}</div></div>
+    <div class="kpi"><div class="l">Lead có gclid</div><div class="v">${num(R.leads.gclid)}/${num(R.leads.n)}</div></div></div>
+    <h3>Cần sửa</h3>${issues}
+    <h3 style="margin-top:14px">Ads Guard đã gửi lên Google (${R.days} ngày)</h3>
+    <div class="kpis"><div class="kpi"><div class="l">Gửi thành công</div><div class="v up">${num(u.sent)}</div></div><div class="kpi"><div class="l">Lỗi</div><div class="v ${u.failed ? 'down' : ''}">${num(u.failed)}</div></div>
+      <div class="kpi"><div class="l">Bỏ qua (rác / không đủ dữ liệu)</div><div class="v">${num(u.skipped)}</div></div><div class="kpi"><div class="l">Đang chờ</div><div class="v">${num(u.waiting)}</div></div></div>
+    ${u.errors.length || u.wonErrors.length ? `<div class="small"><b>Lỗi hay gặp:</b><ul class="items">${[...u.errors, ...u.wonErrors].map((e) => `<li>${esc(e.e)} — ${num(e.n)} lần</li>`).join('')}</ul></div>` : ''}
+    <h3 style="margin-top:14px">Google nhận thế nào</h3>${gHtml}
+    <h3 style="margin-top:14px">Các hành động chuyển đổi trong tài khoản</h3>
+    <div class="tbl"><table><tr><th>Tên</th><th>Loại</th><th>Đếm</th><th>Tính vào "Chuyển đổi"</th><th class="num">30 ngày</th></tr>${R.actions.map((a) => `<tr><td>${esc(a.name)}<div class="muted small">${esc(a.type)}</div></td><td class="small">${esc(a.category)}</td><td class="small">${a.counting === 'ONE_PER_CLICK' ? 'Một' : a.counting === 'MANY_PER_CLICK' ? 'Mọi lần' : esc(a.counting)}</td>
+      <td>${a.counted ? '<span class="badge b-blue">Chính</span>' : '<span class="badge b-muted">Phụ</span>'}</td><td class="num">${num(a.conv)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Chưa có dữ liệu</td></tr>'}</table></div>`;
+}
+$('#dgRefresh').addEventListener('click', (e) => busy(e.target, () => loadDiag(true)));
+
+function renderData() {
+  const c = S.cfg, t = S.tracking || {};
+  $('#cEcl').checked = !!c.ecl; $('#cCm').checked = !!c.cm; $('#cCmEx').checked = !!c.cmExclude;
+  $('#eclBadge').innerHTML = c.ecl ? '<span class="badge b-green">Đang bật</span>' : '<span class="badge b-muted">Tắt</span>';
+  $('#eclHint').innerHTML = t.ecl === false ? '⚠️ Trong Google Ads chưa bật "Enhanced conversions for leads": Mục tiêu → Chuyển đổi → Cài đặt → Enhanced conversions for leads → Bật, chọn "Google Ads API".'
+    : t.terms === false ? '⚠️ Tài khoản chưa đồng ý Điều khoản dữ liệu khách hàng (Mục tiêu → Chuyển đổi → Cài đặt).' : t.ecl ? '✅ Google Ads đã bật Enhanced conversions for leads.' : '';
+  const L = (S.state || {}).cmList;
+  $('#cmBadge').innerHTML = c.cm ? '<span class="badge b-green">Đang bật</span>' : '<span class="badge b-muted">Tắt</span>';
+  $('#cmHint').innerHTML = `Đã gửi ${num(S.cmSent)}/${num(S.wonWithContact)} khách chốt đơn có email / SĐT.${L ? ` Google khớp được: ${num(L.search)} người (Tìm kiếm)${L.match ? `, tỷ lệ khớp ${L.match}%` : ''}.` : ''} Google cần ít nhất 1.000 người khớp mới cho dùng danh sách trên Tìm kiếm; tài khoản phải đủ điều kiện Customer Match.`;
+}
+$('#dataSave').addEventListener('click', (e) => busy(e.target, async () => {
+  if (($('#cEcl').checked && !S.cfg.ecl) || ($('#cCm').checked && !S.cfg.cm)) { if (!confirm('Xác nhận: website đã có chính sách bảo mật nói rõ việc chia sẻ email / SĐT (đã mã hoá) với Google cho mục đích quảng cáo, và tài khoản đã đồng ý Điều khoản dữ liệu khách hàng của Google?')) return; }
+  const r = await api('/api/adsplus/settings', { ecl: $('#cEcl').checked, cm: $('#cCm').checked, cmExclude: $('#cCmEx').checked }); S = r.status; renderData(); toast('Đã lưu');
+}));
+$('#cmNow').addEventListener('click', (e) => busy(e.target, async () => { const r = await api('/api/adsplus/cm', {}); toast(r.message); await loadStatus(); renderData(); }));
+$('#syncNow').addEventListener('click', (e) => busy(e.target, async () => { const r = await api('/api/adsplus/sync', {}); S = r.status; await loadStatus();
+  toast(r.result.skipped ? 'Cần kết nối Google Ads API.' : `Đã lấy ${num(r.result.qs || 0)} từ khóa, ${num(r.result.assets || 0)} tiêu đề / mô tả.`);
+  for (const k of Object.keys(loaded)) loaded[k] = false; tab(location.hash.slice(1) || 'qs'); }));
+
+loadStatus().then(() => tab(['qs', 'assets', 'neg', 'ideas', 'diag', 'data'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'qs')).catch((e) => { if (e.message !== 'login') toast(e.message); });
+</script>
+</body>
+</html>

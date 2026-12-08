@@ -270,7 +270,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       } catch (e) { redirect(res, '/settings?err=' + encodeURIComponent(e.message)); }
       return true;
     }
-    if ((p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p === '/api/google/disconnect') && (config.ads.mode === 'script' || req.user?.role === 'subscriber')) {
+    if ((p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p.startsWith('/api/adsplus') || p === '/api/google/disconnect') && (config.ads.mode === 'script' || req.user?.role === 'subscriber')) {
       json(res, 403, { error: 'Gói dùng thử kết nối Google Ads bằng Google Ads Script.', code: 'SCRIPT_ONLY' }); return true;
     }
     if (p === '/api/google/disconnect' && req.method === 'POST') {

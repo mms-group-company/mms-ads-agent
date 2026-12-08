@@ -633,3 +633,18 @@ Tạo mỗi website 1 dự án (trang Khách hàng), cả các dự án dùng **
 
 - Dự án của agency: mặc định kết nối bằng **Google Ads API** (tab "Cách 1" trong Cài đặt) — dùng đăng nhập Google + developer token chung của agency.
 - Khách tự đăng ký (dùng thử / thuê phần mềm): dự án được đặt `ads.mode = script` → chỉ thấy hướng dẫn **Google Ads Script**; không thấy email Google / token của agency, không gọi được các API dò tài khoản, không chọn được tài khoản Ads / GA4 / Search Console qua đăng nhập chung (chặn cả ở máy chủ), và đồng bộ API không chạy cho dự án đó.
+
+## 🚀 Google Ads nâng cao (trang `/adsplus`, chỉ khi kết nối bằng Google Ads API)
+
+Nhóm 1 — tối ưu tài khoản:
+- **⭐ Điểm chất lượng**: mỗi ngày lưu điểm 1–10 của từng từ khóa + 3 phần (tỷ lệ click dự kiến, mức liên quan quảng cáo, trải nghiệm trang đích). Cho biết phần yếu nhất của cả tài khoản, chi phí đang đổ vào từ khóa điểm thấp, và **báo Telegram khi điểm tụt** (mặc định tụt ≥ 2 điểm so với 7 ngày trước).
+- **✍️ Tiêu đề & mô tả**: Google chấm từng câu của quảng cáo thích ứng (Tốt nhất / Tốt / Thấp). Bấm **AI viết lại** → AI viết bộ mới tránh câu yếu, giữ tinh thần câu tốt nhất; bộ mới nằm ở Tối ưu → Mẫu quảng cáo AI, đẩy lên ở trạng thái TẠM DỪNG.
+- **🚫 Phủ định chung**: 1 danh sách "Ads Guard - Phủ định chung" trên Google Ads, tự gắn vào mọi chiến dịch Tìm kiếm của dự án. Có sẵn bộ từ rác (tìm việc, miễn phí/lậu, tự học, chỉ tìm thông tin, đồ cũ).
+- **💡 Gợi ý từ khóa**: Keyword Planner (Việt Nam, tiếng Việt) — lượt tìm/tháng, cạnh tranh, giá thầu đầu trang; đánh dấu từ đã có / từ rác; tích chọn → thêm vào nhóm quảng cáo.
+
+Nhóm 2 — đo lường:
+- **🩺 Chẩn đoán chuyển đổi**: so số chuyển đổi Google Ads báo với số khách thật; chỉ ra hành động "xem trang / bấm nút" đang làm chuyển đổi chính, hành động đếm "Mọi lần", nhiều nguồn đếm trùng, tắt auto-tagging, lead thiếu gclid; xem Google nhận chuyển đổi offline thế nào (tỷ lệ nhận + lỗi).
+- **📨 Enhanced Conversions for Leads** (mặc định tắt): khi đẩy chuyển đổi offline / đơn chốt, gửi kèm email + SĐT **đã băm SHA-256** (SĐT chuẩn hoá +84). Google khớp được cả lead không có gclid. Cần bật thêm trong Google Ads: Mục tiêu → Chuyển đổi → Cài đặt.
+- **👥 Customer Match** (mặc định tắt): mỗi ngày gửi khách Chốt đơn mới (đã băm) vào danh sách "Ads Guard - Khách đã mua"; tuỳ chọn loại trừ danh sách khỏi chiến dịch của dự án.
+
+Chỉ áp dụng cho chiến dịch thuộc dự án (xem phần tách dự án). Dự án chạy Script (khách dùng thử) không dùng được trang này. Chính sách bảo mật (`/privacy`) đã ghi rõ việc gửi dữ liệu đã băm cho Google.

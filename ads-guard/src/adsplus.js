@@ -1,0 +1,339 @@
+// 🚀 Google Ads nâng cao — chỉ chạy khi kết nối bằng Google Ads API (không dùng cho khách dùng thử chạy Script).
+// Nhóm 1 — tối ưu tài khoản:
+//   1. Điểm chất lượng (QS) từng từ khóa + 3 thành phần, lưu lịch sử theo ngày, báo khi tụt điểm.
+//   2. Hiệu quả từng tiêu đề / mô tả (Google chấm Tốt nhất / Tốt / Thấp) → AI viết lại phần Thấp (tạo mẫu TẠM DỪNG).
+//   3. Danh sách từ khóa phủ định dùng chung "Ads Guard - Phủ định chung" gắn vào mọi chiến dịch Tìm kiếm của dự án.
+//   4. Gợi ý từ khóa (Keyword Planner): lượt tìm / tháng, mức cạnh tranh, giá thầu đầu trang → bấm thêm vào nhóm quảng cáo.
+// Nhóm 2 — đo lường:
+//   5. Chẩn đoán chuyển đổi: Google nhận chuyển đổi offline thế nào + vì sao số chuyển đổi trên Ads lệch với số lead thật.
+//   6. Enhanced Conversions for Leads (cài đặt ads.ecl — xử lý trong sync.js): gửi kèm email / SĐT đã băm SHA-256.
+//   7. Customer Match: danh sách khách đã mua (đã băm) → loại trừ khỏi quảng cáo tìm khách mới (tuỳ chọn).
+// Không gửi thông tin khách cho AI: AI chỉ nhận tiêu đề / mô tả quảng cáo và tên nhóm.
+import { config, enabled } from './config.js';
+import * as g from './google.js';
+import { inScope } from './scope.js';
+
+const DAY = 86400_000;
+const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+export const NEG_SET = 'Ads Guard - Phủ định chung';
+export const CM_LIST = 'Ads Guard - Khách đã mua';
+const DEF = { qsAlert: true, qsDrop: 2, cm: false, cmExclude: false };
+export const COMP = { ctr: 'Tỷ lệ click dự kiến', rel: 'Mức liên quan của quảng cáo', lp: 'Trải nghiệm trang đích' };
+const LVL = ['–', 'Dưới trung bình', 'Trung bình', 'Trên trung bình'];
+
+// Bộ từ phủ định mẫu: người tìm những cụm này hầu như không phải khách mua
+export const NEG_PRESETS = {
+  jobs: { label: 'Tìm việc làm', words: ['tuyển dụng', 'việc làm', 'tuyển nhân viên', 'lương', 'cv', 'thực tập', 'part time'] },
+  free: { label: 'Đồ miễn phí / lậu', words: ['miễn phí', 'free', 'crack', 'full crack', 'tải lậu', 'hack'] },
+  learn: { label: 'Học / tự làm', words: ['tự làm', 'cách tự', 'hướng dẫn tự', 'khoá học', 'giáo trình', 'luận văn', 'tiểu luận', 'đề thi', 'pdf'] },
+  info: { label: 'Chỉ tìm thông tin', words: ['là gì', 'wiki', 'định nghĩa', 'ý nghĩa', 'lịch sử'] },
+  diy: { label: 'Mua đồ cũ / thanh lý', words: ['cũ', 'thanh lý', 'second hand', 'đồ cũ'] },
+};
+
+// Nhóm chuyển đổi "khách liên hệ": nên đếm 1 lần mỗi click
+const LEAD_CATS = new Set(['SUBMIT_LEAD_FORM', 'CONTACT', 'PHONE_CALL_LEAD', 'IMPORTED_LEAD', 'QUALIFIED_LEAD', 'CONVERTED_LEAD', 'BOOK_APPOINTMENT', 'REQUEST_QUOTE', 'SIGNUP', 'GET_DIRECTIONS', 'OUTBOUND_CLICK']);
+const WEAK_CATS = new Set(['PAGE_VIEW', 'ENGAGEMENT', 'DEFAULT', 'OUTBOUND_CLICK', 'GET_DIRECTIONS', 'STORE_VISIT']);
+
+export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = () => '', api = g, now = () => Date.now() }) {
+  db.exec(`CREATE TABLE IF NOT EXISTS qs_daily (date TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_id TEXT, ad_group_name TEXT, criterion_id TEXT,
+      keyword TEXT, match_type TEXT, qs INTEGER, ctr INTEGER, rel INTEGER, lp INTEGER, impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL,
+      PRIMARY KEY (date, ad_group_id, criterion_id));
+    CREATE INDEX IF NOT EXISTS idx_qs_crit ON qs_daily(ad_group_id, criterion_id);
+    CREATE TABLE IF NOT EXISTS asset_perf (ad_id TEXT, field TEXT, text TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_id TEXT, ad_group_name TEXT, final_url TEXT,
+      label TEXT, impressions INTEGER, clicks INTEGER, conversions REAL, seen_at INTEGER, PRIMARY KEY (ad_id, field, text));
+    CREATE TABLE IF NOT EXISTS cm_sent (lead_id INTEGER PRIMARY KEY, at INTEGER);`);
+  const getJ = (k, d) => { try { return JSON.parse(settings.get(k) || '') ?? d; } catch { return d; } };
+  const setJ = (k, v) => settings.set({ [k]: JSON.stringify(v) });
+  const cfg = () => ({ ...DEF, ...getJ('adsplus', {}) });
+  const state = () => getJ('_adsplusState', {});
+  const setState = (patch) => setJ('_adsplusState', { ...state(), ...patch });
+  const on = () => enabled.ads && config.ads.mode !== 'script';
+  const need = () => { if (!on()) throw new Error('Tính năng này cần kết nối Google Ads API (Cài đặt → Google Ads, Cách 1).'); };
+
+  function save(b = {}) {
+    const c = cfg();
+    if ('qsAlert' in b) c.qsAlert = !!b.qsAlert;
+    if ('qsDrop' in b) c.qsDrop = Math.min(5, Math.max(1, Math.round(Number(b.qsDrop) || 2)));
+    if ('cm' in b) c.cm = !!b.cm;
+    if ('cmExclude' in b) c.cmExclude = !!b.cmExclude;
+    setJ('adsplus', c);
+    if ('ecl' in b) settings.set({ 'ads.ecl': b.ecl ? '1' : '0' });
+    return { ...c, ecl: !!config.ads.ecl };
+  }
+
+  // ---------- 1. Điểm chất lượng ----------
+  function saveQs(rows, date = vnDate(now())) {
+    const st = db.prepare('INSERT OR REPLACE INTO qs_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    db.exec('BEGIN');
+    try {
+      db.prepare('DELETE FROM qs_daily WHERE date = ?').run(date);
+      for (const r of rows) st.run(date, r.campaign_id, r.campaign_name || '', r.ad_group_id, r.ad_group_name || '', r.criterion_id, String(r.keyword || '').slice(0, 300),
+        r.match_type || '', r.qs ?? null, r.ctr || 0, r.rel || 0, r.lp || 0, r.impressions || 0, r.clicks || 0, r.cost || 0, r.conversions || 0);
+      db.prepare('DELETE FROM qs_daily WHERE date < ?').run(vnDate(now() - 400 * DAY));
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    return rows.length;
+  }
+  const dates = () => db.prepare('SELECT DISTINCT date FROM qs_daily ORDER BY date DESC LIMIT 400').all().map((r) => r.date);
+
+  // So với lần chụp gần nhất cách ≥ 6 ngày (hoặc lần trước đó nếu chưa đủ)
+  function qsDrops(latest = dates()[0]) {
+    const ds = dates(); if (!latest || ds.length < 2) return [];
+    const ref = ds.find((d) => d <= vnDate(Date.parse(latest) - 6 * DAY)) || ds[ds.length - 1];
+    if (ref === latest) return [];
+    const drop = cfg().qsDrop;
+    return db.prepare(`SELECT n.*, o.qs AS old_qs, o.ctr AS old_ctr, o.rel AS old_rel, o.lp AS old_lp FROM qs_daily n JOIN qs_daily o
+        ON o.ad_group_id = n.ad_group_id AND o.criterion_id = n.criterion_id AND o.date = ?
+      WHERE n.date = ? AND n.qs IS NOT NULL AND o.qs IS NOT NULL AND o.qs - n.qs >= ? ORDER BY n.cost DESC LIMIT 50`).all(ref, latest, drop)
+      .filter((r) => inScope(r.campaign_id)).map((r) => ({ ...r, ref, why: Object.keys(COMP).filter((k) => r[k] < r['old_' + k]).map((k) => `${COMP[k]}: ${LVL[r['old_' + k]]} → ${LVL[r[k]]}`) }));
+  }
+
+  function advice(r) {
+    const weak = Object.keys(COMP).filter((k) => r[k] === 1);
+    if (!weak.length) return r.qs != null && r.qs >= 7 ? 'Tốt — giữ nguyên' : 'Theo dõi thêm';
+    const tip = { ctr: 'viết tiêu đề chứa đúng từ khóa, thêm ưu đãi / lời kêu gọi rõ ràng', rel: 'tách từ khóa này ra nhóm riêng và viết quảng cáo nói đúng từ khóa',
+      lp: 'trang đích tải chậm hoặc không nói đúng thứ khách tìm — kiểm tra ở Tối ưu → Chấm trang đích' };
+    return weak.map((k) => tip[k]).join('; ');
+  }
+
+  function qsView() {
+    const ds = dates(), latest = ds[0];
+    if (!latest) return { latest: null, rows: [], summary: null, trend: [], drops: [] };
+    const rows = db.prepare('SELECT * FROM qs_daily WHERE date = ? ORDER BY cost DESC').all(latest).filter((r) => inScope(r.campaign_id));
+    const rated = rows.filter((r) => r.qs != null);
+    const wImp = rated.reduce((s, r) => s + (r.impressions || 1), 0);
+    const avg = rated.length ? rated.reduce((s, r) => s + r.qs * (r.impressions || 1), 0) / wImp : null;
+    const low = rated.filter((r) => r.qs <= 4);
+    const weakCount = Object.fromEntries(Object.keys(COMP).map((k) => [k, rated.filter((r) => r[k] === 1).length]));
+    const trend = db.prepare(`SELECT date, SUM(qs * MAX(impressions, 1)) * 1.0 / SUM(MAX(impressions, 1)) AS avg, COUNT(*) AS n FROM qs_daily WHERE qs IS NOT NULL
+      ${config.ads.campaigns?.length ? `AND campaign_id IN (${config.ads.campaigns.map(() => '?').join(',')})` : ''} GROUP BY date ORDER BY date DESC LIMIT 90`)
+      .all(...(config.ads.campaigns || [])).reverse().map((r) => ({ date: r.date, avg: Math.round(r.avg * 10) / 10, n: r.n }));
+    return {
+      latest, rows: rows.slice(0, 500).map((r) => ({ ...r, advice: advice(r) })), trend, drops: qsDrops(latest),
+      summary: { keywords: rows.length, rated: rated.length, avg: avg == null ? null : Math.round(avg * 10) / 10, low: low.length,
+        lowCost: Math.round(low.reduce((s, r) => s + r.cost, 0)), weak: weakCount,
+        main: Object.entries(weakCount).sort((a, b) => b[1] - a[1]).find(([, n]) => n > 0)?.[0] || null },
+    };
+  }
+  const qsHistory = (adGroupId, criterionId) => db.prepare('SELECT date, qs, ctr, rel, lp, cost, clicks FROM qs_daily WHERE ad_group_id = ? AND criterion_id = ? ORDER BY date')
+    .all(String(adGroupId), String(criterionId));
+
+  // ---------- 2. Hiệu quả tiêu đề / mô tả ----------
+  function saveAssets(rows) {
+    const st = db.prepare('INSERT OR REPLACE INTO asset_perf VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'), t = now();
+    db.exec('BEGIN');
+    try {
+      db.exec('DELETE FROM asset_perf');
+      for (const r of rows) if (r.ad_id && r.text) st.run(r.ad_id, r.field, String(r.text).slice(0, 200), r.campaign_id, r.campaign_name || '', r.ad_group_id, r.ad_group_name || '',
+        r.final_url || '', r.label || '', r.impressions || 0, r.clicks || 0, r.conversions || 0, t);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    return rows.length;
+  }
+  // Nhãn của Google; nếu bản API không còn trả nhãn → tự xếp theo tỷ lệ click so với trung bình của quảng cáo
+  function labelOf(r, avgCtr) {
+    if (r.label && r.label !== 'UNSPECIFIED' && r.label !== 'UNKNOWN') return r.label;
+    if (r.impressions < 200 || !avgCtr) return 'LEARNING';
+    const ctr = r.clicks / r.impressions;
+    return ctr >= avgCtr * 1.3 ? 'BEST' : ctr <= avgCtr * 0.6 ? 'LOW' : 'GOOD';
+  }
+  function assetsView() {
+    const rows = db.prepare('SELECT * FROM asset_perf ORDER BY ad_group_id, ad_id, field, impressions DESC').all().filter((r) => inScope(r.campaign_id));
+    const ads = new Map();
+    for (const r of rows) { if (!ads.has(r.ad_id)) ads.set(r.ad_id, []); ads.get(r.ad_id).push(r); }
+    const groups = new Map();
+    for (const [adId, list] of ads) {
+      const imp = list.reduce((s, r) => s + r.impressions, 0), clk = list.reduce((s, r) => s + r.clicks, 0), avg = imp ? clk / imp : 0;
+      const items = list.map((r) => ({ field: r.field, text: r.text, label: labelOf(r, avg), impressions: r.impressions, clicks: r.clicks }));
+      const f = list[0];
+      if (!groups.has(f.ad_group_id)) groups.set(f.ad_group_id, { ad_group_id: f.ad_group_id, ad_group_name: f.ad_group_name, campaign_name: f.campaign_name, final_url: f.final_url, ads: [] });
+      groups.get(f.ad_group_id).ads.push({ ad_id: adId, items, low: items.filter((i) => i.label === 'LOW').length, best: items.filter((i) => i.label === 'BEST').length });
+    }
+    const list = [...groups.values()].map((gr) => ({ ...gr, low: gr.ads.reduce((s, a) => s + a.low, 0) })).sort((a, b) => b.low - a.low);
+    return { groups: list, low: list.reduce((s, x) => s + x.low, 0), at: rows[0]?.seen_at || null, labeled: rows.some((r) => r.label && r.label !== 'UNSPECIFIED') };
+  }
+  async function aiRewrite(adGroupId) {
+    if (!rsa) throw new Error('Chưa bật mẫu quảng cáo AI');
+    const gr = assetsView().groups.find((x) => x.ad_group_id === String(adGroupId));
+    if (!gr) throw new Error('Không tìm thấy nhóm quảng cáo');
+    const all = gr.ads.flatMap((a) => a.items);
+    const low = all.filter((i) => i.label === 'LOW').map((i) => i.text), best = all.filter((i) => i.label === 'BEST').map((i) => i.text);
+    const note = `Google chấm các câu sau là hiệu quả THẤP, KHÔNG dùng lại và viết câu mới khác ý: ${low.slice(0, 12).join(' | ') || '(không có)'}.`
+      + (best.length ? ` Các câu Google chấm TỐT NHẤT (giữ tinh thần này): ${best.slice(0, 8).join(' | ')}.` : '');
+    return rsa.generate({ ad_group_id: gr.ad_group_id, final_url: gr.final_url, note: note.slice(0, 500) });
+  }
+
+  // ---------- 3. Phủ định dùng chung ----------
+  async function negSet(create = false) {
+    need();
+    let s = await api.findSharedNegativeSet(NEG_SET);
+    if (!s && create) s = await api.createSharedNegativeSet(NEG_SET);
+    if (s) setState({ negSet: s.id });
+    return s;
+  }
+  async function negatives() {
+    const s = await negSet(false);
+    return { set: s, items: s ? await api.listSharedNegatives(s.id) : [], presets: NEG_PRESETS };
+  }
+  const cleanWord = (w) => String(w ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}\s'.&+-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  async function addNegatives({ words = [], presets = [], match = 'PHRASE' } = {}) {
+    const m = ['EXACT', 'PHRASE', 'BROAD'].includes(match) ? match : 'PHRASE';
+    const list = [...new Set([...(Array.isArray(words) ? words : String(words).split(/[\n,;]/)), ...presets.flatMap((p) => NEG_PRESETS[p]?.words || [])].map(cleanWord).filter(Boolean))];
+    if (!list.length) throw new Error('Nhập ít nhất 1 từ');
+    if (list.length > 500) throw new Error('Tối đa 500 từ mỗi lần');
+    const s = await negSet(true);
+    const have = new Set((await api.listSharedNegatives(s.id)).map((x) => `${x.text}|${x.match}`));
+    const add = list.filter((w) => !have.has(`${w}|${m}`)).map((text) => ({ text, match: m }));
+    const n = await api.addSharedNegatives(s.rn, add);
+    const at = await api.attachSharedSet(s.rn);
+    return { ok: true, added: n, skipped: list.length - add.length, attached: at, message: `Đã thêm ${n} từ phủ định chung, gắn vào ${at.total} chiến dịch Tìm kiếm (${at.added} chiến dịch mới gắn).` };
+  }
+  async function removeNegatives(ids = []) {
+    const s = await negSet(false); if (!s) throw new Error('Chưa có danh sách phủ định chung');
+    const clean = ids.map(String).filter((x) => /^\d+$/.test(x)).slice(0, 500);
+    return { ok: true, removed: await api.removeSharedNegatives(s.id, clean) };
+  }
+  async function attachNegatives() {
+    const s = await negSet(true);
+    const at = await api.attachSharedSet(s.rn);
+    return { ok: true, attached: at, message: `Danh sách đang gắn vào ${at.total} chiến dịch Tìm kiếm (${at.added} chiến dịch mới gắn).` };
+  }
+
+  // ---------- 4. Gợi ý từ khóa ----------
+  function adGroups() {
+    return db.prepare('SELECT ad_group_id, ad_group_name, campaign_id, campaign_name, final_url FROM ads_ad_groups ORDER BY campaign_name, ad_group_name').all().filter((r) => inScope(r.campaign_id));
+  }
+  async function ideas({ keywords = [], url = '' } = {}) {
+    need();
+    const kw = (Array.isArray(keywords) ? keywords : String(keywords).split(/[\n,;]/)).map((k) => String(k).trim()).filter(Boolean);
+    const u = String(url || '').trim();
+    if (u && !/^https?:\/\/[^\s]+$/i.test(u)) throw new Error('Link trang web phải bắt đầu bằng http:// hoặc https://');
+    const res = await api.fetchKeywordIdeas({ keywords: kw, url: u });
+    const have = new Set(db.prepare('SELECT LOWER(text) AS t FROM ads_keywords').all().map((r) => r.t));
+    const negWords = Object.values(NEG_PRESETS).flatMap((p) => p.words);
+    return { ideas: res.slice(0, 300).map((r) => ({ ...r, have: have.has(String(r.keyword).toLowerCase()),
+      junk: negWords.some((w) => ` ${String(r.keyword).toLowerCase()} `.includes(` ${w} `)) })).sort((a, b) => b.searches - a.searches), adGroups: adGroups() };
+  }
+  async function addIdeas({ ad_group_id, keywords = [], match = 'PHRASE' } = {}) {
+    need();
+    const gr = adGroups().find((x) => x.ad_group_id === String(ad_group_id));
+    if (!gr) throw new Error('Chọn nhóm quảng cáo thuộc dự án này');
+    const m = ['EXACT', 'PHRASE', 'BROAD'].includes(match) ? match : 'PHRASE';
+    const list = [...new Set((Array.isArray(keywords) ? keywords : []).map(cleanWord).filter(Boolean))].slice(0, 50);
+    if (!list.length) throw new Error('Chọn ít nhất 1 từ khóa');
+    let ok = 0; const errors = [];
+    for (const k of list) {
+      try { await api.addKeyword(gr.ad_group_id, k, m); ok++; db.prepare('INSERT OR IGNORE INTO ads_keywords VALUES (?,?,?,?)').run(gr.ad_group_id, gr.campaign_id, k, m); } catch (e) { errors.push(`${k}: ${e.message}`); }
+    }
+    return { ok: ok > 0, added: ok, errors, message: `Đã thêm ${ok}/${list.length} từ khóa vào nhóm "${gr.ad_group_name}"` };
+  }
+
+  // ---------- 5. Chẩn đoán chuyển đổi ----------
+  let diagCache = null;
+  function localDiagnostics(days = 30) {
+    const since = now() - days * DAY, from = vnDate(since);
+    const camps = config.ads.campaigns || [];
+    const scopeSql = camps.length ? `AND campaign_id IN (${camps.map(() => '?').join(',')})` : '';
+    const ads = db.prepare(`SELECT SUM(conversions) AS conv, SUM(clicks) AS clicks, SUM(cost) AS cost FROM ads_daily WHERE date >= ? ${scopeSql}`).get(from, ...camps) || {};
+    const L = db.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN gclid IS NOT NULL AND gclid != '' THEN 1 ELSE 0 END) AS gclid,
+        SUM(CASE WHEN status = 'won' THEN 1 ELSE 0 END) AS won, SUM(CASE WHEN (email IS NOT NULL AND email != '') OR (phone IS NOT NULL AND phone != '') THEN 1 ELSE 0 END) AS contact
+      FROM leads WHERE created_at >= ? AND quality NOT IN ('spam', 'dup') AND status != 'junk'`).get(since) || {};
+    const up = db.prepare(`SELECT uploaded_to_ads AS s, COUNT(*) AS n FROM conversions WHERE created_at >= ? GROUP BY uploaded_to_ads`).all(since);
+    const upBy = Object.fromEntries(up.map((r) => [r.s, r.n]));
+    const errors = db.prepare(`SELECT upload_error AS e, COUNT(*) AS n FROM conversions WHERE created_at >= ? AND upload_error IS NOT NULL AND upload_error != '' GROUP BY upload_error ORDER BY n DESC LIMIT 8`).all(since);
+    const wonErr = db.prepare(`SELECT won_upload_error AS e, COUNT(*) AS n FROM leads WHERE won_at >= ? AND won_upload_error IS NOT NULL AND won_upload_error != '' GROUP BY won_upload_error ORDER BY n DESC LIMIT 5`).all(since);
+    const acts = db.prepare('SELECT * FROM ads_conv_actions ORDER BY conv DESC').all();
+    const counted = acts.filter((a) => a.in_conv && a.status === 'ENABLED');
+    const issues = [];
+    const adsConv = Math.round((ads.conv || 0) * 10) / 10, leads = L.n || 0;
+    for (const a of counted) {
+      if (WEAK_CATS.has(a.category) && a.conv > 0) issues.push({ level: 'red', action: a.name, conv: a.conv,
+        text: `"${a.name}" (${a.category}) đang được tính là chuyển đổi chính → Google tối ưu cho hành động nhẹ (xem trang, bấm nút), không phải khách liên hệ thật.`,
+        fix: 'Google Ads → Mục tiêu → Chuyển đổi → mở hành động này → đổi thành "Hành động phụ" (Secondary).' });
+      if (LEAD_CATS.has(a.category) && a.counting === 'MANY_PER_CLICK' && a.conv > 0) issues.push({ level: 'amber', action: a.name, conv: a.conv,
+        text: `"${a.name}" đếm MỌI lần (mỗi click có thể ra nhiều chuyển đổi) → 1 khách gửi form 2–3 lần bị tính 2–3 chuyển đổi.`,
+        fix: 'Đổi cách đếm thành "Một" (One) cho hành động khách liên hệ.' });
+      if (/GOOGLE_HOSTED|SMART_CAMPAIGN|STORE_VISITS|GOOGLE_PLAY|FIREBASE/.test(a.type) && a.conv > 0 && !LEAD_CATS.has(a.category)) issues.push({ level: 'amber', action: a.name, conv: a.conv,
+        text: `"${a.name}" là chuyển đổi do Google tự tạo (${a.type}) — thường không phải khách thật của website.`, fix: 'Cân nhắc chuyển thành Hành động phụ.' });
+    }
+    const cats = new Map();
+    for (const a of counted.filter((x) => x.conv > 0)) { const k = a.category; cats.set(k, [...(cats.get(k) || []), a.name]); }
+    for (const [k, names] of cats) if (names.length > 1 && LEAD_CATS.has(k)) issues.push({ level: 'amber', action: names.join(', '), conv: null,
+      text: `${names.length} hành động cùng loại ${k} đều được tính: ${names.join(', ')} → cùng 1 khách có thể bị đếm 2 lần (vd thẻ trên web + nhập từ GA4 + Ads Guard).`,
+      fix: 'Chỉ để 1 nguồn làm chuyển đổi chính, các nguồn còn lại chuyển thành Hành động phụ.' });
+    const ratio = leads ? adsConv / leads : null;
+    if (ratio != null && ratio > 2 && adsConv >= 10) issues.unshift({ level: 'red', action: null, conv: adsConv,
+      text: `Google Ads báo ${adsConv} chuyển đổi nhưng website chỉ ghi nhận ${leads} khách thật trong ${days} ngày (gấp ${Math.round(ratio * 10) / 10} lần). Smart Bidding đang học từ số liệu bị thổi phồng.`,
+      fix: 'Xem các mục bên dưới; sau khi sửa, Google cần 1–2 tuần để học lại.' });
+    if (!leads && adsConv >= 5) issues.unshift({ level: 'amber', action: null, conv: adsConv, text: `Google Ads báo ${adsConv} chuyển đổi nhưng chưa có lead nào về Ads Guard trong ${days} ngày.`,
+      fix: 'Kiểm tra mã theo dõi t.js đã gắn vào form / nút gọi trên website chưa (Cài đặt → Mã theo dõi).' });
+    if (leads >= 5 && (L.gclid || 0) / leads < 0.3 && !config.ads.ecl) issues.push({ level: 'amber', action: null, conv: null,
+      text: `Chỉ ${L.gclid || 0}/${leads} lead có mã click Google (gclid) → phần lớn chuyển đổi offline không gửi được về Google.`,
+      fix: 'Bật "Enhanced Conversions for Leads" bên dưới để Google khớp bằng email / SĐT đã mã hoá; kiểm tra tự gắn thẻ (auto-tagging) đang bật.' });
+    let tracking = null; try { tracking = JSON.parse(settings.get('_adsTracking') || 'null'); } catch { tracking = null; }
+    if (tracking && tracking.autoTagging === false) issues.unshift({ level: 'red', action: null, conv: null, text: 'Tài khoản đang TẮT tự gắn thẻ (auto-tagging) → link quảng cáo không có gclid, không đo được chuyển đổi offline.',
+      fix: 'Google Ads → Quản trị → Cài đặt tài khoản → Tự động gắn thẻ → Bật.' });
+    return { days, ads: { conv: adsConv, clicks: ads.clicks || 0, cost: Math.round(ads.cost || 0) }, leads: { n: leads, gclid: L.gclid || 0, won: L.won || 0, contact: L.contact || 0 },
+      ratio: ratio == null ? null : Math.round(ratio * 10) / 10, upload: { sent: upBy[1] || 0, failed: upBy[-1] || 0, skipped: upBy[2] || 0, waiting: upBy[0] || 0, errors, wonErrors: wonErr },
+      actions: acts.map((a) => ({ name: a.name, category: a.category, type: a.type, counting: a.counting, primary: !!a.primary_goal, counted: !!a.in_conv, status: a.status, conv: a.conv, all_conv: a.all_conv })),
+      tracking, ecl: !!config.ads.ecl, issues };
+  }
+  async function diagnostics({ refresh = false } = {}) {
+    const local = localDiagnostics();
+    let google = null, googleError = null;
+    if (on()) {
+      if (!refresh && diagCache && now() - diagCache.at < 30 * 60_000) google = diagCache.data;
+      else try { google = await api.fetchOfflineUploadDiagnostics(); diagCache = { at: now(), data: google }; } catch (e) { googleError = e.message; }
+    }
+    return { ...local, google, googleError };
+  }
+
+  // ---------- 7. Customer Match ----------
+  async function customerMatch({ force = false } = {}) {
+    need();
+    const c = cfg(); if (!c.cm && !force) return { skipped: true };
+    let list = await api.findCrmList(CM_LIST);
+    if (!list) { const rn = await api.createCustomerMatchList(CM_LIST); list = { rn, search: 0, display: 0, match: 0 }; }
+    const people = db.prepare(`SELECT l.id, l.email, l.phone FROM leads l LEFT JOIN cm_sent s ON s.lead_id = l.id WHERE l.status = 'won' AND s.lead_id IS NULL
+      AND ((l.email IS NOT NULL AND l.email != '') OR (l.phone IS NOT NULL AND l.phone != '')) ORDER BY l.id LIMIT 5000`).all();
+    let sent = 0;
+    if (people.length) {
+      sent = (await api.uploadCustomerMatch(list.rn, people)).sent;
+      const st = db.prepare('INSERT OR REPLACE INTO cm_sent VALUES (?,?)'), t = now();
+      for (const p of people) st.run(p.id, t);
+    }
+    let excluded = null;
+    if (c.cmExclude) excluded = await api.excludeUserListInCampaigns(list.rn, { scope: true });
+    setState({ cmAt: now(), cmList: list, cmSent: (state().cmSent || 0) + sent });
+    return { ok: true, sent, list, excluded, message: `Đã gửi ${sent} khách mới (email / SĐT đã mã hoá) vào danh sách "${CM_LIST}".` + (excluded ? ` Loại trừ khỏi ${excluded.total} chiến dịch.` : '') };
+  }
+
+  // ---------- Đồng bộ hằng ngày ----------
+  async function tick({ force = false } = {}) {
+    if (!on()) return { skipped: true };
+    const day = vnDate(now()), st = state(), out = {};
+    if (force || st.day !== day) {
+      try { out.qs = saveQs(await api.fetchKeywordQuality(), day); } catch (e) { out.qsError = e.message; }
+      try { out.assets = saveAssets(await api.fetchAssetLabels()); } catch (e) { out.assetsError = e.message; }
+      if (cfg().cm) try { out.cm = (await customerMatch()).sent; } catch (e) { out.cmError = e.message; }
+      setState({ day, at: now(), errors: [out.qsError, out.assetsError, out.cmError].filter(Boolean) });
+      const drops = out.qs ? qsDrops(day) : [];
+      if (drops.length && cfg().qsAlert && send && st.alerted !== day) {
+        const lines = drops.slice(0, 8).map((d) => `• "${d.keyword}" (${d.campaign_name}): ${d.old_qs} → ${d.qs}/10${d.why.length ? ' — ' + d.why.join('; ') : ''}`);
+        try { await send(`📉 Điểm chất lượng tụt ở ${drops.length} từ khóa:\n${lines.join('\n')}\nĐiểm thấp → giá mỗi click cao hơn. Xem cách sửa: ${dashUrl() ? dashUrl() + '/adsplus' : 'trang 🚀 Ads nâng cao'}`); } catch (e) { console.error('[adsplus]', e.message); }
+        setState({ alerted: day });
+      }
+    }
+    return out;
+  }
+
+  function status() {
+    const st = state(), c = cfg();
+    let tracking = null; try { tracking = JSON.parse(settings.get('_adsTracking') || 'null'); } catch { tracking = null; }
+    return { on: on(), scriptOnly: config.ads.mode === 'script', cfg: { ...c, ecl: !!config.ads.ecl }, state: st, tracking,
+      cmSent: db.prepare('SELECT COUNT(*) AS n FROM cm_sent').get().n, wonWithContact: db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE status = 'won' AND ((email IS NOT NULL AND email != '') OR (phone IS NOT NULL AND phone != ''))`).get().n };
+  }
+
+  return { cfg, save, status, tick, saveQs, qsView, qsHistory, qsDrops, saveAssets, assetsView, aiRewrite, negatives, addNegatives, removeNegatives, attachNegatives,
+    ideas, addIdeas, adGroups, diagnostics, localDiagnostics, customerMatch };
+}
