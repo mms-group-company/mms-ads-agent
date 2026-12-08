@@ -274,7 +274,7 @@ export function makeChannels({ db, settings, fetchImpl = (...a) => fetch(...a), 
       detail: clicks ? `${gsess} lượt có GCLID / ${clicks} click quảng cáo trong 7 ngày` : 'Chưa có số liệu click', fix: gsess < clicks * 0.3 ? [`${P}Cài đặt tài khoản → bật Tự động gắn thẻ.`, 'Kiểm tra website có chuyển hướng (redirect) làm mất ?gclid= không.'] : [] });
     // 2. Enhanced conversions for leads
     items.push({ key: 'ecl', label: 'Chuyển đổi nâng cao cho khách tiềm năng (Enhanced Conversions for Leads)', status: ads?.ecl == null ? 'unknown' : ads.ecl ? 'ok' : 'warn',
-      detail: ads?.ecl == null ? 'Chưa đọc được — cần Google Ads API hoặc dán lại Google Ads Script bản mới nhất' : ads.ecl ? 'Đang bật' : 'Chưa bật → Google không ghép được lead khi khách đổi thiết bị / chặn cookie (mất 5–15% chuyển đổi)',
+      detail: ads?.ecl == null ? (ads?.at ? 'Google không cho đọc mục này qua API — Sếp kiểm tra tay trong Google Ads (đường dẫn bên dưới)' : 'Chưa đọc được — cần Google Ads API hoặc dán lại Google Ads Script bản mới nhất') : ads.ecl ? 'Đang bật' : 'Chưa bật → Google không ghép được lead khi khách đổi thiết bị / chặn cookie (mất 5–15% chuyển đổi)',
       fix: ads?.ecl ? [] : ['Google Ads → Mục tiêu → Chuyển đổi → Cài đặt → Chuyển đổi nâng cao cho khách hàng tiềm năng → Bật → chọn "Google tag".', 'Chấp nhận Điều khoản dữ liệu khách hàng ở cùng trang.'] });
     if (ads && ads.terms === false) items.push({ key: 'terms', label: 'Điều khoản dữ liệu khách hàng', status: 'bad', detail: 'Chưa chấp nhận → không tải được chuyển đổi nâng cao / ngoại tuyến', fix: ['Google Ads → Mục tiêu → Chuyển đổi → Cài đặt → Điều khoản dữ liệu khách hàng → Chấp nhận.'] });
     // 3. Thẻ trên website

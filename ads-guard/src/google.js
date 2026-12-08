@@ -226,10 +226,15 @@ export async function fetchConversionActions() {
 
 // 86. Cài đặt đo lường của tài khoản: tự gắn thẻ, Enhanced Conversions for Leads, điều khoản dữ liệu khách hàng
 export async function fetchTrackingSettings() {
-  const r = (await adsQuery(`SELECT customer.auto_tagging_enabled, customer.conversion_tracking_setting.enhanced_conversions_for_leads_enabled,
-    customer.conversion_tracking_setting.accepted_customer_data_terms FROM customer`))[0]?.customer || {};
+  // Cột ECL bị Google bỏ ở phiên bản API mới → hỏi riêng, lỗi thì để "chưa rõ" thay vì làm hỏng cả bước.
+  const r = (await adsQuery(`SELECT customer.auto_tagging_enabled, customer.conversion_tracking_setting.accepted_customer_data_terms FROM customer`))[0]?.customer || {};
   const t = r.conversionTrackingSetting || {};
-  return { autoTagging: !!r.autoTaggingEnabled, ecl: !!t.enhancedConversionsForLeadsEnabled, terms: t.acceptedCustomerDataTerms == null ? null : !!t.acceptedCustomerDataTerms };
+  let ecl = null;
+  try {
+    const e = (await adsQuery(`SELECT customer.conversion_tracking_setting.enhanced_conversions_for_leads_enabled FROM customer`))[0]?.customer?.conversionTrackingSetting || {};
+    if (e.enhancedConversionsForLeadsEnabled != null) ecl = !!e.enhancedConversionsForLeadsEnabled;
+  } catch { /* Google không còn cho đọc cột này */ }
+  return { autoTagging: !!r.autoTaggingEnabled, ecl, terms: t.acceptedCustomerDataTerms == null ? null : !!t.acceptedCustomerDataTerms };
 }
 
 // 84. Nhu cầu tìm kiếm theo tháng (Keyword Planner, Việt Nam, tiếng Việt)

@@ -353,9 +353,12 @@ function sendReport() {
       }
     } catch (e) { Logger.log('Không lấy được hành động chuyển đổi: ' + e); convActs = null; }
     try {
-      var cu = AdsApp.search("SELECT customer.auto_tagging_enabled, customer.conversion_tracking_setting.enhanced_conversions_for_leads_enabled, customer.conversion_tracking_setting.accepted_customer_data_terms FROM customer");
+      var cu = AdsApp.search("SELECT customer.auto_tagging_enabled, customer.conversion_tracking_setting.accepted_customer_data_terms FROM customer");
       if (cu.hasNext()) { var c0 = cu.next().customer, ct = c0.conversionTrackingSetting || {};
-        tracking = { autoTagging: !!c0.autoTaggingEnabled, ecl: !!ct.enhancedConversionsForLeadsEnabled, terms: ct.acceptedCustomerDataTerms == null ? null : !!ct.acceptedCustomerDataTerms }; }
+        tracking = { autoTagging: !!c0.autoTaggingEnabled, ecl: null, terms: ct.acceptedCustomerDataTerms == null ? null : !!ct.acceptedCustomerDataTerms };
+        try { var ce = AdsApp.search("SELECT customer.conversion_tracking_setting.enhanced_conversions_for_leads_enabled FROM customer");
+          if (ce.hasNext()) { var cs = ce.next().customer.conversionTrackingSetting || {}; if (cs.enhancedConversionsForLeadsEnabled != null) tracking.ecl = !!cs.enhancedConversionsForLeadsEnabled; }
+        } catch (e2) { /* Google không còn cho đọc cột này */ } }
     } catch (e) { Logger.log('Không lấy được cài đặt đo lường: ' + e); }
   }
   var body = { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms_daily: terms, clicks: clicks, click_days: SCOPE.clickDays || [], is_rows: isRows, device_rows: devRows };
