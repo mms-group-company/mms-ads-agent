@@ -35,6 +35,8 @@ test('3 trang công khai, không cần đăng nhập; luôn tiếng Anh, tiếng
   const root = await get('/');
   assert.equal(root.r.status, 200, 'trang chủ / không bắt đăng nhập');
   for (const p of ['/', '/home', '/privacy', '/terms']) assert.equal((await fetch(base + p, { method: 'HEAD', redirect: 'manual' })).status, 200, 'HEAD ' + p);
+  const img = await fetch(base + '/home-shot.jpg'); assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  assert.match(root.t, /Use of AI/);
   assert.match(root.t, /never uses Google APIs or Google user data for AI-generated non-consensual intimate imagery/); assert.match(root.t, /Purpose of the application/); assert.match(home, /Purpose of the application/); assert.match(home, /AI NCII/);
   assert.ok(priv.length > 10000, 'chính sách đủ chi tiết');
 });

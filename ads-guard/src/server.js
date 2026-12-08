@@ -173,6 +173,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(js);
       }
       // ----- Trang công khai cho Google xác minh thương hiệu: /home, /privacy, /terms -----
+      if ((req.method === 'GET' || req.method === 'HEAD') && raw.pathname === '/home-shot.jpg') {
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' }); return res.end(readPublic('home-shot.jpg'));
+      }
       // Khách chưa đăng nhập mở "/" → thấy trang giới thiệu (Google yêu cầu trang chủ không nằm sau đăng nhập)
       if ((req.method === 'GET' || req.method === 'HEAD') && (/^\/(home|privacy|terms)$/.test(raw.pathname) || (raw.pathname === '/' && !auth.isAuthed(req)))) {
         const ab = agency.brand(), page = legalPage(raw.pathname === '/' ? '/home' : raw.pathname, langOf(req, raw.searchParams.get('lang')), { ...ab, appName: ab.appName || 'MMS ADS GUARD' });

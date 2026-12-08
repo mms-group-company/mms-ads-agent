@@ -80,7 +80,9 @@ function home(lang, brand) {
   const app = esc(brand.appName || 'Ads Guard'), org = esc(brand.name || brand.appName || 'Ads Guard');
   const li = (a) => '<ul>' + a.map((x) => `<li>${x}</li>`).join('') + '</ul>';
   if (lang === 'vi') return `<h1>${app}</h1>
-<p class="muted">Phần mềm quản lý quảng cáo Google Ads và chống click ảo cho doanh nghiệp — do ${org} phát triển và vận hành.</p>
+<p style="font-size:18px"><b>${app} là công cụ quản lý Google Ads giúp nhà quảng cáo chống click ảo và theo dõi kết quả quảng cáo.</b> Do ${org} phát triển và vận hành.</p>
+<img src="/home-shot.jpg" alt="Bảng điều khiển ${app} (dữ liệu mẫu)" style="width:100%;border:1px solid #e3e8ef;border-radius:8px">
+<p class="muted" style="margin-top:4px">Bảng điều khiển ${app} (dữ liệu mẫu): chi phí, click, chuyển đổi Google Ads và click hợp lệ / nghi ảo.</p>
 <h2>Mục đích của ứng dụng</h2>
 <p>${app} là ứng dụng web dành cho chủ doanh nghiệp và agency quảng cáo đang chạy Google Ads. Ứng dụng giúp họ <b>phát hiện và chặn click quảng cáo không hợp lệ (click ảo)</b>, <b>đo khách hàng thật</b> từ website và <b>xem báo cáo quảng cáo tập trung</b> ở một nơi. Người dùng đăng nhập, kết nối tài khoản Google của chính mình, và ứng dụng chỉ làm việc trên tài khoản quảng cáo mà họ quản lý.</p>
 <div class="box"><p style="margin:0"><b>Tuân thủ Google API.</b> ${app} chỉ dùng Google API để quản lý chiến dịch Google Ads, báo cáo quảng cáo và số liệu website, và sao lưu dữ liệu của chính người dùng. Ứng dụng không tạo hay chỉnh sửa hình ảnh, video, âm thanh và <b>không bao giờ dùng Google API hay dữ liệu Google cho hình ảnh nhạy cảm do AI tạo ra không có sự đồng ý (AI NCII)</b>, deepfake hay bất kỳ nội dung khiêu dâm, quấy rối, gây hại nào.</p></div>
@@ -90,6 +92,13 @@ function home(lang, brand) {
 <li><b>Đo chuyển đổi thật:</b> ghi nhận form, cuộc gọi, Zalo từ website và gửi chuyển đổi offline về Google Ads.</li>
 <li><b>Gợi ý tối ưu:</b> chỉ ra từ khóa tốn tiền không ra khách, giải thích vì sao chi phí mỗi khách tăng.</li>
 <li><b>Sao lưu:</b> sao lưu dữ liệu vào Google Drive của chính người dùng.</li></ul>
+<h2>Cách hoạt động</h2>
+<ol><li>Nhà quảng cáo đăng nhập và bấm “Kết nối Google” để cấp quyền cho tài khoản Google Ads, Analytics, Search Console của chính mình.</li>
+<li>Gắn một đoạn mã theo dõi nhỏ lên website để ứng dụng biết click quảng cáo nào vào web và khách hành xử thế nào.</li>
+<li>Ứng dụng đối chiếu click quảng cáo với lượt truy cập thật, đánh dấu dấu hiệu bất thường (một IP click nhiều lần, thoát ngay, hành vi giống bot) và — theo quy tắc nhà quảng cáo bật — thêm IP đó vào danh sách loại trừ của chiến dịch Google Ads.</li>
+<li>Nhà quảng cáo xem báo cáo trên bảng điều khiển và qua email: chi phí, chuyển đổi, chi phí mỗi khách, click bị chặn, tiền tiết kiệm.</li></ol>
+<h2>Về AI</h2>
+<p>${app} không phải sản phẩm AI tạo sinh. Một tính năng tùy chọn gửi số liệu quảng cáo tổng hợp (chi phí, click, chuyển đổi, từ khóa) tới API phân tích văn bản để viết gợi ý tối ưu ngắn bằng chữ. Ứng dụng không bao giờ tạo hình ảnh, video, âm thanh; không gửi thông tin cá nhân của khách hàng cuối; và không dùng dữ liệu Google để tạo, sửa hay huấn luyện bất kỳ hình ảnh hay mô hình AI nào.</p>
 <h2>Ứng dụng dùng dữ liệu Google thế nào?</h2>
 <p>Khi người dùng bấm “Kết nối Google”, ứng dụng xin các quyền dưới đây và chỉ dùng chúng cho đúng tính năng tương ứng. Chi tiết ở <a href="/privacy?lang=vi">Chính sách quyền riêng tư</a>.</p>
 ${scopeTable(lang)}
@@ -97,7 +106,9 @@ ${scopeTable(lang)}
 <p><a class="btn" href="/login">Đăng nhập</a><a class="btn o" href="/signup">Dùng thử miễn phí</a><a class="btn o" href="/privacy?lang=vi">Chính sách quyền riêng tư</a></p>
 <h2>Liên hệ</h2>${contact(brand, lang)}`;
   return `<h1>${app}</h1>
-<p class="muted">Google Ads management and click-fraud protection for businesses — built and operated by ${org}.</p>
+<p style="font-size:18px"><b>${app} is a Google Ads management tool that protects advertisers from click fraud and reports their advertising results.</b> Built and operated by ${org}.</p>
+<img src="/home-shot.jpg" alt="${app} dashboard showing Google Ads cost, clicks, conversions and suspected fraudulent clicks (sample data)" style="width:100%;border:1px solid #e3e8ef;border-radius:8px">
+<p class="muted" style="margin-top:4px">The ${app} dashboard (sample data): Google Ads cost and clicks, conversions, and valid vs. suspected fraudulent ad clicks.</p>
 <h2>Purpose of the application</h2>
 <p>${app} is a web application for business owners and advertising agencies that run Google Ads. It helps them <b>detect and block invalid (fraudulent) ad clicks</b>, <b>measure real customer leads</b> from their website, and <b>see their advertising reports in one place</b>. Users sign in, connect their own Google account, and the app works only on the advertising accounts they manage.</p>
 <div class="box"><p style="margin:0"><b>Google API compliance.</b> ${app} uses Google APIs only to manage Google Ads campaigns, report advertising and website analytics, and back up the user's own data. The app does not generate or edit images, video or audio, and it <b>never uses Google APIs or Google user data for AI-generated non-consensual intimate imagery (AI NCII)</b>, deepfakes, or any sexual, harassing or harmful content. Use of Google user data complies with the <a href="${POLICY_URL}" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p></div>
@@ -107,6 +118,13 @@ ${scopeTable(lang)}
 <li><b>Real conversion tracking:</b> record form submissions, calls and chat clicks on the website and upload them to Google Ads as offline conversions.</li>
 <li><b>Optimization insights:</b> find search terms that spend without converting and explain why cost per acquisition changed.</li>
 <li><b>Backups:</b> back up the account's data to the user's own Google Drive.</li></ul>
+<h2>How it works</h2>
+<ol><li>The advertiser signs in and clicks “Connect Google” to authorize access to their own Google Ads, Analytics and Search Console accounts.</li>
+<li>They add a small tracking script to their website so the app can see which ad clicks reach the site and how those visitors behave.</li>
+<li>The app compares ad clicks with real visits, flags suspicious patterns (repeated clicks from one IP, instant bounces, bot-like behavior) and — under rules the advertiser enables — adds those IPs to the campaign's IP exclusion list in Google Ads.</li>
+<li>The advertiser reviews reports on the dashboard and by email: spend, conversions, cost per lead, blocked clicks and money saved.</li></ol>
+<h2>Use of AI</h2>
+<p>${app} is not a generative-AI product. An optional feature sends aggregated advertising numbers (cost, clicks, conversions, search terms) to a text-analysis API to write short plain-text optimization tips. No images, video or audio are ever created, no personal data of end customers is sent, and Google user data is never used to create, edit or train any image or AI model.</p>
 <h2>How the app uses Google data</h2>
 <p>When a user clicks “Connect Google”, the app requests the permissions below and uses each one only for the feature listed. Full details are in our <a href="/privacy?lang=en">Privacy Policy</a>.</p>
 ${scopeTable(lang)}
