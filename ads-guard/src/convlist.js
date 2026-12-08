@@ -162,7 +162,7 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
     repeat: ['Số lần cùng IP', (r) => r.repeat_ip], fraud: ['Điểm click ảo', (r) => r.fraud], suspicious: ['Đáng ngờ', (r) => r.suspicious ? 'Có' : ''],
     dup: ['Trùng', (r) => r.dup ? r.dup.label + (r.dup.of ? ` (bản gốc #${r.dup.of})` : '') : ''],
     upload: ['Đẩy về Google Ads', (r) => UP[r.upload]], upload_error: ['Lý do / lỗi đẩy', (r) => r.upload_error],
-    lead: ['Lead', (r) => r.lead ? '#' + r.lead.id : ''], lead_status: ['Trạng thái lead', (r) => r.lead ? LEAD_ST[r.lead.status] || r.lead.status : ''],
+    lead: ['Mã lead', (r) => r.lead ? '#' + r.lead.id : ''], lead_status: ['Trạng thái lead', (r) => r.lead ? LEAD_ST[r.lead.status] || r.lead.status : ''],
     lead_quality: ['Chất lượng lead', (r) => r.lead ? LEAD_Q[r.lead.quality] || r.lead.quality : ''], id: ['Mã chuyển đổi', (r) => '#' + r.id],
   };
   function csv(range, f = {}, cols = null) {

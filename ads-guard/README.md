@@ -111,7 +111,7 @@ Xem **từng chuyển đổi** trên website (gửi form, bấm gọi, bấm Zal
   - *Lead trùng SĐT* với lead cũ.
   - Chi tiết ghi bản gốc (#mã, cách bao lâu) và các bản lặp sau nó; cảnh báo đỏ nếu bản trùng đã lỡ đẩy về Google Ads.
 - **Tự bỏ chuyển đổi trùng khi đẩy về Google Ads** (mặc định bật, tắt ở thẻ "Tự động" cuối trang): bản trùng cùng phiên chưa đẩy được đánh dấu "Không đẩy — Trùng: …" (chạy ngay khi có chuyển đổi mới và mỗi 10 phút). Bật lại thì xử lý luôn các bản trùng đang chờ.
-- **Chọn cột** (☰ Chọn cột): thêm / bớt Giá trị, Chiến dịch, Nhóm QC, Từ khóa, Kiểu khớp, Trang vào đầu, IP, Điểm click ảo, Chất lượng lead, Mã…; lưu trên máy đang dùng. **Tải Excel** xuất đúng các cột đang hiện.
+- **Chọn cột** (☰ Chọn cột): thêm / bớt Giá trị, Chiến dịch, Nhóm QC, Từ khóa, Kiểu khớp, Trang vào đầu, IP, Điểm click ảo, Mã lead (bấm để mở lead), Trạng thái / Chất lượng lead, Mã chuyển đổi…; lưu trên máy đang dùng. **Tải Excel** xuất đúng các cột đang hiện.
 - **Báo cáo hằng tuần qua Telegram** (thứ Hai 9 giờ, tắt được, có nút "Gửi thử"): tổng chuyển đổi tuần trước, số đáng ngờ và chiến dịch bị nhiều nhất, số trùng + số đã lỡ đẩy về Ads, IP lặp lại, lỗi đẩy về Google Ads, link mở danh sách. Cần kết nối Telegram ở Cài đặt.
 
 ## 3a. Chọn khoảng thời gian
