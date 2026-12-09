@@ -361,7 +361,29 @@
   doc.addEventListener('focusout', function (e) { if (e.target.classList && e.target.classList.contains('ag-gl')) glHide(); });
   doc.addEventListener('click', function (e) { var q = e.target.closest && e.target.closest('.ag-gl'); if (q) { e.preventDefault(); e.stopPropagation(); glShow(q); } else glHide(); }, true);
   window.addEventListener('scroll', glHide, { passive: true });
-  function stackAll() { stackQ = null; doc.querySelectorAll('table').forEach(stack); try { gloss(); } catch (e) { /* bỏ qua */ } }
+  // ---------- Ô nhập chưa có nhãn → tự gắn aria-label (cho trình đọc màn hình và tự điền) ----------
+  // Lấy theo thứ tự: tên cột của ô bảng, chữ ngay phía trước, tiêu đề khối gần nhất. Không đè nhãn đã có.
+  function txt(el) { return el ? (el.textContent || '').replace(/\s+/g, ' ').replace(/[:：*]\s*$/, '').trim().slice(0, 60) : ''; }
+  function labelOf(f) {
+    var td = f.closest('td,th');
+    if (td) {
+      var col = td.getAttribute('data-label') || td.getAttribute('data-l');
+      if (!col) { var t = td.closest('table'), hr = t && t.tHead && t.tHead.rows[0]; if (hr && hr.cells[td.cellIndex]) col = txt(hr.cells[td.cellIndex]); }
+      var row = td.parentElement && td.parentElement.cells[0] !== td ? txt(td.parentElement.cells[0]) : '';
+      if (col || row) return [col, row].filter(Boolean).join(' — ').slice(0, 80);
+    }
+    for (var p = f.previousElementSibling; p; p = p.previousElementSibling) { if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(p.tagName)) break; var s1 = txt(p); if (s1) return s1; }
+    var box = f.parentElement;
+    for (var k = 0; box && k < 3; k++, box = box.parentElement) { var h = box.querySelector('h2,h3,h4,b,strong,legend,.label'); if (h && !h.contains(f)) { var s2 = txt(h); if (s2) return s2; } }
+    return '';
+  }
+  function a11y() {
+    doc.querySelectorAll('input:not([type=hidden]):not([aria-label]):not([aria-labelledby]), select:not([aria-label]):not([aria-labelledby]), textarea:not([aria-label]):not([aria-labelledby])').forEach(function (f) {
+      if ((f.labels && f.labels.length) || f.title || f.closest('.ag-side,.ag-pal')) return;
+      var l = labelOf(f) || f.placeholder; if (l) f.setAttribute('aria-label', l);
+    });
+  }
+  function stackAll() { stackQ = null; doc.querySelectorAll('table').forEach(stack); try { gloss(); } catch (e) { /* bỏ qua */ } try { a11y(); } catch (e) { /* bỏ qua */ } }
   function queueStack() { if (!stackQ) stackQ = setTimeout(stackAll, 60); }
   new MutationObserver(function (ms) {
     for (var i = 0; i < ms.length; i++) { var t = ms[i].target; if (t.nodeType === 1 && !(t.classList && (t.classList.contains('ag-gltip') || t.classList.contains('ag-gl')))) { queueStack(); return; } }

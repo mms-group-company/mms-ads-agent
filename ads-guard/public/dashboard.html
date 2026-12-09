@@ -266,7 +266,7 @@ function render() {
     kpi('Chi phí quảng cáo', money(k.cost), `${n(k.clicks)} click · CPC ${money(k.avgCpc)}`, delta(k.cost, P.cost, 0), T.map((d) => d.cost)),
     kpi('Khách hàng hợp lệ', n(L.valid), `${n(L.spam)} rác/ảo${L.fresh ? ` · <b>${n(L.fresh)} chưa liên hệ</b>` : ''}`, delta(L.valid, PL.valid, 1), T.map((d) => d.leads)),
     kpi('Chi phí / khách từ quảng cáo', L.costPerLead ? money(L.costPerLead) : '–', `${n(L.ads_valid)} khách hợp lệ từ Google Ads`, delta(L.costPerLead, PL.costPerLead, -1), cpl),
-    kpi('Doanh thu chốt', money(L.revenue), `${n(L.won)} đơn${L.roas ? ` · ROAS ${n(L.roas, 2)}` : ''}`, delta(L.revenue, PL.revenue, 1), T.map((d) => d.revenue)),
+    kpi('Doanh thu chốt', money(L.revenue), `${n(L.won)} đơn${L.roas ? ` · ROAS Google Ads ${n(L.roas, 2)}` : ''}`, delta(L.revenue, PL.revenue, 1), T.map((d) => d.revenue)),
   ].join('');
   $('#kpis2').innerHTML = [
     kpi('Chuyển đổi (Ads)', n(k.adsConversions, 1), k.adsConversions ? 'CPA ' + money(k.cost / k.adsConversions) : '', delta(k.adsConversions, P.adsConversions, 1)),
@@ -349,7 +349,7 @@ function renderWaste() {
   const w = data.wasted;
   document.querySelectorAll('#wasteTabs button').forEach((b) => b.classList.toggle('active', b.dataset.w === wasteTab));
   const P = w.period || {};
-  $('#wasteSum').textContent = w.terms.length ? `— ${money(w.totalWasted)} ${P.daily ? 'trong khoảng đã chọn' : 'trong 30 ngày gần nhất'}${w.cpa ? ` · CPA TB ${money(w.cpa)}` : ''}` : '';
+  $('#wasteSum').textContent = w.terms.length ? `— ${money(w.totalWasted)} ${P.daily ? 'trong khoảng đã chọn' : 'trong 30 ngày gần nhất'}${w.cpa ? ` · CPA TB của các cụm từ ${money(w.cpa)}` : ''}` : '';
   $('#wasteNote').innerHTML = !w.updatedAt ? '' : !P.daily ? '⚠️ Đang dùng số liệu tổng 30 ngày gần nhất (không đổi theo khoảng ngày). Dán lại <b>Google Ads Script bản mới nhất</b> (Cài đặt → mục 5) để xem theo khoảng ngày bất kỳ.'
     : P.since && P.since > P.from ? `ℹ️ Số liệu cụm từ theo ngày mới có từ ${fmtD(P.since)}, phần trước ngày đó chưa có.` : '';
   const body = $('#wasteBody');
