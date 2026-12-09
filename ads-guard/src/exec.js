@@ -153,15 +153,19 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
           spend: nb.cur.cost, leads: nb.cur.valid, cpl: nb.cur.cpl, won: nb.cur.won, revenue: nb.cur.revenue, roas: nb.cur.roas,
           forecast: nb.forecast, goalStatus: nb.goalStatus, goalRows: (nb.goals?.rows || []).map((r) => ({ key: r.key, label: r.label, target: r.target, projected: r.projected, status: r.status })),
           health, fee, debt: debts.reduce((a, d) => a + (d.total || 0), 0), debtLate: Math.max(0, ...debts.map((d) => d.late || 0)), overdueTasks: ctx.overdue.get(ws.id) || 0, risk });
-      } catch (e) { out.push({ id: row.id, wsId: ws.id, name: row.name, error: e.message, risk: { score: 0, level: 'low', reasons: [], actions: [] } }); }
+      } catch (e) {
+        // Không đọc được số liệu → KHÔNG được coi là rủi ro thấp: đánh dấu "chưa đánh giá được" để người xem biết phải kiểm tra
+        out.push({ id: row.id, wsId: ws.id, slug: row.slug, dashboard: ws.prefix + '/', name: row.name, error: e.message,
+          risk: { score: null, level: 'unknown', reasons: [`Chưa đánh giá được: không đọc được dữ liệu khách (${e.message})`], actions: ['Mở trang Kiểm tra hệ thống / dữ liệu của khách để sửa lỗi'] } });
+      }
     }
     const sum = (f) => out.reduce((a, x) => a + (f(x) || 0), 0);
     const R = monthRange(ctx.mk, now);
     const agency = { clients: out.length, spend: sum((x) => x.spend), leads: sum((x) => x.leads), mrr: sum((x) => x.fee), debt: sum((x) => x.debt),
-      atRisk: out.filter((x) => x.risk.level === 'high').length, goalsBad: out.filter((x) => x.goalStatus === 'bad').length, overdue: sum((x) => x.overdueTasks),
+      atRisk: out.filter((x) => x.risk.level === 'high').length, unassessed: out.filter((x) => x.risk.level === 'unknown').length, goalsBad: out.filter((x) => x.goalStatus === 'bad').length, overdue: sum((x) => x.overdueTasks),
       day: Number(vnDate(now).slice(8)), daysInMonth: daysIn(ctx.mk), month: ctx.mk, partial: !R.full };
     agency.cpl = agency.leads ? agency.spend / agency.leads : null;
-    return { month: ctx.mk, agency, clients: out.sort((a, b) => b.risk.score - a.risk.score || (b.spend || 0) - (a.spend || 0)) };
+    return { month: ctx.mk, agency, clients: out.sort((a, b) => (b.risk.level === 'unknown') - (a.risk.level === 'unknown') || (b.risk.score ?? 0) - (a.risk.score ?? 0) || (b.spend || 0) - (a.spend || 0)) };
   }
 
   // ---------- 71. Lãi / lỗ theo khách ----------
@@ -217,7 +221,7 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
       }
       const goalOk = cl.filter((x) => x.goalStatus === 'ok').length, goalSet = cl.filter((x) => x.goalStatus).length;
       // Điểm tổng 0–100: đúng hạn 40, không trễ 20, mục tiêu khách 25, khách không rủi ro 15
-      const parts = [s.onTimeRate != null ? s.onTimeRate * 40 : 28, s.open ? 20 * (1 - Math.min(1, s.overdue / Math.max(1, s.open))) : 20, goalSet ? (goalOk / goalSet) * 25 : 18, cl.length ? (cl.filter((x) => x.risk.level !== 'high').length / cl.length) * 15 : 11];
+      const parts = [s.onTimeRate != null ? s.onTimeRate * 40 : 28, s.open ? 20 * (1 - Math.min(1, s.overdue / Math.max(1, s.open))) : 20, goalSet ? (goalOk / goalSet) * 25 : 18, (() => { const k = cl.filter((x) => x.risk.level !== 'unknown'); return k.length ? (k.filter((x) => x.risk.level !== 'high').length / k.length) * 15 : 11; })()];
       return { id: p.id, name: p.name, role: p.role, lastLogin: p.lastLogin || null, ...s, hours: hours.get(p.id) || 0, rate: rateOf(p.id, c), clients: cl.map((x) => ({ name: x.name, goalStatus: x.goalStatus, risk: x.risk.level, cpl: x.cpl })),
         sale, score: Math.round(parts.reduce((a, b) => a + b, 0)) };
     }).filter((r) => r.open || r.done || r.hours || r.clients.length || r.sale?.leads);
@@ -375,7 +379,9 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
     if (offGoal.length) lines.push('', '🎯 <b>Dự kiến trượt mục tiêu</b>', ...offGoal.map((x) => { const r = x.goalRows.find((g) => g.status === 'bad'); return `• ${esc(x.name)}${r ? ` — ${esc(r.label)}: dự kiến ${r.key === 'cpl' || r.key === 'spend' || r.key === 'revenue' ? short(r.projected) : Math.round(r.projected || 0)} / mục tiêu ${r.key === 'cpl' || r.key === 'spend' || r.key === 'revenue' ? short(r.target) : r.target}` : ''}`; }));
     if (debts.length) lines.push('', '⏰ <b>Nợ phí quá hạn</b>', ...debts.map((x) => `• ${esc(x.name)} — ${short(x.debt)} (trễ ${x.debtLate} ngày)`));
     if (best.length) lines.push('', '🏆 <b>Hiệu quả nhất</b>', ...best.map((x) => `• ${esc(x.name)} — ${x.leads} khách, ${money(x.cpl)}/khách`));
-    if (!risk.length && !offGoal.length && !debts.length) lines.push('', '👍 Không có khách nào cần chú ý đặc biệt.');
+    const unknown = ov.clients.filter((x) => x.risk.level === 'unknown');
+    if (unknown.length) lines.push('', `❔ <b>Chưa đánh giá được rủi ro (${unknown.length})</b> — không đọc được dữ liệu`, ...unknown.slice(0, 5).map((x) => `• ${esc(x.name)}: ${esc(x.error || '')}`));
+    if (!risk.length && !offGoal.length && !debts.length && !unknown.length) lines.push('', '👍 Không có khách nào cần chú ý đặc biệt.');
     const text = lines.join('\n');
     const html = `<div style="font:15px/1.6 system-ui,sans-serif;color:#1b1f24;max-width:640px">${text.split('\n').map((l) => (l ? `<div>${l}</div>` : '<br>')).join('')}</div>`;
     return { text, html, subject: `Bản tin điều hành tuần ${vnDate(now)}`, overview: ov };

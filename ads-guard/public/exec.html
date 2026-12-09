@@ -195,7 +195,7 @@ async function api(path, body) {
 async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
 const LV = { ok: ['b-green', 'Ổn'], warn: ['b-amber', 'Cần xem'], bad: ['b-red', 'Lỗi'] };
 const GS = { ok: ['b-green', 'Đạt'], warn: ['b-amber', 'Hơi chậm'], bad: ['b-red', 'Trượt'] };
-const RK = { high: ['b-red', 'Cao'], medium: ['b-amber', 'Trung bình'], low: ['b-green', 'Thấp'] };
+const RK = { high: ['b-red', 'Cao'], medium: ['b-amber', 'Trung bình'], low: ['b-green', 'Thấp'], unknown: ['b-muted', 'Chưa đánh giá được'] };
 const badge = (m, k) => m[k] ? `<span class="badge ${m[k][0]}">${m[k][1]}</span>` : '<span class="muted small">–</span>';
 const thisMonth = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7);
 const lastMonth = () => { const d = new Date(Date.now() + 7 * 3600_000); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
@@ -232,7 +232,7 @@ async function loadOverview() {
     + (OWNER ? k('Phí dịch vụ dự kiến (MRR)', short(a.mrr)) + k('Công nợ chưa thu', short(a.debt)) : '')
     + k('Nguy cơ bỏ', num(a.atRisk), 'khách mức cao', a.atRisk ? 'hot' : '') + k('Trượt mục tiêu', num(a.goalsBad)) + k('Việc trễ hạn', num(a.overdue));
   $('#ovTbl').innerHTML = d.clients.length ? `<table><tr><th>Khách hàng</th><th class="num">Chi phí</th><th class="num">Khách</th><th class="num">Chi phí / khách</th><th class="num">Dự báo cuối tháng</th><th>Mục tiêu</th><th>Sức khỏe</th>${OWNER ? '<th class="num">Phí</th><th class="num">Nợ</th>' : ''}<th class="num">Việc trễ</th><th>Rủi ro</th><th></th></tr>
-    ${d.clients.map((c) => c.error ? `<tr><td>${esc(c.name)}</td><td colspan="10" class="small muted">Lỗi: ${esc(c.error)}</td></tr>` : `<tr><td class="wrap"><a href="${esc(c.dashboard)}">${esc(c.name)}</a>${c.industry ? `<div class="small muted">${esc(c.industry)}</div>` : ''}</td>
+    ${d.clients.map((c) => c.error ? `<tr><td>${esc(c.name)}</td><td colspan="${OWNER ? 9 : 7}" class="small muted">Lỗi: ${esc(c.error)}</td><td>${badge(RK, c.risk.level)}</td><td></td></tr>` : `<tr><td class="wrap"><a href="${esc(c.dashboard)}">${esc(c.name)}</a>${c.industry ? `<div class="small muted">${esc(c.industry)}</div>` : ''}</td>
       <td class="num">${short(c.spend)}</td><td class="num">${num(c.leads)}</td><td class="num">${money(c.cpl)}</td>
       <td class="num small">${c.forecast?.spend != null ? `${short(c.forecast.spend)}<br>${num(c.forecast.leads)} khách` : '–'}</td>
       <td>${c.goalStatus ? `<a href="${esc(c.dashboard)}business#muc-tieu" style="text-decoration:none">${badge(GS, c.goalStatus)}</a>` : `<a class="small" href="${esc(c.dashboard)}business#muc-tieu">đặt</a>`}</td>
@@ -244,9 +244,9 @@ async function loadOverview() {
 // ---------- 70. Khách sắp bỏ ----------
 async function loadRisk() {
   const d = await getOv();
-  const list = d.clients.filter((c) => c.risk && c.risk.score > 0);
-  $('#riskList').innerHTML = list.length ? list.map((c) => `<div class="opp ${c.risk.level === 'high' ? 'k-measure' : c.risk.level === 'medium' ? 'k-landing' : 'k-overlap'}">
-    <div class="row" style="justify-content:space-between"><span class="t"><a href="${esc(c.dashboard)}">${esc(c.name)}</a></span><span>${badge(RK, c.risk.level)} <b>${c.risk.score}</b>/100</span></div>
+  const list = d.clients.filter((c) => c.risk && (c.risk.level === 'unknown' || c.risk.score > 0));
+  $('#riskList').innerHTML = list.length ? list.map((c) => `<div class="opp ${c.risk.level === 'high' || c.risk.level === 'unknown' ? 'k-measure' : c.risk.level === 'medium' ? 'k-landing' : 'k-overlap'}">
+    <div class="row" style="justify-content:space-between"><span class="t"><a href="${esc(c.dashboard)}">${esc(c.name)}</a></span><span>${badge(RK, c.risk.level)}${c.risk.score != null ? ` <b>${c.risk.score}</b>/100` : ''}</span></div>
     <ul class="items">${c.risk.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
     ${c.risk.actions.length ? `<div class="small"><b>Nên làm:</b> ${c.risk.actions.map(esc).join(' · ')}</div>` : ''}
     <div class="row">${c.token ? `<a href="/r/${esc(c.token)}/review?m=${lastMonth()}" target="_blank"><button class="sm">📑 Báo cáo họp tháng</button></a>` : ''}<a href="/tasks"><button class="sm">✅ Giao việc</button></a></div></div>`).join('')

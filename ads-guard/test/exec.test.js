@@ -82,6 +82,30 @@ test('69–70: bảng điều hành + chấm điểm khách sắp bỏ', async (
   assert.equal((await call(owner, '/exec')).status, 200);
 });
 
+test('69–70: không đọc được dữ liệu khách → "chưa đánh giá được", không phải rủi ro thấp', async () => {
+  const run = A.ws.run;
+  A.ws.run = () => { throw new Error('database disk image is malformed'); };
+  try {
+    const d = await json(owner, '/api/exec/overview');
+    assert.equal(d.code, 200);
+    const a = d.clients.find((x) => x.name === 'Nha khoa Ánh Dương');
+    assert.match(a.error, /malformed/);
+    assert.equal(a.risk.level, 'unknown', 'không được ghi rủi ro thấp khi không có dữ liệu');
+    assert.notEqual(a.risk.level, 'low');
+    assert.equal(a.risk.score, null, 'không có điểm 0 giả');
+    assert.match(a.risk.reasons.join(' '), /Chưa đánh giá được/);
+    assert.equal(d.clients[0].name, 'Nha khoa Ánh Dương', 'khách chưa đánh giá được đứng đầu để kiểm tra');
+    assert.equal(d.agency.unassessed, 1);
+    assert.equal(d.agency.atRisk, 1, 'chỉ Bình Minh là rủi ro cao');
+    const b = d.clients.find((x) => x.name === 'Nha khoa Bình Minh');
+    assert.equal(b.risk.level, 'high', 'khách khác vẫn được chấm bình thường');
+    const dg = await json(owner, '/api/exec/digest');
+    assert.match(dg.text, /Chưa đánh giá được rủi ro \(1\)/);
+    assert.doesNotMatch(dg.text, /Không có khách nào cần chú ý/);
+  } finally { A.ws.run = run; }
+  assert.equal((await json(owner, '/api/exec/overview')).clients.find((x) => x.name === 'Nha khoa Ánh Dương').risk.level, 'low', 'đọc lại được → chấm bình thường');
+});
+
 test('71: ghi giờ công → lãi / lỗ theo khách', async () => {
   assert.equal((await json(lan, '/api/time', { ws_id: B.ws.id, minutes: 60 })).code, 400, 'không ghi giờ cho khách không được giao');
   assert.equal((await json(lan, '/api/time', { ws_id: A.ws.id, minutes: 2 })).code, 400, 'tối thiểu 5 phút');
