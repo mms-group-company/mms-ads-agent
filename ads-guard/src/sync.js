@@ -22,6 +22,22 @@ async function step(db, source, isOn, fn) {
   try { log(db, source, true, await fn()); } catch (e) { log(db, source, false, e.message); }
 }
 
+// Chuyển đổi / đơn chốt đẩy lỗi vì CẤU HÌNH (đăng nhập Google hết hạn, chưa bật API, thiếu quyền, Google bắt buộc Data Manager)
+// → đưa lại vào hàng chờ để tự gửi khi đã sửa. Trước đây chỉ lỗi "limited to existing users" được gửi lại, nên chuyển đổi lỗi vì
+// đăng nhập hết hạn nằm lỗi mãi dù đã đăng nhập lại. Thử lại tối đa 1 lần / giờ để không gọi Google liên tục khi chưa sửa.
+// Lỗi do chính dòng dữ liệu (Google từ chối dòng này, sai gclid…) không gửi lại. Google chỉ nhận click trong 90 ngày → giữ 85 ngày.
+const FIXABLE = ['%limited to existing users%', '%hết hạn hoặc bị thu hồi%', '%chưa được bật trong Google Cloud%', '%vào Kết nối → bấm "Đăng nhập Google lại"%', '%không có quyền truy cập%', '%Chưa đăng nhập Google%'];
+export function requeueFixableUploads(db, now = Date.now(), { every = 3600_000 } = {}) {
+  const last = db.prepare("SELECT at FROM alerts_sent WHERE key = 'conv-upload-retry'").get()?.at || 0;
+  // "limited to existing users" giữ như cũ: gửi lại ngay (đã tự chuyển sang Data Manager)
+  const pats = now - last >= every ? FIXABLE : FIXABLE.slice(0, 1);
+  const where = (col) => `(${pats.map(() => `${col} LIKE ?`).join(' OR ')})`;
+  const conv = db.prepare(`UPDATE conversions SET uploaded_to_ads = 0, upload_error = NULL WHERE uploaded_to_ads = -1 AND created_at > ? AND ${where('upload_error')}`).run(now - 85 * 86400_000, ...pats).changes;
+  const won = db.prepare(`UPDATE leads SET won_uploaded = 0, won_upload_error = NULL WHERE won_uploaded = -1 AND created_at > ? AND ${where('won_upload_error')}`).run(now - 85 * 86400_000, ...pats).changes;
+  if (pats.length > 1) db.prepare("INSERT OR REPLACE INTO alerts_sent (key, at) VALUES ('conv-upload-retry', ?)").run(now);
+  return { conversions: conv, won };
+}
+
 // Ghi đè bảng cụm từ tìm kiếm (dữ liệu tổng 30 ngày)
 export function saveSearchTerms(db, rows) {
   const st = db.prepare(`INSERT OR REPLACE INTO search_terms VALUES (?,?,?,?,?,?,?,?,?,?)`);
@@ -244,13 +260,14 @@ async function doSync(db) {
     return `${days.length} ngày, ${qs.length} từ khóa, ${qd} dòng từ khóa/ngày`;
   });
 
+  // Lần trước lỗi vì cấu hình (đăng nhập hết hạn, chưa bật API, phải dùng Data Manager…) → đưa lại vào hàng chờ, tự gửi khi đã sửa
+  if (enabled.offlineConversions || (enabled.ads && !!config.ads.wonConversionAction)) {
+    try { requeueFixableUploads(db); } catch (e) { console.error('[sync] requeue', e.message); }
+  }
   await step(db, 'offline_conversions', enabled.offlineConversions, async () => {
     const vc = readValues({ get: (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null });
     // Bật Enhanced Conversions for Leads → gửi cả chuyển đổi KHÔNG có gclid nếu lead có email / SĐT (Google khớp bằng chuỗi đã băm)
     const ecl = !!config.ads.ecl;
-    // Lần trước bị Google từ chối vì phải dùng Data Manager API → đưa lại vào hàng chờ (giờ tự gửi qua Data Manager)
-    db.prepare("UPDATE conversions SET uploaded_to_ads = 0, upload_error = NULL WHERE uploaded_to_ads = -1 AND upload_error LIKE '%limited to existing users%' AND created_at > ?").run(Date.now() - 85 * 86400_000);
-    db.prepare("UPDATE leads SET won_uploaded = 0, won_upload_error = NULL WHERE won_uploaded = -1 AND won_upload_error LIKE '%limited to existing users%'").run();
     const all = db.prepare(`SELECT c.*, l.email AS l_email, l.phone AS l_phone FROM conversions c LEFT JOIN leads l ON l.id = (SELECT id FROM leads WHERE conv_id = c.id ORDER BY id LIMIT 1)
       WHERE c.uploaded_to_ads = 0 AND c.suspicious = 0 AND c.created_at < ? AND ((c.gclid IS NOT NULL AND c.gclid != '')
         ${ecl ? "OR (c.created_at > " + (Date.now() - 60 * 86400_000) + " AND ((l.email IS NOT NULL AND l.email != '') OR (l.phone IS NOT NULL AND l.phone != '')))" : ''}) LIMIT 200`)

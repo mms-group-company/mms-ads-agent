@@ -306,7 +306,12 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
         !prim.length || weak.length || many.length ? '/adsplus#diag' : null);
     } else add('primary', 'Chuyển đổi chính trong Google Ads', api ? 'todo' : 'manual', api ? 'Chưa đọc được danh sách chuyển đổi — bấm "Đồng bộ" ở Ads nâng cao' : 'Tự kiểm tra: Google Ads → Mục tiêu → Chuyển đổi: chỉ "Gửi form / Gọi / Zalo" là Chính, đếm "Một lần"', null);
     const up = api ? enabled.offlineConversions : settings.get('offlineViaScript') === '1';
-    add('upload', 'Đẩy chuyển đổi (đã lọc click ảo) về Google Ads', up ? 'ok' : 'warn', up ? 'Đang bật' : 'Chưa bật — Google sẽ học cả chuyển đổi ảo / trùng', up ? null : '/settings');
+    // "Đang bật" chưa đủ: nếu 7 ngày qua đẩy lỗi hết thì Google không nhận được gì — báo rõ, không ghi "ok"
+    const upd = up ? db.prepare(`SELECT COALESCE(SUM(uploaded_to_ads = 1),0) sent, COALESCE(SUM(uploaded_to_ads = -1),0) err,
+      (SELECT upload_error FROM conversions WHERE uploaded_to_ads = -1 AND created_at >= ? ORDER BY id DESC LIMIT 1) last FROM conversions WHERE created_at >= ?`).get(t - 7 * DAY, t - 7 * DAY) : null;
+    if (up && upd.err) add('upload', 'Đẩy chuyển đổi (đã lọc click ảo) về Google Ads', upd.sent ? 'warn' : 'bad',
+      `${upd.sent ? `Đẩy được ${upd.sent}, lỗi ${upd.err}` : `Không đẩy được chuyển đổi nào (${upd.err} lỗi)`} trong 7 ngày. Lỗi gần nhất: ${String(upd.last || '').slice(0, 200)} Sửa xong, các chuyển đổi lỗi tự gửi lại trong vòng 1 giờ.`, '/settings');
+    else add('upload', 'Đẩy chuyển đổi (đã lọc click ảo) về Google Ads', up ? 'ok' : 'warn', up ? (upd?.sent ? `Đang bật · đẩy được ${upd.sent} trong 7 ngày` : 'Đang bật') : 'Chưa bật — Google sẽ học cả chuyển đổi ảo / trùng', up ? null : '/settings');
     const test = getJ('setup.test', null);
     if (test?.at) {
       const got = db.prepare('SELECT name, COUNT(*) n FROM conversions WHERE created_at >= ? GROUP BY name').all(test.at);
