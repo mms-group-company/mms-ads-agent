@@ -436,6 +436,7 @@ Nút **💼 Kinh doanh** trên Dashboard / Tối ưu / Chuyển đổi / Cơ h�
 Trang **👔 Điều hành** (nút trên trang Khách hàng):
 
 - **📊 Tổng quan**: toàn agency — số khách, chi tiêu, khách tiềm năng, phí tháng, công nợ, khách lệch mục tiêu, việc quá hạn.
+- **🧪 Độ tin cậy dữ liệu**: mỗi khách có mức **Tốt / Cũ / Thiếu một phần / Lỗi** theo từng nguồn (Google Ads, Website & lead/cuộc gọi bắt buộc; GA4, Search Console, đẩy chuyển đổi khi đã cài), thời điểm cập nhật theo giờ Việt Nam, lý do và nút mở đúng trang sửa. Bấm **Giao việc** để tạo việc cho người phụ trách (bấm nhiều lần không tạo trùng); hệ thống không tự sửa hay tự bật dữ liệu lead. Các tổng chi phí / khách tiềm năng / chi phí mỗi khách chỉ tính trên khách có dữ liệu đủ điều kiện, kèm số khách bị loại. Quản lý xem được trạng thái dữ liệu nhưng không thấy phí, công nợ, đơn giá giờ.
 - **🚨 Khách sắp bỏ**: chấm điểm rủi ro (khách giảm, chi phí/khách tăng, chi tiền mà không ra khách, nợ trễ, khách không đăng nhập cổng, yêu cầu tồn đọng...) kèm việc nên làm.
 - **💰 Lãi lỗ theo khách** (chỉ chủ): phí dịch vụ – giờ công × đơn giá; báo khách đang lỗ hoặc lãi mỏng. Đặt đơn giá giờ chung hoặc theo từng người.
 - **🧑‍💼 Nhân viên**: tỉ lệ làm đúng hạn, việc quá hạn, mục tiêu của khách mình phụ trách, tốc độ sale gọi lại khách.

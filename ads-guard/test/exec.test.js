@@ -49,6 +49,8 @@ before(async () => {
   seedClient(A.ws, { good: true, tel: true }); seedClient(B.ws, { good: false, tel: false });
   // Bật "dùng dữ liệu khách tiềm năng" cho mọi workspace (mặc định tắt → rủi ro sẽ là "chưa đánh giá được", xem test #4)
   for (const e of server.clients.all()) if (e.ws) e.ws.run(() => e.ws.settings.set({ 'leads.use': '1' }));
+  // Google Ads Script đang gửi dữ liệu cho 2 khách (để chi phí được tính vào tổng — xem độ tin cậy dữ liệu, issue #6)
+  for (const e of [A, B]) e.ws.run(() => e.ws.settings.set({ _scriptVersion: '99', _scriptLastAt: String(NOW) }));
   // Phí dịch vụ, công nợ quá hạn, cổng khách hàng chưa mở, yêu cầu tồn đọng (khách B)
   server.billing.savePlan(A.row.id, { mode: 'fixed', fixed: 1_000_000 });
   server.billing.savePlan(B.row.id, { mode: 'fixed', fixed: 5_000_000 });
@@ -304,7 +306,9 @@ test('#2: giao diện điều hành hiện "Chưa đánh giá được", không 
     const row = await page.locator('#ovTbl tr', { hasText: 'Nha khoa Ánh Dương' }).innerText();
     assert.match(row, /Chưa đánh giá được/); assert.doesNotMatch(row, /Thấp/); assert.doesNotMatch(row, /malformed/);
     assert.match(await page.locator('#ovKpi').innerText(), /Chưa đánh giá được/);
-    assert.match(await page.locator('#ovNote').innerText(), /2\/3 khách/);
+    const note = await page.locator('#ovNote').innerText();
+    assert.match(note, /chỉ tính trên khách có dữ liệu đủ điều kiện/); assert.match(note, /1 khách không đọc được dữ liệu/);
+    assert.match(note, /Nha khoa Ánh Dương \(lỗi\)/);
     await page.click('button[data-t="sap-bo"]');
     await page.waitForSelector('#riskList .opp');
     const risk = await page.locator('#riskList').innerText();

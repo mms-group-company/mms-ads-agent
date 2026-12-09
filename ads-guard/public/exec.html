@@ -96,7 +96,11 @@
   .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
   td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
   .phase { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-top: 10px; } h4 { font-size: 13px; margin: 12px 0 6px; color: var(--muted); }
-  .kpi.hot { background: var(--red-bg); } .kpi.hot .v { color: var(--red); }
+  .kpi.hot { background: var(--red-bg); } .kpi.hot .v { color: var(--red); } .kpi.warn { background: var(--amber-bg); } .kpi.warn .v { color: var(--amber); }
+  a.kpi { color: inherit; text-decoration: none; } a.kpi:hover { outline: 1px solid var(--line); }
+  .src { display: flex; flex-wrap: wrap; gap: 6px; } .src span.badge { font-weight: 500; }
+  .iss { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px dashed var(--line); padding-top: 6px; font-size: 13px; }
+  .iss .act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .phase .badge { margin: 2px 0; }
 </style>
 </head>
@@ -113,6 +117,7 @@
   <div class="tabs" id="tabs">
     <button data-t="tong-quan" class="active">📊 Tổng quan</button>
     <button data-t="sap-bo">🚨 Khách sắp bỏ <span id="riskBadge"></span></button>
+    <button data-t="du-lieu">🧪 Độ tin cậy dữ liệu <span id="dataBadge"></span></button>
     <button data-t="lai-lo" id="tabPnl">💰 Lãi lỗ theo khách</button>
     <button data-t="chi-so">📐 Chỉ số mọi khách</button>
     <button data-t="nhan-vien">🧑‍💼 Nhân viên</button>
@@ -131,6 +136,13 @@
     <div id="ovNote"></div>
     <div class="tbl" id="ovTbl"></div>
     <p class="muted small">Dự báo = theo tốc độ hiện tại đến cuối tháng. Mục tiêu đặt ở trang 💼 Kinh doanh của từng khách. Sức khỏe = mã theo dõi, Google Ads, báo cáo… (trang Kiểm tra hệ thống). Bấm 📑 để mở báo cáo họp tháng gửi khách.</p>
+  </section>
+
+  <section class="tab card" id="tab-du-lieu" hidden>
+    <h2>Độ tin cậy dữ liệu</h2>
+    <p class="muted small">Nguồn bắt buộc: <b>Google Ads</b> và <b>Website &amp; khách tiềm năng</b> (mã theo dõi + bật "dùng số liệu lead"). GA4, Search Console, đẩy chuyển đổi chỉ xét khi đã cài. <b>Tốt</b> = mọi nguồn cập nhật · <b>Cũ</b> = số liệu chậm · <b>Thiếu một phần</b> = chưa kết nối / đang tắt / chưa đồng bộ lần nào · <b>Lỗi</b> = đồng bộ hoặc đọc dữ liệu bị lỗi. Hệ thống không tự sửa — bấm <b>Giao việc</b> để giao người phụ trách.</p>
+    <div id="dataSum"></div>
+    <div id="dataList"></div>
   </section>
 
   <section class="tab card" id="tab-sap-bo" hidden>
@@ -197,6 +209,8 @@ async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e
 const LV = { ok: ['b-green', 'Ổn'], warn: ['b-amber', 'Cần xem'], bad: ['b-red', 'Lỗi'] };
 const GS = { ok: ['b-green', 'Đạt'], warn: ['b-amber', 'Hơi chậm'], bad: ['b-red', 'Trượt'] };
 const RK = { high: ['b-red', 'Cao'], medium: ['b-amber', 'Trung bình'], low: ['b-green', 'Thấp'], unknown: ['b-muted', 'Chưa đánh giá được'] };
+const DC = { good: ['b-green', 'Tốt'], stale: ['b-amber', 'Cũ'], partial: ['b-amber', 'Thiếu một phần'], error: ['b-red', 'Lỗi'] };
+const SS = { ok: ['b-green', 'Ổn'], stale: ['b-amber', 'Cũ'], missing: ['b-amber', 'Thiếu'], error: ['b-red', 'Lỗi'], off: ['b-muted', 'Tắt'] };
 const badge = (m, k) => m[k] ? `<span class="badge ${m[k][0]}">${m[k][1]}</span>` : '<span class="muted small">–</span>';
 const thisMonth = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7);
 const lastMonth = () => { const d = new Date(Date.now() + 7 * 3600_000); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
@@ -219,22 +233,29 @@ function showTab(t) {
   if (!document.getElementById('tab-' + t)) t = 'tong-quan';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
-  if (!loaded[t]) { loaded[t] = true; ({ 'tong-quan': loadOverview, 'sap-bo': loadRisk, 'lai-lo': loadPnl, 'nhan-vien': loadStaff, 'chi-so': loadKpi, 'bai-hoc': loadLearn, 'ban-tin': loadDigest })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ 'tong-quan': loadOverview, 'sap-bo': loadRisk, 'du-lieu': loadData, 'lai-lo': loadPnl, 'nhan-vien': loadStaff, 'chi-so': loadKpi, 'bai-hoc': loadLearn, 'ban-tin': loadDigest })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
 // ---------- 69. Tổng quan ----------
-async function getOv() { if (!OV) { OV = await api('/api/exec/overview'); OWNER = OV.owner; $('#tabPnl').hidden = !OWNER; const n = OV.agency.atRisk, u = OV.agency.unassessed; $('#riskBadge').innerHTML = (n ? `<span class="badge b-red">${n}</span>` : '') + (u ? ` <span class="badge b-muted" title="Chưa đánh giá được">${u} ?</span>` : ''); } return OV; }
+async function getOv() { if (!OV) { OV = await api('/api/exec/overview'); OWNER = OV.owner; $('#tabPnl').hidden = !OWNER; const n = OV.agency.atRisk, u = OV.agency.unassessed; $('#riskBadge').innerHTML = (n ? `<span class="badge b-red">${n}</span>` : '') + (u ? ` <span class="badge b-muted" title="Chưa đánh giá được">${u} ?</span>` : '');
+  const D = OV.agency.data, bad = D.total - D.good; $('#dataBadge').innerHTML = bad ? `<span class="badge ${D.error ? 'b-red' : 'b-amber'}">${bad}</span>` : ''; } return OV; }
 async function loadOverview() {
   const d = await getOv(), a = d.agency;
   $('#ovTitle').textContent = `Tháng ${Number(a.month.slice(5))}/${a.month.slice(0, 4)} — ngày ${a.day}/${a.daysInMonth}`;
   const k = (l, v, sub, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>`;
-  $('#ovKpi').innerHTML = k('Khách hàng', num(a.clients)) + k('Chi phí QC đang quản lý', short(a.spend), `${num(a.leads)} khách tiềm năng · ${money(a.cpl)}/khách`)
+  const D = a.data, N = a.clients;
+  const dk = `<a class="kpi ${D.error ? 'hot' : D.good < D.total ? 'warn' : ''}" href="#du-lieu" id="kpiData"><div class="l">Dữ liệu đủ tin cậy</div><div class="v">${num(D.good)}/${num(D.total)} khách</div><div class="small muted">${D.good < D.total ? `cũ ${D.stale} · thiếu ${D.partial} · lỗi ${D.error}` : 'mọi nguồn đều cập nhật'}</div></a>`
+    + k('Đồng bộ gần nhất', esc(D.lastSyncText.split(' (')[0]), D.lastSyncText.includes(' (') ? esc(D.lastSyncText.split(' (')[1].replace(')', '')) : '');
+  $('#ovKpi').innerHTML = dk + k('Khách hàng', num(a.clients)) + k('Chi phí QC đang quản lý', short(a.spend), `${num(a.leads)} khách tiềm năng · ${money(a.cpl)}/khách`)
     + (OWNER ? k('Phí dịch vụ dự kiến (MRR)', short(a.mrr)) + k('Công nợ chưa thu', short(a.debt)) : '')
     + k('Nguy cơ bỏ', num(a.atRisk), 'khách mức cao', a.atRisk ? 'hot' : '') + (a.unassessed ? k('Chưa đánh giá được', num(a.unassessed), 'thiếu / lỗi dữ liệu', 'hot') : '') + k('Trượt mục tiêu', num(a.goalsBad)) + k('Việc trễ hạn', num(a.overdue));
-  $('#ovNote').innerHTML = a.dataErrors ? `<div class="lvl warn">⚠️ ${num(a.dataErrors)} khách không đọc được dữ liệu — các tổng số và chỉ số ở trên chỉ tính trên ${num(a.withData)}/${num(a.clients)} khách có dữ liệu.</div>` : '';
-  $('#ovTbl').innerHTML = d.clients.length ? `<table><tr><th>Khách hàng</th><th class="num">Chi phí</th><th class="num">Khách</th><th class="num">Chi phí / khách</th><th class="num">Dự báo cuối tháng</th><th>Mục tiêu</th><th>Sức khỏe</th>${OWNER ? '<th class="num">Phí</th><th class="num">Nợ</th>' : ''}<th class="num">Việc trễ</th><th>Rủi ro</th><th></th></tr>
-    ${d.clients.map((c) => c.error ? `<tr><td>${esc(c.name)}</td><td colspan="${OWNER ? 9 : 7}" class="small muted">Lỗi: ${esc(c.error)}</td><td>${badge(RK, c.risk.level)}</td><td></td></tr>` : `<tr><td class="wrap"><a href="${esc(c.dashboard)}">${esc(c.name)}</a>${c.industry ? `<div class="small muted">${esc(c.industry)}</div>` : ''}</td>
+  const ex = D.excluded, names = D.untrusted.slice(0, 6).map((x) => `${esc(x.name)} (${DC[x.dataConfidence][1].toLowerCase()})`).join(', ') + (D.untrusted.length > 6 ? `, … +${D.untrusted.length - 6}` : '');
+  $('#ovNote').innerHTML = (ex.spend || ex.leads || ex.cpl ? `<div class="lvl ${D.error ? 'bad' : 'warn'}" id="dataBanner">⚠️ Các tổng chỉ tính trên khách có dữ liệu đủ điều kiện: chi phí <b>${num(D.included.spend)}/${num(N)}</b> khách · khách tiềm năng <b>${num(D.included.leads)}/${num(N)}</b> · chi phí mỗi khách <b>${num(D.included.cpl)}/${num(N)}</b>.${a.dataErrors ? ` ${num(a.dataErrors)} khách không đọc được dữ liệu.` : ''}</div>` : '')
+    + (D.untrusted.length ? `<div class="lvl info">Khách làm giảm độ tin cậy của tổng số: ${names} — <a href="#du-lieu">xem và giao việc sửa</a>.</div>` : '');
+  $('#ovTbl').innerHTML = d.clients.length ? `<table><tr><th>Khách hàng</th><th>Dữ liệu</th><th class="num">Chi phí</th><th class="num">Khách</th><th class="num">Chi phí / khách</th><th class="num">Dự báo cuối tháng</th><th>Mục tiêu</th><th>Sức khỏe</th>${OWNER ? '<th class="num">Phí</th><th class="num">Nợ</th>' : ''}<th class="num">Việc trễ</th><th>Rủi ro</th><th></th></tr>
+    ${d.clients.map((c) => c.error ? `<tr><td>${esc(c.name)}</td><td>${badge(DC, c.dataConfidence)}</td><td colspan="${OWNER ? 9 : 7}" class="small muted">Lỗi: ${esc(c.error)}</td><td>${badge(RK, c.risk.level)}</td><td></td></tr>` : `<tr><td class="wrap"><a href="${esc(c.dashboard)}">${esc(c.name)}</a>${c.industry ? `<div class="small muted">${esc(c.industry)}</div>` : ''}</td>
+      <td title="Cập nhật ${esc(c.lastUpdatedText)}${c.missingReasons.length ? '\n' + esc(c.missingReasons.join('\n')) : ''}">${badge(DC, c.dataConfidence)}</td>
       <td class="num">${short(c.spend)}</td><td class="num">${num(c.leads)}</td><td class="num">${money(c.cpl)}</td>
       <td class="num small">${c.forecast?.spend != null ? `${short(c.forecast.spend)}<br>${num(c.forecast.leads)} khách` : '–'}</td>
       <td>${c.goalStatus ? `<a href="${esc(c.dashboard)}business#muc-tieu" style="text-decoration:none">${badge(GS, c.goalStatus)}</a>` : `<a class="small" href="${esc(c.dashboard)}business#muc-tieu">đặt</a>`}</td>
@@ -242,6 +263,35 @@ async function loadOverview() {
       <td class="num ${c.overdueTasks ? 'down' : ''}">${num(c.overdueTasks)}</td><td title="${esc(c.risk.reasons[0] || '')}">${badge(RK, c.risk.level)}${c.risk.score != null ? ` <span class="small muted">${c.risk.score}</span>` : ''}</td>
       <td>${c.token ? `<a href="/r/${esc(c.token)}/review?m=${lastMonth()}" target="_blank" title="Báo cáo họp tháng trước">📑</a>` : ''}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có khách hàng.</div>';
 }
+
+// ---------- Độ tin cậy dữ liệu ----------
+async function loadData() {
+  const d = await getOv(), D = d.agency.data;
+  $('#dataSum').innerHTML = `<div class="kpis">${[['Tốt', D.good, ''], ['Cũ', D.stale, D.stale ? 'warn' : ''], ['Thiếu một phần', D.partial, D.partial ? 'warn' : ''], ['Lỗi', D.error, D.error ? 'hot' : ''], ['Đồng bộ gần nhất', D.lastSyncText.split(' (')[0], '']]
+    .map(([l, v, c]) => `<div class="kpi ${c}"><div class="l">${l}</div><div class="v">${typeof v === 'number' ? num(v) + ' khách' : esc(v)}</div></div>`).join('')}</div>
+    <p class="small muted">Bị loại khỏi tổng vì thiếu dữ liệu: chi phí ${D.excluded.spend} khách · khách tiềm năng ${D.excluded.leads} khách · chi phí mỗi khách ${D.excluded.cpl} khách.</p>`;
+  const rank = { error: 3, partial: 2, stale: 1, good: 0 };
+  const list = d.clients.filter((c) => c.dataConfidence !== 'good').sort((a, b) => rank[b.dataConfidence] - rank[a.dataConfidence]);
+  const good = d.clients.filter((c) => c.dataConfidence === 'good');
+  $('#dataList').innerHTML = (list.length ? list.map((c) => `<div class="opp ${c.dataConfidence === 'error' ? 'k-measure' : 'k-landing'}" data-client="${c.wsId}">
+    <div class="row" style="justify-content:space-between"><span class="t"><a href="${esc(c.dashboard)}">${esc(c.name)}</a> ${badge(DC, c.dataConfidence)}</span>
+      <span class="small muted">Cập nhật ${esc(c.lastUpdatedText)} · Phụ trách: ${c.responsible ? esc(c.responsible.name) : '<b>chưa chọn</b>'}</span></div>
+    ${c.sources.length ? `<div class="src">${c.sources.map((s) => `<span class="badge ${(SS[s.status] || SS.off)[0]}" title="${esc((s.error || s.detail) + ' · ' + s.lastSyncText)}">${esc(s.label)}: ${s.status === 'off' && !s.required ? 'chưa cài' : (SS[s.status] || SS.off)[1]}</span>`).join('')}</div>` : ''}
+    ${c.issues.map((i) => `<div class="iss"><span>${i.severity === 'cao' ? '🔴' : i.required ? '🟡' : '⚪'} ${esc(i.text)}</span><span class="act">
+      ${i.action ? `<a href="${esc(i.action.href)}"><button class="sm">${esc(i.action.text)}</button></a>` : ''}
+      ${i.task ? `<span class="badge b-blue" data-assigned="${esc(i.key)}">Đã giao: ${esc(i.task.assigneeName)} · hạn ${esc(i.task.dueText || '–')} · ${i.task.status === 'doing' ? 'đang làm' : 'chưa làm'}</span>`
+        : `<span class="small muted">Chưa giao</span> <button class="sm primary" data-task="${esc(i.key)}" data-ws="${c.wsId}">✅ Giao việc</button>`}</span></div>`).join('')}
+  </div>`).join('') : '<div class="lvl ok">✅ Dữ liệu của mọi khách đều đủ tin cậy.</div>')
+    + (good.length && list.length ? `<p class="small muted" style="margin-top:10px">Dữ liệu tốt: ${good.map((c) => esc(c.name)).join(', ')}</p>` : '');
+}
+$('#dataList').onclick = (e) => {
+  const b = e.target.closest('[data-task]'); if (!b) return;
+  busy(b, async () => {
+    const r = await api('/api/exec/data-task', { wsId: Number(b.dataset.ws), key: b.dataset.task });
+    toast(r.created ? `Đã giao việc${r.task.assigneeName ? ' cho ' + r.task.assigneeName : ''}` : 'Việc này đã được giao trước đó');
+    OV = null; loaded['tong-quan'] = false; loaded['sap-bo'] = false; await loadData();
+  });
+};
 
 // ---------- 70. Khách sắp bỏ ----------
 async function loadRisk() {
