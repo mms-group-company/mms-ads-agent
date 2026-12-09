@@ -48,6 +48,11 @@
   .phone { font-weight: 600; font-size: 15px; text-decoration: none; }
   .msgtxt { max-width: 360px; white-space: pre-wrap; word-break: break-word; margin-top: 4px; }
   ul.reasons { margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
+  details.reasons { margin-top: 4px; font-size: 12px; color: var(--muted); }
+  details.reasons summary { font-weight: 500; }
+  details.reasons ul.reasons { margin-top: 2px; }
+  a.zalo { display: inline-block; padding: 2px 6px; margin-left: 2px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; }
+  @media (pointer: coarse) { a.zalo { padding: 8px 10px; } a.phone { display: inline-block; padding: 6px 0; } }
   tr.spam td { opacity: .6; }
   tr.new td:first-child { box-shadow: inset 3px 0 var(--accent); }
   .empty { color: var(--muted); padding: 16px 0; }
@@ -78,7 +83,7 @@
       </div>
       <div class="row">
         <div id="range"></div>
-        <select id="quality"><option value="">Mọi chất lượng</option><option value="valid">Hợp lệ</option><option value="ok">Tốt</option><option value="suspect">Nghi ngờ</option><option value="spam">Rác/ảo</option><option value="dup">Trùng</option></select>
+        <select id="quality" aria-label="Lọc theo chất lượng"><option value="">Mọi chất lượng</option><option value="valid">Hợp lệ</option><option value="ok">Tốt</option><option value="suspect">Nghi ngờ</option><option value="spam">Rác/ảo</option><option value="dup">Trùng</option></select>
         <input id="q" class="grow" placeholder="Tìm tên, SĐT, nội dung…">
         <button id="csv">⬇ Tải Excel</button>
       </div>
@@ -87,7 +92,7 @@
       <div class="addform">
         <input id="aName" placeholder="Tên khách">
         <input id="aPhone" placeholder="Số điện thoại" inputmode="tel">
-        <select id="aSource"><option value="call">Gọi điện</option><option value="zalo">Zalo</option><option value="other">Khác</option></select>
+        <select id="aSource" aria-label="Nguồn khách"><option value="call">Gọi điện</option><option value="zalo">Zalo</option><option value="other">Khác</option></select>
         <input id="aMsg" placeholder="Nhu cầu / ghi chú">
         <button class="primary" id="addBtn">Thêm</button>
       </div>
@@ -141,6 +146,12 @@ async function load() {
   render();
 }
 
+// Lý do chấm chất lượng: 1–2 lý do hiện luôn, nhiều hơn thì gói lại để bảng gọn (bấm để xem)
+function reasonsHtml(rs) {
+  if (!rs || !rs.length) return '';
+  const ul = `<ul class="reasons">${rs.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`;
+  return rs.length <= 2 ? ul : `<details class="reasons"><summary>${rs.length} lý do · ${esc(rs[0]).slice(0, 40)}${rs[0].length > 40 ? '…' : ''}</summary>${ul}</details>`;
+}
 function kpi(label, val, sub) { return `<div class="card kpi"><div class="label">${label}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`; }
 
 function render() {
@@ -150,7 +161,7 @@ function render() {
     kpi('Chưa liên hệ', n(s.fresh), s.fresh ? '<b>Gọi ngay khi khách còn nóng</b>' : 'Đã xử lý hết'),
     kpi('Rác / ảo', n(s.spam), `${n(s.dup)} trùng SĐT`),
     kpi('Chốt đơn', n(s.won), `Tỷ lệ chốt ${pct(s.closeRate)}`),
-    kpi('Doanh thu', money(s.revenue), s.roas ? `ROAS quảng cáo ${n(s.roas, 2)}` : ''),
+    kpi('Doanh thu', money(s.revenue), s.roas ? `ROAS Google Ads ${n(s.roas, 2)} <span title="Chỉ tính doanh thu từ khách đến qua quảng cáo Google (có GCLID) ÷ chi phí quảng cáo">ⓘ</span>` : ''),
     kpi('Chi phí / lead QC', s.costPerLead ? money(s.costPerLead) : '–', s.costPerWon ? `${money(s.costPerWon)} / đơn chốt` : ''),
   ].join('');
 
@@ -162,14 +173,14 @@ function render() {
     return `<tr class="${l.quality === 'spam' || l.status === 'junk' ? 'spam' : ''} ${l.status === 'new' && l.quality !== 'spam' ? 'new' : ''}">
       <td data-l="Lúc" style="white-space:nowrap">${dt(l.created_at)}<div class="muted small">#${l.id}</div></td>
       <td class="who">${l.name ? `<b>${esc(l.name)}</b><br>` : ''}${l.phone ? `<a class="phone" href="tel:${esc(l.phone)}">📞 ${esc(l.phone)}</a>` : ''}
-        ${l.phone && /^0[35789]/.test(l.phone) ? ` <a class="small" href="https://zalo.me/${esc(l.phone)}" target="_blank" rel="noopener">Zalo</a>` : ''}
+        ${l.phone && /^0[35789]/.test(l.phone) ? ` <a class="small zalo" href="https://zalo.me/${esc(l.phone)}" target="_blank" rel="noopener" aria-label="Nhắn Zalo ${esc(l.phone)}">Zalo</a>` : ''}
         ${l.email ? `<div><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></div>` : ''}
         ${l.message ? `<div class="msgtxt">${esc(l.message)}</div>` : ''}${extra ? `<div class="small muted">${extra}</div>` : ''}</td>
       <td data-l="Nguồn"><span class="badge ${l.channel === 'Google Ads' ? 'b-blue' : 'b-muted'}">${esc(l.channel)}</span>
         ${l.campaign ? `<div class="small">${esc(l.campaign)}</div>` : ''}${l.keyword ? `<div class="small muted">🔑 ${esc(l.keyword)}</div>` : ''}
         ${l.page_url ? `<div class="small muted" title="${esc(l.page_url)}">${esc(l.page_url.replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 40) || '/')}</div>` : ''}</td>
-      <td data-l="Chất lượng"><span class="badge ${q[1]}">${q[0]}</span>${l.quality_reasons.length ? `<ul class="reasons">${l.quality_reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}</td>
-      <td data-l="Trạng thái"><select data-id="${l.id}" data-f="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${v}</option>`).join('')}</select>${up}</td>
+      <td data-l="Chất lượng"><span class="badge ${q[1]}">${q[0]}</span>${reasonsHtml(l.quality_reasons)}</td>
+      <td data-l="Trạng thái"><select data-id="${l.id}" data-f="status" aria-label="Trạng thái khách #${l.id}">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${v}</option>`).join('')}</select>${up}</td>
       <td class="num" data-l="Giá trị">${l.status === 'won' ? `${money(l.value)} <button class="sm" data-id="${l.id}" data-f="value">Sửa</button>` : '–'}</td>
       <td data-l="Ghi chú"><div class="small">${esc(l.note || '')}</div><button class="sm" data-id="${l.id}" data-f="note">${l.note ? 'Sửa' : '+ Ghi chú'}</button></td>
     </tr>`;
