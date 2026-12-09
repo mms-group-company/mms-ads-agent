@@ -128,13 +128,14 @@
   <section class="tab card" id="tab-tong-quan">
     <h2 id="ovTitle">Tháng này</h2>
     <div id="ovKpi" class="kpis"></div>
+    <div id="ovNote"></div>
     <div class="tbl" id="ovTbl"></div>
     <p class="muted small">Dự báo = theo tốc độ hiện tại đến cuối tháng. Mục tiêu đặt ở trang 💼 Kinh doanh của từng khách. Sức khỏe = mã theo dõi, Google Ads, báo cáo… (trang Kiểm tra hệ thống). Bấm 📑 để mở báo cáo họp tháng gửi khách.</p>
   </section>
 
   <section class="tab card" id="tab-sap-bo" hidden>
     <h2>Khách có nguy cơ ngừng hợp tác</h2>
-    <p class="muted small">Điểm 0–100 từ: kết quả giảm, chi phí mỗi khách tăng, đang tiêu tiền mà không ra khách, trượt mục tiêu, nợ phí quá hạn, lâu không mở cổng khách hàng, yêu cầu tồn đọng, lỗi kỹ thuật. Gọi khách trước khi khách gọi mình.</p>
+    <p class="muted small">Điểm 0–100 từ: kết quả giảm, chi phí mỗi khách tăng, đang tiêu tiền mà không ra khách, trượt mục tiêu, nợ phí quá hạn, lâu không mở cổng khách hàng, yêu cầu tồn đọng, lỗi kỹ thuật. Gọi khách trước khi khách gọi mình. Khách <b>Chưa đánh giá được</b> = thiếu hoặc không đọc được dữ liệu (lỗi dữ liệu, đang tắt dữ liệu khách tiềm năng, chưa đo được lượt click quảng cáo) — không có nghĩa là an toàn.</p>
     <div id="riskList"></div>
   </section>
 
@@ -223,21 +224,22 @@ function showTab(t) {
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
 // ---------- 69. Tổng quan ----------
-async function getOv() { if (!OV) { OV = await api('/api/exec/overview'); OWNER = OV.owner; $('#tabPnl').hidden = !OWNER; const n = OV.agency.atRisk; $('#riskBadge').innerHTML = n ? `<span class="badge b-red">${n}</span>` : ''; } return OV; }
+async function getOv() { if (!OV) { OV = await api('/api/exec/overview'); OWNER = OV.owner; $('#tabPnl').hidden = !OWNER; const n = OV.agency.atRisk, u = OV.agency.unassessed; $('#riskBadge').innerHTML = (n ? `<span class="badge b-red">${n}</span>` : '') + (u ? ` <span class="badge b-muted" title="Chưa đánh giá được">${u} ?</span>` : ''); } return OV; }
 async function loadOverview() {
   const d = await getOv(), a = d.agency;
   $('#ovTitle').textContent = `Tháng ${Number(a.month.slice(5))}/${a.month.slice(0, 4)} — ngày ${a.day}/${a.daysInMonth}`;
   const k = (l, v, sub, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>`;
   $('#ovKpi').innerHTML = k('Khách hàng', num(a.clients)) + k('Chi phí QC đang quản lý', short(a.spend), `${num(a.leads)} khách tiềm năng · ${money(a.cpl)}/khách`)
     + (OWNER ? k('Phí dịch vụ dự kiến (MRR)', short(a.mrr)) + k('Công nợ chưa thu', short(a.debt)) : '')
-    + k('Nguy cơ bỏ', num(a.atRisk), 'khách mức cao', a.atRisk ? 'hot' : '') + k('Trượt mục tiêu', num(a.goalsBad)) + k('Việc trễ hạn', num(a.overdue));
+    + k('Nguy cơ bỏ', num(a.atRisk), 'khách mức cao', a.atRisk ? 'hot' : '') + (a.unassessed ? k('Chưa đánh giá được', num(a.unassessed), 'thiếu / lỗi dữ liệu', 'hot') : '') + k('Trượt mục tiêu', num(a.goalsBad)) + k('Việc trễ hạn', num(a.overdue));
+  $('#ovNote').innerHTML = a.dataErrors ? `<div class="lvl warn">⚠️ ${num(a.dataErrors)} khách không đọc được dữ liệu — các tổng số và chỉ số ở trên chỉ tính trên ${num(a.withData)}/${num(a.clients)} khách có dữ liệu.</div>` : '';
   $('#ovTbl').innerHTML = d.clients.length ? `<table><tr><th>Khách hàng</th><th class="num">Chi phí</th><th class="num">Khách</th><th class="num">Chi phí / khách</th><th class="num">Dự báo cuối tháng</th><th>Mục tiêu</th><th>Sức khỏe</th>${OWNER ? '<th class="num">Phí</th><th class="num">Nợ</th>' : ''}<th class="num">Việc trễ</th><th>Rủi ro</th><th></th></tr>
     ${d.clients.map((c) => c.error ? `<tr><td>${esc(c.name)}</td><td colspan="${OWNER ? 9 : 7}" class="small muted">Lỗi: ${esc(c.error)}</td><td>${badge(RK, c.risk.level)}</td><td></td></tr>` : `<tr><td class="wrap"><a href="${esc(c.dashboard)}">${esc(c.name)}</a>${c.industry ? `<div class="small muted">${esc(c.industry)}</div>` : ''}</td>
       <td class="num">${short(c.spend)}</td><td class="num">${num(c.leads)}</td><td class="num">${money(c.cpl)}</td>
       <td class="num small">${c.forecast?.spend != null ? `${short(c.forecast.spend)}<br>${num(c.forecast.leads)} khách` : '–'}</td>
       <td>${c.goalStatus ? `<a href="${esc(c.dashboard)}business#muc-tieu" style="text-decoration:none">${badge(GS, c.goalStatus)}</a>` : `<a class="small" href="${esc(c.dashboard)}business#muc-tieu">đặt</a>`}</td>
       <td>${badge(LV, c.health)}</td>${OWNER ? `<td class="num">${c.fee ? short(c.fee) : '–'}</td><td class="num ${c.debtLate > 7 ? 'down' : ''}">${c.debt ? short(c.debt) + (c.debtLate ? `<div class="small">trễ ${c.debtLate} ngày</div>` : '') : '–'}</td>` : ''}
-      <td class="num ${c.overdueTasks ? 'down' : ''}">${num(c.overdueTasks)}</td><td>${badge(RK, c.risk.level)} <span class="small muted">${c.risk.score}</span></td>
+      <td class="num ${c.overdueTasks ? 'down' : ''}">${num(c.overdueTasks)}</td><td title="${esc(c.risk.reasons[0] || '')}">${badge(RK, c.risk.level)}${c.risk.score != null ? ` <span class="small muted">${c.risk.score}</span>` : ''}</td>
       <td>${c.token ? `<a href="/r/${esc(c.token)}/review?m=${lastMonth()}" target="_blank" title="Báo cáo họp tháng trước">📑</a>` : ''}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có khách hàng.</div>';
 }
 

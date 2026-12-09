@@ -30,6 +30,15 @@ function monthRange(mk, now = Date.now()) {
   return { from, to, start: startOfDay(from), end: startOfDay(to) + DAY, full: to === endFull };
 }
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+// Lỗi đọc dữ liệu: không trả nguyên văn (có thể lộ đường dẫn / tên bảng / câu SQL) — chỉ nêu loại lỗi, ghi đầy đủ vào log máy chủ
+function safeError(e, where = '') {
+  const m = String(e?.message || e || '');
+  console.error('[exec]', where, m);
+  if (/SQLITE|database|no such (table|column)|disk image|malformed|locked/i.test(m)) return 'Lỗi đọc cơ sở dữ liệu của khách';
+  if (/ENOENT|EACCES|EPERM|file|directory/i.test(m)) return 'Không mở được tệp dữ liệu của khách';
+  return 'Không đọc được dữ liệu của khách';
+}
+const RISK_RANK = { high: 3, unknown: 2, medium: 1, low: 0 };
 const STOP = new Set(['va', 'cua', 'cho', 'tai', 'o', 'la', 'co', 'khong', 'nhung', 'cac', 'mot', 'gia', 'bao', 'nhieu', 'the', 'nao', 'gi', 'o dau', 'and', 'the', 'for', 'with']);
 
 export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, checkup, brand = () => ({}), sendMail = null, smtp = () => ({}), notify = null, canSee = () => true }) {
@@ -98,33 +107,55 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
       let g = null; try { g = ws.business?.goals(now); } catch { /* chưa đủ dữ liệu */ }
       let fc = null; try { fc = ws.budget?.forecast(now); } catch { /* chưa đủ dữ liệu */ }
       const lastLead = ws.db.prepare("SELECT MAX(created_at) t FROM leads WHERE quality IN ('ok','suspect') AND status != 'junk'").get().t;
+      const firstSpend = ws.db.prepare('SELECT MIN(date) d FROM ads_daily WHERE cost > 0').get().d || null;
+      const useLeads = ws.settings?.get?.('leads.use') === '1';
       const goalStatus = !g?.rows?.length ? null : g.rows.some((r) => r.status === 'bad') ? 'bad' : g.rows.some((r) => r.status === 'warn') ? 'warn' : 'ok';
-      return { cur, last, prev, goals: g, goalStatus, forecast: fc ? { spend: fc.spend?.forecast ?? null, leads: fc.cur?.leads ?? null, cpl: fc.cur?.cpl ?? null } : null, lastLead };
+      return { cur, last, prev, goals: g, goalStatus, forecast: fc ? { spend: fc.spend?.forecast ?? null, leads: fc.cur?.leads ?? null, cpl: fc.cur?.cpl ?? null } : null, lastLead, firstSpend, useLeads };
     });
   }
 
   // ---------- 70. Rủi ro khách bỏ ----------
   function churnRisk(entry, ctx = {}, now = Date.now()) {
-    const n = ctx.numbers || clientNumbers(entry, now), reasons = [], actions = [];
+    const n = ctx.numbers || clientNumbers(entry, now), reasons = [], actions = [], codes = [], missing = [];
     let score = 0;
-    const add = (pts, reason, action) => { score += pts; reasons.push(reason); if (action) actions.push(action); };
+    const add = (pts, reason, action, code) => { score += pts; reasons.push(reason); if (action) actions.push(action); if (code) codes.push(code); };
     const { last, prev } = n;
-    if (prev.valid >= 5 && last.valid < prev.valid * 0.7) add(20, `Khách tiềm năng 30 ngày giảm ${Math.round((1 - last.valid / prev.valid) * 100)}% (${last.valid} so với ${prev.valid})`, 'Rà lại từ khóa / ngân sách, xem trang 🔎 Cơ hội');
-    if (last.cpl && prev.cpl && last.cpl > prev.cpl * 1.3) add(15, `Chi phí mỗi khách tăng ${pct(last.cpl / prev.cpl - 1)} (${money(last.cpl)})`, 'Cắt từ khóa lãng phí, kiểm tra trang đích');
-    if (last.cost > 0 && n.lastLead && now - n.lastLead > 10 * DAY) add(20, `Đang tiêu tiền nhưng ${Math.round((now - n.lastLead) / DAY)} ngày chưa có khách tiềm năng`, 'Kiểm tra form / số điện thoại / mã theo dõi ngay');
-    if (n.goalStatus === 'bad') add(15, 'Dự kiến trượt mục tiêu tháng', 'Gọi khách thống nhất lại mục tiêu hoặc tăng ngân sách');
+    // Tín hiệu dựa trên khách tiềm năng chỉ dùng khi đã bật "dùng dữ liệu lead" VÀ website có ghi nhận lượt click quảng cáo (đo lường chạy).
+    // Thiếu một trong hai → ghi "thiếu dữ liệu", không coi là an toàn.
+    const tracked = !(last.cost > 0) || (last.adSessions || 0) > 0;
+    if (!n.useLeads) missing.push({ code: 'leads_off', text: 'Đang tắt "dùng dữ liệu khách tiềm năng" → chưa chấm được phần kết quả (giảm khách, chi phí/khách, chi tiền không ra khách)', action: 'Bật "dùng dữ liệu khách tiềm năng" ở trang Huấn luyện của khách khi dữ liệu lead đã đúng' });
+    else if (!tracked) missing.push({ code: 'no_tracking', text: 'Đang chi quảng cáo nhưng website chưa ghi nhận lượt click quảng cáo nào trong 30 ngày → chưa đo được khách tiềm năng', action: 'Kiểm tra mã theo dõi trên website (trang Kiểm tra hệ thống)' });
+    if (!missing.length) {
+      if (prev.valid >= 5 && last.valid < prev.valid * 0.7) add(20, `Khách tiềm năng 30 ngày giảm ${Math.round((1 - last.valid / prev.valid) * 100)}% (${last.valid} so với ${prev.valid})`, 'Rà lại từ khóa / ngân sách, xem trang 🔎 Cơ hội', 'leads_drop');
+      if (last.cpl && prev.cpl && last.cpl > prev.cpl * 1.3) add(15, `Chi phí mỗi khách tăng ${pct(last.cpl / prev.cpl - 1)} (${money(last.cpl)})`, 'Cắt từ khóa lãng phí, kiểm tra trang đích', 'cpl_up');
+      if (last.cost > 0 && n.lastLead && now - n.lastLead > 10 * DAY) add(20, `Đang tiêu tiền nhưng ${Math.round((now - n.lastLead) / DAY)} ngày chưa có khách tiềm năng`, 'Kiểm tra form / số điện thoại / mã theo dõi ngay', 'no_lead_recent');
+      else if (last.cost > 0 && !n.lastLead && n.firstSpend && n.firstSpend <= vnDate(now - 10 * DAY)) add(25, `Đang tiêu tiền (${money(last.cost)} trong 30 ngày) nhưng chưa từng ghi nhận khách tiềm năng nào`, 'Kiểm tra form / số điện thoại / mã theo dõi ngay', 'no_lead_ever');
+    }
+    if (n.goalStatus === 'bad') add(15, 'Dự kiến trượt mục tiêu tháng', 'Gọi khách thống nhất lại mục tiêu hoặc tăng ngân sách', 'goal');
     const late = (ctx.debts || []).filter((d) => d.late > 7);
-    if (late.length) { const max = Math.max(...late.map((d) => d.late)); add(max > 30 ? 25 : 15, `Phí dịch vụ quá hạn ${max} ngày (${money(late.reduce((a, d) => a + d.total, 0))})`, 'Nhắc thanh toán, hỏi thăm mức độ hài lòng'); }
+    if (late.length) {
+      const max = Math.max(...late.map((d) => d.late));
+      // Người không phải chủ agency không thấy số tiền / số ngày nợ (issue #3), chỉ biết có vấn đề thanh toán
+      add(max > 30 ? 25 : 15, ctx.finance === false ? 'Có vấn đề thanh toán phí dịch vụ (chủ agency xem chi tiết)' : `Phí dịch vụ quá hạn ${max} ngày (${money(late.reduce((a, d) => a + d.total, 0))})`, ctx.finance === false ? 'Báo chủ agency, hỏi thăm mức độ hài lòng' : 'Nhắc thanh toán, hỏi thăm mức độ hài lòng', 'debt');
+    }
     const portal = (ctx.portalUsers || []);
     if (portal.length) {
       const lastLogin = Math.max(0, ...portal.map((x) => x.lastLogin || 0));
       if (!lastLogin || now - lastLogin > 30 * DAY) add(10, lastLogin ? `Khách ${Math.round((now - lastLogin) / DAY)} ngày chưa mở cổng khách hàng` : 'Khách chưa từng mở cổng khách hàng', 'Gửi báo cáo kèm 1 cuộc gọi ngắn giải thích kết quả');
     }
-    if (ctx.openRequests) add(15, `${ctx.openRequests} yêu cầu của khách tồn quá 3 ngày`, 'Xử lý ngay yêu cầu của khách');
-    if (ctx.health === 'bad') add(10, 'Có lỗi kỹ thuật (mã theo dõi / Google Ads / báo cáo)', 'Mở trang Kiểm tra hệ thống để sửa');
+    if (ctx.openRequests) add(15, `${ctx.openRequests} yêu cầu của khách tồn quá 3 ngày`, 'Xử lý ngay yêu cầu của khách', 'requests');
+    if (ctx.health === 'bad') add(10, 'Có lỗi kỹ thuật (mã theo dõi / Google Ads / báo cáo)', 'Mở trang Kiểm tra hệ thống để sửa', 'health');
     score = Math.min(100, score);
-    return { score, level: score >= 50 ? 'high' : score >= 25 ? 'medium' : 'low', reasons, actions: [...new Set(actions)] };
+    const level = score >= 50 ? 'high' : score >= 25 ? 'medium' : 'low';
+    const gapText = missing.map((m) => `Thiếu dữ liệu: ${m.text}`), gapAct = missing.map((m) => m.action);
+    // Thiếu dữ liệu mà các tín hiệu còn lại chưa tới mức trung bình → "chưa đánh giá được", không phải "thấp"
+    if (missing.length && level === 'low') return { score: null, partialScore: score, level: 'unknown', reasons: [...gapText, ...reasons], actions: [...new Set([...gapAct, ...actions])], codes, missing: missing.map((m) => m.code) };
+    return { score, level, reasons: [...reasons, ...gapText], actions: [...new Set([...actions, ...gapAct])], codes, missing: missing.map((m) => m.code) };
   }
+
+  // Chỉ chủ agency thấy phí dịch vụ / công nợ / đơn giá giờ (cùng chính sách với /api/exec/pnl)
+  const FIN_KEYS = ['fee', 'debt', 'debtLate'];
+  const stripFinance = (x) => { const y = { ...x }; for (const k of FIN_KEYS) delete y[k]; return y; };
 
   function context(req, now = Date.now()) {
     const mk = monthKey(now);
@@ -136,7 +167,7 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
   }
 
   // ---------- 69. Bảng điều hành ----------
-  function overview(req, now = Date.now()) {
+  function overview(req, now = Date.now(), { finance = true } = {}) {
     const ctx = context(req, now), out = [];
     for (const entry of visibleEntries(req)) {
       const { row, ws } = entry;
@@ -148,24 +179,27 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
         const fee = plan ? calcFee(plan, spendBase) : 0;
         const debts = ctx.bl.unpaid.filter((d) => d.client_id === row.id);
         const portalUsers = ctx.users.filter((x) => x.role === 'client' && x.active !== false && canWs(x, ws.id));
-        const risk = churnRisk(entry, { numbers: nb, debts, portalUsers, openRequests: ctx.openReq.get(ws.id) || 0, health }, now);
+        const risk = churnRisk(entry, { numbers: nb, debts, portalUsers, openRequests: ctx.openReq.get(ws.id) || 0, health, finance }, now);
         out.push({ id: row.id, wsId: ws.id, name: row.name, slug: row.slug, dashboard: ws.prefix + '/', token: row.report_token, industry: INDUSTRIES[row.industry] || row.industry || '',
           spend: nb.cur.cost, leads: nb.cur.valid, cpl: nb.cur.cpl, won: nb.cur.won, revenue: nb.cur.revenue, roas: nb.cur.roas,
           forecast: nb.forecast, goalStatus: nb.goalStatus, goalRows: (nb.goals?.rows || []).map((r) => ({ key: r.key, label: r.label, target: r.target, projected: r.projected, status: r.status })),
           health, fee, debt: debts.reduce((a, d) => a + (d.total || 0), 0), debtLate: Math.max(0, ...debts.map((d) => d.late || 0)), overdueTasks: ctx.overdue.get(ws.id) || 0, risk });
       } catch (e) {
         // Không đọc được số liệu → KHÔNG được coi là rủi ro thấp: đánh dấu "chưa đánh giá được" để người xem biết phải kiểm tra
-        out.push({ id: row.id, wsId: ws.id, slug: row.slug, dashboard: ws.prefix + '/', name: row.name, error: e.message,
-          risk: { score: null, level: 'unknown', reasons: [`Chưa đánh giá được: không đọc được dữ liệu khách (${e.message})`], actions: ['Mở trang Kiểm tra hệ thống / dữ liệu của khách để sửa lỗi'] } });
+        const msg = safeError(e, `overview ${row.name}`);
+        out.push({ id: row.id, wsId: ws.id, slug: row.slug, dashboard: ws.prefix + '/', name: row.name, error: msg,
+          risk: { score: null, level: 'unknown', reasons: [`Chưa đánh giá được: ${msg}`], actions: ['Mở trang Kiểm tra hệ thống / dữ liệu của khách để sửa lỗi'], codes: [], missing: ['error'] } });
       }
     }
     const sum = (f) => out.reduce((a, x) => a + (f(x) || 0), 0);
     const R = monthRange(ctx.mk, now);
-    const agency = { clients: out.length, spend: sum((x) => x.spend), leads: sum((x) => x.leads), mrr: sum((x) => x.fee), debt: sum((x) => x.debt),
+    // withData: số khách đọc được số liệu — các tổng chi phí / khách / phí chỉ tính trên những khách này
+    const agency = { clients: out.length, withData: out.filter((x) => !x.error).length, dataErrors: out.filter((x) => x.error).length, spend: sum((x) => x.spend), leads: sum((x) => x.leads), mrr: sum((x) => x.fee), debt: sum((x) => x.debt),
       atRisk: out.filter((x) => x.risk.level === 'high').length, unassessed: out.filter((x) => x.risk.level === 'unknown').length, goalsBad: out.filter((x) => x.goalStatus === 'bad').length, overdue: sum((x) => x.overdueTasks),
       day: Number(vnDate(now).slice(8)), daysInMonth: daysIn(ctx.mk), month: ctx.mk, partial: !R.full };
     agency.cpl = agency.leads ? agency.spend / agency.leads : null;
-    return { month: ctx.mk, agency, clients: out.sort((a, b) => (b.risk.level === 'unknown') - (a.risk.level === 'unknown') || (b.risk.score ?? 0) - (a.risk.score ?? 0) || (b.spend || 0) - (a.spend || 0)) };
+    if (!finance) { delete agency.mrr; delete agency.debt; }
+    return { month: ctx.mk, agency, clients: (finance ? out : out.map(stripFinance)).sort((a, b) => RISK_RANK[b.risk.level] - RISK_RANK[a.risk.level] || (b.risk.score ?? 0) - (a.risk.score ?? 0) || (b.spend || 0) - (a.spend || 0)) };
   }
 
   // ---------- 71. Lãi / lỗ theo khách ----------
@@ -196,7 +230,7 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
   }
 
   // ---------- 72. Bảng điểm nhân viên ----------
-  function staff(req, now = Date.now()) {
+  function staff(req, now = Date.now(), { finance = true } = {}) {
     const u = req.user || auth.user(req), mk = monthKey(now), c = cfg();
     const ts = new Map(tasks.stats(u, now).map((s) => [s.id, s]));
     const entries = visibleEntries(req);
@@ -222,7 +256,7 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
       const goalOk = cl.filter((x) => x.goalStatus === 'ok').length, goalSet = cl.filter((x) => x.goalStatus).length;
       // Điểm tổng 0–100: đúng hạn 40, không trễ 20, mục tiêu khách 25, khách không rủi ro 15
       const parts = [s.onTimeRate != null ? s.onTimeRate * 40 : 28, s.open ? 20 * (1 - Math.min(1, s.overdue / Math.max(1, s.open))) : 20, goalSet ? (goalOk / goalSet) * 25 : 18, (() => { const k = cl.filter((x) => x.risk.level !== 'unknown'); return k.length ? (k.filter((x) => x.risk.level !== 'high').length / k.length) * 15 : 11; })()];
-      return { id: p.id, name: p.name, role: p.role, lastLogin: p.lastLogin || null, ...s, hours: hours.get(p.id) || 0, rate: rateOf(p.id, c), clients: cl.map((x) => ({ name: x.name, goalStatus: x.goalStatus, risk: x.risk.level, cpl: x.cpl })),
+      return { id: p.id, name: p.name, role: p.role, lastLogin: p.lastLogin || null, ...s, hours: hours.get(p.id) || 0, ...(finance ? { rate: rateOf(p.id, c) } : {}), clients: cl.map((x) => ({ name: x.name, goalStatus: x.goalStatus, risk: x.risk.level, cpl: x.cpl })),
         sale, score: Math.round(parts.reduce((a, b) => a + b, 0)) };
     }).filter((r) => r.open || r.done || r.hours || r.clients.length || r.sale?.leads);
     return { month: mk, rows: rows.sort((a, b) => b.score - a.score) };
@@ -359,11 +393,11 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
   }
 
   // ---------- 77. Bản tin CEO ----------
-  function digest(req = null, now = Date.now()) {
-    const ov = overview(req, now), a = ov.agency, b = brand();
+  function digest(req = null, now = Date.now(), { finance = true } = {}) {
+    const ov = overview(req, now, { finance }), a = ov.agency, b = brand();
     const risk = ov.clients.filter((x) => x.risk.level === 'high').slice(0, 5);
     const offGoal = ov.clients.filter((x) => x.goalStatus === 'bad').slice(0, 5);
-    const debts = ov.clients.filter((x) => x.debtLate > 7).sort((x, y) => y.debt - x.debt).slice(0, 5);
+    const debts = !finance ? [] : ov.clients.filter((x) => x.debtLate > 7).sort((x, y) => y.debt - x.debt).slice(0, 5);
     const best = ov.clients.filter((x) => x.leads).sort((x, y) => (x.cpl ?? 1e15) - (y.cpl ?? 1e15)).slice(0, 3);
     const openTasks = rootDb.prepare("SELECT COUNT(*) n FROM tasks WHERE status IN ('todo','doing')").get().n;
     const wk = (() => { const s = now - 7 * DAY; return { done: rootDb.prepare("SELECT COUNT(*) n FROM tasks WHERE status = 'done' AND done_at >= ?").get(s).n, created: rootDb.prepare('SELECT COUNT(*) n FROM tasks WHERE created_at >= ?').get(s).n }; })();
@@ -371,17 +405,19 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
       `👔 <b>Bản tin điều hành${b.name ? ` — ${esc(b.name)}` : ''}</b>`,
       `Tháng ${Number(a.month.slice(5))}: ngày ${a.day}/${a.daysInMonth}`,
       '',
-      `💰 Chi phí quảng cáo đang quản lý: <b>${short(a.spend)}</b> · ${a.leads} khách tiềm năng · ${money(a.cpl)}/khách`,
-      `🧾 Phí dịch vụ dự kiến tháng: <b>${short(a.mrr)}</b>${a.debt ? ` · Công nợ: <b>${short(a.debt)}</b>` : ''}`,
+      `💰 Chi phí quảng cáo đang quản lý: <b>${short(a.spend)}</b> · ${a.leads} khách tiềm năng · ${money(a.cpl)}/khách${a.dataErrors ? ` <i>(chỉ tính ${a.withData}/${a.clients} khách đọc được dữ liệu)</i>` : ''}`,
+      ...(finance ? [`🧾 Phí dịch vụ dự kiến tháng: <b>${short(a.mrr)}</b>${a.debt ? ` · Công nợ: <b>${short(a.debt)}</b>` : ''}`] : []),
       `✅ Việc tuần qua: hoàn thành ${wk.done}, mới ${wk.created} · còn mở ${openTasks}${a.overdue ? ` (trễ hạn ${a.overdue})` : ''}`,
     ];
     if (risk.length) lines.push('', `🚨 <b>Khách có nguy cơ bỏ (${a.atRisk})</b>`, ...risk.map((x) => `• ${esc(x.name)} — ${x.risk.score}/100: ${esc(x.risk.reasons[0] || '')}`));
     if (offGoal.length) lines.push('', '🎯 <b>Dự kiến trượt mục tiêu</b>', ...offGoal.map((x) => { const r = x.goalRows.find((g) => g.status === 'bad'); return `• ${esc(x.name)}${r ? ` — ${esc(r.label)}: dự kiến ${r.key === 'cpl' || r.key === 'spend' || r.key === 'revenue' ? short(r.projected) : Math.round(r.projected || 0)} / mục tiêu ${r.key === 'cpl' || r.key === 'spend' || r.key === 'revenue' ? short(r.target) : r.target}` : ''}`; }));
     if (debts.length) lines.push('', '⏰ <b>Nợ phí quá hạn</b>', ...debts.map((x) => `• ${esc(x.name)} — ${short(x.debt)} (trễ ${x.debtLate} ngày)`));
+    const noLead = ov.clients.filter((x) => x.risk.codes?.some((c) => c === 'no_lead_ever' || c === 'no_lead_recent'));
+    if (noLead.length) lines.push('', '📵 <b>Đang chi quảng cáo nhưng không ra khách</b>', ...noLead.slice(0, 5).map((x) => `• ${esc(x.name)} — ${esc(x.risk.reasons.find((r) => /chưa (từng ghi nhận|có) khách tiềm năng/.test(r)) || '')}`));
     if (best.length) lines.push('', '🏆 <b>Hiệu quả nhất</b>', ...best.map((x) => `• ${esc(x.name)} — ${x.leads} khách, ${money(x.cpl)}/khách`));
     const unknown = ov.clients.filter((x) => x.risk.level === 'unknown');
-    if (unknown.length) lines.push('', `❔ <b>Chưa đánh giá được rủi ro (${unknown.length})</b> — không đọc được dữ liệu`, ...unknown.slice(0, 5).map((x) => `• ${esc(x.name)}: ${esc(x.error || '')}`));
-    if (!risk.length && !offGoal.length && !debts.length && !unknown.length) lines.push('', '👍 Không có khách nào cần chú ý đặc biệt.');
+    if (unknown.length) lines.push('', `❔ <b>Chưa đánh giá được rủi ro (${unknown.length})</b> — thiếu hoặc không đọc được dữ liệu`, ...unknown.slice(0, 5).map((x) => `• ${esc(x.name)}: ${esc(x.error || (x.risk.reasons[0] || '').replace(/^Thiếu dữ liệu: /, ''))}`), ...(unknown.length > 5 ? [`• … và ${unknown.length - 5} khách khác`] : []));
+    if (!risk.length && !offGoal.length && !debts.length && !unknown.length && !noLead.length) lines.push('', '👍 Không có khách nào cần chú ý đặc biệt.');
     const text = lines.join('\n');
     const html = `<div style="font:15px/1.6 system-ui,sans-serif;color:#1b1f24;max-width:640px">${text.split('\n').map((l) => (l ? `<div>${l}</div>` : '<br>')).join('')}</div>`;
     return { text, html, subject: `Bản tin điều hành tuần ${vnDate(now)}`, overview: ov };
@@ -423,7 +459,7 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
         rows.push({ id: entry.row.id, name: entry.row.name, prefix: entry.ws.prefix, score: d.score,
           bad: d.items.filter((x) => x.status === 'bad').map((x) => x.label).slice(0, 5),
           cells: Object.fromEntries(CORE.map((k) => [k, by[k] ? { text: by[k].text, status: by[k].status, change: by[k].change, better: by[k].better } : null])) });
-      } catch (e) { rows.push({ id: entry.row.id, name: entry.row.name, prefix: entry.ws.prefix, score: null, bad: [], cells: {}, error: e.message }); }
+      } catch (e) { rows.push({ id: entry.row.id, name: entry.row.name, prefix: entry.ws.prefix, score: null, bad: [], cells: {}, error: safeError(e, `kpi ${entry.row.name}`) }); }
     }
     rows.sort((a, b) => (a.score ?? 101) - (b.score ?? 101));
     return { range: { from: R.from, to: R.to }, metrics: CORE.map((k) => ({ id: k, label: KPI[k].label })), rows };
@@ -460,14 +496,15 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
       // Từ đây: chủ / quản lý (gateRoot đã kiểm tra quyền clients.manage)
       if (req.method === 'GET') {
         const m = /^\d{4}-\d{2}$/.test(q.get('m') || '') ? q.get('m') : monthKey();
+        const fin = u.role === 'owner';
         const fn = {
-          '/api/exec/overview': () => overview(req),
+          '/api/exec/overview': () => overview(req, Date.now(), { finance: fin }),
           '/api/exec/pnl': () => (u.role === 'owner' ? pnl(req, m) : (() => { throw new Error('Chỉ chủ agency xem lãi lỗ'); })()),
-          '/api/exec/staff': () => staff(req),
+          '/api/exec/staff': () => staff(req, Date.now(), { finance: fin }),
           '/api/exec/learnings': () => learnings(req),
           '/api/exec/kpi': () => kpiMatrix(req),
-          '/api/exec/digest': () => { const d = digest(req); return { text: d.text, html: d.html, config: cfg().digest }; },
-          '/api/exec/config': () => ({ ...cfg(), people: auth.listUsers().filter((x) => x.role !== 'client').map((x) => ({ id: x.id, name: x.name, role: x.role })) }),
+          '/api/exec/digest': () => { const d = digest(req, Date.now(), { finance: fin }); return { text: d.text, html: d.html, config: cfg().digest }; },
+          '/api/exec/config': () => (!fin ? { digest: cfg().digest } : { ...cfg(), people: auth.listUsers().filter((x) => x.role !== 'client').map((x) => ({ id: x.id, name: x.name, role: x.role })) }),
         }[p];
         if (!fn) return json(res, 404, { error: 'not found' }), true;
         return json(res, 200, { owner: u.role === 'owner', ...fn() }), true;
