@@ -14,7 +14,7 @@ const dueOf = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? Date.parse(s
 
 export const PRIORITY = { cao: 'Cao', 'trung bình': 'Trung bình', thấp: 'Thấp' };
 export const STATUS = { todo: 'Cần làm', doing: 'Đang làm', done: 'Xong', cancelled: 'Huỷ' };
-export const SOURCES = { manual: 'Tự tạo', ai: 'Trợ lý AI', anomaly: 'Cảnh báo bất thường', change: 'Thay đổi xấu đi', health: 'Quảng cáo / link lỗi', client: 'Khách hàng yêu cầu' };
+export const SOURCES = { manual: 'Tự tạo', ai: 'Trợ lý AI', anomaly: 'Cảnh báo bất thường', change: 'Thay đổi xấu đi', health: 'Quảng cáo / link lỗi', client: 'Khách hàng yêu cầu', data: 'Dữ liệu chưa tin cậy' };
 const DEFAULT_CFG = { auto: { ai: true, anomaly: true, change: true, health: true }, assign: {}, due: { cao: 1, 'trung bình': 3, thấp: 7 }, remind: true };
 
 export function makeTasks({ rootDb, rootSettings, clients, auth }) {
@@ -285,5 +285,8 @@ export function makeTasks({ rootDb, rootSettings, clients, auth }) {
     return json(res, 404, { error: 'not found' }), true;
   }
 
-  return { handle, tick, start, collect, notify, list, stats, create, update, config, saveConfig, openCount, assignable, fromClient, clientRequests };
+  // Việc do hệ thống tạo (vd. sửa dữ liệu từ trang Điều hành) — người nhận / hạn mặc định theo cấu hình của khách
+  const addSystem = (t, now = Date.now()) => insert(t, now);
+  const get = (id, now = Date.now()) => { const t = rootDb.prepare('SELECT * FROM tasks WHERE id = ?').get(id); return t ? shape(t, now) : null; };
+  return { handle, tick, start, collect, notify, list, stats, create, update, config, saveConfig, openCount, assignable, fromClient, clientRequests, addSystem, get, userName };
 }

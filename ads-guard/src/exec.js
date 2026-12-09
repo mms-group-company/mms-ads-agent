@@ -14,6 +14,7 @@ import { INDUSTRIES } from './benchmark.js';
 import { KIND_LABEL } from './rules.js';
 import { makeRange } from './range.js';
 import { METRICS as KPI } from './kpi.js';
+import { dataHealth, errorHealth, safeError, timeText, CONFIDENCE } from './datahealth.js';
 
 const H = 3600_000, DAY = 24 * H, VN = 7 * H;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,14 +31,7 @@ function monthRange(mk, now = Date.now()) {
   return { from, to, start: startOfDay(from), end: startOfDay(to) + DAY, full: to === endFull };
 }
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
-// Lỗi đọc dữ liệu: không trả nguyên văn (có thể lộ đường dẫn / tên bảng / câu SQL) — chỉ nêu loại lỗi, ghi đầy đủ vào log máy chủ
-function safeError(e, where = '') {
-  const m = String(e?.message || e || '');
-  console.error('[exec]', where, m);
-  if (/SQLITE|database|no such (table|column)|disk image|malformed|locked/i.test(m)) return 'Lỗi đọc cơ sở dữ liệu của khách';
-  if (/ENOENT|EACCES|EPERM|file|directory/i.test(m)) return 'Không mở được tệp dữ liệu của khách';
-  return 'Không đọc được dữ liệu của khách';
-}
+const CONF_RANK = { error: 3, partial: 2, stale: 1, good: 0 };
 const RISK_RANK = { high: 3, unknown: 2, medium: 1, low: 0 };
 const STOP = new Set(['va', 'cua', 'cho', 'tai', 'o', 'la', 'co', 'khong', 'nhung', 'cac', 'mot', 'gia', 'bao', 'nhieu', 'the', 'nao', 'gi', 'o dau', 'and', 'the', 'for', 'with']);
 
@@ -163,16 +157,30 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
     const users = auth.listUsers();
     const openReq = rootDb.prepare("SELECT ws_id, COUNT(*) n FROM tasks WHERE source = 'client' AND status IN ('todo','doing') AND created_at < ? GROUP BY ws_id").all(now - 3 * DAY);
     const overdue = rootDb.prepare("SELECT ws_id, COUNT(*) n FROM tasks WHERE status IN ('todo','doing') AND due_at < ? GROUP BY ws_id").all(now);
-    return { mk, bl, users, openReq: new Map(openReq.map((r) => [r.ws_id, r.n])), overdue: new Map(overdue.map((r) => [r.ws_id, r.n])) };
+    const dataTasks = new Map();
+    for (const t of rootDb.prepare("SELECT id, ws_id, ref, assignee, due_at, status FROM tasks WHERE source = 'data' AND status IN ('todo','doing') ORDER BY id").all()) {
+      const key = String(t.ref).split('|')[1];
+      dataTasks.set(`${t.ws_id}|${key}`, t);
+    }
+    return { mk, bl, users, openReq: new Map(openReq.map((r) => [r.ws_id, r.n])), overdue: new Map(overdue.map((r) => [r.ws_id, r.n])), dataTasks, assign: tasks?.config?.().assign || {} };
   }
 
   // ---------- 69. Bảng điều hành ----------
   function overview(req, now = Date.now(), { finance = true } = {}) {
     const ctx = context(req, now), out = [];
+    const taskInfo = (t) => (t ? { id: t.id, assignee: t.assignee, assigneeName: t.assignee == null ? 'Chưa giao người' : userName(t.assignee), dueAt: t.due_at, dueText: t.due_at ? vnDate(t.due_at).split('-').reverse().join('/') : null, status: t.status } : null);
+    const withData = (o, dh, ws) => {
+      const who = ctx.assign[ws.id];
+      Object.assign(o, dh, { responsible: who != null ? { id: Number(who), name: userName(who) } : null,
+        issues: dh.issues.map((i) => ({ ...i, task: taskInfo(ctx.dataTasks.get(`${ws.id}|${i.key}`)) })) });
+      o.issues.forEach((i) => { i.assigned = !!i.task; });
+      return o;
+    };
     for (const entry of visibleEntries(req)) {
       const { row, ws } = entry;
       try {
         const nb = clientNumbers(entry, now);
+        let dh; try { dh = dataHealth(entry, now); } catch (e) { dh = errorHealth(safeError(e, `datahealth ${row.name}`)); }
         let health = null; try { health = checkup?.checkClient(entry, now).level; } catch { health = 'bad'; }
         const plan = billing?.planOf(row.id) || null;
         const spendBase = nb.forecast?.spend ?? nb.cur.cost;
@@ -184,20 +192,34 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
           spend: nb.cur.cost, leads: nb.cur.valid, cpl: nb.cur.cpl, won: nb.cur.won, revenue: nb.cur.revenue, roas: nb.cur.roas,
           forecast: nb.forecast, goalStatus: nb.goalStatus, goalRows: (nb.goals?.rows || []).map((r) => ({ key: r.key, label: r.label, target: r.target, projected: r.projected, status: r.status })),
           health, fee, debt: debts.reduce((a, d) => a + (d.total || 0), 0), debtLate: Math.max(0, ...debts.map((d) => d.late || 0)), overdueTasks: ctx.overdue.get(ws.id) || 0, risk });
+        withData(out[out.length - 1], dh, ws);
       } catch (e) {
         // Không đọc được số liệu → KHÔNG được coi là rủi ro thấp: đánh dấu "chưa đánh giá được" để người xem biết phải kiểm tra
         const msg = safeError(e, `overview ${row.name}`);
         out.push({ id: row.id, wsId: ws.id, slug: row.slug, dashboard: ws.prefix + '/', name: row.name, error: msg,
           risk: { score: null, level: 'unknown', reasons: [`Chưa đánh giá được: ${msg}`], actions: ['Mở trang Kiểm tra hệ thống / dữ liệu của khách để sửa lỗi'], codes: [], missing: ['error'] } });
+        withData(out[out.length - 1], errorHealth(msg), ws);
       }
     }
     const sum = (f) => out.reduce((a, x) => a + (f(x) || 0), 0);
     const R = monthRange(ctx.mk, now);
     // withData: số khách đọc được số liệu — các tổng chi phí / khách / phí chỉ tính trên những khách này
-    const agency = { clients: out.length, withData: out.filter((x) => !x.error).length, dataErrors: out.filter((x) => x.error).length, spend: sum((x) => x.spend), leads: sum((x) => x.leads), mrr: sum((x) => x.fee), debt: sum((x) => x.debt),
+    const elig = (k) => out.filter((x) => x.eligible?.[k]), both = out.filter((x) => x.eligible?.spend && x.eligible?.leads);
+    const sumOf = (list, f) => list.reduce((a, x) => a + (f(x) || 0), 0);
+    const conf = Object.fromEntries(Object.keys(CONFIDENCE).map((k) => [k, out.filter((x) => x.dataConfidence === k).length]));
+    const lastSyncAt = Math.max(0, ...out.map((x) => x.latestSyncAt || 0)) || null;
+    const data = { ...conf, total: out.length, lastSyncAt, lastSyncText: timeText(lastSyncAt, now),
+      // Số khách bị loại khỏi từng tổng KPI vì thiếu dữ liệu
+      included: { spend: elig('spend').length, leads: elig('leads').length, cpl: both.length },
+      excluded: { spend: out.length - elig('spend').length, leads: out.length - elig('leads').length, cpl: out.length - both.length },
+      untrusted: out.filter((x) => x.dataConfidence !== 'good').sort((a, b) => CONF_RANK[b.dataConfidence] - CONF_RANK[a.dataConfidence]).map((x) => ({ id: x.id, name: x.name, dataConfidence: x.dataConfidence })) };
+    // Tổng chi phí / khách tiềm năng / chi phí mỗi khách chỉ tính trên khách đủ điều kiện (xem data.included / data.excluded)
+    const agency = { clients: out.length, withData: out.filter((x) => !x.error).length, dataErrors: out.filter((x) => x.error).length, data,
+      spend: sumOf(elig('spend'), (x) => x.spend), leads: sumOf(elig('leads'), (x) => x.leads),
+      cplBase: { spend: sumOf(both, (x) => x.spend), leads: sumOf(both, (x) => x.leads) }, mrr: sum((x) => x.fee), debt: sum((x) => x.debt),
       atRisk: out.filter((x) => x.risk.level === 'high').length, unassessed: out.filter((x) => x.risk.level === 'unknown').length, goalsBad: out.filter((x) => x.goalStatus === 'bad').length, overdue: sum((x) => x.overdueTasks),
       day: Number(vnDate(now).slice(8)), daysInMonth: daysIn(ctx.mk), month: ctx.mk, partial: !R.full };
-    agency.cpl = agency.leads ? agency.spend / agency.leads : null;
+    agency.cpl = agency.cplBase.leads ? agency.cplBase.spend / agency.cplBase.leads : null;
     if (!finance) { delete agency.mrr; delete agency.debt; }
     return { month: ctx.mk, agency, clients: (finance ? out : out.map(stripFinance)).sort((a, b) => RISK_RANK[b.risk.level] - RISK_RANK[a.risk.level] || (b.risk.score ?? 0) - (a.risk.score ?? 0) || (b.spend || 0) - (a.spend || 0)) };
   }
@@ -392,6 +414,26 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
     return { groups: out.sort((a, b) => b.clients - a.clients), note: 'Số liệu gộp từ các khách cùng ngành, không hiện tên khách. Cần ≥ 2 khách có chấm trang đích để so sánh đặc điểm trang.' };
   }
 
+  // ---------- Độ tin cậy dữ liệu: giao việc sửa (issue #6) ----------
+  // Bấm nhiều lần không tạo trùng: còn việc mở cho cùng vấn đề → trả lại việc đó. Không tự sửa / tự bật gì.
+  function dataTask(req, u, b, now = Date.now()) {
+    const entry = visibleEntries(req).find((e) => e.ws.id === Number(b.wsId));
+    if (!entry) throw new Error('Không tìm thấy khách hàng');
+    if (!can(u, 'tasks.manage')) throw new Error('Tài khoản của bạn không giao việc được');
+    const key = String(b.key || '');
+    if (!/^[a-z]+:[a-z]+$/.test(key)) throw new Error('Vấn đề không hợp lệ');
+    let dh; try { dh = dataHealth(entry, now); } catch (e) { dh = errorHealth(safeError(e, `datahealth ${entry.row.name}`)); }
+    const issue = dh.issues.find((i) => i.key === key);
+    if (!issue) throw new Error('Vấn đề này đã hết — tải lại trang');
+    const open = rootDb.prepare("SELECT id FROM tasks WHERE ws_id = ? AND source = 'data' AND ref LIKE ? AND status IN ('todo','doing') ORDER BY id LIMIT 1").get(entry.ws.id, `data|${key}|%`);
+    if (open) return { created: false, task: tasks.get(open.id, now) };
+    const id = tasks.addSystem({ ws_id: entry.ws.id, source: 'data', ref: `data|${key}|${now}`, priority: issue.severity,
+      title: `Sửa dữ liệu ${issue.sourceLabel} — ${entry.row.name}`.slice(0, 200),
+      detail: [`Vấn đề: ${issue.text}`, `Nguồn: ${issue.sourceLabel}${issue.required ? ' (bắt buộc)' : ''}`, `Mức tin cậy hiện tại: ${CONFIDENCE[dh.dataConfidence]}`, issue.action ? `Cách sửa: ${issue.action.text}${issue.action.path ? '' : ` (${issue.action.href})`}` : ''].filter(Boolean).join('\n'),
+      link: issue.action?.path || '', created_by: u.id, created_by_name: u.name }, now);
+    return { created: true, task: tasks.get(id, now) };
+  }
+
   // ---------- 77. Bản tin CEO ----------
   function digest(req = null, now = Date.now(), { finance = true } = {}) {
     const ov = overview(req, now, { finance }), a = ov.agency, b = brand();
@@ -406,6 +448,8 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
       `Tháng ${Number(a.month.slice(5))}: ngày ${a.day}/${a.daysInMonth}`,
       '',
       `💰 Chi phí quảng cáo đang quản lý: <b>${short(a.spend)}</b> · ${a.leads} khách tiềm năng · ${money(a.cpl)}/khách${a.dataErrors ? ` <i>(chỉ tính ${a.withData}/${a.clients} khách đọc được dữ liệu)</i>` : ''}`,
+      `🧪 Dữ liệu đủ tin cậy: <b>${a.data.good}/${a.data.total}</b> khách${a.data.good < a.data.total ? ` (cũ ${a.data.stale} · thiếu ${a.data.partial} · lỗi ${a.data.error})` : ''} · đồng bộ gần nhất ${a.data.lastSyncText}`,
+      ...(a.data.excluded.spend || a.data.excluded.leads ? [`<i>Tổng chi phí tính trên ${a.data.included.spend}/${a.clients} khách, khách tiềm năng trên ${a.data.included.leads}/${a.clients}, chi phí/khách trên ${a.data.included.cpl}/${a.clients} — số còn lại thiếu dữ liệu.</i>`] : []),
       ...(finance ? [`🧾 Phí dịch vụ dự kiến tháng: <b>${short(a.mrr)}</b>${a.debt ? ` · Công nợ: <b>${short(a.debt)}</b>` : ''}`] : []),
       `✅ Việc tuần qua: hoàn thành ${wk.done}, mới ${wk.created} · còn mở ${openTasks}${a.overdue ? ` (trễ hạn ${a.overdue})` : ''}`,
     ];
@@ -511,6 +555,7 @@ table{width:100%;border-collapse:collapse;margin-top:1vw;font-size:.9em}th,td{te
       }
       const b = await readJson(req);
       if (p === '/api/exec/config') { if (u.role !== 'owner') throw new Error('Chỉ chủ agency sửa'); return json(res, 200, saveCfg(b)), true; }
+      if (p === '/api/exec/data-task') return json(res, 200, dataTask(req, u, b)), true;
       if (p === '/api/exec/digest/test') {
         if (u.role !== 'owner') throw new Error('Chỉ chủ agency gửi thử');
         const r = await sendDigest(Date.now(), { test: true });
