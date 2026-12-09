@@ -25,8 +25,8 @@ jobs:
       run:
         working-directory: ads-guard
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
       - name: Chạy test (trừ test giao diện — chạy ở job "Giao diện")
@@ -40,7 +40,7 @@ jobs:
         run: node scripts/ci-summary.js logic.tap "API & logic" --min-tests=300 >> "$GITHUB_STEP_SUMMARY"
       - name: Lưu log test khi lỗi
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: logic-test-log
           path: ads-guard/logic.tap
@@ -57,8 +57,8 @@ jobs:
     env:
       PLAYWRIGHT_VERSION: 1.63.0
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
       - name: Cài Playwright + Chromium
@@ -81,7 +81,7 @@ jobs:
         run: node scripts/ci-summary.js ui.tap "Giao diện (Playwright)" --min-tests=1 --no-skip >> "$GITHUB_STEP_SUMMARY"
       - name: Lưu ảnh chụp + log khi lỗi
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ui-test-artifacts
           path: |
