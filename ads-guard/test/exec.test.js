@@ -11,7 +11,7 @@ const { permFor, rootPermFor } = await import('../src/roles.js');
 const D = 86400_000, NOW = Date.now();
 const day = (n) => vnDate(NOW - n * D);
 const monthAgo = (n) => { const d = new Date(NOW + 7 * 3600_000); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7); };
-let server, base, db, owner, lan, viewer, A, B;
+let server, base, db, owner, lan, viewer, manager, A, B;
 const call = (cookie, p, body) => fetch(base + p, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 const json = async (cookie, p, body) => { const r = await call(cookie, p, body); return { ...(await r.json().catch(() => ({}))), code: r.status }; };
 const login = async (user, password) => (await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user, password }) })).headers.get('set-cookie')?.split(';')[0];
@@ -47,6 +47,8 @@ before(async () => {
   for (const c of [a, b]) await json(owner, `/api/clients/${c.id}`, { industry: 'nha-khoa' });
   A = server.clients.all().find((x) => x.row.id === a.id); B = server.clients.all().find((x) => x.row.id === b.id);
   seedClient(A.ws, { good: true, tel: true }); seedClient(B.ws, { good: false, tel: false });
+  // Bật "dùng dữ liệu khách tiềm năng" cho mọi workspace (mặc định tắt → rủi ro sẽ là "chưa đánh giá được", xem test #4)
+  for (const e of server.clients.all()) if (e.ws) e.ws.run(() => e.ws.settings.set({ 'leads.use': '1' }));
   // Phí dịch vụ, công nợ quá hạn, cổng khách hàng chưa mở, yêu cầu tồn đọng (khách B)
   server.billing.savePlan(A.row.id, { mode: 'fixed', fixed: 1_000_000 });
   server.billing.savePlan(B.row.id, { mode: 'fixed', fixed: 5_000_000 });
@@ -56,7 +58,8 @@ before(async () => {
   await json(owner, '/api/users', { name: 'Lan', username: 'lan', role: 'ads', clients: [A.ws.id], password: 'matkhau-lan-1', mustChange: false });
   await json(owner, '/api/users', { name: 'Tú', username: 'saletu', role: 'sale', clients: 'all', saleName: 'Tú', password: 'matkhau-tu-12', mustChange: false });
   await json(owner, '/api/users', { name: 'Xem', username: 'xem', role: 'viewer', clients: 'all', password: 'matkhau-xem-1', mustChange: false });
-  lan = await login('lan', 'matkhau-lan-1'); viewer = await login('xem', 'matkhau-xem-1');
+  await json(owner, '/api/users', { name: 'Quản lý Hà', username: 'quanly', role: 'manager', clients: 'all', password: 'matkhau-ql-12', mustChange: false });
+  lan = await login('lan', 'matkhau-lan-1'); viewer = await login('xem', 'matkhau-xem-1'); manager = await login('quanly', 'matkhau-ql-12');
 });
 after(() => server.close());
 
@@ -80,6 +83,37 @@ test('69–70: bảng điều hành + chấm điểm khách sắp bỏ', async (
   assert.equal((await json(lan, '/api/exec/overview')).code, 403);
   assert.equal((await call(lan, '/exec')).status, 302, 'chuyển về trang làm việc của nhân viên');
   assert.equal((await call(owner, '/exec')).status, 200);
+});
+
+test('69–70: không đọc được dữ liệu khách → "chưa đánh giá được", không phải rủi ro thấp', async () => {
+  const run = A.ws.run;
+  A.ws.run = () => { throw new Error('database disk image is malformed'); };
+  try {
+    const d = await json(owner, '/api/exec/overview');
+    assert.equal(d.code, 200);
+    const a = d.clients.find((x) => x.name === 'Nha khoa Ánh Dương');
+    assert.equal(a.error, 'Lỗi đọc cơ sở dữ liệu của khách', 'chỉ nêu loại lỗi');
+    assert.doesNotMatch(JSON.stringify(a), /malformed|disk image/, 'không lộ thông báo lỗi gốc');
+    assert.equal(a.risk.level, 'unknown', 'không được ghi rủi ro thấp khi không có dữ liệu');
+    assert.notEqual(a.risk.level, 'low');
+    assert.equal(a.risk.score, null, 'không có điểm 0 giả');
+    assert.match(a.risk.reasons.join(' '), /Chưa đánh giá được/);
+    assert.deepEqual(d.clients.slice(0, 2).map((x) => x.risk.level), ['high', 'unknown'], 'rủi ro cao trước, rồi tới khách chưa đánh giá được');
+    assert.equal(d.agency.unassessed, 1);
+    assert.equal(d.agency.dataErrors, 1); assert.equal(d.agency.withData, d.agency.clients - 1, 'tổng chỉ tính khách có dữ liệu');
+    assert.equal(d.agency.atRisk, 1, 'chỉ Bình Minh là rủi ro cao');
+    const b = d.clients.find((x) => x.name === 'Nha khoa Bình Minh');
+    assert.equal(b.risk.level, 'high', 'khách khác vẫn được chấm bình thường');
+    const dg = await json(owner, '/api/exec/digest');
+    assert.match(dg.text, /Chưa đánh giá được rủi ro \(1\)/);
+    assert.match(dg.text, /chỉ tính 2\/3 khách đọc được dữ liệu/);
+    assert.doesNotMatch(dg.text, /malformed/);
+    const kp = await json(owner, '/api/exec/kpi');
+    const ka = kp.rows.find((x) => x.name === 'Nha khoa Ánh Dương');
+    if (ka?.error) assert.doesNotMatch(ka.error, /malformed/);
+    assert.doesNotMatch(dg.text, /Không có khách nào cần chú ý/);
+  } finally { A.ws.run = run; }
+  assert.equal((await json(owner, '/api/exec/overview')).clients.find((x) => x.name === 'Nha khoa Ánh Dương').risk.level, 'low', 'đọc lại được → chấm bình thường');
 });
 
 test('71: ghi giờ công → lãi / lỗ theo khách', async () => {
@@ -253,4 +287,104 @@ test('📐 chỉ số mọi khách (Điều hành) + chỉ số ghim trong cổn
   assert.equal(bd.code, 200); assert.ok(bd.rows.length >= 1);
   assert.equal((await json(viewer, P + '/api/kpi/breakdown?dim=device')).code, 200);
   assert.equal((await json(owner, P + '/api/kpi/breakdown?dim=abc')).code, 400);
+});
+
+test('#2: giao diện điều hành hiện "Chưa đánh giá được", không báo an toàn khi khách lỗi dữ liệu', async (t) => {
+  let chromium;
+  try { ({ chromium } = (await import('node:module')).createRequire(import.meta.url)('playwright')); } catch { t.skip('máy này chưa có Playwright'); return; }
+  const run = A.ws.run;
+  A.ws.run = () => { throw new Error('database disk image is malformed'); };
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    await page.goto(base + '/exec');
+    await page.waitForSelector('#ovTbl table');
+    const row = await page.locator('#ovTbl tr', { hasText: 'Nha khoa Ánh Dương' }).innerText();
+    assert.match(row, /Chưa đánh giá được/); assert.doesNotMatch(row, /Thấp/); assert.doesNotMatch(row, /malformed/);
+    assert.match(await page.locator('#ovKpi').innerText(), /Chưa đánh giá được/);
+    assert.match(await page.locator('#ovNote').innerText(), /2\/3 khách/);
+    await page.click('button[data-t="sap-bo"]');
+    await page.waitForSelector('#riskList .opp');
+    const risk = await page.locator('#riskList').innerText();
+    assert.match(risk, /Nha khoa Ánh Dương[\s\S]*Chưa đánh giá được/);
+    assert.doesNotMatch(risk, /Không có khách nào có dấu hiệu rủi ro/);
+  } finally { A.ws.run = run; await browser.close(); }
+});
+
+test('#3: chỉ chủ agency nhận phí dịch vụ, công nợ, đơn giá giờ từ /api/exec/*', async () => {
+  const FIN = /"(fee|debt|debtLate|mrr|rate|rates)":/;
+  const o = await json(owner, '/api/exec/overview');
+  assert.equal(o.agency.mrr, 6_000_000); assert.ok(o.clients.some((c) => c.fee > 0 && 'debt' in c));
+  const so = await json(owner, '/api/exec/staff'); assert.ok(so.rows.every((r) => typeof r.rate === 'number'));
+  const co = await json(owner, '/api/exec/config'); assert.ok(co.rate > 0 && co.rates && co.people);
+  assert.match((await json(owner, '/api/exec/digest')).text, /Phí dịch vụ dự kiến/);
+
+  const m = await json(manager, '/api/exec/overview');
+  assert.equal(m.code, 200); assert.equal(m.owner, false);
+  assert.doesNotMatch(JSON.stringify(m), FIN, 'không có trường tài chính, kể cả trường lồng nhau');
+  assert.ok(m.clients.length === o.clients.length && m.clients.every((c) => 'spend' in c || c.error), 'vẫn có chỉ số vận hành');
+  const bm = m.clients.find((x) => x.name === 'Nha khoa Bình Minh');
+  assert.equal(bm.risk.level, 'high', 'điểm rủi ro giữ nguyên');
+  assert.doesNotMatch(bm.risk.reasons.join(' '), /5\.000\.000|quá hạn \d+ ngày/, 'lý do rủi ro không lộ số tiền / số ngày nợ');
+  const sm = await json(manager, '/api/exec/staff'); assert.equal(sm.code, 200); assert.doesNotMatch(JSON.stringify(sm), FIN);
+  const cm = await json(manager, '/api/exec/config'); assert.equal(cm.code, 200); assert.doesNotMatch(JSON.stringify(cm), FIN); assert.ok(cm.digest);
+  const dm = await json(manager, '/api/exec/digest'); assert.equal(dm.code, 200);
+  assert.doesNotMatch(dm.text, /Phí dịch vụ|Công nợ|Nợ phí/); assert.match(dm.text, /Khách có nguy cơ bỏ/);
+  assert.equal((await json(manager, '/api/exec/pnl')).code, 400, 'lãi lỗ vẫn chỉ cho chủ');
+  assert.equal((await json(manager, '/api/exec/kpi')).code, 200);
+  assert.equal((await call(manager, '/exec')).status, 200, 'trang điều hành vẫn mở được');
+  for (const p of ['/api/exec/overview', '/api/exec/staff', '/api/exec/config', '/api/exec/digest']) assert.equal((await json(viewer, p)).code, 403, p);
+});
+
+test('#4: chi quảng cáo nhưng chưa từng có lead / lead cũ / tắt dữ liệu lead / chưa đo lường', async () => {
+  const c = await json(owner, '/api/clients', { name: 'Spa Chưa Ra Khách', website: 'spa.vn' });
+  const C = server.clients.all().find((x) => x.row.id === c.id);
+  const ad = C.ws.db.prepare('INSERT INTO ads_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+  for (let i = 1; i <= 20; i++) ad.run(day(i), '1', 'Search', 'SEARCH', 'ENABLED', 1000, 40, 400_000, 0, 0, 0, 500_000);
+  const ss = C.ws.db.prepare("INSERT INTO sessions (id, visitor_id, gclid, landing_url, started_at, device) VALUES (?,?,?,?,?, 'mobile')");
+  for (let i = 1; i <= 20; i++) ss.run(`c-${i}`, `vc${i}`, `gc${i}`, 'https://spa.vn/', NOW - i * D);
+  const set = (k, v) => C.ws.run(() => C.ws.settings.set({ [k]: v }));
+  const find = async (who = owner) => (await json(who, '/api/exec/overview')).clients.find((x) => x.name === 'Spa Chưa Ra Khách');
+
+  // 1) Bật dữ liệu lead, có đo lường, chưa từng có lead
+  set('leads.use', '1');
+  let x = await find();
+  assert.ok(x.risk.codes.includes('no_lead_ever'));
+  assert.match(x.risk.reasons.join(' '), /chưa từng ghi nhận khách tiềm năng/);
+  assert.notEqual(x.risk.level, 'low');
+  assert.match(x.risk.actions.join(' '), /form/);
+  let dg = (await json(owner, '/api/exec/digest')).text;
+  assert.match(dg, /Đang chi quảng cáo nhưng không ra khách[\s\S]*Spa Chưa Ra Khách — Đang tiêu tiền/);
+  assert.doesNotMatch(dg, /Không có khách nào cần chú ý/);
+
+  // 2) Lead cuối quá 10 ngày (khách B: lần cuối 15 ngày trước) — nhất quán ở tổng quan và bản tin
+  const b = (await json(owner, '/api/exec/overview')).clients.find((y) => y.name === 'Nha khoa Bình Minh');
+  assert.ok(b.risk.codes.includes('no_lead_recent')); assert.ok(!b.risk.codes.includes('no_lead_ever'));
+  assert.match(dg, /Nha khoa Bình Minh — Đang tiêu tiền nhưng 15 ngày chưa có khách tiềm năng/);
+
+  // 3) Tắt dữ liệu lead → thiếu dữ liệu, không chấm "thấp" và không cảnh báo "không ra khách"
+  set('leads.use', '0');
+  x = await find();
+  assert.equal(x.risk.level, 'unknown'); assert.equal(x.risk.score, null);
+  assert.deepEqual(x.risk.missing, ['leads_off']);
+  assert.ok(!x.risk.codes.includes('no_lead_ever'));
+  assert.match(x.risk.reasons[0], /Thiếu dữ liệu: Đang tắt "dùng dữ liệu khách tiềm năng"/);
+  dg = (await json(owner, '/api/exec/digest')).text;
+  assert.match(dg, /Chưa đánh giá được rủi ro[\s\S]*Spa Chưa Ra Khách: Đang tắt/);
+  assert.doesNotMatch(dg, /Spa Chưa Ra Khách — Đang tiêu tiền/);
+  // Khách đã có rủi ro vì lý do khác (nợ, yêu cầu tồn…) thì vẫn chấm theo các lý do đó, kèm ghi chú thiếu dữ liệu
+  B.ws.run(() => B.ws.settings.set({ 'leads.use': '0' }));
+  const b2 = (await json(owner, '/api/exec/overview')).clients.find((y) => y.name === 'Nha khoa Bình Minh');
+  assert.ok(['medium', 'high'].includes(b2.risk.level), b2.risk.level); assert.ok(b2.risk.score >= 25);
+  assert.match(b2.risk.reasons.at(-1), /Thiếu dữ liệu/); assert.deepEqual(b2.risk.missing, ['leads_off']);
+  B.ws.run(() => B.ws.settings.set({ 'leads.use': '1' }));
+
+  // 4) Bật lead nhưng website chưa ghi nhận lượt click quảng cáo nào → thiếu đo lường
+  set('leads.use', '1');
+  C.ws.db.prepare('DELETE FROM sessions').run();
+  x = await find();
+  assert.equal(x.risk.level, 'unknown'); assert.deepEqual(x.risk.missing, ['no_tracking']);
+  assert.match(x.risk.reasons[0], /chưa ghi nhận lượt click quảng cáo/);
 });
