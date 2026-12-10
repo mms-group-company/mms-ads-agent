@@ -91,6 +91,8 @@ export function makeCalls({ db, settings, leads }) {
     const c = cfg();
     const e = parseCallEvent(body || {});
     if (!e.caller && !e.called) throw new Error('Không đọc được số gọi / số nhận');
+    // Tổng đài không gửi mã cuộc gọi → tự tạo mã từ số gọi + số nhận + giờ bắt đầu + thời lượng (tổng đài gửi lại không tạo 2 lead)
+    if (!e.ext_id && e.started_at) e.ext_id = 'h:' + crypto.createHash('sha256').update([e.caller, e.called, e.started_at, e.duration].join('|')).digest('hex').slice(0, 32);
     if (e.ext_id && db.prepare('SELECT 1 FROM calls WHERE ext_id = ?').get(e.ext_id)) return { ok: true, duplicate: true };
     const started = e.started_at || now;
     let source = null, sid = null, gclid = null;

@@ -9,6 +9,7 @@
 //  8. Lộ trình nâng cấp chiến lược giá thầu theo điều kiện rõ ràng
 //  9. Lịch việc 30 ngày đầu (+ nhắc Telegram mỗi sáng)
 // Không gửi thông tin khách hàng ra ngoài: chỉ dùng số liệu tổng hợp + hồ sơ doanh nghiệp do người dùng nhập.
+import { withActor } from './adschange.js';
 import { config, enabled } from './config.js';
 import { readValues, validateValues } from './values.js';
 import * as g from './google.js';
@@ -620,11 +621,11 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     return { campaign: { id: c.id, name: c.name, status: c.status, budget: c.budget, groups: groups.length, keywords: groups.reduce((a, x) => a + x.keywords, 0), ads: ads.length },
       items, bad, warn: items.filter((x) => x.level === 'warn').length, ready: !bad, warnings: c.warnings || [] };
   }
-  async function launch(campaignId, { force = false } = {}) {
+  async function launch(campaignId, { force = false, by = '' } = {}) {
     const R = await launchCheck(campaignId);
     if (R.campaign.status === 'ENABLED') return { ok: true, message: 'Chiến dịch đã đang chạy', check: R };
     if (R.bad && !force) throw new Error(`Còn ${R.bad} lỗi đỏ — sửa trước khi bật: ${R.items.filter((x) => x.level === 'bad').map((x) => x.title).join('; ')}`);
-    await api.setCampaignStatus(R.campaign.id, 'ENABLED');
+    await withActor({ by: by || 'Thiết lập chiến dịch', reason: 'Bật chiến dịch mới sau khi kiểm tra trước khi chạy', ref: 'setup:launch' }, () => api.setCampaignStatus(R.campaign.id, 'ENABLED'));
     const first = !getJ('setup.done', {}).launch;
     markDone('launch', true);
     if (first) saveProfile({ start: vnDate(now()) });

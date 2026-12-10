@@ -3,6 +3,7 @@
 import { inScope, ipScoped } from './scope.js';
 import { config } from './config.js';
 import { normalizeIp, validIpOrCidr } from './fraud.js';
+import { changeLog, changeActor } from './adschange.js';
 import { userIdentifiers } from './hashid.js';
 
 let tokenCache = { token: '', exp: 0, rt: '' };
@@ -666,11 +667,26 @@ export async function fetchImpressionShare(from, to) {
   }));
 }
 
+// Ghi nhật ký TRƯỚC khi gửi lệnh và cập nhật SAU khi có kết quả (adschange.js)
+async function logged(entry, fn) {
+  const L = changeLog(), a = changeActor();
+  const id = L ? L.begin({ via: 'api', by: a.by, reason: a.reason, ref: a.ref, ...entry }) : 0;
+  try { const r = await fn(); L?.end(id, { ok: r?.ok !== false, message: r?.message }); return r; }
+  catch (e) { L?.end(id, { ok: false, message: e.message }); throw e; }
+}
+
 export async function setCampaignStatus(campaignId, status) {
-  await gfetch(`${adsBase()}/campaigns:mutate`, {
-    operations: [{ update: { resourceName: `customers/${config.ads.customerId}/campaigns/${campaignId}`, status }, updateMask: 'status' }],
-  }, adsHeaders());
-  return { ok: true, message: status === 'PAUSED' ? 'Đã tạm dừng chiến dịch (Google Ads API)' : 'Đã bật lại chiến dịch (Google Ads API)' };
+  if (!['PAUSED', 'ENABLED'].includes(status)) throw new GoogleError(`Trạng thái không hợp lệ: ${status}`);
+  const cur = (await adsQuery(`SELECT campaign.name, campaign.status FROM campaign WHERE campaign.id = ${Number(campaignId)}`))[0];
+  if (!cur) return { ok: false, message: 'Không tìm thấy chiến dịch' };
+  // Đã đúng trạng thái (lệnh chạy lại / 2 người cùng bấm) → không gửi lại
+  if (cur.campaign.status === status) return { ok: true, unchanged: true, message: status === 'PAUSED' ? 'Chiến dịch đã tạm dừng từ trước' : 'Chiến dịch đã đang chạy' };
+  return logged({ kind: 'status', campaignId: String(Number(campaignId)), campaignName: cur.campaign.name, before: { status: cur.campaign.status }, after: { status } }, async () => {
+    await gfetch(`${adsBase()}/campaigns:mutate`, {
+      operations: [{ update: { resourceName: `customers/${config.ads.customerId}/campaigns/${Number(campaignId)}`, status }, updateMask: 'status' }],
+    }, adsHeaders());
+    return { ok: true, message: status === 'PAUSED' ? 'Đã tạm dừng chiến dịch (Google Ads API)' : 'Đã bật lại chiến dịch (Google Ads API)' };
+  });
 }
 
 const DEVICE_IDS = { DESKTOP: 30000, MOBILE: 30001, TABLET: 30002 };
@@ -743,10 +759,15 @@ export async function setCampaignBudget(campaignId, amount) {
     FROM campaign WHERE campaign.id = ${Number(campaignId)}`))[0];
   if (!r) return { ok: false, message: 'Không tìm thấy chiến dịch' };
   if (r.campaignBudget.explicitlyShared) return { ok: false, message: 'Chiến dịch dùng ngân sách chung với chiến dịch khác — Sếp đổi tay trong Google Ads để tránh ảnh hưởng chiến dịch khác' };
-  await gfetch(`${adsBase()}/campaignBudgets:mutate`, {
-    operations: [{ update: { resourceName: r.campaignBudget.resourceName, amountMicros: String(Math.round(amount) * 1_000_000) }, updateMask: 'amount_micros' }],
-  }, adsHeaders());
-  return { ok: true, message: `Đã đổi ngân sách "${r.campaign.name}" ${Math.round(Number(r.campaignBudget.amountMicros) / 1e6).toLocaleString('vi-VN')} ₫ → ${Math.round(amount).toLocaleString('vi-VN')} ₫/ngày (Google Ads API)` };
+  if (!(Number(amount) > 0)) return { ok: false, message: 'Ngân sách mới không hợp lệ' };
+  const old = Math.round(Number(r.campaignBudget.amountMicros) / 1e6), next = Math.round(amount);
+  if (old === next) return { ok: true, unchanged: true, message: `Ngân sách "${r.campaign.name}" đã là ${next.toLocaleString('vi-VN')} ₫/ngày` };
+  return logged({ kind: 'budget', campaignId: String(Number(campaignId)), campaignName: r.campaign.name, before: { amount: old }, after: { amount: next } }, async () => {
+    await gfetch(`${adsBase()}/campaignBudgets:mutate`, {
+      operations: [{ update: { resourceName: r.campaignBudget.resourceName, amountMicros: String(next * 1_000_000) }, updateMask: 'amount_micros' }],
+    }, adsHeaders());
+    return { ok: true, message: `Đã đổi ngân sách "${r.campaign.name}" ${old.toLocaleString('vi-VN')} ₫ → ${next.toLocaleString('vi-VN')} ₫/ngày (Google Ads API)` };
+  });
 }
 
 // ================= Danh mục tài khoản: từ khóa, nhóm QC, vị trí, vùng địa lý, quảng cáo bị từ chối =================

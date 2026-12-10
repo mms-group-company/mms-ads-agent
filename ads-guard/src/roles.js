@@ -78,6 +78,7 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/channels/')) return 'settings';
   if (p === '/api/privacy' || p.startsWith('/api/privacy/')) return 'settings';
   if (p === '/api/ingest-key' || p === '/api/ingest-key/rotate') return 'settings';
+  if (p === '/api/ads-changes') return 'optimize.view';
   if (p === '/api/telegram/token' || p === '/api/google/disconnect' || p === '/api/account') return 'system';
   if (p === '/api/telegram/disconnect' && !wsId) return 'system';
   if (p.startsWith('/api/zalo')) return 'settings';

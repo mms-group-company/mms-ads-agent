@@ -1,6 +1,7 @@
 // 1 "không gian làm việc" = 1 khách hàng (website + tài khoản quảng cáo) với CSDL & cài đặt riêng.
 // Mọi việc của khách chạy trong ngữ cảnh riêng (tenantStore) nên `config` tự trỏ đúng cấu hình của khách đó.
 import { tenantStore, enabled } from './config.js';
+import { makeAdsChangeLog } from './adschange.js';
 import { makeZalo } from './zalo.js';
 import { makeCollector } from './collector.js';
 import { makeActions } from './actions.js';
@@ -46,7 +47,8 @@ import { fetchKeywordHistory } from './google.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
   const prefix = slug ? `/c/${slug}` : '';
-  const store = { config: settings.target, id, slug };
+  const changeLog = makeAdsChangeLog(db);
+  const store = { config: settings.target, id, slug, changeLog };
   const run = (fn) => tenantStore.run(store, fn);
   const timers = [];
 
@@ -154,7 +156,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     }
 
     const ws = {
-      id, slug, prefix, db, settings, run, get name() { return name(); },
+      id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
       coach, convCheck, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },

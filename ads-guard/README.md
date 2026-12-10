@@ -588,6 +588,19 @@ Chấm điểm phiên, chấm điểm IP (số click, click liên tiếp, đổi
 sau đó bắt buộc. Khóa nằm công khai trong `t.js` nên vẫn cần đặt `ALLOWED_ORIGINS`; khóa chặn thêm việc gửi nhầm / gửi thẳng vào `/collect` mà không tải `t.js`,
 và đổi được bất cứ lúc nào (`POST /api/ingest-key/rotate`). Website tự chép `t.js` về máy chủ riêng (không tải từ Ads Guard) sẽ bị từ chối sau 24 giờ — phải tải `t.js` từ Ads Guard.
 
+**Chống ghi trùng:**
+- Chuyển đổi mang mã sự kiện (`eid`, do `t.js` tạo) — cùng mã chỉ ghi 1 lần. Website truyền mã đơn: `adsGuard('conversion', 'dat_hang', { value, eventId: 'DH123' })`
+  → tải lại trang cảm ơn (kể cả hôm sau) không tính thêm chuyển đổi.
+- Webhook Zalo OA: cùng `msg_id` chỉ xử lý 1 lần; khi đã nhập OA secret, tin có thời điểm cũ hơn 30 phút (gửi lại tin cũ) bị bỏ.
+- Webhook tổng đài: không có mã cuộc gọi thì tự tạo mã từ số gọi + số nhận + giờ bắt đầu + thời lượng → tổng đài gửi lại không tạo 2 lead.
+- Lệnh Google Ads đã duyệt (đổi ngân sách, tạm dừng / bật, thêm từ khoá, mẫu quảng cáo…) được "giữ chỗ" trước khi chạy: lượt đồng bộ, nút duyệt và Telegram
+  chạy cùng lúc thì chỉ 1 nơi thực hiện; Google Ads Script nhận mỗi lệnh 1 lần (chưa báo kết quả thì 2 giờ sau mới giao lại).
+  Đổi ngân sách / trạng thái mà chiến dịch đã đúng giá trị đó thì không gửi lại. Đẩy chuyển đổi: Google tự bỏ trùng theo mã click + hành động + thời điểm.
+
+**Nhật ký thay đổi chiến dịch** (`GET /api/ads-changes`, quyền xem Tối ưu): mỗi lần đổi ngân sách hoặc tạm dừng / bật chiến dịch ghi 1 dòng **trước** khi gửi
+(giá trị cũ → mới, ai duyệt / tự động, lý do, qua API hay Script) và cập nhật **sau** khi có kết quả (thành công / lỗi). Dòng còn "đang chờ" = đã gửi
+nhưng chưa biết kết quả → kiểm tra tay trên Google Ads.
+
 **Chống chuyển đổi giả đẩy về Google Ads:** chuyển đổi gửi lên `/collect` kèm `gclid` / `gbraid` / `wbraid` chỉ được giữ mã đó khi mã
 đã từng xuất hiện ở một lượt vào từ quảng cáo (hoặc Google Ads đã nhận một chuyển đổi khác của mã này). Mã bịa / mã của người khác bị bỏ,
 hệ thống dùng mã của phiên hiện tại (nếu có) → không thể "bơm" chuyển đổi giả làm sai Smart Bidding. `/collect` trả `400` khi dữ liệu không phải JSON object.
@@ -728,6 +741,7 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 |---|---|---|
 | GET | `/t.js` | Script tracker (công khai) |
 | POST | `/collect` | Nhận sự kiện (công khai, giới hạn 120 req/phút cho mỗi khách hàng + IP và 6.000 req/phút mỗi khách — đổi bằng `INGEST_TENANT_PER_MIN`; kiểm tra `ALLOWED_ORIGINS` và khóa nhận sự kiện) |
+| GET | `/api/ads-changes?campaign=&limit=` | Nhật ký đổi ngân sách / trạng thái chiến dịch (trước + sau, ai, vì sao) |
 | GET / POST | `/api/ingest-key`, `/api/ingest-key/rotate` | Trạng thái / đổi khóa nhận sự kiện của khách hàng (quyền Cài đặt; khóa cũ còn dùng 1 giờ) |
 | GET | `/api/summary?from=YYYY-MM-DD&to=YYYY-MM-DD&cmp=prev\|year` | Toàn bộ số liệu dashboard theo khoảng ngày (giờ VN, tính cả 2 đầu), kèm kỳ so sánh. Vẫn nhận `?days=30` kiểu cũ. Áp dụng cho `/api/leads`, `/api/leads.csv`, `/api/cv/*` |
 | GET/POST | `/api/settings` | Đọc / lưu cài đặt (không bao giờ trả về mã bí mật) |

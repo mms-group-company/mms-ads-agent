@@ -2,6 +2,7 @@
 // khung giờ / thiết bị nhiều click ảo → giảm giá thầu. Mặc định chỉ ĐỀ XUẤT, Sếp duyệt mới làm (giống chặn IP).
 import { config, enabled } from './config.js';
 import * as g from './google.js';
+import { makeAdsChangeLog, withActor } from './adschange.js';
 import { inventoryAt, normKw, placementCriterion } from './inventory.js';
 import { wastedTerms } from './terms.js';
 
@@ -104,6 +105,12 @@ export function harvestOk(x, avgCpa) {
 const pickTerm = (t) => t.length <= 80 && t.split(' ').length <= 10 && !/\d{7,}|@/.test(t.replace(/[\s.-]/g, ''));
 
 export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
+  const clog = makeAdsChangeLog(db);
+  const LOGGED = ['pause', 'enable', 'budget'];
+  const actorOf = (a) => ({ by: a.auto ? 'Tự động (quy tắc)' : a.decided_by || 'Đã duyệt', reason: `${a.rule || ''}: ${String(a.reason || '').slice(0, 300)}`, ref: `rule:${a.id}` });
+  // Giữ chỗ 1 lệnh trước khi thực hiện: chỉ 1 nơi (lượt đồng bộ, nút duyệt, Telegram, Script) được chạy lệnh đó.
+  // API: giữ 10 phút; Script: giữ 2 giờ (Script chạy mỗi giờ — chưa báo kết quả thì lần sau mới giao lại).
+  const claim = (id, now, lease) => db.prepare("UPDATE rule_actions SET claimed_at = ? WHERE id = ? AND status = 'approved' AND (claimed_at IS NULL OR claimed_at < ?)").run(now, id, now - lease).changes === 1;
   const getCfg = () => readRules(settings);
   const insert = db.prepare(`INSERT OR IGNORE INTO rule_actions (rule, kind, campaign_id, campaign_name, params, reason, dedupe, status, auto, created_at, decided_at, resume_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
@@ -478,6 +485,9 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
   const owned = () => db.prepare('SELECT campaign_id FROM ads_schedule_owned').all().map((r) => r.campaign_id);
   function markResult(id, ok, message, now = Date.now(), campaigns = null) {
     finish.run(ok ? 'done' : 'failed', String(message || '').slice(0, 500), now, id);
+    // Lệnh giao cho Script: kết quả về thì đóng dòng nhật ký (API tự đóng trong google.js)
+    const lg = db.prepare("SELECT id FROM ads_change_log WHERE ref = ? AND status = 'pending' AND via = 'script'").get(`rule:${id}`);
+    if (lg) clog.end(lg.id, { ok, message }, now);
     // Ghi nhớ chiến dịch Ads Guard đã đặt lịch → lần sau được thay lịch đó
     if (ok && Array.isArray(campaigns)) for (const c of campaigns.slice(0, 500)) db.prepare('INSERT OR REPLACE INTO ads_schedule_owned VALUES (?,?)').run(String(c).slice(0, 30), now);
     const a = db.prepare('SELECT kind, params FROM rule_actions WHERE id = ?').get(id);
@@ -499,7 +509,8 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     if (!viaApi()) return;
     const rows = db.prepare("SELECT * FROM rule_actions WHERE status = 'approved' AND kind != 'negative' ORDER BY id LIMIT 20").all();
     for (const a of rows) {
-      try { const r = await execute(a); markResult(a.id, r.ok, r.message, Date.now(), r.campaigns); } catch (e) { markResult(a.id, false, e.message); }
+      if (!claim(a.id, Date.now(), 10 * 60_000)) continue; // nơi khác đang chạy lệnh này
+      try { const r = await withActor(actorOf(a), () => execute(a)); markResult(a.id, r.ok, r.message, Date.now(), r.campaigns); } catch (e) { markResult(a.id, false, e.message); }
     }
   }
 
@@ -512,7 +523,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     return 'Chưa kết nối Google Ads để tự thực hiện.';
   }
 
-  async function decide(id, action, now = Date.now()) {
+  async function decide(id, action, now = Date.now(), by = '') {
     const a = db.prepare('SELECT * FROM rule_actions WHERE id = ?').get(id);
     if (!a) return { ok: false, message: 'Không tìm thấy đề xuất' };
     if (a.status !== 'pending') return { ok: true, status: a.status, message: 'Đề xuất này đã được xử lý trước đó' };
@@ -524,7 +535,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
       db.prepare("UPDATE rule_actions SET status = 'expired', decided_at = ? WHERE id = ?").run(now, id);
       return { ok: false, status: 'expired', message: 'Đề xuất đã hết hạn (sang ngày mới)' };
     }
-    db.prepare("UPDATE rule_actions SET status = 'approved', decided_at = ? WHERE id = ?").run(now, id);
+    db.prepare("UPDATE rule_actions SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?").run(now, String(by || '').slice(0, 80) || null, id);
     if (a.kind === 'negative') { flushNegatives(now); onNegatives(); const r = db.prepare('SELECT result FROM rule_actions WHERE id = ?').get(id); return { ok: true, status: 'done', message: r.result }; }
     if (viaApi()) {
       await runApproved();
@@ -588,9 +599,20 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
   }
 
   // ---------- Cho Google Ads Script ----------
-  function scriptQueue() {
-    return db.prepare("SELECT id, kind, campaign_id, params FROM rule_actions WHERE status = 'approved' AND kind != 'negative' ORDER BY id LIMIT 50").all()
-      .map((a) => { const p = JSON.parse(a.params || '{}'); return { ...a, params: a.kind === 'schedule_bid' ? { ...p, owned: owned() } : p }; });
+  // filter: Script bản cũ chưa làm được loại lệnh này → không giữ chỗ, để lại chờ
+  function scriptQueue({ filter = () => true, now = Date.now() } = {}) {
+    const out = [];
+    for (const a of db.prepare("SELECT * FROM rule_actions WHERE status = 'approved' AND kind != 'negative' ORDER BY id LIMIT 50").all()) {
+      const p = JSON.parse(a.params || '{}');
+      if (!filter({ ...a, params: p }) || !claim(a.id, now, 2 * 3600_000)) continue;
+      if (LOGGED.includes(a.kind)) {
+        db.prepare("UPDATE ads_change_log SET status = 'failed', result = 'Script không báo kết quả — giao lại', done_at = ? WHERE ref = ? AND status = 'pending'").run(now, `rule:${a.id}`);
+        clog.begin({ kind: a.kind === 'budget' ? 'budget' : 'status', campaignId: a.campaign_id, campaignName: a.campaign_name, via: 'script',
+          after: a.kind === 'budget' ? { amount: Math.round(Number(p.amount) || 0) } : { status: a.kind === 'pause' ? 'PAUSED' : 'ENABLED' }, ...actorOf(a) }, now);
+      }
+      out.push({ id: a.id, kind: a.kind, campaign_id: a.campaign_id, params: a.kind === 'schedule_bid' ? { ...p, owned: owned() } : p });
+    }
+    return out;
   }
 
   function list() {
