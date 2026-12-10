@@ -48,21 +48,26 @@ export function makeActions({ db, adsScript, ipBlocks = null }) {
 
   async function addNegatives(items) {
     const n = queueNegatives(db, items);
-    if (enabled.ads) await pushNegatives();
+    const r = enabled.ads ? await pushNegatives() : null;
     const pending = db.prepare("SELECT COUNT(*) n FROM neg_queue WHERE status = 'approved'").get().n;
-    return { added: n, message: enabled.ads ? `Đã thêm ${n} từ khóa phủ định vào Google Ads` : adsScript.status().connected ? `Đã duyệt ${n} từ. Google Ads Script sẽ thêm trong lần chạy tới (tối đa 1 giờ).` : `Đã duyệt ${n} từ (${pending} chờ). Chưa kết nối Google Ads để tự thêm.` };
+    const msg = !enabled.ads ? (adsScript.status().connected ? `Đã duyệt ${n} từ. Google Ads Script sẽ thêm trong lần chạy tới (tối đa 1 giờ).` : `Đã duyệt ${n} từ (${pending} chờ). Chưa kết nối Google Ads để tự thêm.`)
+      : r && r.fail ? `Đã thêm ${r.ok} từ khóa phủ định vào Google Ads, ${r.fail} từ lỗi: ${r.error || 'không rõ'}` : `Đã thêm ${n} từ khóa phủ định vào Google Ads`;
+    return { added: n, pushed: r ? r.ok : 0, failed: r ? r.fail : 0, message: msg };
   }
 
   async function pushNegatives() {
-    if (!enabled.ads) return;
+    if (!enabled.ads) return null;
     const rows = db.prepare("SELECT * FROM neg_queue WHERE status = 'approved' LIMIT 200").all();
-    if (!rows.length) return;
+    if (!rows.length) return { ok: 0, fail: 0 };
     const up = db.prepare('UPDATE neg_queue SET status = ?, result = ?, done_at = ? WHERE id = ?');
     try {
       const res = await addCampaignNegatives(rows);
       rows.forEach((r, i) => up.run(res[i].ok ? 'pushed' : 'push_failed', res[i].message, Date.now(), r.id));
+      const bad = res.filter((x) => !x.ok);
+      return { ok: res.length - bad.length, fail: bad.length, error: bad[0]?.message };
     } catch (e) {
       rows.forEach((r) => up.run('push_failed', e.message, Date.now(), r.id));
+      return { ok: 0, fail: rows.length, error: e.message };
     }
   }
 

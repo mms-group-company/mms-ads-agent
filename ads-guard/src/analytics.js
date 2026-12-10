@@ -5,6 +5,7 @@
 //   • Website (Ads Guard): lượt vào từ quảng cáo (có gclid), chuyển đổi sạch, khách tiềm năng — chia được theo giờ,
 //     trình duyệt, từ khóa đã click (gclid_map), trang đích. Chi phí theo giờ là ƯỚC TÍNH (chia chi phí ngày theo lượt vào).
 import { compareRange, vnDate } from './range.js';
+import { norm } from './terms.js';
 import { config } from './config.js';
 
 const H = 3600_000, VN = 7 * H;
@@ -32,6 +33,25 @@ export function derive(x) {
 const hourOf = (ms) => new Date(ms + VN).getUTCHours();
 const wdOf = (ymd) => new Date(ymd + 'T00:00:00Z').getUTCDay();
 const pathOf = (u) => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, '') + x.pathname).replace(/\/$/, '') || x.hostname; } catch { return String(u || '').split('?')[0].slice(0, 120) || '(không rõ)'; } };
+// Phủ định đã có (neg_queue) → cụm từ đã bị chặn chưa, chặn bằng dạng khớp nào.
+// EXACT: đúng nguyên cụm; PHRASE: chứa cụm (đúng thứ tự); BROAD: chứa đủ các từ (bất kỳ thứ tự).
+const RANK = { pushed: 3, approved: 2, push_failed: 1 };
+export function negMatcher(db) {
+  const negs = safe(() => db.prepare("SELECT campaign_id, text, match_type, status, result FROM neg_queue WHERE status != 'rejected'").all(), []);
+  const by = new Map();
+  for (const n of negs) { const k = String(n.campaign_id); if (!by.has(k)) by.set(k, []); by.get(k).push({ ...n, t: norm(n.text), w: norm(n.text).split(' ') }); }
+  return (campaignId, term) => {
+    const list = by.get(String(campaignId)); if (!list) return null;
+    const t = norm(term), words = new Set(t.split(' '));
+    let best = null;
+    for (const n of list) {
+      const hit = n.match_type === 'EXACT' ? n.t === t : n.match_type === 'PHRASE' ? ` ${t} `.includes(` ${n.t} `) : n.w.every((w) => words.has(w));
+      if (hit && (!best || RANK[n.status] > RANK[best.status])) best = n;
+    }
+    return best && { status: best.status, match_type: best.match_type, text: best.text, ...(best.status === 'push_failed' ? { error: best.result } : {}) };
+  };
+}
+
 const safe = (fn, d) => { try { return fn(); } catch { return d; } };
 
 export function makeAnalytics(db) {
@@ -101,8 +121,16 @@ export function makeAnalytics(db) {
     const keywords = [...kw.values()].map(derive).sort((a, b) => (b.cost || 0) - (a.cost || 0) || b.sessions - a.sessions).slice(0, 300);
 
     // Cụm từ tìm kiếm (Google, theo ngày)
-    const terms = safe(() => db.prepare(`SELECT term, MAX(campaign_name) campaign, MAX(ad_group_name) ad_group, SUM(impressions) impressions, SUM(clicks) clicks, SUM(cost) cost, SUM(conversions) conv
-      FROM search_terms_daily WHERE date BETWEEN ? AND ? GROUP BY term ORDER BY cost DESC LIMIT 300`).all(R.from, R.to), []).map(derive);
+    // Mỗi dòng = cụm từ × chiến dịch (phủ định gắn vào chiến dịch nên cần campaign_id), kèm trạng thái đã chặn
+    const negOf = negMatcher(db);
+    const terms = safe(() => db.prepare(`SELECT term, campaign_id, MAX(campaign_name) campaign, MAX(ad_group_name) ad_group, SUM(impressions) impressions, SUM(clicks) clicks, SUM(cost) cost, SUM(conversions) conv
+      FROM search_terms_daily WHERE date BETWEEN ? AND ? GROUP BY term, campaign_id ORDER BY cost DESC LIMIT 300`).all(R.from, R.to), [])
+      .map((r) => derive({ ...r, campaign_id: r.campaign_id == null ? null : String(r.campaign_id), neg: negOf(r.campaign_id, r.term) }));
+    // Chiến dịch Search có thể thêm phủ định (để chặn một cụm ở tất cả chiến dịch cùng lúc)
+    const negCamps = new Map();
+    for (const c of campaigns) if ((c.channel || 'SEARCH') === 'SEARCH' && /^\d+$/.test(String(c.campaign_id))) negCamps.set(String(c.campaign_id), c.name);
+    for (const t of terms) if (t.campaign_id && /^\d+$/.test(t.campaign_id) && !negCamps.has(t.campaign_id)) negCamps.set(t.campaign_id, t.campaign);
+    const searchCampaigns = [...negCamps].map(([id, name]) => ({ id, name: name || id }));
 
     // Thiết bị: Google + website
     const dev = new Map(), devRow = (k) => { if (!dev.has(k)) dev.set(k, { device: k, label: DEVICE_LABEL[k] || k, impressions: 0, clicks: 0, cost: 0, conv: 0, sessions: 0, webConv: 0, leads: 0 }); return dev.get(k); };
@@ -154,7 +182,7 @@ export function makeAnalytics(db) {
     const geo = safe(() => db.prepare(`SELECT geo_name name, MAX(geo_type) type, SUM(impressions) impressions, SUM(clicks) clicks, SUM(cost) cost, SUM(conversions) conv FROM ads_geo GROUP BY geo_id ORDER BY cost DESC LIMIT 100`).all(), []).map(derive);
 
     const out = { range: { from: R.from, to: R.to, days: R.days }, totals, prev, daily, campaigns, keywords, keywordsAsOf: qsDate, terms, devices, agents,
-      hours: hoursOut, costAllocated: allocated, weekdays, grid: { conv: grid, sessions: gridS }, landing, geo };
+      hours: hoursOut, costAllocated: allocated, weekdays, grid: { conv: grid, sessions: gridS }, landing, geo, searchCampaigns };
     out.ideas = ideas(out);
     return out;
   }
