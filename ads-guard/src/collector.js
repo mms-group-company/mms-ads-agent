@@ -79,7 +79,10 @@ export function makeCollector(db, hooks = {}) {
     }
     if (hooks.cro) { try { hooks.cro.ingest(ev, s, now); } catch (e) { console.error('[cro]', e.message); } }
 
-    if (ev.type === 'conv') {
+    // Chống ghi trùng: cùng mã sự kiện (t.js gửi lại, tải lại trang cảm ơn có mã đơn) → bỏ qua
+    const eid = ev.type === 'conv' ? str(ev.eid, 100) : null;
+    const dupConv = eid && db.prepare('SELECT 1 FROM conversions WHERE event_id = ?').get(eid);
+    if (ev.type === 'conv' && !dupConv) {
       // Chấm điểm phiên + IP với dữ liệu MỚI NHẤT (thời gian ở lại, tương tác của sự kiện này) TRƯỚC khi quyết định
       // chuyển đổi có đáng ngờ không. Trước đây chấm sau khi đã ghi → chuyển đổi dùng điểm cũ (thường = 0) nên bot
       // gửi chuyển đổi ngay trong lần đầu vẫn được coi là hợp lệ và đẩy về Google Ads.
@@ -93,11 +96,11 @@ export function makeCollector(db, hooks = {}) {
       // đẩy chuyển đổi giả về Google Ads (làm sai Smart Bidding). Mã lạ thì bỏ, dùng mã của phiên hiện tại.
       let gclid = knownClick('gclid', str(ev.gclid, 200), s), gbraid = knownClick('gbraid', str(ev.gbraid, 200), s), wbraid = knownClick('wbraid', str(ev.wbraid, 200), s);
       if (!gclid && !gbraid && !wbraid) { gclid = s.gclid || null; gbraid = s.gbraid || null; wbraid = s.wbraid || null; }
-      const r = db.prepare(`INSERT INTO conversions (session_id, visitor_id, ip, name, value, currency, gclid, gbraid, wbraid, utm_source, utm_campaign, page_url, meta, created_at, suspicious)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      const r = db.prepare(`INSERT INTO conversions (session_id, visitor_id, ip, name, value, currency, gclid, gbraid, wbraid, utm_source, utm_campaign, page_url, meta, created_at, suspicious, event_id)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         sid, str(ev.vid, 64), ip, str(ev.name, 64) || 'conversion', num(ev.value), str(ev.currency, 3) || 'VND',
         gclid, gbraid, wbraid, str(utm.utm_source, 100), str(utm.utm_campaign, 200), str(ev.url, 1000),
-        ev.meta ? str(JSON.stringify(ev.meta), 1000) : null, now, suspicious);
+        ev.meta ? str(JSON.stringify(ev.meta), 1000) : null, now, suspicious, eid);
       if (hooks.dedupe && sid) { try { hooks.dedupe(sid); } catch (e) { console.error('[dedupe]', e.message); } }
       if (hooks.leads) {
         try { hooks.leads.fromConversion(Number(r.lastInsertRowid), { ...ev, gclid, gbraid, wbraid }, getSession.get(sid), ip, now); }
@@ -109,7 +112,7 @@ export function makeCollector(db, hooks = {}) {
     if (ev.type === 'cchk' && hooks.convCheck) { try { hooks.convCheck.callSignal(sid, ev, now); } catch (e) { console.error('[cchk]', e.message); } }
 
     rescore(sid, now, ev.type === 'end');
-    return { ok: true };
+    return dupConv ? { ok: true, duplicate: true } : { ok: true };
   }
 
   let lastRangeCheck = 0;

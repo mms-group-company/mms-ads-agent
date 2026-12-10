@@ -569,7 +569,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       const rm = /^\/api\/rules\/(\d+)\/(approve|reject)$/.exec(url.pathname);
       if (req.method === 'POST' && rm) {
-        const r = await rules.decide(Number(rm[1]), rm[2]);
+        const r = await rules.decide(Number(rm[1]), rm[2], Date.now(), req.user?.name || req.user?.username || '');
         return json(res, r.status ? 200 : 404, { ...r, state: rules.list() });
       }
       // ----- Ngân sách tháng + mô phỏng, sức khỏe quảng cáo, mẫu quảng cáo AI, danh sách loại trừ đề xuất -----
@@ -803,7 +803,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/policy') return json(res, 200, { issues: su.policyCheck((await b()).texts || []) });
             if (p === '/strength') return json(res, 200, su.strength(await b()));
             if (p === '/landing') return json(res, 200, await su.landing(await b()));
-            if (p === '/launch') { const x = await b(); return json(res, 200, await su.launch(String(x.campaign || ''), { force: !!x.force })); }
+            if (p === '/launch') { const x = await b(); return json(res, 200, await su.launch(String(x.campaign || ''), { force: !!x.force, by: req.user?.name || req.user?.username || '' })); }
             if (p === '/plan/done') { const x = await b(); return json(res, 200, su.setDone(String(x.key || ''), !!x.done)); }
             if (p === '/plan/restart') return json(res, 200, su.restart());
             if (p === '/plan/remind') { const x = await b(); return json(res, 200, x.test ? await su.remind({ force: true }) : su.setRemind(!!x.on)); }
@@ -914,6 +914,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         } catch (e) { return json(res, 400, { error: e.message }); }
       }
       // ----- 78. Dữ liệu cá nhân: thời gian lưu, yêu cầu xoá, nhật ký truy cập -----
+      // Nhật ký thay đổi ngân sách / trạng thái chiến dịch (trước + sau, ai, vì sao)
+      if (req.method === 'GET' && url.pathname === '/api/ads-changes') return json(res, 200, { items: ws.changeLog.list({ limit: Math.min(500, Number(url.searchParams.get('limit')) || 100), campaignId: url.searchParams.get('campaign') || '' }) });
       // Khóa nhận sự kiện của khách hàng: xem trạng thái / đổi khóa (khóa cũ còn dùng 1 giờ)
       if (url.pathname === '/api/ingest-key') return json(res, 200, ingestOf(ws).status());
       if (req.method === 'POST' && url.pathname === '/api/ingest-key/rotate') { ingestOf(ws).rotate(); return json(res, 200, { ok: true, ...ingestOf(ws).status() }); }

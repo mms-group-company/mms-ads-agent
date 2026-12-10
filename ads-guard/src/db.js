@@ -297,5 +297,21 @@ export function openDb(file = config.dbPath) {
     );
   `);
   add('ads_ip_blocks', 'first_seen', 'INTEGER');      // ngày IP xuất hiện lần đầu (tự xoay vòng gỡ IP cũ nhất)
+  // Chống ghi trùng: mã sự kiện do trình duyệt tạo (t.js gửi lại / gửi 2 lần không tạo 2 chuyển đổi)
+  add('conversions', 'event_id', 'TEXT');
+  // Lệnh Google Ads đang được thực hiện (API) / đã giao cho Script — không chạy 2 lần cùng lúc
+  add('rule_actions', 'claimed_at', 'INTEGER');
+  add('rule_actions', 'decided_by', 'TEXT');         // ai duyệt (người / Telegram / tự động)
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_conv_event ON conversions(event_id) WHERE event_id IS NOT NULL;
+    -- Nhật ký thay đổi ngân sách / trạng thái chiến dịch: ghi TRƯỚC khi gửi Google (giá trị cũ, giá trị mới, ai, vì sao)
+    -- và cập nhật SAU khi xong (thành công / lỗi). Dòng còn 'pending' = lệnh đã gửi nhưng không biết kết quả → cần kiểm tra tay.
+    CREATE TABLE IF NOT EXISTS ads_change_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, campaign_id TEXT, campaign_name TEXT,
+      before TEXT, after TEXT, via TEXT, by TEXT, reason TEXT, ref TEXT,
+      status TEXT DEFAULT 'pending', result TEXT, created_at INTEGER, done_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_ads_change_log ON ads_change_log(created_at);
+  `);
   return db;
 }

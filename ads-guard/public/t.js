@@ -1,6 +1,6 @@
 /*! ads-guard tracker — gắn vào mọi trang:
  *  <script src="https://track.ten-mien-cua-sep.vn/t.js" async></script>
- *  Ghi chuyển đổi thủ công:  adsGuard('conversion', 'dat_hang', { value: 1500000 })
+ *  Ghi chuyển đổi thủ công:  adsGuard('conversion', 'dat_hang', { value: 1500000, eventId: 'DH123' })  // eventId: mã đơn, chống tính trùng
  *  Ghi lead thủ công:        adsGuard('lead', { name: 'A', phone: '0912345678', message: '...' })
  *  Không lấy nội dung form: thêm data-ag-nolead vào thẻ <form>.
  *  Tắt tự bắt form/điện thoại/Zalo: thêm data-auto="0" vào thẻ script.
@@ -207,7 +207,9 @@
     if (sent[key] && Date.now() - sent[key] < 5000) return; // chống bắn trùng
     sent[key] = Date.now();
     var u = {}; try { u = JSON.parse(getCookie('_ag_utm') || '{}'); } catch (e) { }
-    send('conv', { name: name, value: opts.value || 0, currency: opts.currency || 'VND', gclid: getCookie('_ag_gclid') || null,
+    // Mã sự kiện: website truyền mã đơn hàng (eventId) thì tải lại trang cảm ơn cũng không tính 2 lần; không có thì tạo ngẫu nhiên
+    var eid = opts.eventId ? 'o:' + String(opts.eventId).slice(0, 80) : rnd() + rnd();
+    send('conv', { eid: eid, name: name, value: opts.value || 0, currency: opts.currency || 'VND', gclid: getCookie('_ag_gclid') || null,
       gbraid: getCookie('_ag_gbraid') || null, wbraid: getCookie('_ag_wbraid') || null, utm: u, meta: opts.meta || null, lead: opts.lead || null });
   }
 

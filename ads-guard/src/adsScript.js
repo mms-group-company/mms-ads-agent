@@ -193,8 +193,8 @@ export function makeAdsScript({ db, settings }) {
     if (url.pathname === '/api/ads-script/actions' && req.method === 'GET') {
       // Script bản cũ (<5) chưa biết đổi ngân sách / lịch giờ vàng → để lại chờ Sếp dán bản mới
       const v = Number(settings.get('_scriptVersion') || 1);
-      const items = (rules ? rules.scriptQueue() : []).filter((a) => (v >= 5 || (a.kind !== 'budget' && !(a.kind === 'schedule_bid' && a.params.replaceOwned)))
-        && (v >= 7 || !SCRIPT7_KINDS.includes(a.kind)));
+      const items = rules ? rules.scriptQueue({ filter: (a) => (v >= 5 || (a.kind !== 'budget' && !(a.kind === 'schedule_bid' && a.params.replaceOwned)))
+        && (v >= 7 || !SCRIPT7_KINDS.includes(a.kind)) }) : [];
       json(res, 200, { items }); return true;
     }
     if (url.pathname === '/api/ads-script/action-result' && req.method === 'POST') {

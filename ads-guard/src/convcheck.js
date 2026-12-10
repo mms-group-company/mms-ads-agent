@@ -84,6 +84,8 @@ const recheckSql = `(${RECHECK.map(() => 'upload_error LIKE ?').join(' OR ')})`;
 export function makeConvCheck({ db, settings, leads = null, telegram = null, dashUrl = () => '', now = () => Date.now() }) {
   db.exec(`CREATE TABLE IF NOT EXISTS zalo_msgs (sender TEXT, at INTEGER, event TEXT, conv_id INTEGER);
     CREATE INDEX IF NOT EXISTS idx_zalo_msgs ON zalo_msgs(sender, at);`);
+  try { db.exec('ALTER TABLE zalo_msgs ADD COLUMN msg_id TEXT'); } catch { /* đã có */ }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_zalo_msg_id ON zalo_msgs(msg_id) WHERE msg_id IS NOT NULL');
   const cfg = () => readCheck(settings);
   const once = (key, at) => {
     if (db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key)) return false;
@@ -131,7 +133,13 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     const h = crypto.createHash('sha256').update('zalo|' + sender).digest('hex').slice(0, 32);
     let ts = Number(body.timestamp) || at;
     if (ts < 1e12) ts *= 1000;
+    // Chống phát lại: tin đã ký mà thời điểm quá cũ / ở tương lai → bỏ (trước đây coi như "vừa nhận" nên gửi lại tin cũ
+    // được tính là xác nhận cho lượt bấm Zalo mới)
+    if (settings.get('zaloHook.oaSecret') && Number(body.timestamp) && (ts > at + 5 * MIN || ts < at - 30 * MIN)) return { ok: true, ignored: 'tin quá cũ (gửi lại?)' };
     if (ts > at + 5 * MIN || ts < at - DAY) ts = at;
+    // Zalo gửi lại cùng 1 tin (thử lại khi mạng chậm) → chỉ xử lý 1 lần
+    const msgId = String(body.message?.msg_id || '').slice(0, 100) || null;
+    if (msgId && db.prepare('SELECT 1 FROM zalo_msgs WHERE msg_id = ?').get(msgId)) return { ok: true, duplicate: true };
     const c = cfg();
     // Khách cũ đang nhắn tiếp (đã nhắn trong 7 ngày) → không phải lượt liên hệ mới từ quảng cáo
     const prev = db.prepare('SELECT 1 FROM zalo_msgs WHERE sender = ? AND at < ? AND at > ? LIMIT 1').get(h, ts - 2 * MIN, ts - 7 * DAY);
@@ -141,7 +149,7 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
         ORDER BY created_at DESC LIMIT 1`).get(ts - c.zaloWindowMin * MIN, ts + MIN)?.id ?? null;
       if (match) confirm(match, 'zalo_oa', ts);
     }
-    db.prepare('INSERT INTO zalo_msgs (sender, at, event, conv_id) VALUES (?,?,?,?)').run(h, ts, ev.slice(0, 40), match);
+    db.prepare('INSERT INTO zalo_msgs (sender, at, event, conv_id, msg_id) VALUES (?,?,?,?,?)').run(h, ts, ev.slice(0, 40), match, msgId);
     db.prepare('DELETE FROM zalo_msgs WHERE at < ?').run(at - 30 * DAY);
     return { ok: true, matched: match, returning: !!prev };
   }
