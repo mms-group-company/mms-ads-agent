@@ -45,8 +45,27 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
     return true;
   };
 
+  // Xóa hẳn 1 khách + dọn dữ liệu liên quan ở CSDL chung (giữ hóa đơn / đơn thanh toán làm chứng từ)
+  function purge(id) {
+    clients.remove(id);
+    for (const sql of ['DELETE FROM tasks WHERE ws_id = ?', 'DELETE FROM billing_plans WHERE client_id = ?', 'DELETE FROM saas_subs WHERE client_id = ?']) { try { rootDb.prepare(sql).run(id); } catch { /* bảng chưa có */ } }
+    try {
+      for (const x of rootDb.prepare("SELECT id, clients FROM users WHERE clients != 'all'").all()) {
+        let ids = []; try { ids = JSON.parse(x.clients || '[]'); } catch { continue; }
+        if (ids.includes(id)) rootDb.prepare('UPDATE users SET clients = ? WHERE id = ?').run(JSON.stringify(ids.filter((v) => v !== id)), x.id);
+      }
+    } catch { /* bỏ qua */ }
+  }
+  // Thùng rác quá 7 ngày → xóa hẳn
+  function purgeTrash(now = Date.now()) {
+    const done = [];
+    for (const id of clients.purgeDue(now)) { try { purge(id); done.push(id); } catch (e) { console.error('[trash]', e.message); } }
+    return done;
+  }
+
   // Lịch gửi: báo cáo tuần sáng thứ Hai, báo cáo tháng sáng ngày 1 (từ 8h giờ VN)
   async function tick(now = Date.now()) {
+    purgeTrash(now);
     const vn = new Date(now + VN);
     if (vn.getUTCHours() < 8) return [];
     const sent = [];
@@ -163,7 +182,8 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
         await sendReport(entry, 'week', { to: String(b.to), base: baseUrl(req) });
         return json(res, 200, { ok: true, message: `Đã gửi email thử tới ${b.to}` }), true;
       }
-      if (p === '/api/clients' && req.method === 'GET') return json(res, 200, { items: listClients(req), archived: clients.all({ archived: true }).filter((e) => e.row.slug && canSee(req, e.row.id)).map((e) => ({ id: e.row.id, name: e.row.name })) }), true;
+      if (p === '/api/clients' && req.method === 'GET') return json(res, 200, { items: listClients(req), archived: clients.all({ archived: true }).filter((e) => e.row.slug && canSee(req, e.row.id)).map((e) => ({ id: e.row.id, name: e.row.name })),
+        trash: clients.trashed().filter((x) => canSee(req, x.id)) }), true;
       if (p === '/api/clients' && req.method === 'POST') {
         const ws = clients.create(await readJson(req));
         grant(req, ws); // quản lý chỉ được giao vài khách → tự thêm khách vừa tạo vào danh sách của mình
@@ -173,22 +193,17 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
       if (dm && req.method === 'POST') {
         const id = Number(dm[1]), u = auth.user(req);
         if (u?.role !== 'owner') throw new Error('Chỉ chủ tài khoản mới được xóa vĩnh viễn');
-        const r = rootDb.prepare('SELECT name, archived FROM clients WHERE id = ?').get(id);
+        const r = rootDb.prepare('SELECT name, archived, deleted_at FROM clients WHERE id = ?').get(id);
         if (!r) throw new Error('Không tìm thấy khách hàng');
         const b = await readJson(req);
         if (String(b.confirm || '').trim().toLowerCase() !== String(r.name).trim().toLowerCase()) throw new Error('Gõ đúng tên khách hàng để xác nhận xóa');
-        // Xóa thẳng từ thẻ khách hàng: gõ đúng tên đã là xác nhận đủ → tự lưu trữ (đóng CSDL, ngừng dashboard) rồi xóa
-        if (!r.archived) clients.update(id, { archived: true });
-        clients.remove(id);
-        // Dọn dữ liệu liên quan ở CSDL chung (giữ hóa đơn / đơn thanh toán làm chứng từ)
-        for (const sql of ['DELETE FROM tasks WHERE ws_id = ?', 'DELETE FROM billing_plans WHERE client_id = ?', 'DELETE FROM saas_subs WHERE client_id = ?']) { try { rootDb.prepare(sql).run(id); } catch { /* bảng chưa có */ } }
-        try {
-          for (const x of rootDb.prepare("SELECT id, clients FROM users WHERE clients != 'all'").all()) {
-            let ids = []; try { ids = JSON.parse(x.clients || '[]'); } catch { continue; }
-            if (ids.includes(id)) rootDb.prepare('UPDATE users SET clients = ? WHERE id = ?').run(JSON.stringify(ids.filter((v) => v !== id)), x.id);
-          }
-        } catch { /* bỏ qua */ }
-        return json(res, 200, { ok: true }), true;
+        // Bấm xóa → thùng rác 7 ngày (ngừng ngay, khôi phục được). now: true (chỉ với khách đã trong thùng rác) → xóa hẳn luôn
+        if (b.now) {
+          if (r.deleted_at == null) throw new Error('Chỉ xóa ngay được khách đã nằm trong thùng rác');
+          purge(id);
+          return json(res, 200, { ok: true, purged: true }), true;
+        }
+        return json(res, 200, { ok: true, ...clients.trash(id) }), true;
       }
       const m = /^\/api\/clients\/(\d+)(\/send-report)?$/.exec(p);
       if (m && req.method === 'POST') {
@@ -208,5 +223,5 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
     return json(res, 404, { error: 'not found' }), true;
   }
 
-  return { handle, tick, start, sendReport, brand, listClients };
+  return { handle, tick, start, sendReport, brand, listClients, purgeTrash };
 }

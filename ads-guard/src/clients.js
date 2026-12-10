@@ -10,6 +10,8 @@ import { makeWorkspace } from './workspace.js';
 import { INDUSTRIES } from './benchmark.js';
 
 const token = () => crypto.randomBytes(18).toString('base64url');
+export const TRASH_DAYS = 7;
+const DAY = 86400_000;
 
 // "Nội thất An Phát" → "noi-that-an-phat"
 export function slugify(name) {
@@ -27,6 +29,8 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
   const cols = rootDb.prepare('PRAGMA table_info(clients)').all().map((c) => c.name);
   if (!cols.includes('industry')) rootDb.exec("ALTER TABLE clients ADD COLUMN industry TEXT DEFAULT ''");
   if (!cols.includes('bench_report')) rootDb.exec('ALTER TABLE clients ADD COLUMN bench_report INTEGER DEFAULT 1');
+  // Thùng rác: đã bấm xóa → giữ TRASH_DAYS ngày (khôi phục được), hết hạn mới xóa hẳn (xem purgeDue)
+  if (!cols.includes('deleted_at')) rootDb.exec('ALTER TABLE clients ADD COLUMN deleted_at INTEGER');
   // Hàng của hệ thống gốc (slug rỗng) để dùng chung cơ chế báo cáo
   if (!rootDb.prepare("SELECT 1 FROM clients WHERE slug = ''").get()) {
     rootDb.prepare("INSERT INTO clients (slug, name, website, report_token, created_at) VALUES ('', '', '', ?, ?)").run(token(), Date.now());
@@ -98,6 +102,7 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
     if (b.archived !== undefined) {
       if (!r.slug) throw new Error('Không thể lưu trữ website chính');
       set.archived = b.archived ? 1 : 0;
+      if (!b.archived) set.deleted_at = null; // khôi phục (từ lưu trữ hoặc thùng rác)
       if (set.archived && live.has(id)) { live.get(id).close(); live.delete(id); }
     }
     if (b.rotateToken) set.report_token = token();
@@ -108,9 +113,25 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
 
   // Tất cả khách hàng đang hoạt động, kèm workspace (hệ thống gốc đứng đầu)
   function all({ archived = false } = {}) {
-    const rows = rootDb.prepare(`SELECT * FROM clients WHERE slug = '' OR archived = ? ORDER BY slug = '' DESC, name COLLATE NOCASE`).all(archived ? 1 : 0);
+    const rows = rootDb.prepare(`SELECT * FROM clients WHERE slug = '' OR (archived = ? AND deleted_at IS NULL) ORDER BY slug = '' DESC, name COLLATE NOCASE`).all(archived ? 1 : 0);
     return rows.map((r) => ({ row: { ...r, name: displayName(r) }, ws: !r.slug ? root : r.archived ? null : open(r) }));
   }
+
+  // Bấm xóa → vào thùng rác: ngừng ngay (như lưu trữ), giữ dữ liệu TRASH_DAYS ngày để khôi phục
+  function trash(id, now = Date.now()) {
+    const r = row(id);
+    if (!r) throw new Error('Không tìm thấy khách hàng');
+    if (!r.slug) throw new Error('Không thể xóa website chính');
+    if (live.has(id)) { try { live.get(id).close(); } catch { /* bỏ qua */ } live.delete(id); }
+    rootDb.prepare('UPDATE clients SET archived = 1, deleted_at = ? WHERE id = ?').run(now, id);
+    return { id, name: r.name, purgeAt: now + TRASH_DAYS * DAY };
+  }
+  function trashed(now = Date.now()) {
+    return rootDb.prepare('SELECT id, name, deleted_at FROM clients WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC').all()
+      .map((r) => ({ id: r.id, name: r.name, deletedAt: r.deleted_at, purgeAt: r.deleted_at + TRASH_DAYS * DAY, daysLeft: Math.max(0, Math.ceil((r.deleted_at + TRASH_DAYS * DAY - now) / DAY)) }));
+  }
+  // Khách trong thùng rác đã quá hạn → trả danh sách id để xóa hẳn
+  const purgeDue = (now = Date.now()) => rootDb.prepare('SELECT id FROM clients WHERE deleted_at IS NOT NULL AND deleted_at <= ?').all(now - TRASH_DAYS * DAY).map((r) => r.id);
 
   // Xóa vĩnh viễn 1 khách đã lưu trữ: bỏ hàng trong danh sách + xóa file CSDL riêng. Không hoàn tác được.
   function remove(id) {
@@ -124,7 +145,7 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
     return { id, name: r.name, slug: r.slug };
   }
 
-  return { bySlug, byId, byToken, create, update, remove, all, rootRow, live };
+  return { bySlug, byId, byToken, create, update, remove, trash, trashed, purgeDue, all, rootRow, live };
 }
 
 function cleanSite(w) {
