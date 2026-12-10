@@ -92,6 +92,7 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
 
     // 12–16. Kiểm tra kiểu chuyên gia (người mới hay bỏ sót)
     for (const x of safe(() => expert(now), [])) add(x);
+    for (const f of sources) for (const x of safe(() => f(now) || [], [])) add(x);
 
     return out.sort((a, b) => LEVEL[a.level] - LEVEL[b.level]);
   }
@@ -150,5 +151,8 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
     return days;
   }
 
-  return { list, trend };
+  // Nguồn việc khác (hộp liên hệ, cảnh báo mất đo lường…) gắn thêm từ workspace
+  const sources = [];
+  const addSource = (fn) => { sources.push(fn); };
+  return { list, trend, addSource };
 }

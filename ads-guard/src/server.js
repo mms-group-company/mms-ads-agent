@@ -415,7 +415,26 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       // Việc cần làm hôm nay: chỉ hiện việc mà người đang xem có quyền làm
       if (req.method === 'GET' && url.pathname === '/api/today') {
-        return json(res, 200, { items: ws.today.list().filter((x) => !req.user || can(req.user, x.perm)) });
+        const items = ws.today.list().filter((x) => !req.user || can(req.user, x.perm));
+        // Gộp 1 chỗ: + việc được giao cho khách này (trang Việc cần làm) + việc định kỳ trong tuần (Trợ lý tuần) chưa làm
+        try {
+          if (req.user && ws.id) {
+            const now = Date.now();
+            for (const t of tasks.list(req.user, { scope: 'all', ws: ws.id, status: 'open' }).slice(0, 10)) {
+              items.push({ key: 'task', src: 'task', id: t.id, level: t.overdue ? 'critical' : 'warning', title: t.title,
+                detail: `${t.assigneeName ? 'Giao cho ' + t.assigneeName : 'Chưa giao'} · hạn ${new Date(t.due_at + 7 * 3600_000).toISOString().slice(5, 10).split('-').reverse().join('/')}${t.overdue ? ' (quá hạn)' : ''}`,
+                href: t.link || '/tasks', cta: t.link ? 'Làm' : 'Mở việc', canDone: can(req.user, 'tasks.manage') || t.assignee === req.user.id, at: now });
+            }
+          }
+        } catch { /* bỏ qua */ }
+        try {
+          if (!req.user || can(req.user, 'optimize.view')) {
+            const R = ws.coach.routine(), dup = new Set(['critical', 'waste', 'rules', 'ads', 'fraud']);
+            for (const x of R.items) if (!x.auto && !x.done && !dup.has(x.key)) items.push({ key: 'week_' + x.key, src: 'week', wk: x.key, level: 'info', title: x.title, detail: x.detail, href: x.href, cta: x.cta || 'Xem' });
+          }
+        } catch { /* bỏ qua */ }
+        const L = { critical: 0, warning: 1, info: 2 };
+        return json(res, 200, { items: items.sort((a, b) => L[a.level] - L[b.level]) });
       }
       // ----- Khách hàng tiềm năng -----
       if (req.method === 'GET' && url.pathname === '/leads') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.leads()); }

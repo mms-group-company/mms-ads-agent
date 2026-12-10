@@ -82,6 +82,14 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const today = makeToday({ db, budget, adHealth, adsplus, setup: { calc: () => setup.calc(), learning: () => setup.learning(), lastLanding: () => setup.lastLanding() }, useLeads: () => settings.get('leads.use') === '1' }); // setup tạo ở dưới, gọi lúc chạy;
     const convList = makeConvList({ db, settings, telegram, dashUrl: telegram.dashUrl });
     const convCheck = makeConvCheck({ db, settings, leads, telegram, dashUrl: telegram.dashUrl });
+    // Việc cần làm: liên hệ gọi / Zalo chưa xử lý + cảnh báo mất đo lường (convcheck.js)
+    today.addSource((now) => {
+      const out = [], I = convCheck.inbox({ at: now });
+      if (I.total) out.push({ key: 'inbox', level: I.old ? 'warning' : 'info', perm: 'leads.view', n: I.total, title: `${I.total} lượt gọi / Zalo chưa xử lý${I.old ? ` (${I.old} quá 24 giờ)` : ''}`,
+        detail: 'Bấm Thành khách / Không phải khách / Rác để Google Ads học đúng khách thật.', href: '/leads#inbox', cta: 'Xử lý' });
+      for (const x of convCheck.health(now).issues) out.push({ key: 'trk_' + x.key, level: 'critical', perm: 'dashboard.view', title: x.title, detail: x.detail, href: x.href, cta: 'Kiểm tra' });
+      return out;
+    });
     const revenue = makeRevenue({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     let anomaly = null;
     const changes = makeChanges({ db, settings, send: tgSend, dashUrl: telegram.dashUrl, config: () => anomaly.config() });

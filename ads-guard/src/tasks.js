@@ -262,6 +262,7 @@ export function makeTasks({ rootDb, rootSettings, clients, auth }) {
           me: { id: u.id, name: u.name, role: u.role }, canManage: manage, clients: cl, stats: manage ? stats(u) : null,
           config: u.role === 'owner' ? config() : null, labels: { priority: PRIORITY, status: STATUS, source: SOURCES, roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, v.label])) } }), true;
       }
+      if (p === '/api/tasks/today' && req.method === 'GET') return json(res, 200, todayAll(u)), true;
       if (p === '/api/tasks' && req.method === 'POST') return json(res, 200, { task: create(u, await readJson(req)) }), true;
       if (p === '/api/tasks/config' && req.method === 'POST') {
         if (u.role !== 'owner') throw new Error('Chỉ chủ agency');
@@ -283,6 +284,23 @@ export function makeTasks({ rootDb, rootSettings, clients, auth }) {
       }
     } catch (e) { return json(res, 400, { error: e.message }), true; }
     return json(res, 404, { error: 'not found' }), true;
+  }
+
+  // Việc gấp / nên làm hôm nay của mọi khách hàng người này xem được (cùng nguồn với "Việc cần làm" ở Tổng quan từng khách)
+  function todayAll(u) {
+    const out = [];
+    for (const e of clients.all()) {
+      const ws = e.ws;
+      if (!ws || !canWs(u, ws.id) || !ws.today) continue;
+      let items = [];
+      try { items = ws.run(() => ws.today.list()); } catch { continue; }
+      items = items.filter((x) => (x.level === 'critical' || x.level === 'warning') && can(u, x.perm));
+      if (!items.length) continue;
+      out.push({ id: ws.id, name: e.row.name, prefix: ws.prefix || '', critical: items.filter((x) => x.level === 'critical').length,
+        items: items.slice(0, 8).map((x) => ({ key: x.key, level: x.level, title: x.title, detail: x.detail || '', href: (ws.prefix || '') + (x.href || '/'), cta: x.cta || 'Mở' })) });
+    }
+    out.sort((a, b) => b.critical - a.critical || b.items.length - a.items.length);
+    return { clients: out, total: out.reduce((n, c) => n + c.items.length, 0), critical: out.reduce((n, c) => n + c.critical, 0) };
   }
 
   // Việc do hệ thống tạo (vd. sửa dữ liệu từ trang Điều hành) — người nhận / hạn mặc định theo cấu hình của khách
