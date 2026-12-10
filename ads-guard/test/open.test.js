@@ -206,3 +206,21 @@ test('Skill cho Claude: file zip có SKILL.md đúng định dạng (name, descr
   const z = claudeSkillZip();
   assert.equal(z.readUInt32LE(0), 0x04034b50); assert.ok(z.includes(Buffer.from('mms-ads-guard/SKILL.md')));
 });
+
+test('Rà soát 10/12: MCP daily không có dòng ngày mai; leads_summary gán chiến dịch theo mã click Google như trang Khách tiềm năng', async () => {
+  const key = (await req('/api/open')).j.mcpUrl.split('/').pop();
+  const call = async (name, args) => (await (await fetch(base + '/mcp/' + key, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json()).result.structuredContent;
+  const now = Date.now(), today = vn(now);
+  const rows = (await call('daily', { days: 7 })).rows;
+  assert.equal(rows.at(-1).date, today, 'dòng cuối là hôm nay, không phải ngày mai');
+  assert.ok(rows.every((x) => x.date <= today));
+  assert.equal(new Set(rows.map((x) => x.date)).size, rows.length);
+  db.prepare("INSERT INTO gclid_map (gclid, date, campaign_id, campaign_name) VALUES ('GCL-REVIEW', ?, '1', 'Search A')").run(today);
+  db.prepare("INSERT INTO leads (name, phone, source, gclid, quality, status, created_at) VALUES ('Ẩn', '0900000001', 'web', 'GCL-REVIEW', 'ok', 'contacted', ?)").run(now - 3600_000);
+  db.prepare("INSERT INTO leads (name, phone, source, gclid, quality, status, created_at) VALUES ('Ẩn', '0900000002', 'web', 'GCL-KHONG-MAP', 'ok', 'new', ?)").run(now - 3600_000);
+  const by = Object.fromEntries((await call('leads_summary', { days: 7 })).by_campaign.map((x) => [x.campaign, x.leads]));
+  assert.equal(by['Search A'], 1, 'lead có gclid → tên chiến dịch từ gclid_map');
+  assert.equal(by['(Google Ads)'], 1, 'gclid chưa khớp chiến dịch vẫn biết là từ Google Ads');
+  assert.equal(by['search-b'], 1, 'lead chỉ có UTM giữ nguyên');
+});

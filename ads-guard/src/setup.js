@@ -586,7 +586,7 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
 
   // ---------- 7. Giai đoạn học + 8. Lộ trình giá thầu ----------
   function campaignStats() {
-    const rows = db.prepare(`SELECT campaign_id id, MAX(campaign_name) name, MIN(date) first, SUM(CASE WHEN date >= ? THEN conversions END) conv30, SUM(CASE WHEN date >= ? THEN cost END) cost30,
+    const rows = db.prepare(`SELECT campaign_id id, MAX(campaign_name) name, MAX(channel) channel, MIN(date) first, SUM(CASE WHEN date >= ? THEN conversions END) conv30, SUM(CASE WHEN date >= ? THEN cost END) cost30,
       SUM(CASE WHEN date >= ? THEN conversions END) conv7, SUM(CASE WHEN date >= ? THEN cost END) cost7, SUM(CASE WHEN date >= ? AND date < ? THEN conversions END) convP, SUM(CASE WHEN date >= ? AND date < ? THEN cost END) costP
       FROM ads_daily WHERE date >= ? GROUP BY campaign_id HAVING SUM(cost) > 0`).all(vnDate(now() - 30 * DAY), vnDate(now() - 30 * DAY), vnDate(now() - 7 * DAY), vnDate(now() - 7 * DAY),
       vnDate(now() - 14 * DAY), vnDate(now() - 7 * DAY), vnDate(now() - 14 * DAY), vnDate(now() - 7 * DAY), vnDate(now() - 120 * DAY));
@@ -620,7 +620,8 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
   function bidding() {
     const C = calc(), items = [];
     for (const c of campaignStats()) {
-      if (c.meta?.type && !['SEARCH', 'DISPLAY'].includes(c.meta.type)) continue; // PMax / Video… không có bước "lượt click"
+      const type = c.meta?.type || c.channel; // chiến dịch không có trong lần soát cài đặt (vd mới tạo) → lấy loại từ số liệu ngày
+      if (type && !['SEARCH', 'DISPLAY'].includes(type)) continue; // PMax / Video… không có bước "lượt click"
       const bs = c.meta ? (Object.keys(BID_LABEL).find((k) => BID_LABEL[k] === c.meta.bidding) || c.meta.bidding) : '';
       const cpa30 = c.conv30 ? c.cost30 / c.conv30 : null, cpa7 = c.conv7 ? c.cost7 / c.conv7 : null, cpaP = c.convP ? c.costP / c.convP : null;
       const stable = cpa7 && cpaP ? Math.abs(cpa7 - cpaP) / cpaP <= 0.3 : false;

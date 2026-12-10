@@ -212,7 +212,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
 
   async function flushAnomalies() {
     for (const a of anomalies(db).filter((x) => x.level === 'critical')) {
-      if (!once(`anom|${a.campaign}|${a.date}|${a.msg}`)) continue;
+      if (!once(`anom|${a.campaign}|${a.date}|${a.msg.replace(/\d+%/g, '')}`)) continue; // số % đổi khi Google cập nhật lại số liệu → không gửi lại
       await send(`🔴 <b>${esc(a.campaign)}</b> (${a.date})\n${esc(a.msg)}${dashUrl() ? `\n<a href="${esc(dashUrl())}">Xem dashboard</a>` : ''}`);
     }
   }

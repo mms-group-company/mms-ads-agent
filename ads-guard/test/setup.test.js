@@ -353,3 +353,13 @@ test('15. API đợt 2: chấm điểm / kiểm tra trang đích cho người xe
   assert.equal((await (await fetch(base + '/api/setup/landing', { headers: { cookie: sale } })).json()).pages.length, 0);
   assert.equal(permFor('POST', '/api/setup/launch'), 'ads.edit'); assert.equal(permFor('POST', '/api/setup/landing'), 'optimize.view');
 });
+
+test('Rà soát 10/12: lộ trình giá thầu bỏ qua PMax kể cả khi chưa có trong lần soát cài đặt (lấy loại từ số liệu ngày)', () => {
+  const db = openDb(':memory:'), st = mkSettings(), t = Date.now();
+  const S = makeSetup({ db, settings: st, isApi: () => true });
+  const ins = db.prepare("INSERT INTO ads_daily (date, campaign_id, campaign_name, channel, status, impressions, clicks, cost, conversions, conv_value, invalid_clicks, budget) VALUES (?,?,?,?, 'ENABLED', 100, 10, 200000, 1, 0, 0, 300000)");
+  for (let i = 1; i <= 20; i++) { ins.run(vn(t - i * DAY), 'P', 'Leads-Performance Max', 'PERFORMANCE_MAX'); ins.run(vn(t - i * DAY), 'S', 'Tìm kiếm', 'SEARCH'); }
+  st.set({ 'setup.audit': JSON.stringify({ at: t, campaigns: [] }) });
+  const ids = S.bidding().items.map((x) => x.id);
+  assert.ok(!ids.includes('P'), 'PMax không có bước "Tối đa hoá lượt click"'); assert.ok(ids.includes('S'));
+});
