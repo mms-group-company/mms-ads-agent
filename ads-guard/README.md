@@ -404,6 +404,9 @@ Mỗi khách hàng (doanh nghiệp) dùng Zalo OA riêng: **Cài đặt → Zalo
 - Trang **Tối ưu → Ngân sách**: **dự báo cuối tháng** số lead, chi phí, chi phí mỗi lead (theo tốc độ 7 ngày), so với tháng trước, kèm 3 kịch bản cho những ngày còn lại: giảm 20%, tăng 20%, tăng 50% ngân sách. Trang Khách hàng có dòng dự báo cho từng khách.
 - **Quy tắc 9 — Cụm từ lãng phí**: cụm từ tìm kiếm tốn tiền (≥ mức tối thiểu và ≥ 1,5 lần chi phí mỗi chuyển đổi) mà không ra đơn, hoặc chứa từ rác → đề xuất thêm phủ định (mặc định *Chỉ đề xuất*).
 - **Giới hạn cho chế độ Tự làm**: tối đa số việc tự làm mỗi ngày (mặc định 5), tổng tăng ngân sách trong ngày tối đa (mặc định 30%), danh sách **chiến dịch không được tự động đụng tới**, và nút **DỪNG KHẨN CẤP** mọi việc tự làm. Việc bị chặn tự chuyển thành chờ duyệt, ghi rõ lý do.
+- **Mô phỏng tác động bằng tiền**: mọi đề xuất tạm dừng / đổi ngân sách kèm dòng "📊 Dự kiến": chi phí, chuyển đổi, doanh thu và lãi gộp thay đổi mỗi ngày (dựa trên 14 ngày gần nhất; tăng ngân sách tính chi phí biên đắt hơn trung bình 25%). Ô **Mô phỏng trước khi thay đổi** cho tự thử "nếu dừng / đổi ngân sách chiến dịch này thì sao" (`GET /api/rules/simulate?kind=pause|budget&campaign_id=…&amount=…`).
+- **Duyệt 2 cấp cho thay đổi lớn** (tùy chọn): tạm dừng chiến dịch chiếm ≥ X% chi phí, tăng ngân sách ≥ X% tổng ngân sách ngày (hoặc ≥ số tiền đặt), hoặc mọi thay đổi trên chiến dịch trong **vùng bảo vệ** (thương hiệu…) → cần 2 người khác nhau bấm duyệt (web hoặc Telegram), không bao giờ tự làm. Lịch sử ghi rõ "An + Bình".
+- **Tự hoàn tác (quy tắc 10)**: N ngày sau khi tăng ngân sách, nếu CPA tăng quá X% so với 7 ngày trước đó và ROAS không tăng → đề xuất (hoặc tự) trả ngân sách về mức cũ. Không đụng nếu ngân sách đã bị đổi tay; mỗi lần tăng chỉ xét 1 lần, kết quả đánh giá hiện ở Lịch sử.
 
 ## 3q. 🔎 Cơ hội tối ưu (Google Ads × Search Console × GA4)
 
@@ -433,6 +436,9 @@ Nút **💼 Kinh doanh** trên Dashboard / Tối ưu / Chuyển đổi / Cơ h�
 - **📅 Mùa vụ**: tháng nào đông khách / vắng khách dựa trên lịch sử, gợi ý tăng/giảm ngân sách trước mùa.
 - **🧪 Thí nghiệm**: ghi giả thuyết, thời gian, chỉ số; hệ thống so trước/sau và nhóm đối chứng, kết luận thắng/thua.
 - **🗺 Kế hoạch 90 ngày**: tạo theo quy tắc, hoặc bằng AI nếu đã nhập khóa AI; bấm **Tạo việc** để giao cho nhân viên kèm hạn chót.
+
+- **Hành trình theo chiến dịch** (tab Lợi nhuận thật): click → vào web (không tính phiên nghi ảo) → khách tiềm năng → đơn chốt → doanh thu, kèm chi phí/khách, chi phí/đơn, ROAS, lãi gộp − quảng cáo và số ngày chốt trung bình; báo số khách có mã click nhưng chưa gắn được chiến dịch.
+- **Cohort hoàn vốn**: khách tiềm năng mỗi tháng (6 tháng) mang về lãi gộp cộng dồn sau 0, 1, 2… tháng và tháng nào thì hoàn vốn chi phí quảng cáo (+ phí agency) của tháng đó. API: `GET /api/biz/attribution`.
 
 ## 3s. 👔 Điều hành (chủ & quản lý)
 
@@ -659,6 +665,10 @@ Sếp gõ yêu cầu, ví dụ *"Chiến dịch nào CPA trên 300k trong 7 ngà
 - **Khoá dữ liệu:** dùng chung cho 2 mục dưới. Khoá chỉ cho xem số tổng hợp: không có SĐT, tên hay email khách, IP bị che số cuối. Bấm **Đổi khoá** thì link cũ hết hiệu lực ngay.
 - **Trợ lý AI (MCP):** dán đường dẫn `…/mcp/<khoá>` vào Claude (Connectors → Thêm connector tuỳ chỉnh), ChatGPT, Cursor hoặc Claude Code, rồi hỏi bằng tiếng Việt. Máy chủ chỉ cho đọc, gồm 11 công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), tổng hợp chuyển đổi (loại, nguồn, hợp lệ / đáng ngờ / trùng, trạng thái đẩy về Ads + lý do lỗi), danh sách chuyển đổi từng dòng (lọc được, có mã lead; không tên / SĐT, IP che số cuối, trang bỏ ?tham số), tình trạng dựng chiến dịch (CPA tối đa / mục tiêu, ngân sách đề xuất, đo lường, trang đích, lịch chạy, giai đoạn học, lộ trình giá thầu, lịch 30 ngày), việc chờ duyệt.
 - **Google Sheets / Looker Studio:** dán `=IMPORTDATA("…/x/<khoá>/daily.csv?days=90")` vào ô A1. Có 5 bảng: theo ngày, chiến dịch, thiết bị, cụm từ tìm kiếm, click ảo. Looker Studio đọc dữ liệu qua Google Sheets.
+
+### 🎓 Ngưỡng click ảo học từ kết quả thật (trang 🛡 Bảo vệ)
+
+Chia phiên quảng cáo 90 ngày theo mức điểm (0–19, 20–39, 40–49 … 80–100) và đo tỉ lệ ra khách tiềm năng / đơn chốt ở mỗi mức. Mức điểm mà tỉ lệ ra khách < 25% mức "sạch" (0–19) được coi là click ảo thật → gợi ý **hạ ngưỡng** nếu phiên dưới ngưỡng cũng không ra khách, **nâng ngưỡng** nếu phiên trên ngưỡng vẫn ra khách bình thường (đang bắt nhầm khách thật). Cần ≥ 30 phiên mỗi mức. Chỉ gợi ý — đổi ngưỡng ở Cài đặt → Chống click ảo. API: `GET /api/protect/learn?days=90`.
 
 ### 🌐 Click ảo trên các kênh khác (trang 🛡 Bảo vệ)
 

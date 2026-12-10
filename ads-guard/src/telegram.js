@@ -124,11 +124,13 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       return ok();
     }
     if (act === 'ra' && rules) {
-      const r = await rules.decide(Number(ip), arg === 'ap' ? 'approve' : 'reject', Date.now(), `Telegram${q.from?.first_name ? ' · ' + String(q.from.first_name).slice(0, 40) : ''}`);
+      const r = await rules.decide(Number(ip), arg === 'ap' ? 'approve' : 'reject', Date.now(), `Telegram${q.from?.first_name ? ' · ' + String(q.from.first_name).slice(0, 40) : ''}${q.from?.id ? ` [${q.from.id}]` : ''}`);
       await call('answerCallbackQuery', { callback_query_id: q.id, text: r.message.slice(0, 190) }).catch(() => {});
       await call('editMessageText', {
         chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
         text: `${q.message.text ? esc(q.message.text) : ''}\n\n${r.ok ? (arg === 'ap' ? '✅' : '➖') : '⚠️'} <b>${esc(r.message)}</b>${who ? ` — ${esc(who)}` : ''}`,
+        // Thay đổi lớn mới duyệt bước 1 → giữ nút để người thứ hai duyệt
+        ...(r.status === 'pending' ? { reply_markup: { inline_keyboard: [[{ text: '✅ Duyệt bước 2', callback_data: `${tag}ra|${ip}|ap` }, { text: '❌ Bỏ qua', callback_data: `${tag}ra|${ip}|rj` }]] } } : {}),
       }).catch(() => {});
       return ok();
     }

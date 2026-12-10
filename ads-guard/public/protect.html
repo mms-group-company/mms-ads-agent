@@ -169,6 +169,12 @@
       <a id="rCsv" href="#"><button>⬇ Tải danh sách chi tiết (CSV)</button></a><button id="rCopy">📋 Sao chép nội dung gửi Google</button></div>
     <div id="rOut" style="margin-top:10px"></div>
   </section>
+  <section class="card" id="sLearn">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">🎓 Ngưỡng click ảo học từ kết quả thật</h2>
+      <select id="lDays"><option value="30">30 ngày</option><option value="90" selected>90 ngày</option><option value="180">180 ngày</option></select></div>
+    <p class="muted small">Phiên quảng cáo ở mỗi mức điểm có ra khách tiềm năng / đơn chốt không? Điểm cao mà vẫn ra đơn = đang bắt nhầm khách thật; điểm dưới ngưỡng mà không bao giờ ra khách = có thể hạ ngưỡng.</p>
+    <div id="lOut"><div class="empty">Đang tải…</div></div>
+  </section>
   <section class="card" id="sChannels">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">🌐 Click ảo trên các kênh quảng cáo</h2>
       <select id="chDays"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></div>
@@ -224,7 +230,7 @@ function render() {
   $('#expStat').textContent = s.expiry.days ? `30 ngày qua đã tự gỡ ${num(s.expiry.done30)} IP hết hạn.` : '';
 }
 function showPreset() { const p = S.presets.find((x) => x.key === $('#preset').value); $('#presetWhy').innerHTML = p ? `<b>${esc(p.label)}:</b> nghi ngờ từ ${p.threshold} điểm · ${p.auto ? 'tự chặn từ ' + p.auto + ' điểm' : 'không tự chặn'} · ${p.ranges ? 'chặn cả dải IP' : 'không chặn cả dải'} · ${p.expiry ? 'IP hết hạn sau ' + p.expiry + ' ngày' : 'không tự gỡ'}<br><span class="muted">${esc(p.why)}</span>` : ''; }
-async function load() { S = await api('/api/protect'); render(); loadRefund(); loadChannels().catch((e) => toast(e.message)); }
+async function load() { S = await api('/api/protect'); render(); loadRefund(); loadChannels().catch((e) => toast(e.message)); loadLearn().catch((e) => toast(e.message)); }
 async function loadChannels() {
   const d = await api('/api/protect/channels?days=' + $('#chDays').value);
   if (!d.items.length) { $('#chOut').innerHTML = '<div class="empty">Chưa có lượt click quảng cáo nào trong khoảng này.</div>'; return; }
@@ -235,6 +241,17 @@ async function loadChannels() {
 }
 $('#chDays').addEventListener('change', () => loadChannels().catch((e) => toast(e.message)));
 
+async function loadLearn() {
+  const d = await api('/api/protect/learn?days=' + $('#lDays').value);
+  const pc = (v) => (v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%');
+  const V = { ok: ['Ngưỡng hiện tại hợp lý', 'b-green'], can_lower: ['Có thể hạ ngưỡng', 'b-amber'], too_strict: ['Đang bắt nhầm khách thật', 'b-red'], no_signal: ['Điểm chưa phân biệt được', 'b-amber'], insufficient: ['Chưa đủ dữ liệu', 'b-muted'] }[d.verdict] || [d.verdict, 'b-muted'];
+  $('#lOut').innerHTML = `<div class="row"><span class="badge ${V[1]}">${V[0]}</span><span>Ngưỡng hiện tại: <b>${d.threshold}</b>${d.suggested != null && d.suggested !== d.threshold ? ` → đề xuất <b>${d.suggested}</b> (đổi ở Cài đặt → Chống click ảo)` : ''}</span></div>
+    ${d.notes.map((n) => `<p class="small" style="margin:6px 0">${esc(n)}</p>`).join('')}
+    <div class="tbl"><table><thead><tr><th>Điểm</th><th class="num">Phiên quảng cáo</th><th class="num">Ra khách tiềm năng</th><th class="num">Tỉ lệ</th><th class="num">Đơn chốt</th></tr></thead><tbody>
+    ${d.buckets.map((b) => `<tr${b.lo >= d.threshold ? ' style="background:var(--red-bg, #fff1f1)"' : ''}><td>${b.lo}–${b.hi === 100 ? 100 : b.hi - 1}</td><td class="num">${num(b.n)}</td><td class="num">${num(b.leads)}</td><td class="num">${pc(b.rate)}</td><td class="num">${num(b.won)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+$('#lDays').onchange = () => loadLearn().catch((e) => toast(e.message));
 async function loadRefund() {
   const d = $('#rDays').value; $('#rCsv').href = (window.BASE || '') + '/api/protect/refund.csv?days=' + d;
   RF = await api('/api/protect/refund?days=' + d);

@@ -302,6 +302,11 @@ export function openDb(file = config.dbPath) {
   // Lệnh Google Ads đang được thực hiện (API) / đã giao cho Script — không chạy 2 lần cùng lúc
   add('rule_actions', 'claimed_at', 'INTEGER');
   add('rule_actions', 'decided_by', 'TEXT');         // ai duyệt (người / Telegram / tự động)
+  add('rule_actions', 'impact', 'TEXT');             // mô phỏng tác động (JSON): chi phí / chuyển đổi / doanh thu dự kiến
+  add('rule_actions', 'need2', 'INTEGER DEFAULT 0');  // thay đổi lớn: cần 2 người khác nhau duyệt
+  add('rule_actions', 'approved1_by', 'TEXT');
+  add('rule_actions', 'approved1_at', 'INTEGER');
+  add('rule_actions', 'review', 'TEXT');             // đánh giá sau thay đổi (JSON) — dùng để tự hoàn tác
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_conv_event ON conversions(event_id) WHERE event_id IS NOT NULL;
     -- Nhật ký thay đổi ngân sách / trạng thái chiến dịch: ghi TRƯỚC khi gửi Google (giá trị cũ, giá trị mới, ai, vì sao)

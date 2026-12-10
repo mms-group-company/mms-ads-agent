@@ -346,5 +346,55 @@ export function makeBusiness({ db, settings, budget = null, rules = null, telegr
   }
   function latestPlan() { const r = db.prepare('SELECT * FROM plans ORDER BY id DESC LIMIT 1').get(); return r ? { id: r.id, source: r.source, by: r.by_name, created_at: r.created_at, plan: JSON.parse(r.plan) } : null; }
 
-  return { cfg, saveCfg, goals, tick, profit, allocation, applyMove, experiments, addExperiment, closeExperiment, deleteExperiment, seasonality, context, makePlan, latestPlan, measureExp };
+  // ---------- Attribution: click → phiên → khách tiềm năng → đơn chốt → doanh thu, theo chiến dịch ----------
+  function funnel(R) {
+    const m = cfg().margin / 100;
+    const ads = db.prepare(`SELECT campaign_id id, MAX(campaign_name) name, SUM(clicks) clicks, SUM(cost) cost FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_id`).all(R.from, R.to);
+    const sess = new Map(db.prepare(`SELECT m.campaign_id id, COUNT(*) n FROM sessions s JOIN gclid_map m ON m.gclid = s.gclid
+      WHERE s.started_at BETWEEN ? AND ? AND s.fraud_score < ? GROUP BY m.campaign_id`).all(R.since, R.until, Number(config.fraudThreshold) || 60).map((r) => [r.id, r.n]));
+    const lead = new Map(db.prepare(`SELECT m.campaign_id id, MAX(m.campaign_name) name, COUNT(*) leads, SUM(l.status = 'won') won,
+        COALESCE(SUM(CASE WHEN l.status = 'won' THEN l.value END), 0) rev,
+        AVG(CASE WHEN l.status = 'won' AND l.won_at >= l.created_at THEN (l.won_at - l.created_at) / 86400000.0 END) days
+      FROM leads l JOIN gclid_map m ON m.gclid = l.gclid WHERE l.created_at BETWEEN ? AND ? AND l.${LEAD_OK} GROUP BY m.campaign_id`).all(R.since, R.until).map((r) => [r.id, r]));
+    const rows = [];
+    for (const a of ads) {
+      const l = lead.get(a.id) || {}; lead.delete(a.id);
+      rows.push({ id: a.id, campaign: a.name, clicks: a.clicks || 0, cost: a.cost || 0, sessions: sess.get(a.id) || 0, leads: l.leads || 0, won: l.won || 0, revenue: l.rev || 0, days: l.days ?? null });
+    }
+    for (const [id, l] of lead) rows.push({ id, campaign: l.name, clicks: 0, cost: 0, sessions: sess.get(id) || 0, leads: l.leads, won: l.won || 0, revenue: l.rev || 0, days: l.days ?? null });
+    for (const r of rows) Object.assign(r, { cpl: div(r.cost, r.leads), cpw: div(r.cost, r.won), roas: div(r.revenue, r.cost), profit: Math.round(r.revenue * m - r.cost),
+      sessRate: div(r.sessions, r.clicks), leadRate: div(r.leads, r.sessions), closeRate: div(r.won, r.leads) });
+    rows.sort((a, b) => b.cost - a.cost);
+    const sum = (k) => rows.reduce((x, r) => x + (r[k] || 0), 0);
+    const tot = { clicks: sum('clicks'), cost: sum('cost'), sessions: sum('sessions'), leads: sum('leads'), won: sum('won'), revenue: sum('revenue') };
+    Object.assign(tot, { cpl: div(tot.cost, tot.leads), cpw: div(tot.cost, tot.won), roas: div(tot.revenue, tot.cost), profit: Math.round(tot.revenue * m - tot.cost),
+      sessRate: div(tot.sessions, tot.clicks), leadRate: div(tot.leads, tot.sessions), closeRate: div(tot.won, tot.leads) });
+    // Lead không gắn được chiến dịch (thiếu GCLID / chưa có click_view)
+    const unattributed = db.prepare(`SELECT COUNT(*) n FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid WHERE l.created_at BETWEEN ? AND ? AND l.${LEAD_OK} AND l.gclid IS NOT NULL AND m.gclid IS NULL`).get(R.since, R.until).n;
+    return { range: { from: R.from, to: R.to, days: R.days }, margin: cfg().margin, total: tot, campaigns: rows.slice(0, 50), unattributed };
+  }
+
+  // ---------- Cohort: khách tiềm năng theo tháng → doanh thu thu về theo từng tháng sau → tháng hoàn vốn ----------
+  function cohorts(now = Date.now(), months = 6) {
+    const c = cfg(), m = c.margin / 100, cur = monthKey(now);
+    const out = [];
+    for (let i = months - 1; i >= 0; i--) {
+      const ym = addMonth(cur, -i), t0 = startOf(`${ym}-01`), t1 = startOf(`${addMonth(ym, 1)}-01`);
+      const cost = db.prepare('SELECT COALESCE(SUM(cost),0) c FROM ads_daily WHERE date >= ? AND date < ?').get(`${ym}-01`, `${addMonth(ym, 1)}-01`).c + c.fee;
+      const leads = db.prepare(`SELECT COUNT(*) n FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK}`).get(t0, t1).n;
+      const span = i + 1; // số tháng đã quan sát (tháng hiện tại = 1)
+      const rev = Array(span).fill(0), won = Array(span).fill(0);
+      for (const r of db.prepare(`SELECT won_at, value FROM leads WHERE created_at >= ? AND created_at < ? AND status = 'won' AND won_at IS NOT NULL`).all(t0, t1)) {
+        const k = Math.max(0, (Number(monthKey(r.won_at).slice(0, 4)) - Number(ym.slice(0, 4))) * 12 + Number(monthKey(r.won_at).slice(5)) - Number(ym.slice(5)));
+        if (k < span) { rev[k] += r.value || 0; won[k]++; }
+      }
+      let cum = 0, payback = null;
+      const cumGross = rev.map((v, k) => { cum += v * m; if (payback == null && cost > 0 && cum >= cost) payback = k; return Math.round(cum); });
+      out.push({ month: ym, cost: Math.round(cost), leads, won: won.reduce((a, b) => a + b, 0), revenue: rev.map(Math.round), wonBy: won, cumGross, payback,
+        recovered: cost > 0 ? cum / cost : null });
+    }
+    return { margin: c.margin, fee: c.fee, months: out };
+  }
+
+  return { cfg, saveCfg, goals, tick, profit, funnel, cohorts, allocation, applyMove, experiments, addExperiment, closeExperiment, deleteExperiment, seasonality, context, makePlan, latestPlan, measureExp };
 }

@@ -162,6 +162,13 @@
       <div><h3>Lãi / lỗ theo chiến dịch</h3><div class="tbl" id="pCamp"></div></div>
       <div><h3>6 tháng</h3><div class="tbl" id="pTrend"></div></div>
     </div>
+    <h3>Hành trình theo chiến dịch: click → vào web → khách tiềm năng → đơn chốt → doanh thu</h3>
+    <p class="muted small" style="margin-top:-4px">Gắn bằng mã click Google (GCLID) của khách. Phiên nghi click ảo không tính. Đơn chốt / doanh thu tính cho khách tiềm năng phát sinh trong khoảng ngày đang xem (kể cả chốt muộn hơn).</p>
+    <div id="fNote"></div>
+    <div class="tbl" id="fTable"></div>
+    <h3>Cohort: khách mỗi tháng mang về bao nhiêu tiền, bao lâu thì hoàn vốn quảng cáo?</h3>
+    <p class="muted small" style="margin-top:-4px">Mỗi dòng là khách tiềm năng phát sinh trong tháng đó. Cột T0, T1… = lãi gộp cộng dồn (doanh thu × biên lãi) thu về sau 0, 1… tháng. Ô xanh = đã hoàn vốn chi phí quảng cáo (+ phí agency) của tháng đó.</p>
+    <div class="tbl" id="cTable"></div>
   </section>
 
   <section class="tab card" id="tab-ngan-sach" hidden>
@@ -283,6 +290,23 @@ async function loadProfit() {
     ${d.campaigns.map((c) => `<tr><td class="wrap">${esc(c.campaign)}</td><td class="num">${money(c.cost)}</td><td class="num">${num(c.leads)}</td><td class="num">${num(c.won)}</td><td class="num ${c.profit >= 0 ? 'up' : 'down'}">${money(c.profit)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có số liệu</div>';
   $('#pTrend').innerHTML = `<table><tr><th>Tháng</th><th class="num">Chi phí</th><th class="num">Doanh thu</th><th class="num">Lãi thật</th></tr>
     ${d.trend.map((t) => `<tr><td>${esc(t.month)}</td><td class="num">${money(t.cost)}</td><td class="num">${money(t.revenue)}</td><td class="num ${t.profit >= 0 ? 'up' : 'down'}">${money(t.profit)}</td></tr>`).join('')}</table>`;
+  loadAttribution().catch((e) => { if (e.message !== 'login') toast(e.message); });
+}
+async function loadAttribution() {
+  const { funnel: f, cohorts: c } = await api('/api/biz/attribution?' + RP.query());
+  const x1 = (v) => (v == null ? '–' : v.toFixed(1) + 'x');
+  const row = (r, b) => `<tr${b ? ' style="font-weight:600"' : ''}><td class="wrap">${esc(r.campaign)}</td><td class="num">${num(r.clicks)}</td><td class="num">${num(r.sessions)}<div class="small muted">${pct(r.sessRate)}</div></td>
+    <td class="num">${num(r.leads)}<div class="small muted">${pct(r.leadRate)}</div></td><td class="num">${num(r.won)}<div class="small muted">${pct(r.closeRate)}</div></td>
+    <td class="num">${money(r.cost)}</td><td class="num">${money(r.cpl)}</td><td class="num">${money(r.cpw)}</td><td class="num">${money(r.revenue)}</td><td class="num">${x1(r.roas)}</td>
+    <td class="num ${r.profit >= 0 ? 'up' : 'down'}">${money(r.profit)}</td><td class="num">${r.days == null ? '–' : (Math.round(r.days * 10) / 10).toLocaleString('vi-VN')}</td></tr>`;
+  $('#fNote').innerHTML = f.unattributed ? `<div class="note warn small">${num(f.unattributed)} khách tiềm năng có mã click nhưng chưa gắn được chiến dịch (Google chưa trả dữ liệu click, hoặc click quá 90 ngày).</div>` : '';
+  $('#fTable').innerHTML = f.campaigns.length ? `<table><tr><th>Chiến dịch</th><th class="num">Click</th><th class="num">Vào web</th><th class="num">Khách</th><th class="num">Đơn</th><th class="num">Chi phí</th><th class="num">CP/khách</th><th class="num">CP/đơn</th><th class="num">Doanh thu</th><th class="num">ROAS</th><th class="num">Lãi gộp − QC</th><th class="num">Ngày chốt TB</th></tr>
+    ${f.campaigns.map((r) => row(r)).join('')}${row({ ...f.total, campaign: 'Tổng', days: null }, true)}</table>` : '<div class="empty">Chưa có số liệu</div>';
+  const span = Math.max(...c.months.map((m) => m.cumGross.length));
+  $('#cTable').innerHTML = `<table><tr><th>Tháng</th><th class="num">Chi phí</th><th class="num">Khách</th><th class="num">Đơn</th>${Array.from({ length: span }, (_, i) => `<th class="num">T${i}</th>`).join('')}<th>Hoàn vốn</th></tr>
+    ${c.months.map((m) => `<tr><td>${esc(m.month)}</td><td class="num">${money(m.cost)}</td><td class="num">${num(m.leads)}</td><td class="num">${num(m.won)}</td>
+      ${Array.from({ length: span }, (_, i) => i < m.cumGross.length ? `<td class="num"${m.payback != null && i >= m.payback ? ' style="background:#e8f7ee"' : ''}>${money(m.cumGross[i])}</td>` : '<td></td>').join('')}
+      <td>${m.payback != null ? `sau ${m.payback} tháng` : m.cost ? `<span class="muted">mới thu ${pct(m.recovered)}</span>` : '–'}</td></tr>`).join('')}</table>`;
 }
 $('#sSave').onclick = (e) => busy(e.target, async () => {
   await api('/api/biz/settings', { margin: Number($('#sMargin').value), repeat: Number($('#sRepeat').value || 1), aov: numIn($('#sAov')) || 0, fee: numIn($('#sFee')) || 0 });

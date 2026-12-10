@@ -54,6 +54,7 @@
   .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
   .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
   .prop + .prop { margin-top: 8px; }
+  .prop .muted.why, td .why { white-space: pre-line; }
   .rules { display: grid; gap: 12px; }
   .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
   .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
@@ -189,16 +190,37 @@
           <label>Tối đa <input type="number" data-r="waste.maxItems" min="1" max="50" style="width:70px"> cụm từ mỗi lần</label>
           <p class="muted small" style="margin:6px 0 0">Cụm từ chứa chữ thường không có ý định mua (miễn phí, tuyển dụng, là gì…) cũng được đề xuất dù tốn ít. Thêm phủ định <b>khớp chính xác</b> vào đúng chiến dịch — không chặn nhầm từ khóa khác.</p>
         </div>
+        <div class="rule">
+          <div class="head"><h3>10. Tăng ngân sách xong mà kết quả xấu đi → trả về ngân sách cũ</h3><select data-r="rollback.mode"></select></div>
+          <label>Theo dõi <input type="number" data-r="rollback.days" min="2" max="14" style="width:70px"> ngày sau khi tăng</label>
+          <label>Hoàn tác khi CPA tăng hơn <input type="number" data-r="rollback.worse" min="10" max="200" style="width:70px"> % so với 7 ngày trước đó (và ROAS không tăng)</label>
+          <p class="muted small" style="margin:6px 0 0">Không đụng tới nếu ngân sách đã được đổi tay sau đó. Mỗi lần tăng chỉ xét 1 lần; kết quả đánh giá ghi ở Lịch sử.</p>
+        </div>
       </div>
       <div class="rule" style="margin-top:12px;border-color:var(--amber)">
         <div class="head"><h3>🛡️ Giới hạn cho chế độ "Tự động làm"</h3><span class="muted small" id="autoToday"></span></div>
         <label class="row" style="gap:6px"><input type="checkbox" data-r="guard.stop"> <b>Dừng mọi thao tác tự động</b> (khẩn cấp — mọi việc chuyển thành đề xuất chờ duyệt)</label>
         <label>Tối đa <input type="number" data-r="guard.maxPerDay" min="0" max="100" style="width:70px"> thao tác tự động mỗi ngày</label>
         <label>Tổng ngân sách tăng tự động mỗi ngày không quá <input type="number" data-r="guard.maxBudgetUp" min="0" max="200" style="width:70px"> % ngân sách ngày của tài khoản</label>
-        <label style="display:flex;flex-wrap:wrap">Chiến dịch không cho tự động <input class="text" type="text" data-r="guard.protect" placeholder="Tên (hoặc 1 phần tên) chiến dịch, cách nhau dấu phẩy — ví dụ: Thương hiệu, Black Friday"></label>
-        <p class="muted small" style="margin:6px 0 0">Việc vượt giới hạn vẫn được tạo nhưng ở dạng <b>đề xuất chờ duyệt</b>, kèm lý do. Mọi thao tác tự động đều ghi ở Lịch sử (🤖) và báo Telegram; thay đổi trên Google Ads hoàn tác được ở tab Bất thường & thay đổi.</p>
+        <label style="display:flex;flex-wrap:wrap">Vùng bảo vệ — chiến dịch không cho tự động <input class="text" type="text" data-r="guard.protect" placeholder="Tên (hoặc 1 phần tên) chiến dịch, cách nhau dấu phẩy — ví dụ: Thương hiệu, Black Friday"></label>
+        <label class="row" style="gap:6px"><input type="checkbox" data-r="guard.twoStep"> <b>Duyệt 2 cấp cho thay đổi lớn</b> — cần 2 người khác nhau bấm duyệt</label>
+        <label>Thay đổi lớn = tạm dừng chiến dịch chiếm ≥ <input type="number" data-r="guard.bigShare" min="5" max="100" style="width:70px"> % chi phí (hoặc tăng ngân sách ≥ chừng ấy % tổng ngân sách ngày),</label>
+        <label>hoặc tăng ngân sách từ <input class="money" type="text" inputmode="numeric" data-r="guard.bigAmount" placeholder="Không dùng"> ₫/ngày trở lên, hoặc mọi thay đổi trên chiến dịch trong vùng bảo vệ</label>
+        <p class="muted small" style="margin:6px 0 0">Thay đổi lớn không bao giờ tự làm. Chỉ có 1 người quản lý thì đừng bật duyệt 2 cấp (sẽ không ai duyệt được bước 2). Việc vượt giới hạn vẫn được tạo nhưng ở dạng <b>đề xuất chờ duyệt</b>, kèm lý do. Mọi thao tác tự động đều ghi ở Lịch sử (🤖) và báo Telegram; thay đổi trên Google Ads hoàn tác được ở tab Bất thường & thay đổi.</p>
       </div>
       <div class="row" style="margin-top:12px"><button class="primary" id="saveRules">Lưu cài đặt</button></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Mô phỏng trước khi thay đổi</h2>
+      <p class="muted small" style="margin-top:0">Ước tính chi phí, chuyển đổi, doanh thu và lãi gộp thay đổi thế nào nếu tạm dừng hoặc đổi ngân sách 1 chiến dịch (dựa trên 14 ngày gần nhất; lãi gộp dùng biên lãi ở trang Kinh doanh).</p>
+      <div class="row">
+        <select id="simCamp"></select>
+        <select id="simKind"><option value="budget">Đổi ngân sách ngày thành</option><option value="pause">Tạm dừng</option></select>
+        <input class="money" type="text" inputmode="numeric" id="simAmount" placeholder="Ngân sách mới"> 
+        <button id="simGo">Mô phỏng</button>
+      </div>
+      <div id="rsOut" class="small" style="margin-top:8px"></div>
     </div>
 
     <div class="card" style="margin-top:16px">
@@ -440,11 +462,12 @@ function renderRules(d) {
   $('#pending').innerHTML = pend.length ? pend.map((a) => `<div class="prop">
       <div class="row" style="justify-content:space-between"><b>${esc(KIND[a.kind] || a.kind)}${a.auto ? ' · 🤖 tự động' : ''}</b>${badge(a.status)}</div>
       <div><b>${esc(a.campaign_name)}</b></div>
-      <div class="muted">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}
-      <div class="row small muted">${when(a.created_at)}${a.status === 'pending' ? `<span style="flex:1"></span><button class="ok sm" data-a="approve" data-id="${a.id}">✅ Áp dụng</button><button class="sm" data-a="reject" data-id="${a.id}">Bỏ qua</button>` : ''}</div>
+      <div class="muted why">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}
+      ${a.need2 && a.status === 'pending' ? `<div class="small" style="color:var(--amber)">🔐 ${a.approved1_by ? `Đã duyệt bước 1: <b>${esc(a.approved1_by)}</b> — cần 1 người khác duyệt bước 2` : 'Cần 2 người khác nhau duyệt'}</div>` : ''}
+      <div class="row small muted">${when(a.created_at)}${a.status === 'pending' ? `<span style="flex:1"></span><button class="ok sm" data-a="approve" data-id="${a.id}">✅ ${a.need2 ? (a.approved1_by ? 'Duyệt bước 2' : 'Duyệt bước 1') : 'Áp dụng'}</button><button class="sm" data-a="reject" data-id="${a.id}">Bỏ qua</button>` : ''}</div>
     </div>`).join('') : '<div class="empty">Không có đề xuất nào. Hệ thống sẽ báo Telegram khi có việc cần Sếp duyệt.</div>';
   $('#history').innerHTML = d.history.length ? d.history.map((a) => `<tr><td class="small">${when(a.done_at || a.decided_at || a.created_at)}</td><td>${esc(KIND[a.kind] || a.kind)}${a.auto ? ' 🤖' : ''}</td>
-      <td>${esc(a.campaign_name)}<div class="muted small">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}</td><td>${badge(a.status)}</td><td class="small">${esc(a.result || '')}</td></tr>`).join('')
+      <td>${esc(a.campaign_name)}<div class="muted small why">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}${reviewHtml(a)}</td><td>${badge(a.status)}${a.decided_by ? `<div class="muted small">${esc(a.decided_by)}</div>` : ''}</td><td class="small">${esc(a.result || '')}</td></tr>`).join('')
     : '<tr><td colspan="5" class="empty">Chưa có</td></tr>';
   for (const sel of document.querySelectorAll('select[data-r]')) {
     if (!sel.options.length) sel.innerHTML = Object.entries(d.modes).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
@@ -455,6 +478,9 @@ function renderRules(d) {
     el.value = el.classList.contains('money') ? moneyIn(v) : v;
   }
   $('#autoToday').textContent = `Hôm nay đã tự làm ${d.autoToday || 0}/${d.config.guard.maxPerDay}`;
+  const sc = $('#simCamp'), keep = sc.value;
+  sc.innerHTML = (d.campaigns || []).map((c) => `<option value="${esc(c.campaign_id)}" data-b="${c.budget || 0}">${esc(c.campaign_name)} (${nf.format(c.budget || 0)} ₫/ngày)</option>`).join('') || '<option value="">Chưa có chiến dịch</option>';
+  if (keep) sc.value = keep;
   const inv = d.inventory || {};
   const need7 = !d.viaApi && (d.scriptVersion || 0) < 7;
   document.querySelectorAll('.needs7').forEach((el, i) => {
@@ -466,6 +492,17 @@ function renderRules(d) {
   $('#fraudNow').textContent = f.n ? `Hiện tại: ${nf.format(f.bad)}/${nf.format(f.n)} click quảng cáo nghi ảo (${pct(f.rate)}) trong ${d.config.fraud.days} ngày.` : 'Chưa có dữ liệu click quảng cáo trên web.';
 }
 async function loadRules() { renderRules(await api('/api/rules')); }
+function reviewHtml(a) {
+  const r = a.review; if (!r) return '';
+  const cpa = (v) => (v == null ? '–' : nf.format(Math.round(v)) + ' ₫');
+  const t = { ok: '✓ Sau khi tăng: kết quả giữ ổn', worse: '⚠️ Sau khi tăng: kết quả xấu đi', unknown: 'Chưa đủ dữ liệu để đánh giá' }[r.verdict] || r.verdict;
+  return `<div class="small" style="margin-top:4px">${t} — CPA ${cpa(r.before?.cpa)} → ${cpa(r.after?.cpa)}</div>`;
+}
+$('#simGo').onclick = (e) => busy(e.target, async () => {
+  const q = new URLSearchParams({ kind: $('#simKind').value, campaign_id: $('#simCamp').value, amount: String(parseMoney($('#simAmount').value)) });
+  const r = await api('/api/rules/simulate?' + q);
+  $('#rsOut').innerHTML = `<b>${esc(r.campaign)}</b>: ${esc(r.impact?.text || 'Chưa đủ số liệu.')}${r.big ? `<div style="color:var(--amber)">🔐 Đây là thay đổi lớn (${esc(r.big)}) — cần 2 người duyệt.</div>` : ''}`;
+});
 $('#pending').onclick = (e) => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   busy(b, async () => { const r = await api(`/api/rules/${b.dataset.id}/${b.dataset.a}`, {}); toast(r.message); renderRules(r.state); });
