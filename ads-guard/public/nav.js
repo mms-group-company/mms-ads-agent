@@ -46,7 +46,7 @@
   var GROUPS = [
     { k: 'home', t: 'Tổng quan', i: 'home', m: 1, items: [['/', 'Tổng quan', 'home']] },
     { k: 'lead', t: 'Khách liên hệ', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead']] },
-    { k: 'conv', t: 'Chuyển đổi', i: 'funnel', items: [['/conversions', 'Danh sách chuyển đổi', 'list'], ['/convert', 'Tối ưu chuyển đổi', 'funnel']] },
+    { k: 'conv', t: 'Chuyển đổi', i: 'funnel', items: [['/analytics', 'Phân tích chỉ số', 'chart'], ['/conversions', 'Danh sách chuyển đổi', 'list'], ['/convert', 'Tối ưu chuyển đổi', 'funnel']] },
     { k: 'camp', t: 'Chiến dịch', i: 'list', items: [['/campaigns', 'Quản lý chiến dịch', 'list'], ['/setup', 'Dựng chiến dịch', 'wand']] },
     { k: 'opt', t: 'Tối ưu', i: 'target', m: 1, items: [['/coach', 'Trợ lý tuần', 'target'], ['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/growth', 'Cơ hội', 'bulb']] },
     { k: 'prot', t: 'Chống click ảo', i: 'shield', items: [['/protect', 'Chống click ảo', 'shield']] },
@@ -393,6 +393,7 @@
     '/convert': [['sale', 'Sale & gọi khách', 'chia lead'], ['gia-tri', 'Giá trị chuyển đổi', ''], ['pheu', 'Phễu & form', 'bỏ dở form'], ['ban-do', 'Bản đồ click', 'heatmap'], ['trang-dich', 'Trang đích AI', 'landing page'], ['ab', 'A/B & tiêu đề', 'thử nghiệm'], ['nut', 'Nút liên hệ', 'zalo gọi'], ['goi', 'Theo dõi cuộc gọi', ''], ['maps', 'Google Maps', 'chỉ đường hành động tại địa phương bản đồ'], ['remarketing', 'Remarketing', 'tiếp thị lại'], ['doanh-thu', 'Nhập doanh thu', 'đơn chốt']],
     '/growth': [['co-hoi', 'Cơ hội tuần này', ''], ['pheu', 'Phễu & thiết bị', ''], ['seo', 'Quảng cáo × SEO', 'search console'], ['trang-dich', 'Trang đích', ''], ['do-luong', 'Đo lường chuyển đổi', ''], ['hanh-trinh', 'Hành trình khách', 'điểm chạm'], ['da-kenh', 'Đa kênh', 'facebook zalo tiktok'], ['chat-luong', 'Chất lượng lead', '']],
     '/business': [['muc-tieu', 'Mục tiêu tháng', ''], ['loi-nhuan', 'Lợi nhuận thật', ''], ['ngan-sach', 'Chia ngân sách', ''], ['mua-vu', 'Mùa vụ', ''], ['thi-nghiem', 'Thí nghiệm', ''], ['ke-hoach', 'Kế hoạch 90 ngày', '']],
+    '/analytics': [['tong-quan', 'Phân tích chỉ số: tổng quan', 'cpa cpc cpm ctr hiển thị click chuyển đổi'], ['chien-dich', 'Chỉ số theo chiến dịch', ''], ['tu-khoa', 'Chỉ số theo từ khóa', 'keyword'], ['cum-tu', 'Cụm từ tìm kiếm', 'search terms'], ['thiet-bi', 'Chỉ số theo thiết bị', 'di động máy tính'], ['trinh-duyet', 'Trình duyệt & hệ điều hành', 'agent user agent zalo facebook ios android'], ['thoi-gian', 'Chỉ số theo giờ & thứ', 'thời gian lịch quảng cáo'], ['trang-dich', 'Chỉ số theo trang đích', 'landing'], ['khu-vuc', 'Chỉ số theo khu vực', 'tỉnh thành'], ['y-tuong', 'Ý tưởng tối ưu', 'gợi ý']],
     '/kpi': [['bang', 'Bảng chỉ số', ''], ['vi-sao', 'Vì sao tăng / giảm', 'cpa tăng nguyên nhân'], ['cro', 'Nên sửa gì trước', 'tối ưu chuyển đổi cro'], ['chia', 'Theo chiến dịch / thiết bị / kênh', ''], ['muc-tieu', 'Mục tiêu & cảnh báo', ''], ['giai-thich', 'Giải thích chỉ số', '']]
   };
   function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); }

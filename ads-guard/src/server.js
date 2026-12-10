@@ -13,6 +13,7 @@ import { bump, dataQuality } from './dataquality.js';
 import { makeMaps } from './maps.js';
 import { makeCampaignTypes } from './campaigntypes.js';
 import { makePlatform } from './platform.js';
+import { makeAnalytics } from './analytics.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -60,7 +61,7 @@ const file = (f) => {
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html') };
+const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
 const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas', 'platform']);
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
@@ -923,6 +924,17 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && p === '/disable') { op.disable(); return json(res, 200, op.status(base)); }
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      if (req.method === 'GET' && url.pathname === '/analytics') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.analytics()); }
+      if (req.method === 'GET' && (url.pathname === '/api/analytics' || url.pathname === '/api/analytics.csv')) {
+        const R = rangeFromQuery(url.searchParams, { def: 30, maxDays: 400 }), an = makeAnalytics(db);
+        if (url.pathname.endsWith('.csv')) {
+          const dim = String(url.searchParams.get('dim') || 'campaigns').replace(/[^a-z]/g, '').slice(0, 20);
+          res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="phan-tich-${dim}-${R.from}-${R.to}.csv"` });
+          return res.end(an.csv(R, dim));
+        }
+        const cmp = url.searchParams.get('cmp');
+        return json(res, 200, an.report(R, { cmp: cmp === 'none' ? null : cmp === 'year' ? 'year' : 'prev' }));
       }
       if (req.method === 'GET' && url.pathname === '/kpi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.kpi()); }
       if (url.pathname === '/api/kpi.csv' && req.method === 'GET') {

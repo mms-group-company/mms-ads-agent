@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phân tích chỉ số</title>
+<script src="/chart.umd.js"></script>
+<script src="/range.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 19px; font-weight: 650; overflow-wrap: anywhere; } .kpi .s { font-size: 12px; }
+  .kpi .src { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .good { color: var(--green); } .badc { color: var(--red); } .neu { color: var(--muted); }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; } .tabs button { white-space: nowrap; padding: 7px 12px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  th.s { cursor: pointer; user-select: none; } th.s:hover { color: var(--text); } th.on::after { content: ' ▾'; } th.on.asc::after { content: ' ▴'; }
+  td.t { max-width: 320px; min-width: 96px; overflow-wrap: anywhere; } td .sub { font-size: 12px; color: var(--muted); }
+  .chartbox { position: relative; height: 280px; }
+  .idea { display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; margin: 6px 0; font-size: 13px; } .idea .x { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .idea.bad { background: var(--red-bg); } .idea.warn { background: var(--amber-bg); } .idea.info { background: var(--blue-bg); } .idea.ok { background: var(--green-bg); }
+  .idea .ar { flex: none; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; width: 92px; }
+  .heat { display: grid; grid-template-columns: 64px repeat(24, minmax(14px, 1fr)); gap: 2px; font-size: 11px; min-width: 560px; }
+  .heat div { text-align: center; border-radius: 3px; padding: 3px 0; } .heat .h { color: var(--muted); }
+  .bar { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; min-width: 60px; } .bar i { display: block; height: 100%; background: var(--accent); }
+  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+  @media (max-width: 640px) { .idea { flex-wrap: wrap; } .idea .ar { width: auto; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>📊 Phân tích chỉ số</h1>
+  <div class="row"><div id="range"></div><button id="csv" title="Tải bảng đang xem (Excel)">⬇ Excel</button></div>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <section class="card">
+    <div class="tabs" id="tabs">
+      <button data-t="tong-quan" class="active">📈 Theo ngày</button>
+      <button data-t="y-tuong">💡 Ý tưởng tối ưu <span id="ideaN"></span></button>
+      <button data-t="chien-dich">🎯 Chiến dịch</button>
+      <button data-t="tu-khoa">🔑 Từ khóa</button>
+      <button data-t="cum-tu">🔎 Cụm từ tìm kiếm</button>
+      <button data-t="thiet-bi">📱 Thiết bị</button>
+      <button data-t="trinh-duyet">🌐 Trình duyệt &amp; HĐH</button>
+      <button data-t="thoi-gian">🕘 Giờ &amp; thứ</button>
+      <button data-t="trang-dich">📄 Trang đích</button>
+      <button data-t="khu-vuc">📍 Khu vực</button>
+    </div>
+    <div id="body" style="margin-top:12px"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const money = (v) => v == null ? '–' : nf.format(Math.round(v)) + ' ₫';
+const num = (v) => v == null ? '–' : nf.format(Math.round(v * 10) / 10);
+const pc = (v, d = 1) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: d }) + '%';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const B = () => window.BASE || '';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
+async function api(p) {
+  const r = await fetch(B() + p);
+  if (r.status === 401) { location.href = '/login?next=' + B() + '/analytics'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền xem trang này' : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+let D = null, RP = null, TAB = 'tong-quan', chart = null;
+const sortState = {};
+// Cột chuẩn: [khóa, nhãn, định dạng, nguồn (g = Google, w = website)]
+const C = {
+  impressions: ['impressions', 'Hiển thị', num, 'g'], clicks: ['clicks', 'Click', num, 'g'], ctr: ['ctr', 'CTR', (v) => pc(v, 2), 'g'], cpc: ['cpc', 'CPC', money, 'g'],
+  cpm: ['cpm', 'CPM', money, 'g'], cost: ['cost', 'Chi phí', money, 'g'], conv: ['conv', 'Chuyển đổi', num, 'g'], cvr: ['cvr', 'Tỷ lệ CĐ', (v) => pc(v), 'g'], cpa: ['cpa', 'CPA', money, 'g'],
+  sessions: ['sessions', 'Lượt vào web', num, 'w'], webConv: ['webConv', 'CĐ web', num, 'w'], webCvr: ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], leads: ['leads', 'Khách', num, 'w'], cpl: ['cpl', 'Chi phí/khách', money, 'w'],
+};
+const STD = ['impressions', 'clicks', 'ctr', 'cpc', 'cpm', 'cost', 'conv', 'cvr', 'cpa', 'sessions', 'webConv', 'leads', 'cpl'].map((k) => C[k]);
+function table(id, rows, first, cols, { def = 'cost', limit = 200 } = {}) {
+  const st = sortState[id] || (sortState[id] = { k: def, asc: ['date', 'hour', 'label'].includes(def) });
+  const all = [first, ...cols], dir = st.asc ? 1 : -1, ORD = { 'Thứ 2': 1, 'Thứ 3': 2, 'Thứ 4': 3, 'Thứ 5': 4, 'Thứ 6': 5, 'Thứ 7': 6, 'Chủ nhật': 7 };
+  const val = (r) => (st.k === 'label' && ORD[r.label] ? ORD[r.label] : r[st.k]);
+  const list = [...rows].sort((a, b) => { const x = val(a), y = val(b);
+    if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1; // trống luôn xuống cuối
+    if (typeof x === 'string' || typeof y === 'string') return dir * String(x).localeCompare(String(y), 'vi');
+    return dir * (x - y); }).slice(0, limit);
+  const head = all.map((c, i) => `<th class="s${i ? ' num' : ''}${c[0] === st.k ? ' on' + (st.asc ? ' asc' : '') : ''}" data-tb="${id}" data-k="${c[0]}" title="${c[3] === 'g' ? 'Nguồn: Google Ads' : c[3] === 'w' ? 'Nguồn: website (Ads Guard)' : ''}">${c[1]}</th>`).join('');
+  const body = list.length ? list.map((r) => `<tr>${all.map((c, i) => i ? `<td class="num">${c[2](r[c[0]], r)}</td>` : `<td class="t">${c[2](r[c[0]], r)}</td>`).join('')}</tr>`).join('')
+    : `<tr><td colspan="${all.length}" class="empty">Chưa có số liệu trong khoảng này.</td></tr>`;
+  return `<div class="tbl"><table>${'<tr>' + head + '</tr>'}${body}</table></div>${rows.length > limit ? `<p class="hint">Hiện ${limit}/${rows.length} dòng — tải Excel để xem đủ.</p>` : ''}`;
+}
+document.addEventListener('click', (e) => {
+  const th = e.target.closest('th[data-tb]'); if (th) { const s = sortState[th.dataset.tb]; if (s.k === th.dataset.k) s.asc = !s.asc; else { s.k = th.dataset.k; s.asc = th.dataset.k === 'cpa' || th.dataset.k === 'cpc' || th.dataset.k === 'cpl'; } render(); }
+  const b = e.target.closest('#tabs button'); if (b) { TAB = b.dataset.t; history.replaceState(null, '', '#' + TAB); render(); }
+});
+function delta(cur, prev, lowerBetter) {
+  if (cur == null || prev == null || !prev) return '';
+  const d = cur / prev - 1; if (Math.abs(d) < 0.005) return '<span class="neu">= kỳ trước</span>';
+  const good = lowerBetter ? d < 0 : d > 0;
+  return `<span class="${good ? 'good' : 'badc'}">${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}%</span>`;
+}
+function kpis() {
+  const T = D.totals, P = D.prev || {};
+  const K = [['Hiển thị', num(T.impressions), delta(T.impressions, P.impressions), 'Google'], ['Click', num(T.clicks), delta(T.clicks, P.clicks), 'Google'],
+    ['CTR', pc(T.ctr, 2), delta(T.ctr, P.ctr), 'Google'], ['CPC', money(T.cpc), delta(T.cpc, P.cpc, true), 'Google'], ['CPM', money(T.cpm), delta(T.cpm, P.cpm, true), 'Google'],
+    ['Chi phí', money(T.cost), delta(T.cost, P.cost, true), 'Google'], ['Lượt chuyển đổi', num(T.conv), delta(T.conv, P.conv), 'Google'], ['Tỷ lệ chuyển đổi', pc(T.cvr), delta(T.cvr, P.cvr), 'Google'],
+    ['CPA', money(T.cpa), delta(T.cpa, P.cpa, true), 'Google'], ['Chuyển đổi web', num(T.webConv), delta(T.webConv, P.webConv), 'Website'], ['Khách tiềm năng', num(T.leads), delta(T.leads, P.leads), 'Website'],
+    ['Chi phí / khách', money(T.cpl), delta(T.cpl, P.cpl, true), 'Website']];
+  if (T.value) K.push(['ROAS', T.roas == null ? '–' : T.roas.toFixed(2), delta(T.roas, P.roas), 'Google']);
+  if (T.invalidRate != null) K.push(['Click không hợp lệ', pc(T.invalidRate), delta(T.invalidRate, null), 'Google']);
+  $('#kpis').innerHTML = K.map(([l, v, s, src]) => `<div class="kpi"><div class="src">${src}</div><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s || '&nbsp;'}</div></div>`).join('');
+  const bad = D.ideas.filter((x) => x.level === 'bad' || x.level === 'warn').length;
+  $('#ideaN').innerHTML = bad ? `<span class="badge b-red">${bad}</span>` : '';
+}
+const name = (v) => esc(v);
+const VIEW = {
+  'tong-quan': () => `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Theo ngày</h2><select id="metric">${[['cost', 'Chi phí & chuyển đổi'], ['clicks', 'Hiển thị & click'], ['cpa', 'CPA & CPC'], ['ctr', 'CTR & tỷ lệ chuyển đổi']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+      <div class="chartbox"><canvas id="ch"></canvas></div>${table('daily', D.daily, ['date', 'Ngày', (v) => `<span style="white-space:nowrap">${v.slice(8)}/${v.slice(5, 7)}</span>`], STD, { def: 'date' })}`,
+  'y-tuong': () => D.ideas.length ? `<p class="hint">Tự tìm từ số liệu khoảng đang chọn. Làm từ trên xuống: đỏ = mất tiền rõ, vàng = nên xem, xanh dương = cơ hội.</p>` + D.ideas.map((x) => `<div class="idea ${x.level}"><div class="ar">${esc(x.area)}</div><div class="x"><b>${esc(x.title)}</b><div>${esc(x.detail)}</div></div></div>`).join('')
+    : '<p class="empty">Chưa thấy điểm bất thường. Cần thêm số liệu (Google Ads + lượt vào website) để gợi ý.</p>',
+  'chien-dich': () => table('camp', D.campaigns, ['name', 'Chiến dịch', (v, r) => `${name(v)}<div class="sub">${esc(r.channel || '')}</div>`], [...STD, ['roas', 'ROAS', (v) => v == null ? '–' : v.toFixed(2), 'g']]),
+  'tu-khoa': () => `<p class="hint">Hiển thị / click / chi phí / chuyển đổi Google: 30 ngày gần nhất${D.keywordsAsOf ? ' (cập nhật ' + D.keywordsAsOf.split('-').reverse().join('/') + ')' : ' — chưa có (cần đồng bộ Điểm chất lượng ở Ads nâng cao)'}. Lượt vào web, chuyển đổi web, khách: theo khoảng đang chọn, tính theo từ khóa khách đã bấm (gclid).</p>`
+    + table('kw', D.keywords, ['keyword', 'Từ khóa', (v, r) => `${name(v)}<div class="sub">${esc(r.match || '')}${r.campaign ? ' · ' + esc(r.campaign) : ''}</div>`], [['qs', 'Điểm CL', (v) => v ?? '–', 'g'], ...STD]),
+  'cum-tu': () => `<p class="hint">Cụm từ khách thật sự gõ trên Google. Cụm tốn tiền không ra chuyển đổi → thêm phủ định; cụm CPA rẻ → thêm thành từ khóa.</p>`
+    + table('term', D.terms, ['term', 'Cụm từ tìm kiếm', (v, r) => `${name(v)}<div class="sub">${esc(r.campaign || '')}${r.ad_group ? ' · ' + esc(r.ad_group) : ''}</div>`], ['impressions', 'clicks', 'ctr', 'cpc', 'cost', 'conv', 'cvr', 'cpa'].map((k) => C[k])),
+  'thiet-bi': () => table('dev', D.devices, ['label', 'Thiết bị', name], [...STD.filter((c) => c[0] !== 'cpl'), C.webCvr]),
+  'trinh-duyet': () => {
+    const cols = [['sessions', 'Lượt vào web', num, 'w'], ['share', 'Tỷ trọng', (v) => `<div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><div class="bar"><i style="width:${Math.round((v || 0) * 100)}%"></i></div>${pc(v, 0)}</div>`, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['leads', 'Khách', num, 'w'], ['avgSec', 'Thời gian TB (giây)', num, 'w'], ['fraudRate', 'Nghi click ảo', (v) => pc(v, 0), 'w']];
+    return `<p class="hint">Từ thông tin trình duyệt (user agent) của khách vào từ quảng cáo. "Trong app" = mở bằng trình duyệt bên trong Zalo / Facebook / TikTok.</p><h3>Trình duyệt</h3>${table('br', D.agents.browsers, ['name', 'Trình duyệt', name], cols, { def: 'sessions' })}<h3 style="margin-top:14px">Hệ điều hành</h3>${table('os', D.agents.os, ['name', 'Hệ điều hành', name], cols, { def: 'sessions' })}`;
+  },
+  'thoi-gian': () => {
+    const mx = Math.max(1, ...D.grid.conv.flat()), mxS = Math.max(1, ...D.grid.sessions.flat()), order = [1, 2, 3, 4, 5, 6, 0], WDS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const cell = (c, s) => { const a = c ? 0.25 + 0.75 * c / mx : s ? 0.06 + 0.12 * s / mxS : 0; return `<div title="${s} lượt vào · ${c} chuyển đổi" style="background:${c ? `rgba(31,157,85,${a})` : s ? `rgba(47,111,223,${a})` : 'var(--soft)'}">${c || ''}</div>`; };
+    const heat = `<div class="tbl"><div class="heat"><div></div>${Array.from({ length: 24 }, (_, h) => `<div class="h">${h}</div>`).join('')}${order.map((d) => `<div class="h" style="text-align:left">${WDS[d]}</div>${D.grid.conv[d].map((c, h) => cell(c, D.grid.sessions[d][h])).join('')}`).join('')}</div></div>`;
+    return `<h3>Thứ trong tuần</h3><p class="hint">Google Ads: số liệu chính xác theo ngày, cộng dồn theo thứ.</p>${table('wd', D.weekdays, ['label', 'Thứ', name], STD, { def: 'label' })}
+      <h3 style="margin-top:14px">Giờ trong ngày</h3><p class="hint">Theo lượt vào & chuyển đổi trên website. Chi phí theo giờ là <b>ước tính</b> (chia chi phí mỗi ngày theo lượt vào từng giờ) — dùng để chỉnh Lịch quảng cáo.</p>
+      ${table('hr', D.hours, ['hour', 'Giờ', (v) => `${v}h – ${v + 1}h`], [['sessions', 'Lượt vào web', num, 'w'], ['estCost', 'Chi phí (ước tính)', money, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['estCpa', 'CPA (ước tính)', money, 'w'], ['leads', 'Khách', num, 'w']], { def: 'hour', limit: 24 })}
+      <h3 style="margin-top:14px">Bản đồ nhiệt thứ × giờ</h3><p class="hint">Số trong ô = chuyển đổi web; xanh lá đậm = nhiều chuyển đổi, xanh dương nhạt = có lượt vào nhưng chưa chuyển đổi.</p>${heat}`;
+  },
+  'trang-dich': () => `<p class="hint">Trang khách vào đầu tiên khi bấm quảng cáo.</p>` + table('lp', D.landing, ['page', 'Trang đích', name], [['sessions', 'Lượt vào web', num, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['leads', 'Khách', num, 'w'], ['avgSec', 'Thời gian TB (giây)', num, 'w'], ['fraudRate', 'Nghi click ảo', (v) => pc(v, 0), 'w']], { def: 'sessions' }),
+  'khu-vuc': () => `<p class="hint">Theo vị trí người xem (Google Ads, lần đồng bộ gần nhất — không theo khoảng ngày).</p>` + table('geo', D.geo, ['name', 'Khu vực', (v, r) => `${name(v)}<div class="sub">${esc(r.type || '')}</div>`], ['impressions', 'clicks', 'ctr', 'cpc', 'cpm', 'cost', 'conv', 'cvr', 'cpa'].map((k) => C[k])),
+};
+const CSV = { 'tong-quan': 'daily', 'chien-dich': 'campaigns', 'tu-khoa': 'keywords', 'cum-tu': 'terms', 'thiet-bi': 'devices', 'thoi-gian': 'weekdays', 'khu-vuc': 'geo' };
+function drawChart() {
+  if (chart) { chart.destroy(); chart = null; }
+  const el = $('#ch'); if (!el || !window.Chart) return;
+  const m = $('#metric').value, L = D.daily.map((d) => d.date.slice(8) + '/' + d.date.slice(5, 7));
+  const S = { cost: [['cost', 'Chi phí', 'bar', 'y'], ['conv', 'Chuyển đổi Google', 'line', 'y1'], ['webConv', 'Chuyển đổi web', 'line', 'y1']], clicks: [['impressions', 'Hiển thị', 'bar', 'y'], ['clicks', 'Click', 'line', 'y1']],
+    cpa: [['cpa', 'CPA', 'line', 'y'], ['cpc', 'CPC', 'line', 'y1']], ctr: [['ctr', 'CTR', 'line', 'y'], ['cvr', 'Tỷ lệ chuyển đổi', 'line', 'y1']] }[m];
+  const colors = ['#2f6fdf', '#1f9d55', '#e8890c'];
+  chart = new Chart(el, { data: { labels: L, datasets: S.map(([k, l, t, ax], i) => ({ type: t, label: l, data: D.daily.map((d) => d[k] == null ? null : (m === 'ctr' ? d[k] * 100 : d[k])), yAxisID: ax,
+    backgroundColor: t === 'bar' ? 'rgba(47,111,223,.35)' : colors[i], borderColor: colors[i], borderWidth: 2, pointRadius: 2, spanGaps: true, tension: .25 })) },
+    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true, position: 'left' }, y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } } } } });
+}
+function render() {
+  if (!D) return;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === TAB));
+  const keep = $('#metric')?.value;
+  $('#body').innerHTML = (VIEW[TAB] || VIEW['tong-quan'])();
+  if ($('#metric')) { if (keep) $('#metric').value = keep; $('#metric').onchange = drawChart; drawChart(); }
+  $('#csv').disabled = !CSV[TAB];
+}
+async function load() { D = await api('/api/analytics?' + RP.query()); kpis(); render(); }
+$('#csv').onclick = () => { if (CSV[TAB]) location.href = B() + '/api/analytics.csv?dim=' + CSV[TAB] + '&' + RP.query(); };
+if (VIEW[location.hash.slice(1)]) TAB = location.hash.slice(1);
+RP = AGRange.mount($('#range'), { compare: true, onChange: () => load().catch((e) => e.message !== 'login' && toast(e.message)) });
+load().catch((e) => { if (e.message !== 'login') toast(e.message); });
+</script>
+</body>
+</html>

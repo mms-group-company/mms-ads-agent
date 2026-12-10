@@ -442,6 +442,18 @@ Nút **💼 Kinh doanh** trên Dashboard / Tối ưu / Chuyển đổi / Cơ h�
 - **Hành trình theo chiến dịch** (tab Lợi nhuận thật): click → vào web (không tính phiên nghi ảo) → khách tiềm năng → đơn chốt → doanh thu, kèm chi phí/khách, chi phí/đơn, ROAS, lãi gộp − quảng cáo và số ngày chốt trung bình; báo số khách có mã click nhưng chưa gắn được chiến dịch.
 - **Cohort hoàn vốn**: khách tiềm năng mỗi tháng (6 tháng) mang về lãi gộp cộng dồn sau 0, 1, 2… tháng và tháng nào thì hoàn vốn chi phí quảng cáo (+ phí agency) của tháng đó. API: `GET /api/biz/attribution`.
 
+## 3r9. 📊 Phân tích chỉ số (menu Chuyển đổi → Phân tích chỉ số, trang `/analytics`)
+
+Một trang gom mọi chỉ số chuyển đổi, chọn khoảng ngày như Google Ads và so với kỳ trước (▲▼ xanh = tốt, đỏ = xấu). Mỗi số ghi rõ nguồn: **Google Ads** hay **Website** (Ads Guard).
+- **Thẻ chỉ số:** hiển thị, click, CTR, CPC, CPM, chi phí, lượt chuyển đổi, tỷ lệ chuyển đổi, CPA, ROAS, click không hợp lệ (Google); chuyển đổi web sạch, khách tiềm năng, chi phí / khách (website).
+- **Theo ngày:** biểu đồ (chi phí & chuyển đổi / hiển thị & click / CPA & CPC / CTR & tỷ lệ chuyển đổi) + bảng.
+- **Chiến dịch · Từ khóa · Cụm từ tìm kiếm · Thiết bị · Khu vực:** đủ cột hiển thị, click, CTR, CPC, CPM, chi phí, chuyển đổi, tỷ lệ, CPA, cộng lượt vào web / chuyển đổi web / khách (từ khóa khách đã bấm, qua gclid). Từ khóa có Điểm chất lượng.
+- **Trình duyệt & hệ điều hành (user agent):** Chrome, Safari, Cốc Cốc, trình duyệt trong app Zalo / Facebook / TikTok…, iOS / Android / Windows — lượt vào, chuyển đổi, tỷ lệ, thời gian ở lại, % nghi click ảo.
+- **Giờ & thứ:** thứ trong tuần (Google, chính xác); giờ trong ngày (website, chi phí theo giờ là ước tính bằng cách chia chi phí ngày theo lượt vào); bản đồ nhiệt thứ × giờ.
+- **Trang đích:** lượt vào, chuyển đổi, tỷ lệ, thời gian ở lại, % nghi click ảo.
+- **💡 Ý tưởng tối ưu** tự sinh: CPC / CPA / CPM tăng, CTR giảm, thiết bị tốn tiền không ra chuyển đổi hoặc CPA gấp đôi, khung giờ tốn tiền không chuyển đổi, giờ vàng, thứ có CPA cao, cụm từ cần phủ định, cụm từ nên thêm thành từ khóa, từ khóa tốn ≥ 1 CPA chưa ra chuyển đổi, Điểm chất lượng thấp, trình duyệt nhiều click ảo, nhiều lượt vào trong app, trang đích tỷ lệ thấp, mất đo lường.
+- Tải Excel theo bảng đang xem. API: `GET /api/analytics?from=&to=&cmp=prev|year|none`, `GET /api/analytics.csv?dim=campaigns|keywords|terms|devices|daily|weekdays|geo`.
+
 ## 3s0. 🛰️ Superadmin & Tổng quan hệ thống (trang `/platform`)
 
 **Vai trò Superadmin (quản trị hệ thống):** chỉ Chủ agency cấp được (Tài khoản & nhân viên → thêm nhân viên → chọn Superadmin). Superadmin luôn thấy **mọi dự án** (khách thuê phần mềm, khách agency, website chính, cả dự án thêm sau), làm được mọi việc trong từng dự án; không quản lý nhân viên, sao lưu, phí dịch vụ, bán phần mềm. Chủ agency cũng có trang này.
