@@ -166,7 +166,7 @@ function card(c) {
   const stat = (l, v) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div></div>`;
   return `<section class="card" style="margin-bottom:16px" data-id="${c.id}">
     <div class="client-head">
-      <div><h2>${esc(c.name)} ${c.isRoot ? '<span class="chip">Website chính</span>' : ''} <button class="btn sm" data-act="rename" data-name="${esc(c.name)}" title="Đổi tên">✏️ Đổi tên</button></h2>
+      <div><h2>${esc(c.name)} ${c.isRoot ? '<span class="chip">Website chính</span>' : ''} <button class="btn sm" data-act="rename" data-name="${esc(c.name)}" title="Đổi tên">✏️ Đổi tên</button>${!c.isRoot ? ` <button class="btn sm" data-act="delete" data-name="${esc(c.name)}" title="Xóa dự án / khách hàng" style="color:#c0392b">🗑 Xóa</button>` : ''}</h2>
         ${c.website ? `<a class="small" href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\//, ''))}</a>` : ''}
         <div class="chips">${chips}</div></div>
       <div class="row"><a class="btn primary" href="${esc(c.dashboard)}">Mở dashboard</a><a class="btn" href="${esc(c.dashboard)}settings">Cài đặt</a><a class="btn" href="${esc(c.reportLink)}" target="_blank" rel="noopener">📑 Báo cáo</a><a class="btn" href="${esc(String(c.reportLink).split('?')[0])}/review" target="_blank" rel="noopener" title="Trang trình chiếu 16:9 cho buổi họp tháng">🖥 Họp tháng</a></div>
@@ -217,19 +217,25 @@ $('#list').addEventListener('click', (e) => {
   }
   if (act === 'send') busy(b, async () => { const r = await api(`/api/clients/${id}/send-report`, { period: b.dataset.p }); toast(r.message); });
   if (act === 'rotate' && confirm('Tạo link mới? Link cũ sẽ ngừng hoạt động — khách cần dùng link mới.')) busy(b, async () => { await api(`/api/clients/${id}`, { rotateToken: true }); toast('Đã tạo link mới'); load(); });
+  if (act === 'delete') { askDelete(b, id, b.dataset.name); return; }
   if (act === 'archive' && confirm('Lưu trữ khách hàng này? Dashboard, mã theo dõi và báo cáo sẽ ngừng hoạt động (dữ liệu vẫn giữ, có thể khôi phục; muốn xóa hẳn thì vào mục Đã lưu trữ bên dưới).')) busy(b, async () => { await api(`/api/clients/${id}`, { archived: true }); toast('Đã lưu trữ'); load(); });
 });
 $('#archived').addEventListener('click', (e) => {
   const id = e.target.dataset.restore; if (id) busy(e.target, async () => { await api(`/api/clients/${id}`, { archived: false }); load(); });
   const del = e.target.dataset.del;
-  if (del) {
-    const name = e.target.dataset.name;
-    const typed = prompt(`XÓA VĨNH VIỄN "${name}"?\nToàn bộ số liệu, lead, IP đã chặn, cài đặt của khách này sẽ bị xóa và KHÔNG khôi phục được (hóa đơn đã xuất vẫn giữ).\n\nGõ đúng tên khách hàng để xác nhận:`);
-    if (typed === null) return;
-    if (typed.trim().toLowerCase() !== name.trim().toLowerCase()) { toast('Tên không khớp — chưa xóa'); return; }
-    busy(e.target, async () => { await api(`/api/clients/${del}/delete`, { confirm: typed }); toast('Đã xóa vĩnh viễn'); load(); });
-  }
+  if (del) askDelete(e.target, del, e.target.dataset.name);
 });
+// Xóa dự án / khách hàng: chủ tài khoản xóa vĩnh viễn (gõ đúng tên); người khác chỉ lưu trữ được
+function askDelete(btn, id, name) {
+  if (window.ME?.role !== 'owner') {
+    if (confirm(`Chỉ chủ tài khoản mới xóa vĩnh viễn được.\nLưu trữ "${name}" thay thế? Dashboard, mã theo dõi, báo cáo ngừng hoạt động; dữ liệu vẫn giữ và khôi phục được.`)) busy(btn, async () => { await api(`/api/clients/${id}`, { archived: true }); toast('Đã lưu trữ'); load(); });
+    return;
+  }
+  const typed = prompt(`XÓA VĨNH VIỄN "${name}"?\nToàn bộ số liệu, lead, IP đã chặn, cài đặt của dự án này sẽ bị xóa và KHÔNG khôi phục được (hóa đơn đã xuất vẫn giữ).\nMuốn tạm ngừng mà giữ dữ liệu thì bấm Hủy rồi dùng "Lưu trữ khách hàng".\n\nGõ đúng tên để xác nhận:`);
+  if (typed === null) return;
+  if (typed.trim().toLowerCase() !== String(name).trim().toLowerCase()) { toast('Tên không khớp — chưa xóa'); return; }
+  busy(btn, async () => { await api(`/api/clients/${id}/delete`, { confirm: typed }); toast('Đã xóa vĩnh viễn'); load(); });
+}
 $('#addBtn').onclick = (e) => busy(e.target, async () => {
   const r = await api('/api/clients', { name: $('#newName').value, website: $('#newSite').value });
   location.href = r.onboard || r.settings; // sang các bước nhận khách mới: gắn mã, Ads, Telegram, ngành, phí, người phụ trách…
