@@ -114,6 +114,24 @@ export function saveAdsTracking(db, t) {
   const v = JSON.stringify({ autoTagging: t.autoTagging == null ? null : !!t.autoTagging, ecl: t.ecl == null ? null : !!t.ecl, terms: t.terms == null ? null : !!t.terms, at: Date.now() });
   db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run('_adsTracking', v, Date.now());
 }
+export function saveAdsConvDaily(db, rows) {
+  const st = db.prepare(`INSERT INTO ads_conv_daily VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (date, campaign_id, action_id) DO UPDATE SET
+    conversions = conversions + excluded.conversions, all_conv = all_conv + excluded.all_conv`);
+  const ok = rows.filter((r) => r && r.campaign_id && r.action_id && /^\d{4}-\d{2}-\d{2}$/.test(r.date));
+  db.exec('BEGIN');
+  try {
+    for (const d of new Set(ok.map((r) => r.date))) db.prepare('DELETE FROM ads_conv_daily WHERE date = ?').run(d);
+    for (const r of ok) st.run(r.date, String(r.campaign_id), String(r.campaign_name || '').slice(0, 300), String(r.action_id).split('/').pop(), String(r.action_name || '').slice(0, 300),
+      String(r.category || ''), Number(r.conversions) || 0, Number(r.all_conv) || 0);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return ok.length;
+}
+export function saveLocationLink(db, x) {
+  if (!x || typeof x !== 'object' || x.linked == null) return;
+  db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
+    .run('_adsLocation', JSON.stringify({ linked: !!x.linked, sets: Number(x.sets) || 0, at: Date.now() }), Date.now());
+}
 export function saveConvActions(db, rows) {
   const st = db.prepare('INSERT INTO ads_conv_actions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
   db.exec('BEGIN');
@@ -216,6 +234,8 @@ async function doSync(db) {
 
   await step(db, 'ads_device', enabled.ads, async () => `${saveAdsDevice(db, await g.fetchAdsDevice(from, to))} dòng theo thiết bị`);
   await step(db, 'conversion_actions', enabled.ads, async () => `${saveConvActions(db, await g.fetchConversionActions())} hành động chuyển đổi`);
+  await step(db, 'ads_conv_daily', enabled.ads, async () => `${saveAdsConvDaily(db, await g.fetchAdsConvDaily(from, to))} dòng chuyển đổi theo hành động`);
+  await step(db, 'location_link', enabled.ads, async () => { const x = await g.fetchLocationLink(); saveLocationLink(db, x); return x ? (x.linked ? 'Đã liên kết Google Business Profile' : 'Chưa liên kết Google Business Profile') : 'Không đọc được tiện ích vị trí'; });
   await step(db, 'tracking_settings', enabled.ads, async () => { saveAdsTracking(db, await g.fetchTrackingSettings()); return 'Cài đặt đo lường'; });
 
   await step(db, 'click_view', enabled.ads, async () => {

@@ -252,6 +252,7 @@ export function channelOf(l) {
   if (l.source === 'zalo') return 'Zalo';
   if (l.source === 'other') return 'Nhập tay';
   if (l.gclid) return 'Google Ads';
+  if (/maps\.google\.|google\.[a-z.]+\/maps|com\.google\.android\.apps\.maps|maps\.app\.goo\.gl/i.test(l.referrer || '')) return 'Google Maps';
   if (l.utm_source) return `${l.utm_source}`;
   if (l.referrer) { try { const h = new URL(l.referrer).hostname.replace(/^www\./, ''); if (/google\./.test(h)) return 'Google tự nhiên'; if (/facebook|fb\.|instagram/.test(h)) return 'Facebook'; return h; } catch { /* */ } }
   return 'Truy cập trực tiếp';

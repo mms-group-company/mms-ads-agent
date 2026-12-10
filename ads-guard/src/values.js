@@ -2,7 +2,7 @@
 // → Google tối ưu tìm khách giống người mua thật, không chỉ người điền form. Lead rác / trùng không đẩy.
 const DAY = 86400_000;
 
-export const DEFAULT_VALUES = { mode: 'off', form_ok: 500000, form_suspect: 100000, call: 300000, zalo: 200000, other: 50000, holdHours: 3 };
+export const DEFAULT_VALUES = { mode: 'off', form_ok: 500000, form_suspect: 100000, call: 300000, zalo: 200000, directions: 150000, other: 50000, holdHours: 3 };
 
 export function readValues(settings) {
   let s = {};
@@ -13,7 +13,7 @@ export function readValues(settings) {
 export function validateValues(b, cur) {
   const out = { ...cur };
   if (b.mode !== undefined) out.mode = b.mode === 'quality' ? 'quality' : 'off';
-  for (const k of ['form_ok', 'form_suspect', 'call', 'zalo', 'other']) {
+  for (const k of ['form_ok', 'form_suspect', 'call', 'zalo', 'directions', 'other']) {
     if (b[k] === undefined) continue;
     const n = typeof b[k] === 'number' ? b[k] : Number(String(b[k]).replace(/[^\d]/g, '') || 0);
     if (!Number.isFinite(n) || n < 0 || n > 1e10) throw new Error('Giá trị không hợp lệ');
@@ -39,7 +39,7 @@ export function valueFor(db, conv, cfg) {
     v = l.quality === 'ok' ? cfg.form_ok : cfg.form_suspect;
   } else {
     const n = String(conv.name || '');
-    v = /call/.test(n) ? cfg.call : /zalo|messenger/.test(n) ? cfg.zalo : /form|lead|callback/.test(n) ? cfg.form_suspect : cfg.other;
+    v = /call/.test(n) ? cfg.call : /zalo|messenger/.test(n) ? cfg.zalo : /direction/.test(n) ? cfg.directions : /form|lead|callback/.test(n) ? cfg.form_suspect : cfg.other;
   }
   return v > 0 ? { value: v } : { value: null, reason: 'Giá trị 0 — không đẩy' };
 }
