@@ -86,6 +86,7 @@
     .flabel { width: 90px; } .fnum { width: auto; }
     .fbar { flex-wrap: wrap; }
   }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
@@ -124,6 +125,15 @@
       <div class="tbl"><table><thead><tr><th>#</th><th>Khách</th><th>Giao cho</th><th class="num">Đã chờ</th><th>Nhắc</th></tr></thead><tbody id="waiting"></tbody></table></div>
     </div>
     <div class="card">
+      <h2>Gọi đúng hạn (SLA) <span class="muted small rlabel"></span></h2>
+      <p class="muted small" style="margin-top:-4px">Cam kết gọi khách trong <b id="slaTxt"></b> phút làm việc. Lead đã chốt / rác mà chưa bấm "Đã liên hệ" không tính trễ.</p>
+      <div id="slaKpi" class="row" style="gap:18px"></div>
+      <div class="grid2" style="margin-top:8px">
+        <div><h3>Theo sale</h3><div class="tbl"><table><thead><tr><th>Sale</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Tỉ lệ</th></tr></thead><tbody id="slaReps"></tbody></table></div></div>
+        <div><h3>Đang trễ cam kết</h3><div class="tbl"><table><thead><tr><th>#</th><th>Khách</th><th>Giao cho</th><th class="num">Đã chờ</th></tr></thead><tbody id="slaLate"></tbody></table></div></div>
+      </div>
+    </div>
+    <div class="card">
       <h2>Bảng xếp hạng sale <span class="muted small rlabel"></span></h2>
       <div class="tbl"><table><thead><tr><th>Sale</th><th class="num">Lead</th><th class="num">Đã gọi</th><th class="num">Gọi nhanh</th><th class="num">Thời gian gọi (giữa)</th><th class="num">Chốt</th><th class="num">Doanh thu</th><th class="num">Tỷ lệ chốt</th></tr></thead><tbody id="board"></tbody></table></div>
       <p class="muted small" id="boardNote"></p>
@@ -135,13 +145,21 @@
           <h3>Danh sách sale (chia lead lần lượt)</h3>
           <div id="reps"></div>
           <div class="row" style="margin-top:8px"><button id="addRep">+ Thêm sale</button>
-            <label class="row">Chia lead <select id="sAssign"><option value="round">Lần lượt cho từng sale</option><option value="off">Không chia</option></select></label></div>
-          <p class="muted small">Nhập tên Telegram (dạng @ten) để hệ thống gọi tên sale trong nhóm khi có lead / nhắc gọi.</p>
+            <label class="row">Chia lead <select id="sAssign"><option value="round">Lần lượt cho từng sale</option><option value="load">Cho sale đang ít lead mở nhất</option><option value="off">Không chia</option></select></label></div>
+          <p class="muted small">Nhập tên Telegram (dạng @ten) để hệ thống gọi tên sale trong nhóm khi có lead / nhắc gọi. "Tối đa": số lead đang mở (mới / đã liên hệ chưa chốt) — đủ thì tạm không chia thêm cho sale đó.</p>
+        </div>
+        <div class="rule">
+          <h3>Quy tắc chia riêng (ưu tiên trước khi chia đều)</h3>
+          <div id="routes"></div>
+          <button id="addRoute" style="margin-top:6px">+ Thêm quy tắc</button>
+          <p class="muted small" style="margin:4px 0 0">Ví dụ: chiến dịch chứa "Hà Nội" → sale Hà Nội; trang chứa "/bao-gia" → sale giỏi chốt. Sale nghỉ hoặc đã đủ giới hạn thì chia đều như bình thường.</p>
+          <label style="margin-top:8px">Quá <input type="number" id="sReassign" min="0" max="1440" style="width:70px"> phút làm việc chưa gọi → <b>chuyển cho sale khác</b> (0 = tắt; mỗi lead chuyển 1 lần)</label>
         </div>
         <div class="rule">
           <h3>Nhắc gọi ngay</h3>
           <label>Nhắc sale sau <input type="number" id="sRemind" min="1" max="240"> phút</label>
           <label>Báo quản lý sau <input type="number" id="sEsc" min="2" max="1440"> phút</label>
+          <label>Cam kết gọi (SLA) trong <input type="number" id="sSla" min="1" max="1440" style="width:70px"> phút</label>
           <label>Quản lý (Telegram) <input id="sManager" placeholder="@quanly" style="width:140px"></label><br>
           <label>Giờ làm việc từ <input type="number" id="sStart" min="0" max="23" style="width:70px"> h đến <input type="number" id="sEnd" min="1" max="24" style="width:70px"> h</label>
           <span id="sDays"></span>
@@ -435,14 +453,26 @@ $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) retu
 
 // ---------- 10–11. Sale ----------
 const DAYN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-function repRow(r = { name: '', tg: '', phone: '', active: true }) {
+function repRow(r = { name: '', tg: '', phone: '', active: true, max: 0 }) {
   const d = document.createElement('div'); d.className = 'row rep'; d.style.margin = '4px 0';
   d.innerHTML = `<input class="rName" placeholder="Tên sale" style="width:180px" value="${esc(r.name)}"><input class="rTg" placeholder="@telegram" style="width:150px" value="${esc(r.tg)}"><input class="rPhone" placeholder="Số Zalo (không bắt buộc)" inputmode="tel" style="width:170px" value="${esc(r.phone || '')}">
+    <label>Tối đa <input class="rMax" type="number" min="0" max="500" style="width:64px" placeholder="∞" value="${r.max || ''}"></label>
     <label><input type="checkbox" class="rOn" ${r.active ? 'checked' : ''}> Đang nhận lead</label><button class="sm rDel">Xóa</button>`;
   d.querySelector('.rDel').onclick = () => d.remove();
   return d;
 }
 $('#addRep').onclick = () => $('#reps').appendChild(repRow());
+let ROUTE_F = {};
+function routeRow(r = { field: 'campaign', contains: '', rep: '' }) {
+  const d = document.createElement('div'); d.className = 'row route'; d.style.margin = '4px 0';
+  const reps = [...document.querySelectorAll('.rep .rName')].map((x) => x.value.trim()).filter(Boolean);
+  if (r.rep && !reps.includes(r.rep)) reps.push(r.rep);
+  d.innerHTML = `<select class="tField">${Object.entries(ROUTE_F).map(([k, v]) => `<option value="${k}" ${k === r.field ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select> chứa
+    <input class="tText" style="width:160px" placeholder="chữ cần có" value="${esc(r.contains)}"> → <select class="tRep">${reps.map((n) => `<option ${n === r.rep ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><button class="sm tDel">Xóa</button>`;
+  d.querySelector('.tDel').onclick = () => d.remove();
+  return d;
+}
+$('#addRoute').onclick = () => $('#routes').appendChild(routeRow());
 function renderSales(d) {
   const c = d.config;
   $('#remindTxt').textContent = c.remindMin; $('#escTxt').textContent = c.escalateMin;
@@ -456,19 +486,28 @@ function renderSales(d) {
     <td class="num">${r.won}</td><td class="num">${money(r.revenue)}</td><td class="num">${pct(r.closeRate, 1)}</td></tr>`).join('') : empty(8, 'Chưa có lead.');
   $('#boardNote').textContent = d.board.total.contacted ? `Cả đội: ${pct(d.board.total.fastRate)} lead được gọi trong ${c.remindMin} phút đầu (chỉ tính giờ làm việc). "Thời gian gọi (giữa)": một nửa số lead được gọi nhanh hơn mức này.` : '';
   $('#reps').innerHTML = ''; (c.reps.length ? c.reps : [undefined]).forEach((r) => $('#reps').appendChild(repRow(r)));
+  ROUTE_F = d.routeFields || {};
+  $('#routes').innerHTML = ''; (c.routes || []).forEach((r) => $('#routes').appendChild(routeRow(r)));
+  $('#sReassign').value = c.reassignMin || 0; $('#sSla').value = c.slaMin;
+  const S = d.sla; $('#slaTxt').textContent = S.slaMin;
+  $('#slaKpi').innerHTML = `<div><div class="muted small">Gọi đúng hạn</div><b style="font-size:22px" class="${S.rate == null ? '' : S.rate >= 0.9 ? 'up' : S.rate < 0.7 ? 'down' : ''}">${pct(S.rate)}</b></div>
+    <div><div class="muted small">Đúng hạn</div><b>${S.met}</b></div><div><div class="muted small">Trễ</div><b>${S.missed}</b></div><div><div class="muted small">Đang trong hạn</div><b>${S.open}</b></div>`;
+  $('#slaReps').innerHTML = S.reps.length ? S.reps.map((r) => `<tr><td>${esc(r.name || '(chưa giao)')}</td><td class="num">${r.met}</td><td class="num">${r.missed}</td><td class="num">${pct(r.rate)}</td></tr>`).join('') : empty(4, 'Chưa có lead.');
+  $('#slaLate').innerHTML = S.breaches.length ? S.breaches.map((l) => `<tr><td>#${l.id}</td><td>${esc(l.name || '')} <b>${esc(l.phone || '')}</b></td><td>${esc(l.assigned_to || '—')}</td><td class="num down">${l.minutes} phút</td></tr>`).join('') : empty(4, 'Không có lead nào đang trễ.');
   $('#sAssign').value = c.assign; $('#sRemind').value = c.remindMin; $('#sEsc').value = c.escalateMin; $('#sManager').value = c.manager;
   $('#sStart').value = c.work.start; $('#sEnd').value = c.work.end;
   $('#sDays').innerHTML = DAYN.map((n, i) => `<label style="margin-right:6px"><input type="checkbox" class="wd" value="${i}" ${c.work.days.includes(i) ? 'checked' : ''}>${n}</label>`).join('');
   $('#fuOn').checked = c.followup.on; $('#fuDays').value = c.followup.days.join(',');
   $('#emOn').checked = c.email.on; $('#emSubject').value = c.email.subject; $('#emBody').value = c.email.body;
   $('#smtpNote').innerHTML = d.smtpOk ? '✅ Đã cài email gửi (SMTP).' : '⚠️ Chưa cài email gửi: vào <a href="/clients">Khách hàng → Thương hiệu & email gửi báo cáo</a>.';
-  const KIND = { followup: '📞 Đã gọi lại', followup_tg: '🔁 Nhắc chăm sóc', email: '✉️ Email cảm ơn', escalate: '🚨 Báo quản lý' };
+  const KIND = { followup: '📞 Đã gọi lại', followup_tg: '🔁 Nhắc chăm sóc', email: '✉️ Email cảm ơn', escalate: '🚨 Báo quản lý', reassign: '🔀 Chuyển sale' };
   $('#fuLog').innerHTML = d.followups.length ? d.followups.map((f) => `<tr><td class="small">${when(f.at)}</td><td>#${f.lead_id} ${esc(f.name || '')}</td><td>${KIND[f.kind] || esc(f.kind)} <span class="muted small">${esc(f.note || '')}</span></td><td>${esc(f.who || f.assigned_to || '')}</td></tr>`).join('') : empty(4, 'Chưa có.');
 }
 loaders.sale = async () => renderSales(await api('/api/cv/sales?' + rq()));
 $('#saveSales').onclick = (e) => busy(e.target, async () => {
-  const reps = [...document.querySelectorAll('.rep')].map((r) => ({ name: r.querySelector('.rName').value, tg: r.querySelector('.rTg').value, phone: r.querySelector('.rPhone').value, active: r.querySelector('.rOn').checked }));
-  renderSales(await api('/api/cv/sales?' + rq(), { reps, assign: $('#sAssign').value, remindMin: Number($('#sRemind').value), escalateMin: Number($('#sEsc').value), manager: $('#sManager').value,
+  const reps = [...document.querySelectorAll('.rep')].map((r) => ({ name: r.querySelector('.rName').value, tg: r.querySelector('.rTg').value, phone: r.querySelector('.rPhone').value, active: r.querySelector('.rOn').checked, max: Number(r.querySelector('.rMax').value) || 0 }));
+  const routes = [...document.querySelectorAll('.route')].map((r) => ({ field: r.querySelector('.tField').value, contains: r.querySelector('.tText').value, rep: r.querySelector('.tRep').value }));
+  renderSales(await api('/api/cv/sales?' + rq(), { reps, routes, reassignMin: Number($('#sReassign').value) || 0, slaMin: Number($('#sSla').value), assign: $('#sAssign').value, remindMin: Number($('#sRemind').value), escalateMin: Number($('#sEsc').value), manager: $('#sManager').value,
     work: { start: Number($('#sStart').value), end: Number($('#sEnd').value), days: [...document.querySelectorAll('.wd:checked')].map((x) => Number(x.value)) },
     followup: { on: $('#fuOn').checked, days: $('#fuDays').value.split(/[,\s]+/).map(Number).filter(Boolean) },
     email: { on: $('#emOn').checked, subject: $('#emSubject').value, body: $('#emBody').value } }));
