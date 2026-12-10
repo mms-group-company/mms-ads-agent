@@ -177,6 +177,8 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
         if (!r) throw new Error('Không tìm thấy khách hàng');
         const b = await readJson(req);
         if (String(b.confirm || '').trim().toLowerCase() !== String(r.name).trim().toLowerCase()) throw new Error('Gõ đúng tên khách hàng để xác nhận xóa');
+        // Xóa thẳng từ thẻ khách hàng: gõ đúng tên đã là xác nhận đủ → tự lưu trữ (đóng CSDL, ngừng dashboard) rồi xóa
+        if (!r.archived) clients.update(id, { archived: true });
         clients.remove(id);
         // Dọn dữ liệu liên quan ở CSDL chung (giữ hóa đơn / đơn thanh toán làm chứng từ)
         for (const sql of ['DELETE FROM tasks WHERE ws_id = ?', 'DELETE FROM billing_plans WHERE client_id = ?', 'DELETE FROM saas_subs WHERE client_id = ?']) { try { rootDb.prepare(sql).run(id); } catch { /* bảng chưa có */ } }

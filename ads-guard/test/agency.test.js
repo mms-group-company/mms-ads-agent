@@ -191,18 +191,23 @@ test('Telegram dùng chung: tin ghi tên khách, nút bấm về đúng khách h
   assert.equal((await get(`/c/${slug}/api/summary`)).status, 200);
 });
 
-test('đổi tên + xóa vĩnh viễn khách hàng (phải lưu trữ trước, gõ đúng tên, chỉ chủ tài khoản)', async () => {
+test('đổi tên + xóa vĩnh viễn khách hàng (gõ đúng tên, chỉ chủ tài khoản; xóa thẳng không cần lưu trữ trước)', async () => {
   const c = await post('/api/clients', { name: 'Dự án Thử Xóa' });
   assert.equal((await post(`/api/clients/${c.id}`, { name: 'Dự án Đổi Tên' })).ok, true);
   let list = (await (await get('/api/clients')).json()).items;
   assert.ok(list.find((x) => x.id === c.id && x.name === 'Dự án Đổi Tên'));
-  assert.match((await post(`/api/clients/${c.id}/delete`, { confirm: 'Dự án Đổi Tên' })).error, /lưu trữ/);
-  await post(`/api/clients/${c.id}`, { archived: true });
   assert.match((await post(`/api/clients/${c.id}/delete`, { confirm: 'sai tên' })).error, /Gõ đúng tên/);
   assert.equal((await post(`/api/clients/${c.id}/delete`, { confirm: 'dự án đổi tên' })).ok, true);
   const j = await (await get('/api/clients')).json();
   assert.ok(!j.items.some((x) => x.id === c.id) && !j.archived.some((x) => x.id === c.id), 'không còn trong danh sách');
   assert.match((await post('/api/clients/0/delete', { confirm: 'x' })).error, /Không tìm thấy|website chính/);
+  // đang chạy (chưa lưu trữ) cũng xóa thẳng được: dashboard ngừng ngay
+  const d = await post('/api/clients', { name: 'Dự án Xóa Thẳng' });
+  const slug = (await (await get('/api/clients')).json()).items.find((x) => x.id === d.id).dashboard.split('/')[2];
+  assert.equal((await get(`/c/${slug}/api/summary`)).status, 200);
+  assert.equal((await post(`/api/clients/${d.id}/delete`, { confirm: 'Dự án Xóa Thẳng' })).ok, true);
+  assert.equal((await get(`/c/${slug}/api/summary`)).status, 404);
+  assert.ok(!(await (await get('/api/clients')).json()).items.some((x) => x.id === d.id));
   // website chính cũng đổi tên được
   const rootId = (await (await get('/api/clients')).json()).items.find((x) => x.isRoot).id;
   assert.equal((await post(`/api/clients/${rootId}`, { name: 'MMS GROUP' })).ok, true);
