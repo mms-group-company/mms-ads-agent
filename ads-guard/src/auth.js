@@ -51,7 +51,9 @@ export function makeAuth(settings, db = null) {
     const a = Buffer.from(pw), b = Buffer.from(config.adminPassword);
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   }
-  function setAccount(user, pw) { settings.set({ _adminUser: user, _adminHash: hashPassword(pw) }); }
+  // Đổi mật khẩu chủ → đăng xuất mọi thiết bị đang đăng nhập bằng tài khoản chủ
+  const ownerVer = () => Number(settings.get('_ownerVer') || 1);
+  function setAccount(user, pw) { settings.set({ _adminUser: user, _adminHash: hashPassword(pw), _ownerVer: String(ownerVer() + 1) }); }
 
   // ----- Nhân viên -----
   const shape = (r) => r && withTf({ id: r.id, username: r.username, name: r.name || r.username, role: ROLES[r.role] ? r.role : 'viewer',
@@ -209,7 +211,7 @@ export function makeAuth(settings, db = null) {
 
   function issue(res, req, u = owner()) {
     const exp = Date.now() + TTL;
-    const data = u.id ? `u${u.id}|${exp}|${u.ver || row(u.id)?.ver || 1}` : `${adminUser()}|${exp}`;
+    const data = u.id ? `u${u.id}|${exp}|${u.ver || row(u.id)?.ver || 1}` : `${adminUser()}|${exp}|o${ownerVer()}`;
     const secure = isHttps(req) ? '; Secure' : '';
     res.setHeader('set-cookie', `${COOKIE}=${encodeURIComponent(`${data}|${sign(data)}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TTL / 1000}${secure}`);
   }
@@ -225,7 +227,9 @@ export function makeAuth(settings, db = null) {
       const sig = parts.pop(), data = parts.join('|');
       const want = sign(data);
       if (sig && sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) {
-        if (parts.length === 2 && Number(parts[1]) > Date.now() && parts[0] === adminUser()) out = owner();
+        // Chủ: cookie mới mang số phiên bản (o2, o3…); cookie cũ (không có) chỉ còn hợp lệ khi chưa từng đăng xuất mọi nơi
+        if (parts.length === 2 && Number(parts[1]) > Date.now() && parts[0] === adminUser() && ownerVer() === 1) out = owner();
+        else if (parts.length === 3 && parts[0] === adminUser() && Number(parts[1]) > Date.now() && parts[2] === `o${ownerVer()}`) out = owner();
         else if (parts.length === 3 && /^u\d+$/.test(parts[0]) && Number(parts[1]) > Date.now()) {
           const r = row(Number(parts[0].slice(1)));
           if (r && r.active && String(r.ver || 1) === parts[2]) out = shape(r);
@@ -235,12 +239,30 @@ export function makeAuth(settings, db = null) {
     memo.set(req, out);
     return out;
   }
+  // Đăng xuất 1 tài khoản ở mọi thiết bị (id 0 = chủ)
+  function revokeUser(id) {
+    if (!id) settings.set({ _ownerVer: String(ownerVer() + 1) });
+    else db.prepare('UPDATE users SET ver = ver + 1 WHERE id = ?').run(id);
+  }
+  // Đăng xuất TẤT CẢ mọi người + đổi khoá ký cookie (nghi lộ khoá / máy tính bị mất). Mã đăng nhập 2 lớp được mã hoá lại bằng khoá mới.
+  function revokeAll() {
+    const old = settings.secret();
+    const own = settings.get('_totp');
+    const users = db ? db.prepare('SELECT id, totp FROM users WHERE totp IS NOT NULL').all() : [];
+    const plain = { own: own ? unseal(own, old) : null, users: users.map((u) => [u.id, unseal(u.totp, old)]) };
+    settings.set({ _sessionSecret: crypto.randomBytes(32).toString('hex'), _ownerVer: String(ownerVer() + 1), _sessionsRevokedAt: String(Date.now()) });
+    const neu = settings.secret();
+    if (plain.own) settings.set({ _totp: seal(plain.own, neu) });
+    for (const [id, st] of plain.users) if (st) db.prepare('UPDATE users SET totp = ?, ver = ver + 1 WHERE id = ?').run(seal(st, neu), id);
+    if (db) db.prepare('UPDATE users SET ver = ver + 1 WHERE totp IS NULL').run();
+  }
   const isAuthed = (req) => !!user(req);
   const isOwner = (req) => user(req)?.role === 'owner';
 
   return { hasAccount, checkPassword, setAccount, issue, clear, isAuthed, isOwner, user, adminUser, login,
     listUsers, createUser, updateUser, deleteUser, grant, changeOwnPassword, getUser: (id) => (id ? shape(row(id)) : owner()),
-    twofaStart, twofaEnable, twofaDisable, twofaCheck, twofaState, twofaOn: (u) => tfOn(u.id), twofaRoles: tfRoles, setTwofaRoles, ticket, fromTicket, setOwnerTg };
+    twofaStart, twofaEnable, twofaDisable, twofaCheck, twofaState, twofaOn: (u) => tfOn(u.id), twofaRoles: tfRoles, setTwofaRoles, ticket, fromTicket, setOwnerTg,
+    revokeUser, revokeAll, revokedAt: () => Number(settings.get('_sessionsRevokedAt') || 0) || null };
 }
 
 export function isHttps(req) {

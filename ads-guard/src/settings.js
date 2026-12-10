@@ -1,6 +1,7 @@
 // Lưu/đọc cài đặt trong SQLite và áp vào config đang chạy.
 import crypto from 'node:crypto';
 import { applySettings, SETTING_KEYS, SHARED_KEYS, rootConfig } from './config.js';
+import { isSecretKey, secretsKey, oldSecretsKeys, seal, unseal, isSealed } from './secrets.js';
 
 // Khóa nội bộ chỉ lưu ở hệ thống gốc (đăng nhập, bot Telegram, địa chỉ web)
 const ROOT_ONLY = ['_adminUser', '_adminHash', '_sessionSecret', '_publicUrl', '_tgSecret', '_tgWebhook', '_tgBotUsername', '_googleScopes', 'backup'];
@@ -9,7 +10,22 @@ const isShared = (k) => SHARED_KEYS.includes(k) || ROOT_ONLY.includes(k) || k.st
 // parent: cài đặt gốc — khi có, đây là cài đặt của 1 khách hàng: dùng chung Google/Telegram với gốc,
 // còn GA4, Search Console, tài khoản Ads, chống click ảo… là riêng.
 export function makeSettings(db, { parent = null, target = parent ? null : rootConfig } = {}) {
-  const own = () => Object.fromEntries(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]));
+  // Mã bí mật được mã hoá trong CSDL (secrets.js); đọc ra là giá trị thật
+  const dbFile = typeof db.location === 'function' ? (db.location() || ':memory:') : rootConfig.dbPath;
+  const KEY = secretsKey(dbFile);
+  const dec = (k, v) => (isSecretKey(k) ? unseal(v, KEY) : v);
+  {
+    // Mã hoá lại: mã bí mật còn lưu dạng chữ thường (bản cũ), hoặc mã hoá bằng khoá cũ (file khoá trước khi đặt SECRETS_KEY)
+    const up = db.prepare('UPDATE settings SET value = ? WHERE key = ?'), olds = oldSecretsKeys(dbFile);
+    for (const r of db.prepare('SELECT key, value FROM settings').all()) {
+      if (!isSecretKey(r.key) || !r.value) continue;
+      if (!isSealed(r.value)) { up.run(seal(r.value, KEY), r.key); continue; }
+      if (olds.length && unseal(r.value, KEY, { quiet: true }) === null) {
+        for (const k of olds) { const v = unseal(r.value, k, { quiet: true }); if (v !== null) { up.run(seal(v, KEY), r.key); break; } }
+      }
+    }
+  }
+  const own = () => Object.fromEntries(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, dec(r.key, r.value)]));
   const listeners = [];
   function getAll() {
     const m = own();
@@ -28,7 +44,7 @@ export function makeSettings(db, { parent = null, target = parent ? null : rootC
       if (key === '_tgChatTitle' || key === '_tgChatInherited') return getAll()[key] ?? null;
       return parent.get(key);
     }
-    return db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
+    return dec(key, db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null);
   }
 
   function set(values) {
@@ -38,7 +54,7 @@ export function makeSettings(db, { parent = null, target = parent ? null : rootC
     for (const [k, v] of Object.entries(values)) {
       if (parent && isShared(k)) { fwd[k] = v; continue; }
       if (v === null) del.run(k);
-      else up.run(k, String(v), Date.now());
+      else up.run(k, isSecretKey(k) ? seal(String(v), KEY) : String(v), Date.now());
     }
     if (Object.keys(fwd).length) parent.set(fwd); // gốc đổi → tự nạp lại cho mọi khách
     reload();

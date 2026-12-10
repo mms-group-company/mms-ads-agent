@@ -4,6 +4,7 @@
  *  Ghi lead thủ công:        adsGuard('lead', { name: 'A', phone: '0912345678', message: '...' })
  *  Không lấy nội dung form: thêm data-ag-nolead vào thẻ <form>.
  *  Tắt tự bắt form/điện thoại/Zalo: thêm data-auto="0" vào thẻ script.
+ *  Đồng ý cookie (khi bật chế độ "Bắt buộc đồng ý"):  adsGuard('consent', true)   — từ chối: adsGuard('consent', false)
  */
 (function () {
   'use strict';
@@ -46,6 +47,22 @@
   // Từ khóa Google Ads gắn vào đuôi link (ag_kw={keyword}) — dùng khi link không có utm_term
   if (!utm.utm_term && params.get('ag_kw') && params.get('ag_kw').indexOf('{') < 0) utm.utm_term = params.get('ag_kw');
   if (Object.keys(utm).length) setCookie('_ag_utm', JSON.stringify(utm), 90);
+
+  // ---- Đồng ý thu thập (consent): chưa đồng ý thì KHÔNG tạo dấu vân tay thiết bị, KHÔNG lấy nội dung / tên ô form ----
+  // CFG.priv.c: (không có) = luôn thu thập như trước · 'gcm' = theo Google Consent Mode v2 của website (ad_storage / analytics_storage)
+  // · 'required' = chỉ khi website gọi adsGuard('consent', true) (hoặc khách đã đồng ý trước đó)
+  var PRIV = CFG.priv || {};
+  function consentOk() {
+    if (PRIV.c === 'required') return lsGet('_ag_consent') === '1';
+    if (PRIV.c === 'gcm') {
+      var dl = window.dataLayer || [], st = {};
+      for (var i = 0; i < dl.length; i++) { var e = dl[i]; if (e && e[0] === 'consent' && e[2] && typeof e[2] === 'object') for (var k in e[2]) st[k] = e[2][k]; }
+      return st.ad_storage !== 'denied' && st.analytics_storage !== 'denied';
+    }
+    return true;
+  }
+  // Danh sách tên ô form được lấy thêm (ngoài tên / SĐT / email / nội dung); không cấu hình = tự lấy tối đa 8 ô như trước
+  function fieldAllowed(name) { return !PRIV.ff || PRIV.ff.indexOf(name) >= 0; }
 
   // ---- Dấu vân tay thiết bị (không lưu thông tin cá nhân) ----
   function fingerprint() {
@@ -106,6 +123,7 @@
   function send(type, extra) {
     var data = { type: type, sid: sid, pid: pid, vid: vid, url: location.href, t: Date.now(), duration_ms: Date.now() - start };
     if (CFG.k) data.k = CFG.k; // khóa nhận sự kiện riêng của khách hàng (máy chủ chèn sẵn)
+    if (!FP && type !== 'pv' && consentOk()) { FP = fingerprint(); data.fingerprint = FP; } // vừa đồng ý → gửi bổ sung
     var lm = loadMs(); if (lm) data.load_ms = lm;
     for (var k in b) data[k] = b[k];
     for (var e in extra || {}) data[e] = extra[e];
@@ -150,7 +168,7 @@
     if (txt != null) setText(r.s, txt);
   });
 
-  var FP = fingerprint();
+  var FP = consentOk() ? fingerprint() : '';
   send('pv', {
     new_session: !!newSession, gclid: gclid, gbraid: gbraid, wbraid: wbraid, utm: utm,
     referrer: document.referrer, fingerprint: FP, webdriver: !!navigator.webdriver,
@@ -236,6 +254,7 @@
     if (!focusAt[k]) focusAt[k] = Date.now();
   }, true);
   function readForm(f) {
+    if (!consentOk()) return null; // chưa đồng ý: vẫn tính chuyển đổi, không lấy nội dung form
     var lead = { extra: {} }, n = 0;
     var els = f.elements || [];
     for (var i = 0; i < els.length; i++) {
@@ -249,7 +268,7 @@
       else if (!lead.email && (type === 'email' || /mail/.test(key)) && v.indexOf('@') > 0) lead.email = v;
       else if (!lead.name && el.tagName !== 'TEXTAREA' && /name|\bten\b|t\u00ean|h\u1ecd|ho.?ten|fullname/.test(key) && !/company|cong.?ty|c\u00f4ng ty|user/.test(key)) lead.name = v;
       else if (!lead.message && (el.tagName === 'TEXTAREA' || /message|noi.?dung|n\u1ed9i dung|ghi.?chu|ghi ch\u00fa|note|yeu.?cau|y\u00eau c\u1ea7u|content|comment|tin.?nhan/.test(key))) lead.message = v;
-      else if (n < 8 && el.name && !/^(_|g-recaptcha|wpcf7|action|utm_|gclid)/.test(el.name)) { lead.extra[el.name.slice(0, 60)] = v.slice(0, 300); n++; }
+      else if (n < 8 && el.name && fieldAllowed(el.name) && !/^(_|g-recaptcha|wpcf7|action|utm_|gclid)/.test(el.name)) { lead.extra[el.name.slice(0, 60)] = v.slice(0, 300); n++; }
     }
     var k = f.id || f.getAttribute('name') || f.action || 'f';
     if (focusAt[k]) lead.fill_ms = Date.now() - focusAt[k];
@@ -288,6 +307,7 @@
   document.addEventListener('focusin', function (e) {
     var el = e.target, f = el && el.form;
     if (!f || f.closest('[data-ag-w]') || /^(submit|button|hidden|reset|image)$/i.test(el.type || '')) return;
+    if (!consentOk()) return; // chưa đồng ý: không ghi tên ô khách đang điền
     var k = formKey(f);
     if (!forms[k]) { forms[k] = { f: f, done: false }; fev.push({ n: 'form_start', f: k }); }
     forms[k].last = fieldKey(el);
@@ -395,7 +415,8 @@
 
   var q = (window.adsGuard && window.adsGuard.q) || [];
   window.adsGuard = function (cmd, a, b2) {
-    if (cmd === 'conversion') conversion(a, b2);
+    if (cmd === 'consent') { lsSet('_ag_consent', a ? '1' : '0'); if (a) send('hb'); }
+    else if (cmd === 'conversion') conversion(a, b2);
     else if (cmd === 'lead') conversion((a && a.conversion) || 'lead', { value: a && a.value, lead: a || {} });
   };
   q.forEach(function (args) { window.adsGuard.apply(null, args); });
