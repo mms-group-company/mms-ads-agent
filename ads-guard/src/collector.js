@@ -31,6 +31,16 @@ export function makeCollector(db, hooks = {}) {
   const setLoad = db.prepare('UPDATE sessions SET load_ms = ? WHERE id = ? AND pageviews <= 1');
   const setScore = db.prepare('UPDATE sessions SET fraud_score = ?, fraud_reasons = ?, finalized = ? WHERE id = ?');
 
+  // Mã click (gclid / gbraid / wbraid) có từng xuất hiện ở 1 phiên mở từ quảng cáo không (cookie t.js giữ 90 ngày,
+  // phiên cũ hơn hạn lưu trữ đã xoá → chấp nhận thêm nếu Google Ads đã nhận 1 chuyển đổi khác của mã này)
+  const seenClick = Object.fromEntries(['gclid', 'gbraid', 'wbraid'].map((c) => [c, db.prepare(
+    `SELECT 1 FROM sessions WHERE ${c} = ? UNION ALL SELECT 1 FROM conversions WHERE ${c} = ? AND uploaded_to_ads = 1 LIMIT 1`)]));
+  function knownClick(col, v, s) {
+    if (!v) return null;
+    if (s && s[col] === v) return v;
+    return seenClick[col].get(v, v) ? v : null;
+  }
+
   function rescore(sid, now = Date.now(), finalize = false) {
     const s = getSession.get(sid);
     if (!s) return;
@@ -74,7 +84,9 @@ export function makeCollector(db, hooks = {}) {
       const flag = db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed')").get(ip);
       const suspicious = (s.fraud_score >= config.fraudThreshold || flag) ? 1 : 0;
       // Mã click: từ cookie của t.js; trình duyệt chặn cookie thì lấy theo phiên (phiên mở từ quảng cáo)
-      let gclid = str(ev.gclid, 200), gbraid = str(ev.gbraid, 200), wbraid = str(ev.wbraid, 200);
+      // Chỉ nhận mã click đã thật sự thấy ở 1 lượt vào từ quảng cáo — chống gửi gclid bịa / gclid của người khác để
+      // đẩy chuyển đổi giả về Google Ads (làm sai Smart Bidding). Mã lạ thì bỏ, dùng mã của phiên hiện tại.
+      let gclid = knownClick('gclid', str(ev.gclid, 200), s), gbraid = knownClick('gbraid', str(ev.gbraid, 200), s), wbraid = knownClick('wbraid', str(ev.wbraid, 200), s);
       if (!gclid && !gbraid && !wbraid) { gclid = s.gclid || null; gbraid = s.gbraid || null; wbraid = s.wbraid || null; }
       const r = db.prepare(`INSERT INTO conversions (session_id, visitor_id, ip, name, value, currency, gclid, gbraid, wbraid, utm_source, utm_campaign, page_url, meta, created_at, suspicious)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
@@ -83,7 +95,7 @@ export function makeCollector(db, hooks = {}) {
         ev.meta ? str(JSON.stringify(ev.meta), 1000) : null, now, suspicious);
       if (hooks.dedupe && sid) { try { hooks.dedupe(sid); } catch (e) { console.error('[dedupe]', e.message); } }
       if (hooks.leads) {
-        try { hooks.leads.fromConversion(Number(r.lastInsertRowid), ev, getSession.get(sid), ip, now); }
+        try { hooks.leads.fromConversion(Number(r.lastInsertRowid), { ...ev, gclid, gbraid, wbraid }, getSession.get(sid), ip, now); }
         catch (e) { console.error('[lead]', e.message); }
       }
     }

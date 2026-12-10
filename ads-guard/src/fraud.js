@@ -22,6 +22,8 @@ function ipToBig(ip) {
   return { v: 6, n: parts.reduce((a, b) => (a << 16n) + BigInt(parseInt(b || '0', 16)), 0n) };
 }
 
+const clickId = (r) => r.gclid || r.gbraid || r.wbraid || null;
+
 export function normalizeIp(ip) {
   if (!ip) return '';
   ip = String(ip).trim();
@@ -111,9 +113,10 @@ export function evaluateIp(db, ip, now = Date.now()) {
   else if (clicks >= 5) add(45, `${clicks} click quảng cáo trong 24h từ cùng IP`);
   else if (clicks >= 3) add(25, `${clicks} click quảng cáo trong 24h từ cùng IP`);
 
-  // Click dồn dập: 2 click quảng cáo cách nhau < 2 phút
+  // Click dồn dập: 2 click quảng cáo (gclid / gbraid / wbraid khác nhau) cách nhau < 2 phút — trước đây chỉ so gclid,
+  // nên click từ iPhone / ứng dụng Google (chỉ có gbraid / wbraid) không bao giờ bị tính
   for (let i = 1; i < adRows.length; i++) {
-    if (adRows[i].started_at - adRows[i - 1].started_at < 120_000 && adRows[i].gclid !== adRows[i - 1].gclid) {
+    if (adRows[i].started_at - adRows[i - 1].started_at < 120_000 && clickId(adRows[i]) !== clickId(adRows[i - 1])) {
       add(15, 'Nhiều click quảng cáo liên tiếp trong vòng 2 phút');
       break;
     }
@@ -141,7 +144,11 @@ export function evaluateIp(db, ip, now = Date.now()) {
   if (adRows.length >= 2 && avgDur < 5000) add(15, `Thời gian ở lại trung bình chỉ ${(avgDur / 1000).toFixed(1)} giây`);
 
   // Có chuyển đổi thật → giảm điểm (khách thật, hoặc NAT chung của nhà mạng)
-  const conv = db.prepare(`SELECT COUNT(*) n FROM conversions WHERE ip = ? AND created_at >= ? AND suspicious = 0`).get(ip, since).n;
+  // Chỉ tính chuyển đổi từ phiên có ở lại thật (≥ 5 giây, không phải trình duyệt tự động): script gửi sự kiện "conv" giả
+  // ngay sau khi click không còn được trừ điểm để né bị chặn
+  const conv = db.prepare(`SELECT COUNT(*) n FROM conversions c LEFT JOIN sessions s ON s.id = c.session_id
+    WHERE c.ip = ? AND c.created_at >= ? AND c.suspicious = 0
+      AND (c.session_id IS NULL OR (s.webdriver = 0 AND s.duration_ms >= 5000))`).get(ip, since).n;
   if (conv > 0) { score -= 40; reasons.push(`-40 Có ${conv} chuyển đổi hợp lệ từ IP này`); }
 
   return {

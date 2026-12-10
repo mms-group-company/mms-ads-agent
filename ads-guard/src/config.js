@@ -13,6 +13,8 @@ export const DEFAULT_ADS_VERSION = 'v26';
 export function baseConfig() { return {
   port: Number(env.PORT || 8080),
   trustProxy: env.TRUST_PROXY === 'true',
+  // Số proxy đứng trước ứng dụng (Railway / Nginx = 1) — dùng để lấy đúng IP khách trong X-Forwarded-For
+  trustProxyHops: Math.max(1, Number(env.TRUST_PROXY_HOPS) || 1),
   dbPath: env.DB_PATH || './data/ads-guard.db',
   adminUser: env.ADMIN_USER || 'admin',
   adminPassword: env.ADMIN_PASSWORD || '',

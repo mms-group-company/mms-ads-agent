@@ -278,6 +278,11 @@ export function openDb(file = config.dbPath) {
     CREATE INDEX IF NOT EXISTS idx_leads_vid ON leads(visitor_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_conv_vid ON conversions(visitor_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_conv_sid ON conversions(session_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_gbraid ON sessions(gbraid) WHERE gbraid IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_sessions_wbraid ON sessions(wbraid) WHERE wbraid IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_conv_gclid ON conversions(gclid) WHERE gclid IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_conv_gbraid ON conversions(gbraid) WHERE gbraid IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_conv_wbraid ON conversions(wbraid) WHERE wbraid IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_calls_session ON calls(session_id, started_at);
     CREATE INDEX IF NOT EXISTS idx_calls_lead ON calls(lead_id, status);
     CREATE INDEX IF NOT EXISTS idx_number_leases_sid ON number_leases(sid);

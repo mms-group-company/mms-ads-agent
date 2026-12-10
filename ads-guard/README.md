@@ -62,6 +62,9 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
 - **Chưa có developer token?** Dùng *Google Ads Script* (Cài đặt → mục 5 → Cách 1): dán mã do hệ thống sinh vào Google Ads → Tập lệnh, chạy hàng giờ.
   Script gửi số liệu chiến dịch về dashboard và tự chặn các IP đã duyệt. (Không đẩy được chuyển đổi offline — cần API.)
 - Chạy sau proxy (Railway, Nginx…) cần `TRUST_PROXY=true` để Redirect URI là `https://`. Có thể ép bằng biến `PUBLIC_URL`.
+- `TRUST_PROXY=true` cũng dùng để lấy **IP thật của khách**: lấy IP do proxy của mình thêm vào **cuối** `X-Forwarded-For`
+  (phần đầu trình duyệt có thể tự ghi giả để né giới hạn hoặc "đổ tội" click ảo cho IP người khác). `CF-Connecting-IP` chỉ được tin
+  khi yêu cầu đến từ dải IP Cloudflare. Có nhiều hơn 1 proxy của mình xếp chồng → đặt `TRUST_PROXY_HOPS` = số proxy.
 
 ## 3a0. Giao diện & menu
 
@@ -567,6 +570,16 @@ click QC rồi thoát < 3s không tương tác (+30) / < 8s (+15), múi giờ ng
 ≥3 / ≥5 / ≥10 click QC (+25 / +45 / +70), click liên tiếp < 2 phút (+15),
 cùng thiết bị click từ ≥3 IP — dấu hiệu đổi IP/4G (+30), thời gian ở lại TB < 5s (+15),
 **có chuyển đổi hợp lệ (−40)**. IP ≥ `FRAUD_THRESHOLD` (mặc định 60) vào danh sách *Chờ duyệt*.
+"Click liên tiếp" tính cả click chỉ có `gbraid` / `wbraid` (iPhone, ứng dụng Google). Mức −40 chỉ áp dụng cho chuyển đổi từ phiên
+ở lại ≥ 5 giây và không phải trình duyệt tự động — script gửi sự kiện chuyển đổi giả ngay sau click không né được việc bị chặn.
+
+**Chống chuyển đổi giả đẩy về Google Ads:** chuyển đổi gửi lên `/collect` kèm `gclid` / `gbraid` / `wbraid` chỉ được giữ mã đó khi mã
+đã từng xuất hiện ở một lượt vào từ quảng cáo (hoặc Google Ads đã nhận một chuyển đổi khác của mã này). Mã bịa / mã của người khác bị bỏ,
+hệ thống dùng mã của phiên hiện tại (nếu có) → không thể "bơm" chuyển đổi giả làm sai Smart Bidding. `/collect` trả `400` khi dữ liệu không phải JSON object.
+
+**Đồng bộ Google Ads ổn định hơn:** mỗi lần gọi Google có giới hạn thời gian chờ (2 phút; lấy token 30 giây) để một kết nối treo không
+chặn mãi các lượt đồng bộ sau. Google báo quá tải (`429` / `RESOURCE_EXHAUSTED`) → chờ rồi thử lại tối đa 2 lần (theo `Retry-After` nếu có).
+Lỗi máy chủ tạm thời (`5xx`) / mất mạng chỉ thử lại với lệnh đọc số liệu; lệnh ghi (đẩy chuyển đổi, chặn IP…) không gửi lại để tránh ghi 2 lần.
 
 Khi Sếp bấm **Duyệt chặn**: IP được thêm vào loại trừ IP của mọi campaign Search/Display/Video đang bật
 (Google giới hạn 500 IP/campaign, hệ thống tự bỏ qua campaign đã đầy). Performance Max không hỗ trợ loại trừ IP cấp campaign.

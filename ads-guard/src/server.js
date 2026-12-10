@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { config, enabled } from './config.js';
 import { openDb } from './db.js';
 import { normalizeIp } from './fraud.js';
+import { pickClientIp } from './clientip.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -106,12 +107,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   const rate = new Map(); // giới hạn 120 sự kiện/phút/IP để chống spam DB
   setInterval(() => rate.clear(), 60_000).unref();
 
+  // IP thật của khách (không tin phần X-Forwarded-For do trình duyệt tự ghi) — xem clientip.js
   function clientIp(req) {
-    if (config.trustProxy) {
-      const h = req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0];
-      if (h) return normalizeIp(h);
-    }
-    return normalizeIp(req.socket.remoteAddress);
+    return pickClientIp(req.headers, req.socket.remoteAddress, { trustProxy: config.trustProxy, hops: config.trustProxyHops });
   }
   const admins = new WeakMap();
   const adminOf = (ws) => {
@@ -372,7 +370,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const ip = clientIp(req);
         const n = (rate.get(ip) || 0) + 1; rate.set(ip, n);
         if (n > 120) return json(res, 429, {});
-        const ev = JSON.parse(await readBody(req));
+        // JSON hỏng / quá lớn / không phải object → 400 (trước đây ném lỗi thành 500 và ghi log rác)
+        let ev;
+        try { ev = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad event' }); }
+        if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return json(res, 400, { error: 'bad event' });
         collector.handle(ev, { ip, userAgent: req.headers['user-agent'] || '' });
         res.writeHead(204); return res.end();
       }
