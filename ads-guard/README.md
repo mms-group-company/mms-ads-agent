@@ -442,6 +442,18 @@ Nút **💼 Kinh doanh** trên Dashboard / Tối ưu / Chuyển đổi / Cơ h�
 - **Hành trình theo chiến dịch** (tab Lợi nhuận thật): click → vào web (không tính phiên nghi ảo) → khách tiềm năng → đơn chốt → doanh thu, kèm chi phí/khách, chi phí/đơn, ROAS, lãi gộp − quảng cáo và số ngày chốt trung bình; báo số khách có mã click nhưng chưa gắn được chiến dịch.
 - **Cohort hoàn vốn**: khách tiềm năng mỗi tháng (6 tháng) mang về lãi gộp cộng dồn sau 0, 1, 2… tháng và tháng nào thì hoàn vốn chi phí quảng cáo (+ phí agency) của tháng đó. API: `GET /api/biz/attribution`.
 
+## 3s0. 🛰️ Superadmin & Tổng quan hệ thống (trang `/platform`)
+
+**Vai trò Superadmin (quản trị hệ thống):** chỉ Chủ agency cấp được (Tài khoản & nhân viên → thêm nhân viên → chọn Superadmin). Superadmin luôn thấy **mọi dự án** (khách thuê phần mềm, khách agency, website chính, cả dự án thêm sau), làm được mọi việc trong từng dự án; không quản lý nhân viên, sao lưu, phí dịch vụ, bán phần mềm. Chủ agency cũng có trang này.
+
+**Trang Tổng quan hệ thống** (menu Agency → Điều hành → Tổng quan hệ thống):
+- Thẻ tổng: số dự án / đang chi tiền, thành viên thuê (trả phí / dùng thử / hết hạn), chi hôm nay + ngân sách/ngày, chi 7 ngày (so tuần trước), chi 30 ngày, khách 30 ngày + chi phí/khách, số dự án cần xử lý gấp, khách chờ gọi.
+- **Theo thành viên:** mỗi khách thuê phần mềm (công ty, người liên hệ, gói, trạng thái + số ngày còn lại), khách agency gom chung; số dự án, chi 7 / 30 ngày, khách, chi phí/khách, số lỗi.
+- **Tất cả dự án:** chi hôm nay / 7 ngày (xu hướng) / 30 ngày, ngân sách/ngày, chuyển đổi Google, khách thật, chi phí/khách, click không hợp lệ; tìm kiếm, lọc theo loại / chỉ dự án cần xử lý / đang chi tiền, sắp xếp; bấm tên để mở dự án tối ưu ngay; tải CSV.
+- **Tín hiệu cần tối ưu** (dự án lỗi nặng lên đầu): chi tiền 7 ngày không ra khách, website không ghi nhận click quảng cáo (mất đo lường), chi phí/khách tăng > 40%, hôm nay chi gấp > 2,2 lần trung bình, chi tiêu tụt > 70% (dừng / hết ngân sách / lỗi thẻ), click không hợp lệ > 12%, > 20% lượt vào nghi click ảo, số liệu Google Ads chưa đồng bộ > 2 ngày, ≥ 3 khách chờ gọi quá 2 giờ, gói thuê hết hạn / sắp hết.
+
+API (chỉ đọc): `GET /api/platform?q=&kind=saas|agency|root&only=issues|spend`, `GET /api/platform.csv`.
+
 ## 3s. 👔 Điều hành (chủ & quản lý)
 
 Trang **👔 Điều hành** (nút trên trang Khách hàng):

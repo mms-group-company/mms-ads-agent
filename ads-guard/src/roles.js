@@ -13,11 +13,14 @@ export const PERMS = {
   'tasks.manage': 'Giao việc cho người khác, xem năng suất nhân viên',
   portal: 'Cổng khách hàng: xem kết quả, phí dịch vụ, duyệt đề xuất lớn, gửi yêu cầu',
   system: 'Hệ thống: đăng nhập Google, API key AI, sao lưu, thương hiệu, nhân viên',
+  'platform.view': 'Tổng quan hệ thống: chi phí & chỉ số mọi dự án của mọi khách thuê phần mềm và khách agency',
 };
-const ALL = Object.keys(PERMS).filter((p) => p !== 'portal');
+const ALL = Object.keys(PERMS).filter((p) => p !== 'portal' && p !== 'platform.view');
 
 export const ROLES = {
-  owner: { label: 'Chủ agency', desc: 'Toàn quyền, gồm quản lý nhân viên và sao lưu.', perms: ALL },
+  owner: { label: 'Chủ agency', desc: 'Toàn quyền, gồm quản lý nhân viên và sao lưu.', perms: [...ALL, 'platform.view'] },
+  superadmin: { label: 'Superadmin (quản trị hệ thống)', desc: 'Thấy MỌI dự án của mọi khách thuê phần mềm và khách agency, có trang Tổng quan hệ thống để theo dõi chi phí, chỉ số và tối ưu kịp thời. Làm được mọi việc trong từng dự án; không quản lý nhân viên, sao lưu, thanh toán. Chỉ Chủ agency cấp được vai trò này.',
+    perms: [...ALL.filter((p) => p !== 'system'), 'platform.view'], allClients: true },
   manager: { label: 'Quản lý', desc: 'Làm mọi việc với các khách hàng được giao, trừ phần hệ thống.', perms: ALL.filter((p) => p !== 'system') },
   ads: { label: 'Nhân viên quảng cáo', desc: 'Xem số liệu, duyệt đề xuất, chặn click ảo, tối ưu chuyển đổi. Không vào Cài đặt, không tải danh sách khách.',
     perms: ['dashboard.view', 'leads.view', 'leads.edit', 'optimize.view', 'ads.edit', 'convert.view', 'convert.edit'] },
@@ -31,7 +34,7 @@ export const ROLES = {
 };
 
 export const can = (u, perm) => !!u && (perm === 'login' || perm === 'public' || ROLES[u.role]?.perms.includes(perm));
-export const canWs = (u, wsId) => !!u && (u.role === 'owner' || u.clients === 'all' || (Array.isArray(u.clients) && u.clients.includes(Number(wsId))));
+export const canWs = (u, wsId) => !!u && (u.role === 'owner' || ROLES[u.role]?.allClients || u.clients === 'all' || (Array.isArray(u.clients) && u.clients.includes(Number(wsId))));
 
 // Đường dẫn trong 1 khách hàng (đã bỏ tiền tố /c/<tên>) → quyền cần có.
 // 'public' = không cần đăng nhập (hoặc tự xác thực bằng khóa riêng); 'login' = chỉ cần đăng nhập.
@@ -96,6 +99,7 @@ export function rootPermFor(method, p) {
   if (p === '/exec' || p.startsWith('/api/exec')) return 'clients.manage';
   if (p === '/mcc' || p.startsWith('/api/mcc')) return 'clients.manage'; // mcc.js kiểm tra thêm: chủ / quản lý toàn bộ khách
   if (p === '/saas' || p.startsWith('/api/saas')) return 'system';
+  if (p === '/platform' || p.startsWith('/api/platform')) return 'platform.view';
   if (p === '/billing' || p.startsWith('/api/billing')) return 'system';
   if (p === '/clients' || p.startsWith('/api/clients') || p === '/status' || p.startsWith('/api/status') || p === '/audits' || p.startsWith('/api/audits')) return 'clients.manage';
   if (p.startsWith('/api/agency') || p.startsWith('/api/backup') || p.startsWith('/api/users') || p === '/api/audit') return 'system';
