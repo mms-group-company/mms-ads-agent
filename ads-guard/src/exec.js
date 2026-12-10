@@ -104,7 +104,8 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
       const firstSpend = ws.db.prepare('SELECT MIN(date) d FROM ads_daily WHERE cost > 0').get().d || null;
       const useLeads = ws.settings?.get?.('leads.use') === '1';
       const goalStatus = !g?.rows?.length ? null : g.rows.some((r) => r.status === 'bad') ? 'bad' : g.rows.some((r) => r.status === 'warn') ? 'warn' : 'ok';
-      return { cur, last, prev, goals: g, goalStatus, forecast: fc ? { spend: fc.spend?.forecast ?? null, leads: fc.cur?.leads ?? null, cpl: fc.cur?.cpl ?? null } : null, lastLead, firstSpend, useLeads };
+      let sla = null; try { const x = ws.sales?.sla(30, now); if (x) sla = { onTime: x.rate, slaMin: x.slaMin, open: x.breaches.length, missed: x.missed, met: x.met }; } catch { /* chưa có */ }
+      return { sla, cur, last, prev, goals: g, goalStatus, forecast: fc ? { spend: fc.spend?.forecast ?? null, leads: fc.cur?.leads ?? null, cpl: fc.cur?.cpl ?? null } : null, lastLead, firstSpend, useLeads };
     });
   }
 
@@ -191,7 +192,7 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
         out.push({ id: row.id, wsId: ws.id, name: row.name, slug: row.slug, dashboard: ws.prefix + '/', token: row.report_token, industry: INDUSTRIES[row.industry] || row.industry || '',
           spend: nb.cur.cost, leads: nb.cur.valid, cpl: nb.cur.cpl, won: nb.cur.won, revenue: nb.cur.revenue, roas: nb.cur.roas,
           forecast: nb.forecast, goalStatus: nb.goalStatus, goalRows: (nb.goals?.rows || []).map((r) => ({ key: r.key, label: r.label, target: r.target, projected: r.projected, status: r.status })),
-          health, fee, debt: debts.reduce((a, d) => a + (d.total || 0), 0), debtLate: Math.max(0, ...debts.map((d) => d.late || 0)), overdueTasks: ctx.overdue.get(ws.id) || 0, risk });
+          health, sla: nb.sla, fee, debt: debts.reduce((a, d) => a + (d.total || 0), 0), debtLate: Math.max(0, ...debts.map((d) => d.late || 0)), overdueTasks: ctx.overdue.get(ws.id) || 0, risk });
         withData(out[out.length - 1], dh, ws);
       } catch (e) {
         // Không đọc được số liệu → KHÔNG được coi là rủi ro thấp: đánh dấu "chưa đánh giá được" để người xem biết phải kiểm tra

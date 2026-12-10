@@ -9,9 +9,12 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 
 export const DEFAULT_SALES = {
-  reps: [],                 // [{ name, tg: '@username', active: true }]
-  assign: 'round',          // round = chia lần lượt | off = không chia
+  reps: [],                 // [{ name, tg: '@username', active: true, max: 0 }] — max: số lead đang chờ xử lý tối đa (0 = không giới hạn)
+  assign: 'round',          // round = chia lần lượt | load = ai ít lead đang mở nhất | off = không chia
+  routes: [],               // [{ field: 'campaign' | 'keyword' | 'page' | 'source', contains: 'chữ', rep: 'Tên sale' }] — ưu tiên trước khi chia đều
   remindMin: 5, escalateMin: 15, manager: '',
+  slaMin: 15,               // cam kết gọi khách trong bao nhiêu phút làm việc
+  reassignMin: 0,           // quá chừng ấy phút chưa gọi → chuyển cho sale khác (0 = tắt)
   work: { start: 8, end: 20, days: [1, 2, 3, 4, 5, 6] }, // giờ làm việc (giờ VN), 0 = Chủ nhật
   followup: { on: true, days: [1, 3, 7] },
   email: {
@@ -24,7 +27,7 @@ export const DEFAULT_SALES = {
 export function readSales(settings) {
   let s = {};
   try { s = JSON.parse(settings.get('sales') || '{}'); } catch { /* dùng mặc định */ }
-  return { ...DEFAULT_SALES, ...s, work: { ...DEFAULT_SALES.work, ...(s.work || {}) }, followup: { ...DEFAULT_SALES.followup, ...(s.followup || {}) },
+  return { ...DEFAULT_SALES, ...s, routes: Array.isArray(s.routes) ? s.routes : [], work: { ...DEFAULT_SALES.work, ...(s.work || {}) }, followup: { ...DEFAULT_SALES.followup, ...(s.followup || {}) },
     email: { ...DEFAULT_SALES.email, ...(s.email || {}) }, reps: Array.isArray(s.reps) ? s.reps : [] };
 }
 
@@ -41,13 +44,25 @@ export function validateSales(b, cur) {
       names.add(name.toLowerCase());
       const phone = str(r.phone, 20).replace(/[^\d+]/g, '');
       if (phone && !/^(0|\+?84)\d{9}$/.test(phone)) throw new Error(`Số Zalo của "${name}" không hợp lệ`);
-      return { name, tg: tg(r.tg), phone, active: r.active !== false };
+      return { name, tg: tg(r.tg), phone, active: r.active !== false, max: r.max ? num(r.max, 0, 500, `Giới hạn lead của "${name}"`) : 0 };
     });
   }
-  if (b.assign !== undefined) out.assign = b.assign === 'off' ? 'off' : 'round';
+  if (b.assign !== undefined) out.assign = ['off', 'load'].includes(b.assign) ? b.assign : 'round';
+  if (b.routes !== undefined) {
+    if (!Array.isArray(b.routes) || b.routes.length > 20) throw new Error('Tối đa 20 quy tắc chia lead');
+    const names = new Set(out.reps.map((r) => r.name));
+    out.routes = b.routes.filter((r) => str(r?.contains, 80)).map((r) => {
+      if (!ROUTE_FIELDS[r.field]) throw new Error('Loại quy tắc chia lead không hợp lệ');
+      if (!names.has(str(r.rep, 60))) throw new Error(`Quy tắc "${str(r.contains, 80)}": chưa có sale tên "${str(r.rep, 60)}" trong danh sách`);
+      return { field: r.field, contains: str(r.contains, 80), rep: str(r.rep, 60) };
+    });
+  }
+  if (b.slaMin !== undefined) out.slaMin = num(b.slaMin, 1, 1440, 'Cam kết gọi (phút)');
+  if (b.reassignMin !== undefined) out.reassignMin = num(b.reassignMin, 0, 1440, 'Phút chuyển sale khác');
   if (b.remindMin !== undefined) out.remindMin = num(b.remindMin, 1, 240, 'Phút nhắc gọi');
   if (b.escalateMin !== undefined) out.escalateMin = num(b.escalateMin, 2, 1440, 'Phút báo quản lý');
   if (out.escalateMin <= out.remindMin) throw new Error('Thời gian báo quản lý phải lâu hơn thời gian nhắc sale');
+  if (out.reassignMin && out.reassignMin <= out.remindMin) throw new Error('Thời gian chuyển sale khác phải lâu hơn thời gian nhắc sale');
   if (b.manager !== undefined) out.manager = tg(b.manager);
   if (b.work) {
     const start = num(b.work.start, 0, 23, 'Giờ bắt đầu'), end = num(b.work.end, 1, 24, 'Giờ kết thúc');
@@ -65,6 +80,8 @@ export function validateSales(b, cur) {
   }
   return out;
 }
+
+export const ROUTE_FIELDS = { campaign: 'Chiến dịch', keyword: 'Từ khóa', page: 'Trang web', source: 'Nguồn (web / call / zalo)' };
 
 // ---- Giờ làm việc (giờ Việt Nam) ----
 const vnParts = (ms) => { const d = new Date(ms + 7 * 3600_000); return { day: d.getUTCDay(), hour: d.getUTCHours(), dayStart: ms - ((ms + 7 * 3600_000) % DAY) }; };
@@ -98,18 +115,60 @@ export function makeSales({ db, settings, send = null, enabledTg = () => false, 
     nhu_cau: (l.message || '').replace(/\s+/g, ' ').slice(0, 80) || (l.keyword ? `"${l.keyword}"` : 'dịch vụ bên em'), ...extra,
   })[k] ?? m);
 
-  // Chia lead mới: sale nào lâu nhất chưa được giao thì nhận
+  // Lead đang mở của từng sale (mới / đã liên hệ chưa chốt, 30 ngày)
+  const openLoad = (now) => new Map(db.prepare(`SELECT assigned_to n, COUNT(*) c FROM leads WHERE assigned_to IS NOT NULL AND status IN ('new','contacted')
+    AND quality != 'spam' AND created_at > ? GROUP BY assigned_to`).all(now - 30 * DAY).map((r) => [r.n, r.c]));
+  // Sale nhận lead: quy tắc riêng (chiến dịch / từ khóa / trang / nguồn) → chia đều (lần lượt hoặc ít việc nhất); bỏ qua sale đã đủ giới hạn
+  function pick(l, now, exclude = null) {
+    const c = cfg();
+    const load = openLoad(now);
+    const reps = c.reps.filter((r) => r.active && r.name !== exclude);
+    if (!reps.length) return null;
+    const free = reps.filter((r) => !r.max || (load.get(r.name) || 0) < r.max);
+    const val = { campaign: [l.campaign_name, l.utm_campaign], keyword: [l.keyword, l.utm_term], page: [l.page_url], source: [l.source, l.form] };
+    for (const rt of c.routes) {
+      const rep = free.find((r) => r.name === rt.rep);
+      if (rep && (val[rt.field] || []).some((v) => v && String(v).toLowerCase().includes(rt.contains.toLowerCase()))) return { rep, why: `quy tắc ${ROUTE_FIELDS[rt.field].toLowerCase()} chứa "${rt.contains}"` };
+    }
+    const pool = free.length ? free : reps; // ai cũng đủ giới hạn → vẫn chia cho người ít việc nhất
+    if (c.assign === 'load' || !free.length) {
+      const rep = pool.map((r, i) => ({ r, i, n: load.get(r.name) || 0 })).sort((a, b) => a.n - b.n || a.i - b.i)[0].r;
+      return { rep, why: free.length ? 'ít lead đang mở nhất' : 'mọi sale đã đủ giới hạn — chọn người ít việc nhất' };
+    }
+    const last = new Map(db.prepare('SELECT assigned_to n, MAX(id) t FROM leads WHERE assigned_to IS NOT NULL GROUP BY assigned_to').all().map((r) => [r.n, r.t]));
+    return { rep: pool.map((r, i) => ({ r, i, t: last.get(r.name) ?? -1 })).sort((a, b) => a.t - b.t || a.i - b.i)[0].r, why: 'chia lần lượt' };
+  }
+  const leadFull = (id) => db.prepare(`SELECT l.*, m.campaign_name, m.keyword FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid WHERE l.id = ?`).get(id);
+
   function assign(id, quality, now = Date.now()) {
     const c = cfg();
-    const reps = c.reps.filter((r) => r.active);
-    if (c.assign === 'off' || !reps.length || quality === 'spam') return null;
-    const l = db.prepare('SELECT assigned_to, source, form FROM leads WHERE id = ?').get(id);
+    if (c.assign === 'off' || quality === 'spam') return null;
+    const l = leadFull(id);
     if (!l || l.assigned_to) return l?.assigned_to || null;
-    const last = new Map(db.prepare('SELECT assigned_to n, MAX(id) t FROM leads WHERE assigned_to IS NOT NULL GROUP BY assigned_to').all().map((r) => [r.n, r.t]));
-    const rep = reps.map((r, i) => ({ r, i, t: last.get(r.name) ?? -1 })).sort((a, b) => a.t - b.t || a.i - b.i)[0].r;
-    db.prepare('UPDATE leads SET assigned_to = ? WHERE id = ?').run(rep.name, id);
-    log(id, 'assign', null, rep.name, now);
-    return rep.name;
+    const p = pick(l, now);
+    if (!p) return null;
+    db.prepare('UPDATE leads SET assigned_to = ? WHERE id = ?').run(p.rep.name, id);
+    log(id, 'assign', null, `${p.rep.name} (${p.why})`, now);
+    return p.rep.name;
+  }
+
+  // Quá hạn chưa gọi → chuyển cho sale khác (mỗi lead 1 lần), chạy cả khi chưa nối Telegram
+  async function reassignLate(now = Date.now()) {
+    const c = cfg();
+    if (!c.reassignMin || c.assign === 'off') return 0;
+    let n = 0;
+    for (const l of waiting()) {
+      if (!l.assigned_to || workMinutes(l.created_at, now, c.work) < c.reassignMin) continue;
+      if (db.prepare("SELECT 1 FROM lead_log WHERE lead_id = ? AND kind = 'reassign'").get(l.id)) continue;
+      const p = pick(leadFull(l.id), now, l.assigned_to);
+      if (!p) continue;
+      db.prepare('UPDATE leads SET assigned_to = ?, remind_level = 0 WHERE id = ?').run(p.rep.name, l.id);
+      log(l.id, 'reassign', null, `${l.assigned_to} → ${p.rep.name} (quá ${c.reassignMin} phút chưa gọi)`, now);
+      n++;
+      if (send && enabledTg()) await send(`🔀 <b>Lead #${l.id} chuyển cho ${who(p.rep.name)}</b> — ${esc(l.assigned_to)} chưa gọi sau ${c.reassignMin} phút\n${leadLine(l)}`,
+        markup([{ text: '📞 Đã liên hệ', callback_data: `${tag}ld|${l.id}|contacted` }]));
+    }
+    return n;
   }
 
   const waiting = () => db.prepare(`SELECT l.*, m.keyword FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid
@@ -121,7 +180,8 @@ export function makeSales({ db, settings, send = null, enabledTg = () => false, 
 
   async function tick(now = Date.now()) {
     const c = cfg();
-    if (!send || !enabledTg()) return { reminded: 0, followups: 0 };
+    const reassigned = await reassignLate(now);
+    if (!send || !enabledTg()) return { reminded: 0, followups: 0, reassigned };
     let reminded = 0, followups = 0;
     // 1) Nhắc gọi lead mới / báo quản lý
     for (const l of waiting()) {
@@ -157,7 +217,7 @@ export function makeSales({ db, settings, send = null, enabledTg = () => false, 
         if (step === 1) await emailLead(l, now).catch((e) => log(l.id, 'email_error', null, e.message, now));
       }
     }
-    return { reminded, followups };
+    return { reminded, followups, reassigned };
   }
 
   const smtp = () => ({ host: settings.get('agency.smtpHost'), port: Number(settings.get('agency.smtpPort')) || 465, user: settings.get('agency.smtpUser'),
@@ -207,18 +267,51 @@ export function makeSales({ db, settings, send = null, enabledTg = () => false, 
     return { reps: out, total: { ...all, fastRate: all.contacted ? fastAll / all.contacted : null } };
   }
 
+  // ---------- SLA: tỉ lệ khách được gọi trong thời gian cam kết (chỉ tính giờ làm việc) ----------
+  function sla(range = 30, now = Date.now()) {
+    const c = cfg(), R = toRange(range, now);
+    const rows = db.prepare(`SELECT id, name, phone, assigned_to, created_at, contacted_at, status FROM leads
+      WHERE created_at BETWEEN ? AND ? AND quality != 'spam' AND (source = 'web' OR form = 'call-tracking')`).all(R.since, R.until);
+    const by = new Map(), days = new Map();
+    const tot = { met: 0, missed: 0, open: 0 };
+    const breaches = [];
+    for (const l of rows) {
+      const k = l.assigned_to || '';
+      if (!by.has(k)) by.set(k, { name: k, met: 0, missed: 0, open: 0 });
+      const r = by.get(k), d = new Date(l.created_at + 7 * 3600_000).toISOString().slice(0, 10);
+      if (!days.has(d)) days.set(d, { date: d, met: 0, missed: 0 });
+      let state;
+      if (l.contacted_at) state = workMinutes(l.created_at, l.contacted_at, c.work) <= c.slaMin ? 'met' : 'missed';
+      else if (l.status !== 'new') state = 'met'; // đã xử lý (chốt / rác…) mà không bấm "đã liên hệ" → không tính trễ
+      else {
+        const m = workMinutes(l.created_at, now, c.work);
+        state = m > c.slaMin ? 'missed' : 'open';
+      }
+      r[state]++; tot[state]++;
+      if (state !== 'open') days.get(d)[state]++;
+    }
+    // Lead đang trễ lúc này (không phụ thuộc khoảng ngày đang xem)
+    for (const l of waiting()) {
+      const m = workMinutes(l.created_at, now, c.work);
+      if (m > c.slaMin) breaches.push({ id: l.id, name: l.name, phone: l.phone, assigned_to: l.assigned_to, minutes: Math.round(m) });
+    }
+    const rate = (x) => (x.met + x.missed ? x.met / (x.met + x.missed) : null);
+    return { slaMin: c.slaMin, rate: rate(tot), ...tot, reps: [...by.values()].map((r) => ({ ...r, rate: rate(r) })).sort((a, b) => (a.rate ?? 2) - (b.rate ?? 2)),
+      days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)).map((x) => ({ ...x, rate: rate(x) })), breaches: breaches.sort((a, b) => b.minutes - a.minutes).slice(0, 50) };
+  }
+
   function status(range = 30, now = Date.now()) {
     const c = cfg(), R = toRange(range, now);
     const smtpOk = !!(settings.get('agency.smtpHost') && settings.get('agency.smtpPass'));
     return {
-      config: c, smtpOk, statuses: STATUSES, board: board(R, now), range: { from: R.from, to: R.to, days: R.days },
+      config: c, smtpOk, statuses: STATUSES, board: board(R, now), sla: sla(R, now), routeFields: ROUTE_FIELDS, range: { from: R.from, to: R.to, days: R.days },
       waiting: waiting().map((l) => ({ id: l.id, name: l.name, phone: l.phone, assigned_to: l.assigned_to, created_at: l.created_at, minutes: Math.round(workMinutes(l.created_at, now, c.work)), remind_level: l.remind_level })),
       followups: db.prepare(`SELECT g.at, g.kind, g.who, g.note, l.id lead_id, l.name, l.assigned_to FROM lead_log g JOIN leads l ON l.id = g.lead_id
-        WHERE g.kind IN ('followup','followup_tg','email','escalate') AND g.at BETWEEN ? AND ? ORDER BY g.at DESC LIMIT 100`).all(R.since, R.until),
+        WHERE g.kind IN ('followup','followup_tg','email','escalate','reassign') AND g.at BETWEEN ? AND ? ORDER BY g.at DESC LIMIT 100`).all(R.since, R.until),
     };
   }
 
   function saveConfig(b, range) { settings.set({ sales: JSON.stringify(validateSales(b, cfg())) }); return status(range); }
 
-  return { config: cfg, assign, tick, followupDone, emailLead, board, status, saveConfig, repTag: (name) => repOf(name)?.tg || '', log };
+  return { config: cfg, assign, sla, reassignLate, tick, followupDone, emailLead, board, status, saveConfig, repTag: (name) => repOf(name)?.tg || '', log };
 }
