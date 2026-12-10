@@ -180,23 +180,30 @@ const MT = { PHRASE: ['Cụm từ', 'Chặn mọi tìm kiếm CHỨA cụm này,
   EXACT: ['Chính xác', 'Chỉ chặn đúng nguyên cụm này (thêm/bớt từ thì vẫn hiện). An toàn nhất.'],
   BROAD: ['Mở rộng', 'Chặn tìm kiếm chứa ĐỦ các từ, bất kỳ thứ tự. VD chặn "giá rẻ" → chặn cả "rẻ giá". Không chặn từ đồng nghĩa.'] };
 const NS = { pushed: ['b-red', '⛔ Đã chặn'], approved: ['b-amber', '⏳ Chờ đẩy'], push_failed: ['b-muted', '⚠ Đẩy lỗi'] };
+const KS = { exists: ['b-green', '🔑 Đã là từ khóa'], done: ['b-green', '➕ Đã thêm từ khóa'], approved: ['b-amber', '⏳ Chờ thêm từ khóa'], pending: ['b-blue', '💡 Đề xuất thêm (chờ duyệt)'], failed: ['b-muted', '⚠ Thêm từ khóa lỗi'] };
+const KMT = { PHRASE: ['Cụm từ', 'Hiện khi khách tìm kiếm mang nghĩa của cụm (có thể thêm từ trước/sau). Cân bằng giữa lượt hiển thị và kiểm soát.'],
+  EXACT: ['Chính xác', 'Chỉ hiện khi khách tìm đúng (hoặc cùng nghĩa) cụm này. Kiểm soát chặt nhất, ít lượt hơn.'],
+  BROAD: ['Mở rộng', 'Hiện cho cả tìm kiếm liên quan. Nhiều lượt nhất — nên dùng cùng chiến lược giá thầu thông minh và danh sách phủ định tốt.'] };
+const kwOpen = (r) => !r.kw || r.kw.status === 'failed';
+const isGold = (r) => r.conv > 0 && kwOpen(r) && !(r.neg && r.neg.status !== 'push_failed');
 let SEL = new Set(), TF = 'all';
 const cleanNeg = (t) => String(t || '').toLowerCase().replace(/[!@%^*()={}~`<>?\\|,;"[\]+]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 10).join(' ').slice(0, 80);
 // Cùng luật khớp với máy chủ: phủ định `text` dạng `mt` có chặn cụm tìm kiếm `term` không
 const negHits = (text, mt, term) => { const t = ` ${term.toLowerCase().replace(/\s+/g, ' ').trim()} `, n = text.trim();
   if (!n) return false; if (mt === 'EXACT') return t.trim() === n; if (mt === 'PHRASE') return t.includes(` ${n} `); const w = new Set(t.trim().split(' ')); return n.split(' ').every((x) => w.has(x)); };
 const termRows = () => D.terms.map((r, i) => ({ ...r, _i: i, negS: r.neg ? NS[r.neg.status]?.[1] || '' : '', _cls: r.neg && r.neg.status !== 'push_failed' ? 'blk' : '' }))
-  .filter((r) => TF === 'all' || (TF === 'waste' ? !r.conv && r.cost > 0 && !r._cls : TF === 'open' ? !r._cls : !!r.neg));
+  .filter((r) => TF === 'all' || (TF === 'waste' ? !r.conv && r.cost > 0 && !r._cls : TF === 'gold' ? isGold(r) : TF === 'open' ? !r._cls : TF === 'kw' ? !!r.kw : !!r.neg));
 function termsView() {
   const N = D.negatives || {}, edit = N.canEdit && D.terms.length;
   const cell = (v, r) => `${edit ? `<input type="checkbox" class="ck" data-i="${r._i}"${SEL.has(r._i) ? ' checked' : ''} aria-label="Chọn">` : ''}${name(v)}`
     + (r.neg ? ` <span class="badge ${NS[r.neg.status]?.[0] || 'b-muted'}" title="${esc(r.neg.status === 'push_failed' ? 'Lỗi: ' + (r.neg.error || '') : 'Phủ định "' + r.neg.text + '" · ' + (MT[r.neg.match_type]?.[0] || r.neg.match_type))}">${NS[r.neg.status]?.[1] || r.neg.status}${r.neg.status !== 'push_failed' ? ' · ' + esc(MT[r.neg.match_type]?.[0] || '') : ''}</span>` : '')
+    + (r.kw ? ` <span class="badge ${KS[r.kw.status]?.[0] || 'b-muted'}" title="${esc(r.kw.status === 'failed' ? 'Lỗi: ' + (r.kw.error || '') : 'Nhóm ' + (r.kw.ad_group || '') + ' · ' + (KMT[r.kw.match_type]?.[0] || r.kw.match_type || ''))}">${KS[r.kw.status]?.[1] || r.kw.status}${r.kw.status !== 'failed' && KMT[r.kw.match_type] ? ' · ' + KMT[r.kw.match_type][0] : ''}</span>` : '')
     + `<div class="sub">${esc(r.campaign || '')}${r.ad_group ? ' · ' + esc(r.ad_group) : ''}</div>`;
-  const act = ['negS', 'Chặn', (v, r) => r.neg && r.neg.status !== 'push_failed' ? '' : `<button class="sm" data-neg1="${r._i}" title="Thêm phủ định vào Google Ads">⛔ Chặn</button>`];
-  const bar = edit ? `<div class="negbar"><button class="sm" id="selWaste">Chọn cụm tốn tiền, 0 chuyển đổi</button><button class="sm" id="selNone">Bỏ chọn</button>
-      <span class="sp"></span><span>Đã chọn <b id="negN">${SEL.size}</b></span><button class="primary sm" id="negBulk"${SEL.size ? '' : ' disabled'}>⛔ Chặn các cụm đã chọn</button></div>` : '';
-  const filt = `<select id="termF" aria-label="Lọc">${[['all', 'Tất cả cụm từ'], ['waste', 'Tốn tiền, 0 chuyển đổi (chưa chặn)'], ['open', 'Chưa chặn'], ['blocked', 'Đã chặn / chờ đẩy']].map(([k, l]) => `<option value="${k}"${TF === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `<p class="hint">Cụm từ khách thật sự gõ trên Google. Cụm tốn tiền không ra chuyển đổi → <b>chặn</b> (thêm từ khóa phủ định: dạng cụm từ / chính xác / mở rộng, đẩy thẳng lên Google Ads); cụm CPA rẻ → thêm thành từ khóa.${N.canEdit ? '' : ' <i>Tài khoản của bạn chỉ xem, không chặn được.</i>'}</p>
+  const act = ['negS', 'Thao tác', (v, r) => `<div class="row" style="justify-content:flex-end;flex-wrap:nowrap;gap:4px">${kwOpen(r) ? `<button class="sm" data-kw1="${r._i}" title="Thêm cụm này thành từ khóa trong nhóm quảng cáo">➕ Thêm</button>` : ''}${r.neg && r.neg.status !== 'push_failed' ? '' : `<button class="sm" data-neg1="${r._i}" title="Thêm phủ định vào Google Ads">⛔ Chặn</button>`}</div>`];
+  const bar = edit ? `<div class="negbar"><button class="sm" id="selWaste">Chọn cụm tốn tiền, 0 chuyển đổi</button><button class="sm" id="selGold">Chọn cụm ra chuyển đổi, chưa là từ khóa</button><button class="sm" id="selNone">Bỏ chọn</button>
+      <span class="sp"></span><span>Đã chọn <b id="negN">${SEL.size}</b></span><button class="ok sm" id="kwBulk"${SEL.size ? '' : ' disabled'}>➕ Thêm thành từ khóa</button><button class="primary sm" id="negBulk"${SEL.size ? '' : ' disabled'}>⛔ Chặn</button></div>` : '';
+  const filt = `<select id="termF" aria-label="Lọc">${[['all', 'Tất cả cụm từ'], ['waste', 'Tốn tiền, 0 chuyển đổi (chưa chặn)'], ['gold', 'Ra chuyển đổi, chưa là từ khóa'], ['open', 'Chưa chặn'], ['blocked', 'Đã chặn / chờ đẩy'], ['kw', 'Đã là / đã thêm từ khóa']].map(([k, l]) => `<option value="${k}"${TF === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<p class="hint">Cụm từ khách thật sự gõ trên Google. Cụm tốn tiền không ra chuyển đổi → <b>⛔ Chặn</b> (thêm từ khóa phủ định); cụm ra chuyển đổi, CPA rẻ → <b>➕ Thêm</b> thành từ khóa vào nhóm quảng cáo. Cả hai đều chọn được dạng khớp cụm từ / chính xác / mở rộng và đẩy thẳng lên Google Ads.${N.canEdit ? '' : ' <i>Tài khoản của bạn chỉ xem, không chặn được.</i>'}</p>
     <div class="row" style="margin-bottom:8px">${filt}</div>${bar}`
     + table('term', termRows(), ['term', 'Cụm từ tìm kiếm', cell], [...['impressions', 'clicks', 'ctr', 'cpc', 'cost', 'conv', 'cvr', 'cpa'].map((k) => C[k]), ...(edit ? [act] : [])]);
 }
@@ -246,13 +253,74 @@ function negDialog(idx) {
   };
   $('#negDlg').showModal();
 }
+function kwDialog(idx) {
+  const rows = idx.map((i) => D.terms[i]).filter(Boolean); if (!rows.length) return;
+  const one = rows.length === 1, groups = D.adGroups || [], via = (D.negatives || {}).kwVia, r0 = rows[0];
+  const f = $('#negForm');
+  // Một cụm: chọn nhóm (mặc định nhóm khách đã tìm ra cụm này); nhiều cụm: mỗi cụm vào nhóm của chính nó
+  const grpOpts = () => { const own = groups.filter((g) => g.campaign_id === r0.campaign_id), rest = groups.filter((g) => g.campaign_id !== r0.campaign_id);
+    const opt = (g) => `<option value="${esc(g.id)}"${g.id === r0.ad_group_id ? ' selected' : ''}>${esc(g.campaign_name)} › ${esc(g.name)}</option>`;
+    const cur = r0.ad_group_id && !groups.some((g) => g.id === r0.ad_group_id) ? `<option value="${esc(r0.ad_group_id)}" selected>${esc(r0.campaign || '')} › ${esc(r0.ad_group || r0.ad_group_id)}</option>` : '';
+    return cur + (own.length ? `<optgroup label="Cùng chiến dịch">${own.map(opt).join('')}</optgroup>` : '') + (rest.length ? `<optgroup label="Chiến dịch khác">${rest.map(opt).join('')}</optgroup>` : ''); };
+  f.innerHTML = `<h3>Thêm ${one ? 'cụm từ' : rows.length + ' cụm từ'} thành từ khóa</h3>
+    ${one ? `<div><label>Từ khóa<input type="text" id="kwText" maxlength="80" value="${esc(cleanNeg(r0.term))}"></label></div>
+      <label><b>Nhóm quảng cáo</b><br><select id="kwGroup" style="width:100%;margin-top:4px">${grpOpts() || '<option value="">Chưa có danh mục nhóm quảng cáo — đồng bộ lại</option>'}</select></label>`
+      : `<div class="note"><ul>${rows.slice(0, 8).map((r) => `<li>${esc(r.term)} <span class="sub">→ ${esc(r.ad_group || 'không rõ nhóm')}</span></li>`).join('')}${rows.length > 8 ? `<li>… và ${rows.length - 8} cụm khác</li>` : ''}</ul><div class="hint" style="margin:4px 0 0">Mỗi cụm thêm vào đúng nhóm quảng cáo đã tìm ra nó.</div></div>`}
+    <div style="display:grid;gap:6px"><b>Dạng khớp</b>${Object.entries(KMT).map(([k, [l, d]]) => `<label class="mt"><input type="radio" name="mt" value="${k}"${k === 'PHRASE' ? ' checked' : ''}><span><b>${l}</b>${k === 'PHRASE' ? ' <span class="badge b-blue">hay dùng</span>' : ''}<small>${d}</small></span></label>`).join('')}</div>
+    <div id="negPrev" class="note"></div>
+    <div class="hint" style="margin:0">${via === 'api' ? 'Thêm ngay lên Google Ads (API), giá thầu theo nhóm quảng cáo.' : via === 'script' ? 'Google Ads Script sẽ thêm trong lần chạy tới (tối đa 1 giờ).' : via === 'old' ? 'Cần dán lại Google Ads Script bản mới nhất (Cài đặt → Google Ads Script) để tự thêm từ khóa — tạm lưu vào hàng chờ.' : 'Chưa kết nối Google Ads — lưu vào hàng chờ, tự thêm khi kết nối.'}</div>
+    <div class="acts"><button type="button" id="negCancel">Hủy</button><button class="ok" id="negOk" value="ok">➕ Thêm &amp; đẩy lên Google Ads</button></div>`;
+  const build = () => {
+    const mt = f.querySelector('input[name=mt]:checked').value;
+    const items = one ? [{ row: r0, query: cleanNeg($('#kwText').value), ad_group_id: $('#kwGroup').value }]
+      : rows.map((r) => ({ row: r, query: cleanNeg(r.term), ad_group_id: r.ad_group_id })).filter((x) => x.ad_group_id && x.query);
+    return { mt, items };
+  };
+  const preview = () => {
+    const { items } = build(), skip = one ? 0 : rows.length - items.length;
+    const blocked = items.filter((x) => x.row.neg && x.row.neg.status !== 'push_failed'), noConv = items.filter((x) => !x.row.conv);
+    const conv = items.reduce((a, x) => a + (x.row.conv || 0), 0), cost = items.reduce((a, x) => a + (x.row.cost || 0), 0);
+    $('#negOk').disabled = !items.length || !items.every((x) => x.query && x.ad_group_id) || items.length > 50;
+    $('#negPrev').className = 'note' + (blocked.length || items.length > 50 ? ' warn' : '');
+    $('#negPrev').innerHTML = !items.length || !items.every((x) => x.query && x.ad_group_id) ? 'Chọn nhóm quảng cáo và nhập từ khóa.'
+      : items.length > 50 ? `Quá nhiều: ${items.length} cụm (tối đa 50 một lần).`
+      : `Thêm <b>${items.length}</b> từ khóa. Khoảng đang xem các cụm này ra <b>${num(conv)}</b> chuyển đổi, tốn <b>${money(cost)}</b>${conv ? `, CPA <b>${money(cost / conv)}</b>` : ''}.`
+        + (skip ? `<br>Bỏ qua ${skip} cụm không rõ nhóm quảng cáo.` : '')
+        + (blocked.length ? `<br>⚠ ${blocked.length} cụm đang bị <b>chặn (phủ định)</b> trong chiến dịch — từ khóa sẽ không hiện cho tới khi gỡ phủ định trong Google Ads.` : '')
+        + (noConv.length ? `<br>${noConv.length} cụm chưa ra chuyển đổi — cân nhắc trước khi thêm.` : '');
+  };
+  f.oninput = preview; f.onchange = preview; preview();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const { mt, items } = build(); if (!items.length || items.length > 50) return;
+    $('#negOk').disabled = true;
+    const res = { ok: 0, wait: 0, fail: [] };
+    for (const [n, x] of items.entries()) {
+      $('#negOk').textContent = `Đang thêm ${n + 1}/${items.length}…`;
+      try {
+        const r = await fetch(B() + '/api/growth/add-keyword', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ query: x.query, ad_group_id: x.ad_group_id, match: mt, rule: 'term', reason: `Cụm từ tìm kiếm "${x.row.term}": ${num(x.row.conv)} chuyển đổi, ${num(x.row.clicks)} click, tốn ${money(x.row.cost)} (Phân tích chỉ số)` }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản không có quyền sửa quảng cáo' : j.error || j.message || 'Lỗi ' + r.status);
+        if (j.status === 'done') res.ok++; else if (j.status === 'failed') res.fail.push(`${x.query}: ${j.message || 'lỗi'}`); else res.wait++;
+      } catch (err) { res.fail.push(`${x.query}: ${err.message}`); if (/quyền/.test(err.message)) break; }
+    }
+    $('#negDlg').close(); SEL = new Set();
+    toast([res.ok && `Đã thêm ${res.ok} từ khóa vào Google Ads`, res.wait && `${res.wait} từ khóa chờ thêm (${via === 'script' ? 'Ads Script lần chạy tới' : 'hàng chờ'})`, res.fail.length && `${res.fail.length} lỗi — ${res.fail[0]}`].filter(Boolean).join('. ') || 'Không có gì thay đổi');
+    await load();
+  };
+  $('#negDlg').showModal();
+}
 document.addEventListener('change', (e) => {
   if (e.target.id === 'termF') { TF = e.target.value; render(); }
-  if (e.target.matches('input.ck')) { const i = +e.target.dataset.i; e.target.checked ? SEL.add(i) : SEL.delete(i); $('#negN').textContent = SEL.size; $('#negBulk').disabled = !SEL.size; }
+  if (e.target.matches('input.ck')) { const i = +e.target.dataset.i; e.target.checked ? SEL.add(i) : SEL.delete(i); $('#negN').textContent = SEL.size; $('#negBulk').disabled = $('#kwBulk').disabled = !SEL.size; }
 });
 document.addEventListener('click', (e) => {
   const one = e.target.closest('[data-neg1]'); if (one) return negDialog([+one.dataset.neg1]);
   if (e.target.id === 'negBulk') return negDialog([...SEL]);
+  const k1 = e.target.closest('[data-kw1]'); if (k1) return kwDialog([+k1.dataset.kw1]);
+  if (e.target.id === 'kwBulk') return kwDialog([...SEL]);
+  if (e.target.id === 'selGold') { D.terms.forEach((t, i) => { if (isGold(t)) SEL.add(i); }); render(); }
   if (e.target.id === 'negCancel') return $('#negDlg').close();
   if (e.target.id === 'selNone') { SEL = new Set(); render(); }
   if (e.target.id === 'selWaste') { D.terms.forEach((t, i) => { if (!t.conv && t.cost > 0 && (!t.neg || t.neg.status === 'push_failed')) SEL.add(i); }); render(); }

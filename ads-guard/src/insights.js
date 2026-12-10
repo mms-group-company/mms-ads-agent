@@ -122,17 +122,27 @@ export function makeInsights({ db, settings, rules = null, telegram = null, scri
   }
   async function addKeyword(b) {
     if (!rules) throw new Error('Chưa sẵn sàng');
-    const q = nq(b.query); if (!q || !b.ad_group_id) throw new Error('Chọn nhóm quảng cáo');
+    // Google không nhận ký tự đặc biệt trong từ khóa; tối đa 10 từ / 80 ký tự
+    const q = nq(String(b.query || '').replace(/[!@%^*()={}~`<>?\\|,;"[\]+]/g, ' ')).split(' ').slice(0, 10).join(' ').slice(0, 80);
+    if (!q || !b.ad_group_id) throw new Error('Chọn nhóm quảng cáo');
     const g = db.prepare('SELECT * FROM ads_ad_groups WHERE ad_group_id = ?').get(String(b.ad_group_id));
     if (!g) throw new Error('Không tìm thấy nhóm quảng cáo — đồng bộ lại danh mục tài khoản');
     const match = ['PHRASE', 'EXACT', 'BROAD'].includes(b.match) ? b.match : 'PHRASE';
     // rule: 'gap' (từ khóa Search Console chưa phủ — mặc định) | 'matchtype' (🔬 thêm bản cụm từ cho từ khóa rộng kém)
-    const rule = b.rule === 'matchtype' ? 'matchtype' : 'gap';
+    // 'term' = thêm từ tab Cụm từ tìm kiếm (Phân tích chỉ số)
+    const rule = b.rule === 'matchtype' ? 'matchtype' : b.rule === 'term' ? 'term' : 'gap';
     const reason = String(b.reason || '').replace(/\s+/g, ' ').trim().slice(0, 300) || `Từ khóa "${q}" có nhiều lượt tìm trên Google (Search Console) nhưng quảng cáo chưa phủ`;
     // bản cụm từ của từ khóa rộng: chống trùng theo cả kiểu khớp (cùng chữ đã thêm bản rộng qua gợi ý Search Console vẫn thêm được bản cụm từ)
-    const dedupe = rule === 'matchtype' ? `mt|${g.ad_group_id}|${q}|${match}` : `gap|${g.ad_group_id}|${q}`;
-    const dup = db.prepare("SELECT status FROM rule_actions WHERE dedupe = ?").get(dedupe);
-    if (dup) return { status: dup.status, message: `Từ khóa "${q}" đã có trong hàng chờ thay đổi của nhóm này` };
+    const dedupe = rule === 'matchtype' ? `mt|${g.ad_group_id}|${q}|${match}` : rule === 'term' ? `term|${g.ad_group_id}|${q}|${match}` : `gap|${g.ad_group_id}|${q}`;
+    const dup = db.prepare("SELECT id, status FROM rule_actions WHERE dedupe = ?").get(dedupe);
+    // Lần trước lỗi / bị từ chối → cho thêm lại
+    if (dup && rule === 'term' && ['failed', 'rejected', 'expired'].includes(dup.status)) db.prepare('DELETE FROM rule_actions WHERE id = ?').run(dup.id);
+    else if (dup) return { status: dup.status, message: `Từ khóa "${q}" đã có trong hàng chờ thay đổi của nhóm này` };
+    // Đề xuất "thêm từ khóa đang ra đơn" cùng chữ đang chờ duyệt → người dùng đã tự thêm, bỏ đề xuất để khỏi thêm trùng
+    if (rule === 'term') for (const a of db.prepare("SELECT id, params FROM rule_actions WHERE kind = 'add_keyword' AND status = 'pending'").all()) {
+      let t = ''; try { t = nq(JSON.parse(a.params || '{}').text); } catch { /* bỏ qua */ }
+      if (t === q) db.prepare("UPDATE rule_actions SET status = 'expired', decided_at = ? WHERE id = ?").run(Date.now(), a.id);
+    }
     // Bấm nút chính là duyệt: vào hàng chờ ở trạng thái 'approved'
     const r = await rules.enqueue({ rule, kind: 'add_keyword', campaign_id: g.campaign_id, campaign_name: `${g.campaign_name} › ${g.ad_group_name}`,
       params: { ad_group_id: g.ad_group_id, text: q, match_type: match }, reason, dedupe });
