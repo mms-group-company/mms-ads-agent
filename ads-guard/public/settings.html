@@ -373,6 +373,10 @@
     <select id="pvDays" style="max-width:220px"><option value="90">3 tháng</option><option value="180">6 tháng</option><option value="395">13 tháng (khuyên dùng)</option><option value="730">2 năm</option><option value="1095">3 năm</option></select>
     <label>Ẩn tên / SĐT / email của lead sau <span class="muted">(vẫn giữ trạng thái, giá trị đơn để báo cáo)</span></label>
     <select id="pvLead" style="max-width:220px"><option value="0">Không ẩn</option><option value="365">1 năm</option><option value="730">2 năm</option><option value="1095">3 năm</option><option value="1825">5 năm</option></select>
+    <label>Đồng ý thu thập (cookie / consent) <span class="muted">— chưa đồng ý: không tạo dấu vân tay thiết bị, không lấy nội dung form (vẫn đếm chuyển đổi)</span></label>
+    <select id="pvConsent" style="max-width:420px"><option value="off">Luôn thu thập (như trước)</option><option value="gcm">Theo Google Consent Mode của website</option><option value="required">Chỉ khi website gọi adsGuard('consent', true)</option></select>
+    <label>Ô form được lấy thêm <span class="muted">(ngoài tên / SĐT / email / nội dung — để trống: tự lấy tối đa 8 ô; gõ <b>-</b>: không lấy ô nào)</span></label>
+    <input id="pvFields" placeholder="vd: dich_vu, chi_nhanh" style="max-width:420px">
     <div class="row"><button class="btn primary" id="pvSave">Lưu</button></div>
     <div class="msg" id="pvMsg"></div>
     <div class="muted" id="pvStat" style="font-size:13px"></div>
@@ -783,13 +787,14 @@ api('/api/zalo').then(renderZalo).catch(() => { $('#sec-zalo').hidden = true; })
 // ---------- Dữ liệu cá nhân ----------
 function renderPrivacy(d) {
   const c = d.config; $('#pvOn').checked = c.on; $('#pvDays').value = String(c.days); $('#pvLead').value = String(c.leadDays);
+  $('#pvConsent').value = c.consent || 'off'; $('#pvFields').value = c.formFields || '';
   if (![...$('#pvDays').options].some((o) => o.value === String(c.days))) $('#pvDays').insertAdjacentHTML('beforeend', `<option value="${c.days}" selected>${c.days} ngày</option>`);
   $('#pvStat').textContent = `Đang lưu ${d.size.sessions.toLocaleString('vi-VN')} lượt truy cập, ${d.size.leads.toLocaleString('vi-VN')} lead${d.oldest ? ` · cũ nhất từ ${new Date(d.oldest).toLocaleDateString('vi-VN')}` : ''}${c.on ? ` · sẽ xoá chi tiết trước ${d.nextCut.split('-').reverse().join('/')}` : ''}`;
   const KIND = { view: '👁 Xem', export: '⬇ Tải', erase: '🗑 Xoá', prune: '🧹 Tự xoá' };
   $('#pvLog').innerHTML = d.log.length ? `<table style="width:100%;border-collapse:collapse">${d.log.map((l) => `<tr><td style="padding:3px 6px;white-space:nowrap">${new Date(l.at).toLocaleString('vi-VN')}</td><td style="padding:3px 6px">${KIND[l.kind] || esc(l.kind)}</td><td style="padding:3px 6px">${esc(l.who)}</td><td style="padding:3px 6px">${esc(l.detail)}</td></tr>`).join('')}</table>` : '<span class="muted">Chưa có</span>';
 }
 $('#pvSave').onclick = (e) => busy(e.target, async () => {
-  try { await api('/api/privacy/config', { on: $('#pvOn').checked, days: Number($('#pvDays').value), leadDays: Number($('#pvLead').value) }); renderPrivacy(await api('/api/privacy')); msg('#pvMsg', 'ok', 'Đã lưu'); } catch (err) { msg('#pvMsg', 'bad', err.message); }
+  try { await api('/api/privacy/config', { on: $('#pvOn').checked, days: Number($('#pvDays').value), leadDays: Number($('#pvLead').value), consent: $('#pvConsent').value, formFields: $('#pvFields').value }); renderPrivacy(await api('/api/privacy')); msg('#pvMsg', 'ok', 'Đã lưu'); } catch (err) { msg('#pvMsg', 'bad', err.message); }
 });
 $('#pvFind').onclick = (e) => busy(e.target, async () => {
   try {

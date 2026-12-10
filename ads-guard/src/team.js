@@ -132,6 +132,13 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
         return json(res, 200, { twofaRoles: auth.setTwofaRoles(roles), users: auth.listUsers() }), true;
       }
       if (p === '/api/users' && req.method === 'POST') return json(res, 200, { user: auth.createUser(await readJson(req)), users: auth.listUsers() }), true;
+      // Đăng xuất mọi người ở mọi thiết bị + đổi khoá ký phiên; người đang bấm được đăng nhập lại ngay
+      if (p === '/api/users/revoke-all' && req.method === 'POST') {
+        auth.revokeAll(); auth.issue(res, req, auth.getUser(u.id));
+        return json(res, 200, { ok: true, message: 'Đã đăng xuất tất cả tài khoản trên mọi thiết bị' }), true;
+      }
+      const rv = /^\/api\/users\/(\d+)\/revoke$/.exec(p);
+      if (rv && req.method === 'POST') { auth.revokeUser(Number(rv[1])); return json(res, 200, { ok: true, users: auth.listUsers() }), true; }
       const m = /^\/api\/users\/(\d+)(\/delete)?$/.exec(p);
       if (m && req.method === 'POST') {
         if (m[2]) auth.deleteUser(Number(m[1])); else auth.updateUser(Number(m[1]), await readJson(req));

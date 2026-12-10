@@ -7,6 +7,7 @@ import { openDb } from './db.js';
 import { normalizeIp, validIpOrCidr } from './fraud.js';
 import { pickClientIp } from './clientip.js';
 import { makeIngestKey } from './ingest.js';
+import { verifyHook, hookSigStatus, setHookSig } from './hooksig.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -30,7 +31,7 @@ import { makeMcc } from './mcc.js';
 import { clickDaysStatus } from './clickdays.js';
 import { sendMail } from './mailer.js';
 import { can } from './roles.js';
-import { publicBaseUrl } from './auth.js';
+import { publicBaseUrl, isHttps } from './auth.js';
 import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues } from './values.js';
 import { rangeFromQuery, compareRange } from './range.js';
@@ -180,8 +181,22 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     return out.replace('<head>', () => '<head>' + script);
   }
 
+  // Header bảo mật cho mọi trả lời. CSP: chỉ chạy mã / gọi API của chính Ads Guard (trang hiện còn dùng mã inline nên cho phép
+  // 'unsafe-inline'), không cho trang khác nhúng trang quản trị (chống clickjacking), khung xem trang khách hàng (bản đồ nhiệt) chỉ https.
+  const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https:",
+    "font-src 'self' data:", "connect-src 'self'", "frame-src https:", "frame-ancestors 'self'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
+  function securityHeaders(req, res) {
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
+    res.setHeader('x-frame-options', 'SAMEORIGIN');
+    res.setHeader('content-security-policy', CSP);
+    res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    if (isHttps(req)) res.setHeader('strict-transport-security', 'max-age=31536000');
+  }
+
   return Object.assign(http.createServer(async (req, res) => {
     const raw = new URL(req.url, 'http://x');
+    securityHeaders(req, res);
     try {
       // ----- Dùng chung: Telegram, báo cáo khách hàng, quản lý agency -----
       if (raw.pathname === '/healthz') return json(res, 200, { ok: true });
@@ -304,7 +319,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/t.js') {
         // Chèn cấu hình (A/B, tiêu đề theo từ khóa, nút liên hệ, số điện thoại) vào mã theo dõi; trình duyệt giữ 5 phút
         const pg = ws.protect.trackerConfig();
-        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), k: ingestOf(ws).current() }).replace(/</g, '\\u003c');
+        const priv = ws.privacy.trackerConfig();
+        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), ...(priv ? { priv } : {}), k: ingestOf(ws).current() }).replace(/</g, '\\u003c');
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
         return res.end(String(TRACKER).replace('/*__AG_CFG__*/null', () => cfg));
       }
@@ -338,11 +354,13 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (hk) {
         const want = Buffer.from(calls.key() || ''), got = Buffer.from(hk[1]);
         if (!want.length || want.length !== got.length || !crypto.timingSafeEqual(want, got)) return json(res, 403, { error: 'Sai khóa' });
-        let body = Object.fromEntries(url.searchParams);
+        let body = Object.fromEntries(url.searchParams), raw = '';
         if (req.method === 'POST') {
-          const raw = await readBody(req, 65_536);
+          raw = await readBody(req, 65_536);
           try { body = { ...body, ...JSON.parse(raw) }; } catch { body = { ...body, ...Object.fromEntries(new URLSearchParams(raw)) }; }
         }
+        const bad = verifyHook(ws.settings, 'calls', req.headers, req.method === 'POST' ? raw : url.search.slice(1));
+        if (bad) return json(res, 401, { error: bad });
         try { return json(res, 200, calls.webhook(body)); } catch (e) { return json(res, 400, { error: e.message }); }
       }
       // Google Sheet (Apps Script) / phần mềm bán hàng gửi doanh thu về (khóa bí mật nằm trong đường dẫn)
@@ -352,6 +370,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         if (!want.length || want.length !== got.length || !crypto.timingSafeEqual(want, got)) return json(res, 403, { error: 'Sai khóa' });
         if (req.method !== 'POST') return json(res, 405, { error: 'Dùng POST' });
         const raw = await readBody(req, 12_000_000);
+        const bad = verifyHook(ws.settings, 'revenue', req.headers, raw);
+        if (bad) return json(res, 401, { error: bad });
         let body; try { body = JSON.parse(raw); } catch { body = Object.fromEntries(new URLSearchParams(raw)); }
         try { return json(res, 200, revenue.webhook(body)); } catch (e) { return json(res, 400, { error: e.message }); }
       }
@@ -914,6 +934,12 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         } catch (e) { return json(res, 400, { error: e.message }); }
       }
       // ----- 78. Dữ liệu cá nhân: thời gian lưu, yêu cầu xoá, nhật ký truy cập -----
+      // Chữ ký webhook doanh thu / tổng đài (tuỳ chọn): xem trạng thái / bật (trả khoá 1 lần) / tắt
+      if (url.pathname === '/api/hook-signing') {
+        if (req.method === 'GET') return json(res, 200, hookSigStatus(ws.settings));
+        try { const b = JSON.parse(await readBody(req) || '{}'); return json(res, 200, { ...setHookSig(ws.settings, String(b.hook || ''), !!b.on), status: hookSigStatus(ws.settings) }); }
+        catch (e) { return json(res, 400, { error: e.message }); }
+      }
       // Nhật ký thay đổi ngân sách / trạng thái chiến dịch (trước + sau, ai, vì sao)
       if (req.method === 'GET' && url.pathname === '/api/ads-changes') return json(res, 200, { items: ws.changeLog.list({ limit: Math.min(500, Number(url.searchParams.get('limit')) || 100), campaignId: url.searchParams.get('campaign') || '' }) });
       // Khóa nhận sự kiện của khách hàng: xem trạng thái / đổi khóa (khóa cũ còn dùng 1 giờ)

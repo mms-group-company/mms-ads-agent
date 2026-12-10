@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.js';
 import { drive as googleDrive } from './google.js';
 import { publicBaseUrl } from './auth.js';
+import { SECRET_KEYS as ALL_SECRETS } from './secrets.js';
 
 const VN = 7 * 3600_000;
 const DAY = 86400_000;
@@ -18,8 +19,7 @@ const vnDay = (t) => new Date(t + VN).toISOString().slice(0, 10);
 const vnTime = (t) => new Date(t + VN).toISOString().slice(11, 16).replace(':', '');
 
 // Mã bí mật: xóa khỏi bản sao lưu
-export const SECRET_KEYS = ['google.clientSecret', 'google.refreshToken', 'ads.developerToken', 'telegram.botToken', 'ai.apiKey',
-  '_adminHash', '_sessionSecret', '_tgSecret', 'agency.smtpPass', 'zalo.secretKey', 'zalo.refreshToken', '_zaloAccess', 'fb.token', 'tiktok.token'];
+export const SECRET_KEYS = [...new Set([...ALL_SECRETS, '_adminHash', '_ingestKey', '_ingestKeyPrev'])];
 // Khi khôi phục: giữ nguyên giá trị đang dùng (đăng nhập, kết nối Google, chính trạng thái sao lưu)
 const KEEP_KEYS = [...SECRET_KEYS, 'google.clientId', 'google.email', '_googleScopes', '_adminUser', '_publicUrl', '_tgWebhook', '_tgBotUsername', 'backup'];
 
@@ -36,7 +36,7 @@ export function snapshot(db) {
     try {
       c.exec('PRAGMA secure_delete = ON');
       if (c.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'").get()) {
-        c.prepare(`DELETE FROM settings WHERE key IN (${SECRET_KEYS.map(() => '?').join(',')})`).run(...SECRET_KEYS);
+        c.prepare(`DELETE FROM settings WHERE key IN (${SECRET_KEYS.map(() => '?').join(',')}) OR key LIKE 'hookSig.%'`).run(...SECRET_KEYS);
       }
       c.exec('PRAGMA journal_mode = DELETE');
     } finally { c.close(); }

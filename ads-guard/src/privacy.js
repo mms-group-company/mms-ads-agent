@@ -17,15 +17,31 @@ export function makePrivacy({ db, settings }) {
     CREATE TABLE IF NOT EXISTS privacy_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, kind TEXT, who TEXT, detail TEXT, n INTEGER);
     CREATE INDEX IF NOT EXISTS idx_privacy_log ON privacy_log(at);`);
 
-  const DEF = { days: 395, leadDays: 0, on: true };
+  const DEF = { days: 395, leadDays: 0, on: true, consent: 'off', formFields: '' };
   function cfg() { try { return { ...DEF, ...JSON.parse(settings.get('privacy') || '{}') }; } catch { return { ...DEF }; } }
   function saveCfg(b) {
     const c = cfg();
     if (b.on !== undefined) c.on = !!b.on;
     if (b.days !== undefined) { const n = Number(b.days); if (!(n >= 90 && n <= 1100)) throw new Error('Thời gian giữ lượt truy cập: 90–1100 ngày'); c.days = Math.round(n); }
     if (b.leadDays !== undefined) { const n = Number(b.leadDays); if (!(n === 0 || (n >= 180 && n <= 3650))) throw new Error('Ẩn thông tin lead: 0 (không ẩn) hoặc 180–3650 ngày'); c.leadDays = Math.round(n); }
+    if (b.consent !== undefined) { if (!['off', 'gcm', 'required'].includes(b.consent)) throw new Error('Chế độ đồng ý không hợp lệ'); c.consent = b.consent; }
+    if (b.formFields !== undefined) {
+      const raw = String(b.formFields || '').trim();
+      const list = raw === '-' ? ['-'] : [...new Set(raw.split(/[\s,;]+/).filter(Boolean))];
+      if (list.length > 30) throw new Error('Tối đa 30 tên ô');
+      const bad = list.find((x) => x !== '-' && !/^[\w\-[\].]{1,60}$/.test(x));
+      if (bad) throw new Error(`Tên ô không hợp lệ: ${bad.slice(0, 60)}`);
+      c.formFields = list.join(', ');
+    }
     settings.set({ privacy: JSON.stringify(c) });
     return cfg();
+  }
+  // Cấu hình gửi cho t.js (chỉ khi khác mặc định)
+  function trackerConfig() {
+    const c = cfg(), o = {};
+    if (c.consent && c.consent !== 'off') o.c = c.consent;
+    if (c.formFields) o.ff = c.formFields === '-' ? [] : c.formFields.split(/,\s*/).filter(Boolean);
+    return Object.keys(o).length ? o : null;
   }
   const log = (kind, who, detail, n = 0) => db.prepare('INSERT INTO privacy_log (at, kind, who, detail, n) VALUES (?,?,?,?,?)').run(Date.now(), kind, String(who || '').slice(0, 80), String(detail || '').slice(0, 300), n);
 
@@ -58,6 +74,7 @@ export function makePrivacy({ db, settings }) {
       out.events += db.prepare('DELETE FROM page_events WHERE at < ?').run(cut).changes;
       out.events += db.prepare('DELETE FROM click_points WHERE at < ?').run(cut).changes;
       out.sessions = db.prepare('DELETE FROM sessions WHERE started_at < ?').run(cut).changes;
+      db.prepare('DELETE FROM number_leases WHERE at < ?').run(cut); // số điện thoại riêng đã cấp cho lượt click (gắn mã click)
       db.prepare('UPDATE conversions SET ip = NULL, visitor_id = NULL WHERE created_at < ? AND ip IS NOT NULL').run(cut);
       db.prepare("UPDATE calls SET caller = substr(caller, 1, 3) || '•••' || substr(caller, -2), recording = NULL WHERE started_at < ? AND caller NOT LIKE '%•••%'").run(cut);
       if (c.leadDays) {
@@ -128,5 +145,5 @@ export function makePrivacy({ db, settings }) {
     const size = { sessions: db.prepare('SELECT COUNT(*) n FROM sessions').get().n, pages: db.prepare('SELECT COUNT(*) n FROM pages').get().n, leads: db.prepare('SELECT COUNT(*) n FROM leads').get().n };
     return { config: c, oldest, size, nextCut: vnDate(now - c.days * DAY), log: db.prepare('SELECT at, kind, who, detail, n FROM privacy_log ORDER BY id DESC LIMIT 100').all() };
   }
-  return { cfg, saveCfg, prune, find, erase, access, status, aggregate };
+  return { cfg, saveCfg, trackerConfig, prune, find, erase, access, status, aggregate };
 }

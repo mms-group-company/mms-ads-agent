@@ -69,6 +69,8 @@ export function makeCollector(db, hooks = {}) {
       s = getSession.get(sid);
     }
 
+    // Khách vừa đồng ý thu thập → t.js gửi bổ sung dấu vân tay thiết bị
+    if (ev.fingerprint && !s.fingerprint) { db.prepare('UPDATE sessions SET fingerprint = ? WHERE id = ?').run(str(ev.fingerprint, 64), sid); s = getSession.get(sid); }
     if (ev.pid) {
       upsertPage.run({
         sid, pid: str(ev.pid, 64), url: str(ev.url, 1000), duration_ms: num(ev.duration_ms), mouse_moves: num(ev.mouse_moves),

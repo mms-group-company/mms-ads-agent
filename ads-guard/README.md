@@ -455,6 +455,16 @@ Nhân viên **ghi giờ** ở trang 📋 Việc cần làm (nút ⏱ Ghi giờ �
 - Tìm và **xóa toàn bộ dữ liệu của một người** theo số điện thoại/email khi họ yêu cầu (phải gõ `XOA` để xác nhận).
 - Nhật ký ai đã xem / xuất danh sách khách.
 - Bản sao lưu không chứa mật khẩu và token (Google, Facebook, TikTok, AI...).
+- **Đồng ý theo dõi (consent):** `Tắt` (mặc định) / `Theo Google Consent Mode` (đọc `ad_storage`/`analytics_storage` trong `dataLayer`) / `Bắt buộc` (website gọi `adsGuard('consent', true)` khi khách bấm đồng ý). Chưa có đồng ý thì t.js **không lấy dấu vân tay thiết bị và không đọc form**, chỉ đếm lượt xem/click.
+- **Danh sách trường form được phép:** chỉ gửi về các trường có tên trong danh sách (tối đa 30, phân cách dấu phẩy); gõ `-` để không gửi trường nào ngoài số điện thoại/email.
+- Xóa dữ liệu cũ chạy mỗi giờ, riêng cho từng khách hàng (workspace), gồm cả số điện thoại xoay vòng đã hết hạn.
+
+### 🔐 Bảo mật
+
+- **Mã hóa bí mật trong DB:** token Google/Facebook/TikTok/Zalo, Telegram bot, SMTP, khóa VNPay/MoMo, khóa AI... lưu dạng `enc:v1:` (AES-256-GCM). Khóa lấy từ biến `SECRETS_KEY`; nếu không đặt, tự tạo file `.secrets.key` (quyền 600) cạnh file DB. Dữ liệu cũ dạng chữ thường tự mã hóa khi khởi động; đổi sang `SECRETS_KEY` thì dữ liệu mã hóa bằng file key cũ tự chuyển sang khóa mới. **Mất khóa = phải nhập lại các token.**
+- **Header bảo mật:** CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS (khi chạy HTTPS). Cookie đăng nhập `HttpOnly; SameSite=Lax` (+ `Secure` qua HTTPS).
+- **Đăng xuất mọi nơi:** `POST /api/users/revoke-all` đổi khóa phiên, mọi thiết bị phải đăng nhập lại (người bấm giữ phiên). `POST /api/users/:id/revoke` đăng xuất một nhân viên. Đổi mật khẩu chủ tài khoản cũng hủy các phiên cũ.
+- **Ký webhook (tùy chọn):** bật cho webhook cuộc gọi / doanh thu bằng `POST /api/hook-signing {hook:"calls"|"revenue", on:true}` → nhận secret (hiện 1 lần). Bên gửi phải kèm `X-AG-Timestamp` (giây unix, lệch tối đa 5 phút) và `X-AG-Signature: sha256=<hex HMAC-SHA256(secret, "<timestamp>.<body>")>` (GET thì body là query string). Chữ ký sai/cũ/gửi lại → 401.
 
 ## 3u. 📐 Chỉ số Digital Marketing (theo từng khách)
 
@@ -709,7 +719,7 @@ chọn 2 check **API & logic** và **Giao diện (Playwright)** (2 check chỉ h
 ## 5. Triển khai
 
 **Railway (không cần code):** New Project → Deploy from GitHub repo → chọn repo (để *Root Directory* trống) →
-Settings → Networking → *Generate Domain* → thêm **Volume** mount `/app/data` → Variables: `TRUST_PROXY=true`, `DB_PATH=/app/data/ads-guard.db`.
+Settings → Networking → *Generate Domain* → thêm **Volume** mount `/app/data` → Variables: `TRUST_PROXY=true`, `DB_PATH=/app/data/ads-guard.db`, `SECRETS_KEY=<chuỗi ngẫu nhiên dài ≥32 ký tự>` (giữ kỹ, mất là phải nhập lại token).
 Mở domain → tạo tài khoản → làm tiếp trong trang Cài đặt.
 
 **VPS:**
@@ -743,6 +753,8 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | POST | `/collect` | Nhận sự kiện (công khai, giới hạn 120 req/phút cho mỗi khách hàng + IP và 6.000 req/phút mỗi khách — đổi bằng `INGEST_TENANT_PER_MIN`; kiểm tra `ALLOWED_ORIGINS` và khóa nhận sự kiện) |
 | GET | `/api/ads-changes?campaign=&limit=` | Nhật ký đổi ngân sách / trạng thái chiến dịch (trước + sau, ai, vì sao) |
 | GET / POST | `/api/ingest-key`, `/api/ingest-key/rotate` | Trạng thái / đổi khóa nhận sự kiện của khách hàng (quyền Cài đặt; khóa cũ còn dùng 1 giờ) |
+| POST | `/api/users/revoke-all`, `/api/users/:id/revoke` | Đăng xuất mọi thiết bị / một nhân viên |
+| GET / POST | `/api/hook-signing` | Trạng thái / bật-tắt ký HMAC cho webhook `calls`, `revenue` (quyền Cài đặt; secret chỉ hiện 1 lần) |
 | GET | `/api/summary?from=YYYY-MM-DD&to=YYYY-MM-DD&cmp=prev\|year` | Toàn bộ số liệu dashboard theo khoảng ngày (giờ VN, tính cả 2 đầu), kèm kỳ so sánh. Vẫn nhận `?days=30` kiểu cũ. Áp dụng cho `/api/leads`, `/api/leads.csv`, `/api/cv/*` |
 | GET/POST | `/api/settings` | Đọc / lưu cài đặt (không bao giờ trả về mã bí mật) |
 | GET | `/oauth/start`, `/oauth/callback` | Đăng nhập Google |
