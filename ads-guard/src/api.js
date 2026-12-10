@@ -1,7 +1,7 @@
 // Truy vấn tổng hợp cho dashboard.
 import { config, enabled } from './config.js';
 import { wastedTerms } from './terms.js';
-import { toRange } from './range.js';
+import { toRange, vnDate } from './range.js';
 
 const VN = "'+7 hours'";
 const dayExpr = (col) => `date(${col}/1000, 'unixepoch', ${VN})`;
@@ -89,8 +89,10 @@ export function summary(db, days = 30) {
 
 // So sánh hôm qua với trung bình 7 ngày trước đó, từng campaign (tinh thần google-ads-tracker:
 // chỉ cảnh báo khi lệch thật, biến động nhỏ coi là bình thường).
-export function anomalies(db) {
-  const latest = db.prepare('SELECT MAX(date) d FROM ads_daily').get().d;
+// Chỉ xét ngày ĐÃ TRỌN (≤ hôm qua, giờ VN): hôm nay mới chạy được vài giờ — so với TB cả ngày sẽ báo nhầm
+// "Chuyển đổi giảm 100%" / "Không tiêu tiền hôm qua".
+export function anomalies(db, now = Date.now()) {
+  const latest = db.prepare('SELECT MAX(date) d FROM ads_daily WHERE date <= ?').get(vnDate(now - 86400_000)).d;
   if (!latest) return [];
   const alerts = [];
   const camps = db.prepare('SELECT DISTINCT campaign_id, campaign_name FROM ads_daily WHERE date = ?').all(latest);

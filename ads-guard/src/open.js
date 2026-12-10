@@ -232,6 +232,7 @@ export function makeOpen({ db, settings, whyCpa, convList, setup, coach = null }
         const out = [];
         for (let t = R.since; t <= R.until; t += DAY) {
           const d = new Date(t + 7 * 3600_000).toISOString().slice(0, 10), a = ads.get(d) || {}, l = ld.get(d) || {};
+          if (d > R.to) break; // "N ngày gần nhất" kết thúc ở hôm nay — không thêm dòng ngày mai toàn số 0
           out.push({ date: d, cost: r0(a.cost), clicks: a.clicks || 0, impressions: a.imp || 0, conversions: r1(a.conv), conv_value: r0(a.val),
             cpc: a.clicks ? r0(a.cost / a.clicks) : '', cpa: a.conv ? r0(a.cost / a.conv) : '', google_invalid_clicks: a.inv || 0, fraud_clicks: fr.get(d) || 0,
             leads: l.n || 0, leads_ok: l.ok || 0, won: l.won || 0, revenue: r0(l.rev) });
@@ -315,7 +316,10 @@ export function makeOpen({ db, settings, whyCpa, convList, setup, coach = null }
         const R = rangeOf(a), w = [R.since, R.until + DAY];
         const by = (col) => Object.fromEntries(db.prepare(`SELECT COALESCE(${col}, 'khác') k, COUNT(*) n FROM leads WHERE created_at >= ? AND created_at < ? GROUP BY k`).all(...w).map((x) => [x.k, x.n]));
         return { from: R.from, to: R.to, by_source: by('source'), by_quality: by('quality'), by_status: by('status'),
-          by_campaign: db.prepare(`SELECT COALESCE(utm_campaign, '(không rõ)') campaign, COUNT(*) leads, SUM(status = 'won') won FROM leads WHERE created_at >= ? AND created_at < ? GROUP BY campaign ORDER BY leads DESC LIMIT 30`).all(...w) };
+          // Cùng cách gán chiến dịch như trang Khách tiềm năng: mã click Google (gclid_map) trước, rồi UTM
+          by_campaign: db.prepare(`SELECT COALESCE(m.campaign_name, l.utm_campaign, CASE WHEN l.gclid IS NOT NULL THEN '(Google Ads)' END, '(không rõ)') campaign,
+              COUNT(*) leads, SUM(l.status = 'won') won FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid
+            WHERE l.created_at >= ? AND l.created_at < ? GROUP BY campaign ORDER BY leads DESC LIMIT 30`).all(...w) };
       } },
     { name: 'conversions_summary', description: 'Tổng hợp Danh sách chuyển đổi: số chuyển đổi theo loại (gửi form, bấm gọi, Zalo…), nguồn, chiến dịch, thiết bị; số hợp lệ / đáng ngờ click ảo / trùng lặp / cùng IP nhiều lần; trạng thái đẩy về Google Ads (đã đẩy, chờ, lỗi, không đẩy) kèm lý do lỗi.',
       input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
