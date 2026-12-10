@@ -128,7 +128,7 @@
 
   <section class="card">
     <div class="row">
-      <input id="q" style="flex:1 1 220px" placeholder="Tìm trang, IP, chiến dịch, từ khóa, mã lead #…" autocomplete="off">
+      <input id="q" type="search" name="ag-conv-search" style="flex:1 1 220px" placeholder="Tìm trang, IP, chiến dịch, từ khóa, mã lead #…" autocomplete="off" data-lpignore="true" data-1p-ignore>
       <select id="sort" title="Sắp xếp"><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="value">Giá trị cao nhất</option></select>
     </div>
     <details id="fBox" open><summary>Bộ lọc <span id="fCount" class="badge b-blue" hidden></span></summary>
@@ -175,7 +175,7 @@
       <li>Webhook → dán đường dẫn này, bật sự kiện <b>"Người dùng gửi tin nhắn"</b>:
         <div class="row" style="margin-top:4px"><code id="ccUrl" style="overflow-wrap:anywhere">—</code><button id="ccKey">Tạo đường dẫn</button></div></li>
       <li>(Nên làm) Chép <b>OA Secret Key</b> của webhook vào đây để Ads Guard kiểm tra chữ ký của Zalo:
-        <div class="row" style="margin-top:4px"><input id="ccSecret" type="password" placeholder="OA Secret Key" style="width:260px"><button id="ccSecretSave">Lưu</button><span id="ccSigned" class="muted"></span></div></li>
+        <div class="row" style="margin-top:4px"><input id="ccSecret" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="OA Secret Key" style="width:260px;-webkit-text-security:disc"><button id="ccSecretSave">Lưu</button><span id="ccSigned" class="muted"></span></div></li>
     </ol>
     <div id="ccZalo" class="small"></div>
     <label style="margin-top:8px"><input type="checkbox" id="ccZaloOnly"><span><b>Chỉ đẩy lượt bấm Zalo đã nhắn tin tới OA</b><br><span class="small muted">Lượt bấm không có tin nhắn trong 60 phút sẽ không đẩy (sale vẫn xác nhận tay được). Chỉ bật khi nút Zalo trên website mở Zalo OA.</span></span></label>
