@@ -75,6 +75,15 @@
 <main>
   <section class="kpis" id="kpis"></section>
 
+  <section class="card" id="inbox" hidden>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">📥 Liên hệ chờ xử lý <span id="ibN" class="muted"></span></h2>
+      <span class="muted small">Khách bấm gọi / Zalo nhưng chưa thành lead. Bấm 1 nút để Google Ads học đúng khách thật.</span></div>
+    <div class="tbl" style="margin-top:10px"><table>
+      <thead><tr><th>Thời gian</th><th>Loại</th><th>Chiến dịch / từ khóa</th><th>Tín hiệu</th><th>Xử lý</th></tr></thead>
+      <tbody id="ibRows"></tbody>
+    </table></div>
+  </section>
+
   <section class="card">
     <div class="row" style="justify-content:space-between">
       <div class="tabs" id="statusTabs">
@@ -232,7 +241,37 @@ $('#addBtn').onclick = async (e) => {
   } catch (err) { toast(err.message); }
   finally { e.target.disabled = false; }
 };
-load(); setInterval(() => { if (!document.querySelector('select:focus, input:focus')) load(); }, 60_000);
+// ---------- 📥 Liên hệ chờ xử lý (lượt bấm gọi / Zalo chưa thành lead) ----------
+let IB = null;
+async function loadInbox() {
+  try { IB = await api('/api/inbox'); } catch (e) { if (e.message !== 'login') $('#inbox').hidden = true; return; }
+  $('#inbox').hidden = !IB.total;
+  $('#ibN').textContent = IB.total ? `(${IB.total}${IB.old ? ` · ${IB.old} quá 24 giờ` : ''})` : '';
+  $('#ibRows').innerHTML = IB.items.map((x) => `<tr data-ib="${x.id}"${x.old ? ' style="background:var(--amber-bg, #fff7e6)"' : ''}>
+    <td>${dt(x.at)}</td><td>${x.kind === 'zalo' ? '💬 Zalo' : '📞 Gọi'}${x.device ? ` <span class="muted small">${esc({ mobile: 'ĐT', tablet: 'MTB', desktop: 'Máy tính' }[x.device] || x.device)}</span>` : ''}</td>
+    <td>${esc(x.campaign || (x.ads ? 'Google Ads' : 'Không qua quảng cáo'))}${x.keyword ? `<div class="muted small">${esc(x.keyword)}</div>` : ''}</td>
+    <td class="small">${esc(x.confirmed || x.signal || '–')}</td>
+    <td><div class="row" style="gap:4px;flex-wrap:wrap">
+      <button class="small primary" data-ia="lead">Thành khách</button><button class="small" data-ia="won">Chốt đơn</button>
+      <button class="small" data-ia="none">Không phải khách</button><button class="small" data-ia="junk">Rác</button></div>
+      <div class="ibf" hidden style="margin-top:6px"><div class="row" style="gap:4px;flex-wrap:wrap">
+        <input data-f="name" placeholder="Tên khách" style="width:120px"><input data-f="phone" placeholder="SĐT (để Google khớp)" inputmode="tel" style="width:140px">
+        <input data-f="value" placeholder="Giá trị đơn ₫" inputmode="numeric" style="width:120px" hidden><input data-f="note" placeholder="Nhu cầu" style="width:140px">
+        <button class="small primary" data-ia="save">Lưu</button></div></div></td></tr>`).join('');
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-ia]'); if (!b) return;
+  const tr = b.closest('tr[data-ib]'), id = tr.dataset.ib, act = b.dataset.ia, f = tr.querySelector('.ibf');
+  if (act === 'lead' || act === 'won') { f.hidden = false; f.dataset.act = act; f.querySelector('[data-f=value]').hidden = act !== 'won'; f.querySelector('[data-f=name]').focus(); return; }
+  const body = act === 'save' ? { action: f.dataset.act, ...Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()])) } : { action: act };
+  if (act === 'junk' && !confirm('Đánh dấu rác / click ảo? Nếu đã đẩy về Google Ads, chuyển đổi sẽ được rút lại.')) return;
+  b.disabled = true;
+  try { const r = await api('/api/inbox/' + id, body); toast(r.lead_id ? `Đã tạo khách #${r.lead_id}` : act === 'junk' ? 'Đã đánh dấu rác' : 'Đã xử lý'); await loadInbox(); if (r.lead_id) load(); }
+  catch (err) { if (err.message !== 'login') toast(err.message); b.disabled = false; }
+});
+if (location.hash === '#inbox') setTimeout(() => $('#inbox').scrollIntoView({ behavior: 'smooth' }), 600);
+
+load(); loadInbox(); setInterval(() => { if (!document.querySelector('select:focus, input:focus')) { load(); loadInbox(); } }, 60_000);
 </script>
 </body>
 </html>

@@ -185,6 +185,8 @@ test('8b. MCP: danh sách chuyển đổi (tổng hợp + từng dòng) — có 
   assert.equal(r.isError, false); assert.equal(S.total, 3); assert.equal(S.suspicious, 1); assert.equal(S.duplicates, 1); assert.equal(S.with_lead, 1);
   assert.equal(S.upload_status.error, 1); assert.match(S.upload_problems[0].reason, /quá hạn/);
   assert.equal(S.by_type.find((x) => x.type === 'form_submit').label, 'Gửi form');
+  assert.ok(S.real_contacts.unique_people >= 1 && 'cpa_unique' in S.real_contacts.ads, 'chi phí cho mỗi khách thật');
+  assert.equal(typeof S.verification.call_clicks, 'number'); assert.equal(typeof S.inbox_pending, 'number');
   r = await call('conversions', { days: 7, lead_id: lid });
   assert.equal(r.structuredContent.rows.length, 1);
   const row = r.structuredContent.rows[0];

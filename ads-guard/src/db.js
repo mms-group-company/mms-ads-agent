@@ -173,6 +173,16 @@ export function openDb(file = config.dbPath) {
   add('leads', 'contacted_at', 'INTEGER');
   add('leads', 'remind_level', 'INTEGER DEFAULT 0');  // 1 = đã nhắc sale, 2 = đã báo quản lý
   add('leads', 'fu_step', 'INTEGER DEFAULT 0');       // số lần đã nhắc chăm sóc lại
+  // Xác nhận liên hệ thật (convcheck.js)
+  add('conversions', 'gbraid', 'TEXT');               // mã click Google trên iPhone / ứng dụng (không có gclid)
+  add('conversions', 'wbraid', 'TEXT');
+  add('conversions', 'chk_left', 'INTEGER');          // bấm gọi: 1 = trang bị ẩn ngay sau khi bấm (đã mở trình gọi), 0 = không rời trang
+  add('conversions', 'chk_away', 'INTEGER');          // số ms rời trang trước khi quay lại (null = chưa quay lại)
+  add('conversions', 'confirmed_at', 'INTEGER');      // lúc xác nhận là liên hệ thật (Zalo OA nhận tin / sale xác nhận)
+  add('conversions', 'confirm_src', 'TEXT');          // zalo_oa | sale
+  add('conversions', 'handled', 'TEXT');              // hộp liên hệ chờ xử lý: lead | junk | none
+  add('conversions', 'handled_at', 'INTEGER');
+  add('conversions', 'handled_by', 'TEXT');
   db.exec(`
     CREATE TABLE IF NOT EXISTS lead_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id INTEGER, at INTEGER, kind TEXT, who TEXT, note TEXT

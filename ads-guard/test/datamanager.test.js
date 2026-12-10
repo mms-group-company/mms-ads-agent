@@ -55,3 +55,16 @@ test('Data Manager: 1 dòng lỗi → tách ra, gửi lại phần còn lại; t
   await assert.rejects(g.uploadClickConversions(convs), /Đăng nhập Google lại/);
   assert.ok(g.OAUTH_SCOPES.includes('https://www.googleapis.com/auth/datamanager'));
 });
+
+test('gbraid / wbraid (click từ iPhone): gửi đúng 1 mã click, không kèm thông tin khách ở cách cũ', async () => {
+  mock(() => [200, {}]);
+  const at = Date.parse('2026-12-01T03:00:00Z');
+  await g.uploadClickConversions([{ id: 1, gbraid: 'GB', created_at: at, value: 0, ids: [{ hashedPhoneNumber: 'cd' }] }, { id: 2, wbraid: 'WB', created_at: at, value: 0 }, { id: 3, gclid: 'G', gbraid: 'GB2', created_at: at, value: 0 }]);
+  const [a, b, c] = calls[0].body.conversions;
+  assert.equal(a.gbraid, 'GB'); assert.equal(a.gclid, undefined); assert.equal(a.userIdentifiers, undefined);
+  assert.equal(b.wbraid, 'WB'); assert.equal(c.gclid, 'G'); assert.equal(c.gbraid, undefined);
+  mock((url) => url.includes('googleads') ? [200, LEGACY_ERR] : [200, { requestId: 'z' }]);
+  calls.length = 0;
+  await g.uploadClickConversions([{ id: 1, gbraid: 'GB', created_at: at, value: 0 }, { id: 2, wbraid: 'WB', created_at: at, value: 0 }]);
+  assert.deepEqual(calls[1].body.events.map((e) => e.adIdentifiers), [{ gbraid: 'GB' }, { wbraid: 'WB' }]);
+});

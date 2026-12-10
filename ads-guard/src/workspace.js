@@ -24,6 +24,7 @@ import { makeBudget } from './budget.js';
 import { makeAdHealth } from './adHealth.js';
 import { makeToday } from './today.js';
 import { makeConvList } from './convlist.js';
+import { makeConvCheck } from './convcheck.js';
 import { makeRsa } from './rsa.js';
 import { makeRevenue } from './revenue.js';
 import { makeChanges } from './changes.js';
@@ -80,6 +81,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const adsplus = makeAdsPlus({ db, settings, rsa, send: tgSend, dashUrl: telegram.dashUrl });
     const today = makeToday({ db, budget, adHealth, adsplus, setup: { calc: () => setup.calc(), learning: () => setup.learning(), lastLanding: () => setup.lastLanding() }, useLeads: () => settings.get('leads.use') === '1' }); // setup tạo ở dưới, gọi lúc chạy;
     const convList = makeConvList({ db, settings, telegram, dashUrl: telegram.dashUrl });
+    const convCheck = makeConvCheck({ db, settings, leads, telegram, dashUrl: telegram.dashUrl });
     const revenue = makeRevenue({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     let anomaly = null;
     const changes = makeChanges({ db, settings, send: tgSend, dashUrl: telegram.dashUrl, config: () => anomaly.config() });
@@ -105,14 +107,14 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     insights.addSource((R) => MODS.filter((m) => m.insights).flatMap((m) => { try { return m.insights(kpi.croModuleOnly(m.KEY, R), R) || []; } catch (e) { console.error('[cro5]', m.KEY, e.message); return []; } }));
     const whyCpa = makeWhyCpa({ db });
     const nlRules = makeNlRules({ settings, rules, fetchImpl: aiFetch || undefined });
-    const setup = makeSetup({ db, settings, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '' });
+    const setup = makeSetup({ db, settings, adsplus, convCheck, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '' });
     const coach = makeCoach({ db, settings, today, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '' });
     const campaigns = makeCampaigns({ db, settings, rules, actions, setup, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
-    const open = makeOpen({ db, settings, whyCpa, convList, setup, coach });
+    const open = makeOpen({ db, settings, whyCpa, convList, convCheck, setup, coach });
     const ai = makeAi({ db, settings, leads, competitors, rules, send: tgSend, dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
     const collector = makeCollector(db, {
-      leads, cro, dedupe: (sid) => convList.markDups({ sid }),
+      leads, cro, convCheck, dedupe: (sid) => convList.markDups({ sid }),
       // IP điểm rất cao được tự duyệt → đẩy ngay nếu đang dùng Google Ads API (Script sẽ tự lấy trong lần chạy tới)
       onFlag: (ip, kind) => { if (kind === 'auto') actions.pushAutoApproved().catch((e) => console.error('[auto]', e.message)); },
     });
@@ -133,6 +135,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(60 * 60_000, () => { business.tick().catch((e) => console.error('[business]', e.message)); try { privacy.prune(); } catch (e) { console.error('[privacy]', e.message); }
         Promise.resolve().then(() => kpi.tick()).catch((e) => console.error('[kpi]', e.message)); });
       every(10 * 60_000, () => { try { convList.markDups(); } catch (e) { console.error('[convDup]', e.message); } });
+      every(10 * 60_000, () => convCheck.tick().catch((e) => console.error('[convCheck]', e.message)));
       every(30 * 60_000, () => setup.remind().catch((e) => console.error('[setup]', e.message)));
       every(30 * 60_000, () => coach.remind().catch((e) => console.error('[coach]', e.message)));
       every(60 * 60_000, () => convList.weekly().catch((e) => console.error('[convWeekly]', e.message)));
@@ -144,7 +147,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, get name() { return name(); },
-      coach, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, convCheck, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

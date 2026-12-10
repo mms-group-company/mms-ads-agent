@@ -32,7 +32,14 @@
   var newSession = !sid || now - last > IDLE || gclid || gbraid || wbraid; // mỗi click QC = 1 session riêng
   if (newSession) { sid = rnd(); store('_ag_sid', sid); }
   store('_ag_last', String(now));
-  if (gclid) setCookie('_ag_gclid', gclid, 90);
+  // Mã click mới nhất thắng: iPhone / ứng dụng Google gắn gbraid / wbraid thay cho gclid
+  function clearCookie(n) { document.cookie = n + '=; path=/; max-age=0'; }
+  if (gclid) { setCookie('_ag_gclid', gclid, 90); clearCookie('_ag_gbraid'); clearCookie('_ag_wbraid'); }
+  else if (gbraid || wbraid) {
+    clearCookie('_ag_gclid');
+    if (gbraid) setCookie('_ag_gbraid', gbraid, 90); else clearCookie('_ag_gbraid');
+    if (wbraid) setCookie('_ag_wbraid', wbraid, 90); else clearCookie('_ag_wbraid');
+  }
 
   var utm = {};
   ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term'].forEach(function (k) { if (params.get(k)) utm[k] = params.get(k); });
@@ -199,7 +206,22 @@
     if (sent[key] && Date.now() - sent[key] < 5000) return; // chống bắn trùng
     sent[key] = Date.now();
     var u = {}; try { u = JSON.parse(getCookie('_ag_utm') || '{}'); } catch (e) { }
-    send('conv', { name: name, value: opts.value || 0, currency: opts.currency || 'VND', gclid: getCookie('_ag_gclid') || null, utm: u, meta: opts.meta || null, lead: opts.lead || null });
+    send('conv', { name: name, value: opts.value || 0, currency: opts.currency || 'VND', gclid: getCookie('_ag_gclid') || null,
+      gbraid: getCookie('_ag_gbraid') || null, wbraid: getCookie('_ag_wbraid') || null, utm: u, meta: opts.meta || null, lead: opts.lead || null });
+  }
+
+  // ---- Bấm gọi có thật sự gọi không: trang bị ẩn ngay sau khi bấm = đã mở trình gọi; quay lại ngay = huỷ gọi ----
+  var watching = 0;
+  function watchCall() {
+    var at = Date.now(), hid = 0, done = false;
+    if (at - watching < 3000) return; watching = at;
+    function off() { document.removeEventListener('visibilitychange', onVis); }
+    function onVis() {
+      if (document.visibilityState === 'hidden') { if (!hid && Date.now() - at < 15000) { hid = Date.now(); send('cchk', { left: 1 }); } }
+      else if (hid && !done) { done = true; send('cchk', { left: 1, away_ms: Date.now() - hid }); off(); }
+    }
+    document.addEventListener('visibilitychange', onVis);
+    setTimeout(function () { if (!hid) { send('cchk', { left: 0 }); off(); } }, 15000); // iPhone hỏi "Gọi …?" — chờ khách bấm Gọi tối đa 15 giây
   }
 
   // ---- Lấy thông tin khách từ form (tên, SĐT, email, nội dung) — bỏ qua mật khẩu, thẻ, OTP ----
@@ -243,7 +265,7 @@
     document.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.closest('[data-ag-w]')) return;
       var h = a.getAttribute('href');
-      if (/^tel:/i.test(h)) conversion('call_click', { meta: { tel: h.slice(4) } });
+      if (/^tel:/i.test(h)) { conversion('call_click', { meta: { tel: h.slice(4), ck: 1 } }); watchCall(); }
       else if (/zalo\.me|zalo:\/\//i.test(h)) conversion('zalo_click');
       else if (/m\.me\/|messenger\.com/i.test(h)) conversion('messenger_click');
     }, true);
@@ -330,7 +352,12 @@
       a.textContent = label; a.setAttribute('data-ag-w', '1');
       if (href) { a.href = href; if (/^https?:/.test(href)) a.target = '_blank'; } else a.href = '#';
       a.style.cssText = 'display:block;padding:11px 16px;border-radius:999px;color:#fff;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;background:' + bg;
-      a.addEventListener('click', function () { fev.push({ n: 'widget', f: name }); if (name === 'widget_call' || name === 'widget_zalo') conversion(name, { meta: { open: open } }); else send('hb'); });
+      a.addEventListener('click', function () {
+        fev.push({ n: 'widget', f: name });
+        if (name === 'widget_call') { conversion(name, { meta: { open: open, ck: 1 } }); watchCall(); }
+        else if (name === 'widget_zalo') conversion(name, { meta: { open: open } });
+        else send('hb');
+      });
       return a;
     }
     var phone = NUM || w.phone;

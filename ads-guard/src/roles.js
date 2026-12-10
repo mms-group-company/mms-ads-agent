@@ -50,6 +50,10 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/conversions.csv') return 'leads.export'; // có IP → cùng quyền tải danh sách khách
   if (p === '/api/conversions/settings' || p === '/api/conversions/weekly-test') return GET ? 'dashboard.view' : 'ads.edit';
   if (p === '/api/conversions' || /^\/api\/conversions\/\d+$/.test(p)) return GET ? 'dashboard.view' : 'system';
+  if (p === '/api/inbox') return 'leads.view';
+  if (/^\/api\/inbox\/\d+$/.test(p)) return 'leads.edit';
+  if (p === '/api/convcheck/unique' || p === '/api/convcheck/health') return 'dashboard.view';
+  if (p === '/api/convcheck' || p.startsWith('/api/convcheck/')) return GET ? 'dashboard.view' : 'settings';
   if (p === '/api/leads.csv' || p === '/api/cv/audience.csv') return 'leads.export';
   if (p === '/api/leads') return GET ? 'leads.view' : 'leads.edit';
   if (/^\/api\/leads\/\d+$/.test(p)) return 'leads.edit';

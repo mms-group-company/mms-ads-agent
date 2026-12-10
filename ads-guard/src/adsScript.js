@@ -4,6 +4,7 @@ import { applyScope, ipScoped } from './scope.js';
 import { missingClickDays, markClickDays } from './clickdays.js';
 import crypto from 'node:crypto';
 import { readValues, valueFor } from './values.js';
+import { readCheck, decide } from './convcheck.js';
 import { config } from './config.js';
 import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare, saveAdsDevice, saveConvActions, saveAdsTracking } from './sync.js';
 import { saveInventory } from './inventory.js';
@@ -154,12 +155,16 @@ export function makeAdsScript({ db, settings }) {
       const fmt = (ms) => `${new Date(ms + 7 * 3600_000).toISOString().replace(/[-:]/g, '').replace('T', ' ').slice(0, 15)} Asia/Ho_Chi_Minh`; // yyyyMMdd HHmmss (giờ VN)
       const items = [];
       if (conv) {
-        const vc = readValues(settings);
-        const rows = db.prepare(`SELECT id, name, gclid, value, currency, created_at FROM conversions
-          WHERE gclid IS NOT NULL AND gclid != '' AND suspicious = 0 AND uploaded_to_ads = 0 AND created_at < ? AND created_at > ? ORDER BY created_at LIMIT 2000`)
+        const vc = readValues(settings), chk = readCheck(settings);
+        const rows = db.prepare(`SELECT c.id, c.name, c.gclid, c.value, c.currency, c.created_at, c.meta, c.session_id, c.chk_left, c.chk_away, c.confirmed_at, s.device
+          FROM conversions c LEFT JOIN sessions s ON s.id = c.session_id
+          WHERE c.gclid IS NOT NULL AND c.gclid != '' AND c.suspicious = 0 AND c.uploaded_to_ads = 0 AND c.created_at < ? AND c.created_at > ? ORDER BY c.created_at LIMIT 2000`)
           .all(Date.now() - vc.holdHours * 3600_000, Date.now() - 85 * 86400_000);
         const skip = db.prepare('UPDATE conversions SET uploaded_to_ads = 2, upload_error = ? WHERE id = ?');
         for (const r of rows) {
+          const d = decide(db, r, chk, Date.now(), r.device ?? null); // chỉ đẩy liên hệ thật (convcheck.js)
+          if (d.wait) continue;
+          if (d.skip) { skip.run(d.reason, r.id); continue; }
           const v = valueFor(db, r, vc);
           if (v.value === null) { skip.run(v.reason, r.id); continue; }
           items.push({ id: r.id, gclid: r.gclid, name: config.offlineConvName, time: fmt(r.created_at), value: v.value, currency: r.currency || 'VND' });

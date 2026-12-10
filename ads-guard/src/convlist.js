@@ -35,9 +35,19 @@ function uploadOf(r) {
   if (r.uploaded_to_ads === 1) return 'sent';
   if (r.uploaded_to_ads === -1) return 'error';
   if (r.uploaded_to_ads === 2) return 'skipped';
-  if (!r.gclid) return 'none';
+  if (!r.gclid && !r.gbraid && !r.wbraid) return 'none';
   if (r.suspicious) return 'skipped'; // đáng ngờ → hệ thống không gửi
   return 'pending';
+}
+
+// Xác nhận liên hệ thật (convcheck.js): Zalo OA nhận tin / sale xác nhận / bấm gọi có mở trình gọi
+function checkOf(r) {
+  if (r.handled === 'junk') return 'Sale đánh dấu rác';
+  if (r.confirmed_at) return r.confirm_src === 'zalo_oa' ? 'Đã nhắn Zalo OA' : 'Sale xác nhận';
+  if (r.chk_left === 1) return r.chk_away == null ? 'Đã mở trình gọi' : `Đã mở trình gọi · rời trang ${Math.round(r.chk_away / 1000)} giây`;
+  if (r.chk_left === 0) return 'Không mở trình gọi';
+  if (r.handled === 'none') return 'Sale: không phải khách';
+  return '';
 }
 
 const DAY = 86400_000, SESSION_WIN = 30 * 60_000;
@@ -50,8 +60,8 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
   const retract = cols.has('retract') ? 'c.retract' : '0';
 
   function rows(range) {
-    const raw = db.prepare(`SELECT c.id, c.session_id, c.ip, c.name, c.value, c.currency, c.gclid, c.utm_source, c.utm_campaign, c.page_url, c.created_at,
-        c.suspicious, c.uploaded_to_ads, c.upload_error, ${retract} retract,
+    const raw = db.prepare(`SELECT c.id, c.session_id, c.ip, c.name, c.value, c.currency, c.gclid, c.gbraid, c.wbraid, c.utm_source, c.utm_campaign, c.page_url, c.created_at,
+        c.suspicious, c.uploaded_to_ads, c.upload_error, ${retract} retract, c.confirmed_at, c.confirm_src, c.chk_left, c.chk_away, c.handled,
         s.utm_term, s.utm_medium, s.referrer, s.landing_url, s.user_agent, s.fraud_score, s.utm_source s_utm_source,
         m.campaign_name, m.ad_group_name, m.keyword, m.match_type,
         l.id lead_id, l.status lead_status, l.quality lead_quality, l.source lead_source
@@ -74,13 +84,14 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
     const ipCount = new Map();
     for (const r of inRange) if (r.ip) ipCount.set(r.ip, (ipCount.get(r.ip) || 0) + 1);
     return inRange.map((r) => {
-      const channel = channelOf({ source: r.lead_source, gclid: r.gclid, utm_source: r.utm_source || r.s_utm_source, referrer: r.referrer });
+      const ck = !!(r.gclid || r.gbraid || r.wbraid);
+      const channel = channelOf({ source: r.lead_source, gclid: ck ? (r.gclid || 'braid') : null, utm_source: r.utm_source || r.s_utm_source, referrer: r.referrer });
       return {
         id: r.id, at: r.created_at, name: r.name || 'conversion', value: Number(r.value || 0), currency: r.currency || 'VND', ip: r.ip || '',
-        channel, group: groupOf(channel), campaign: r.campaign_name || r.utm_campaign || (r.gclid ? '(Google Ads)' : ''), ad_group: r.ad_group_name || '',
+        channel, group: groupOf(channel), campaign: r.campaign_name || r.utm_campaign || (ck ? '(Google Ads)' : ''), ad_group: r.ad_group_name || '',
         keyword: r.keyword || r.utm_term || '', match: r.match_type || '', device: deviceOf(r.user_agent), page: r.page_url || '', landing: r.landing_url || '',
-        gclid: !!r.gclid, suspicious: !!r.suspicious, fraud: Number(r.fraud_score || 0), repeat_ip: r.ip ? ipCount.get(r.ip) : 1,
-        upload: uploadOf(r), upload_error: r.upload_error || (r.suspicious && !r.uploaded_to_ads && r.gclid ? 'Đáng ngờ click ảo — không đẩy' : ''), label: nameLabel(r.name),
+        gclid: ck, suspicious: !!r.suspicious, fraud: Number(r.fraud_score || 0), repeat_ip: r.ip ? ipCount.get(r.ip) : 1, check: checkOf(r),
+        upload: uploadOf(r), upload_error: r.upload_error || (r.suspicious && !r.uploaded_to_ads && ck ? 'Đáng ngờ click ảo — không đẩy' : ''), label: nameLabel(r.name),
         lead: r.lead_id ? { id: r.lead_id, status: r.lead_status, quality: r.lead_quality } : null,
         dup: r.dup ? { ...r.dup, label: DUP_KIND[r.dup.kind], pushed: r.uploaded_to_ads === 1 } : null,
       };
@@ -143,8 +154,9 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
     let lr = []; try { lr = JSON.parse(lead?.quality_reasons || '[]'); } catch { lr = []; }
     return {
       id: c.id, at: c.created_at, name: c.name, label: nameLabel(c.name), value: c.value, page: c.page_url, ip: c.ip, suspicious: !!c.suspicious,
-      upload: uploadOf({ ...c, retract: c.retract || 0 }), upload_error: c.upload_error || (c.suspicious && !c.uploaded_to_ads && c.gclid ? 'Đáng ngờ click ảo — không đẩy' : ''),
-      ads: m ? { campaign: m.campaign_name, ad_group: m.ad_group_name, keyword: m.keyword, match: m.match_type } : null, gclid: !!c.gclid,
+      upload: uploadOf({ ...c, retract: c.retract || 0 }), upload_error: c.upload_error || (c.suspicious && !c.uploaded_to_ads && (c.gclid || c.gbraid || c.wbraid) ? 'Đáng ngờ click ảo — không đẩy' : ''),
+      ads: m ? { campaign: m.campaign_name, ad_group: m.ad_group_name, keyword: m.keyword, match: m.match_type } : null, gclid: !!(c.gclid || c.gbraid || c.wbraid),
+      click_id: c.gclid ? 'gclid' : c.gbraid ? 'gbraid (iPhone)' : c.wbraid ? 'wbraid (iPhone, web → ứng dụng)' : '', check: checkOf(c),
       session: s ? { landing: s.landing_url, referrer: s.referrer, device: deviceOf(s.user_agent), started: s.started_at, duration_ms: s.duration_ms, pageviews: s.pageviews,
         fraud: s.fraud_score, reasons, utm: { source: s.utm_source, medium: s.utm_medium, campaign: s.utm_campaign, term: s.utm_term } } : null,
       pages: pages.map((p) => ({ url: p.url, sec: Math.round((p.duration_ms || 0) / 1000), scroll: p.max_scroll, clicks: p.clicks })),
@@ -161,7 +173,7 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
     device: ['Thiết bị', (r) => r.device], page: ['Trang chuyển đổi', (r) => r.page], landing: ['Trang vào đầu', (r) => r.landing], ip: ['IP', (r) => r.ip],
     repeat: ['Số lần cùng IP', (r) => r.repeat_ip], fraud: ['Điểm click ảo', (r) => r.fraud], suspicious: ['Đáng ngờ', (r) => r.suspicious ? 'Có' : ''],
     dup: ['Trùng', (r) => r.dup ? r.dup.label + (r.dup.of ? ` (bản gốc #${r.dup.of})` : '') : ''],
-    upload: ['Đẩy về Google Ads', (r) => UP[r.upload]], upload_error: ['Lý do / lỗi đẩy', (r) => r.upload_error],
+    upload: ['Đẩy về Google Ads', (r) => UP[r.upload]], upload_error: ['Lý do / lỗi đẩy', (r) => r.upload_error], check: ['Xác nhận liên hệ', (r) => r.check],
     lead: ['Mã lead', (r) => r.lead ? '#' + r.lead.id : ''], lead_status: ['Trạng thái lead', (r) => r.lead ? LEAD_ST[r.lead.status] || r.lead.status : ''],
     lead_quality: ['Chất lượng lead', (r) => r.lead ? LEAD_Q[r.lead.quality] || r.lead.quality : ''], id: ['Mã chuyển đổi', (r) => '#' + r.id],
   };

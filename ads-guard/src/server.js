@@ -177,6 +177,12 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (raw.pathname === '/tg/webhook' && req.method === 'POST') {
         return root.telegram.handleWebhook(req, res, (id) => { const w = clients.byId(id); return w && w.id ? (q, data) => w.run(() => w.telegram.handleCallback(q, data)) : null; });
       }
+      // Zalo for Developers bắt xác minh tên miền trước khi cho nối webhook OA: file zalo_verifier<mã>.html (mã nhập ở Danh sách chuyển đổi → Xác nhận liên hệ)
+      const zv = /^\/zalo_verifier([A-Za-z0-9_-]{6,64})\.html$/.exec(raw.pathname);
+      if (zv && (req.method === 'GET' || req.method === 'HEAD') && String(rootSettings.get('zalo.verifier') || '').split(',').includes(zv[1])) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        return res.end(`<!DOCTYPE html><html><head><meta name="zalo-platform-site-verification" content="${zv[1]}" /></head><body>There Is No Limit To What You Can Accomplish Using Zalo!</body></html>`);
+      }
       if (req.method === 'GET' && raw.pathname === '/chart.umd.js') {
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' }); return res.end(CHARTJS);
       }
@@ -304,6 +310,17 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         res.setHeader('access-control-allow-origin', '*');
         if (n > 120) return json(res, 429, {});
         return json(res, 200, { n: calls.lease(url.searchParams.get('sid'), url.searchParams.get('g')) });
+      }
+      // Zalo OA báo tin nhắn khách gửi tới (khóa bí mật nằm trong đường dẫn) → xác nhận lượt bấm Zalo là liên hệ thật
+      const zk = /^\/hook\/zalo\/([\w-]{10,})$/.exec(url.pathname);
+      if (zk) {
+        const want = Buffer.from(ws.convCheck.zaloKey() || ''), got = Buffer.from(zk[1]);
+        if (!want.length || want.length !== got.length || !crypto.timingSafeEqual(want, got)) return json(res, 403, { error: 'Sai khóa' });
+        if (req.method !== 'POST') return json(res, 200, { ok: true }); // Zalo thử đường dẫn
+        const rawBody = await readBody(req, 65_536);
+        let body = {}; try { body = JSON.parse(rawBody || '{}'); } catch { return json(res, 400, { error: 'Không phải JSON' }); }
+        try { return json(res, 200, ws.convCheck.zaloWebhook(body, { raw: rawBody, signature: req.headers['x-zevent-signature'] || '' })); }
+        catch (e) { return json(res, 401, { error: e.message }); }
       }
       // Tổng đài báo cuộc gọi về (khóa bí mật nằm trong đường dẫn)
       const hk = /^\/hook\/call\/([\w-]{10,})$/.exec(url.pathname);
@@ -459,6 +476,33 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           return json(res, 200, leads.update(Number(lm[1]), b));
         }
         catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      // ----- Xác nhận liên hệ thật + hộp liên hệ chờ xử lý (convcheck.js) -----
+      if (url.pathname === '/api/inbox' && req.method === 'GET') return json(res, 200, ws.convCheck.inbox({ days: Math.min(60, Math.max(1, Number(url.searchParams.get('days')) || 14)) }));
+      const ib = /^\/api\/inbox\/(\d+)$/.exec(url.pathname);
+      if (ib && req.method === 'POST') {
+        try { return json(res, 200, ws.convCheck.resolve(Number(ib[1]), JSON.parse(await readBody(req) || '{}'), saleOnly(req) || req.user?.name || req.user?.username || '')); }
+        catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      if (url.pathname === '/api/convcheck' || url.pathname.startsWith('/api/convcheck/')) {
+        const p = url.pathname.slice('/api/convcheck'.length), base = publicBaseUrl(req) + ws.prefix;
+        try {
+          if (req.method === 'GET' && p === '') return json(res, 200, { ...ws.convCheck.state(base), verifier: String(rootSettings.get('zalo.verifier') || '').split(',').filter(Boolean) });
+          if (req.method === 'GET' && p === '/unique') return json(res, 200, ws.convCheck.unique(rangeFromQuery(url.searchParams, { def: 30 })));
+          if (req.method === 'GET' && p === '/health') return json(res, 200, ws.convCheck.health());
+          if (req.method === 'POST' && p === '') {
+            const b = JSON.parse(await readBody(req) || '{}');
+            if (b.verifier !== undefined) { // mã xác minh tên miền của Zalo dùng chung cho cả máy chủ → thêm vào danh sách
+              const v = String(b.verifier || '').trim().replace(/^zalo_verifier/, '').replace(/\.html$/, '');
+              if (v && !/^[A-Za-z0-9_-]{6,64}$/.test(v)) return json(res, 400, { error: 'Mã xác minh Zalo không hợp lệ' });
+              if (v) rootSettings.set({ 'zalo.verifier': [...new Set([...String(rootSettings.get('zalo.verifier') || '').split(',').filter(Boolean), v])].slice(-20).join(',') });
+            }
+            ws.convCheck.save(b);
+            return json(res, 200, { ...ws.convCheck.state(base), verifier: String(rootSettings.get('zalo.verifier') || '').split(',').filter(Boolean) });
+          }
+          if (req.method === 'POST' && p === '/zalo-key') { ws.convCheck.zaloKey({ create: true }); return json(res, 200, ws.convCheck.state(base)); }
+        } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 404, { error: 'Không có' });
       }
       // ----- 56. Zalo ZNS (quyền "settings") -----
       if (url.pathname === '/api/zalo' || url.pathname.startsWith('/api/zalo/')) {
@@ -713,6 +757,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           } else if (req.method === 'POST') {
             if (p === '/profile') { su.saveProfile(await b()); return json(res, 200, su.overview()); }
             if (p === '/test') return json(res, 200, su.startTest());
+            if (p === '/enable') return json(res, 200, await su.enable(await b()));
             if (p === '/audit/refresh') return json(res, 200, await su.refreshAudit());
             if (p === '/audit/tick') { const x = await b(); return json(res, 200, su.tick(String(x.key || ''), !!x.done)); }
             if (p === '/audit/fix') { const x = await b(); return json(res, 200, await su.fix(String(x.campaign || ''), String(x.kind || ''))); }

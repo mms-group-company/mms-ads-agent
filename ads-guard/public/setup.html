@@ -312,10 +312,21 @@ document.addEventListener('click', (e) => { if (e.target.id === 'hUse') { $('#hF
 // ---------- 2. Đo lường ----------
 async function loadTracking() {
   const T = await api('/api/setup/tracking');
-  $('#trk').innerHTML = T.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || '•'}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div><div>${fixLink(x.fix)}</div></div>`).join('');
+  renderTracking(T);
+}
+// Nút "sửa ngay" (bật giá trị chuyển đổi, ECL, đơn chốt, lọc liên hệ thật, đổi chuyển đổi chính) — POST /api/setup/enable
+const actBtns = (x) => (x.acts || []).map((a, i) => `<button class="small" data-act="${esc(x.key)}|${i}" style="margin:0 0 4px 6px">${esc(a.label)}</button>`).join('');
+function renderTracking(T) {
+  window._trk = T;
+  $('#trk').innerHTML = T.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || '•'}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div><div style="text-align:right">${actBtns(x)}${fixLink(x.fix)}</div></div>`).join('');
   const t = T.items.find((x) => x.key === 'test');
   if (t) { $('#testState').textContent = (ICON[t.status] || '') + ' ' + t.detail; if (t.status === 'wait') setTimeout(() => loadTracking().catch(() => {}), 8000); }
 }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b || !window._trk) return;
+  const [key, i] = b.dataset.act.split('|'), a = window._trk.items.find((x) => x.key === key)?.acts?.[+i]; if (!a) return;
+  busy(b, async () => { renderTracking(await api('/api/setup/enable', { what: a.what, id: a.id, kind: a.kind })); toast('Đã bật / sửa: ' + a.label); });
+});
 $('#testBtn').onclick = (e) => busy(e.target, async () => { const r = await api('/api/setup/test', {}); if (r.url) { $('#testLink').href = r.url; $('#testLink').hidden = false; } await loadTracking(); });
 document.addEventListener('click', (e) => { if (e.target.closest('[data-go-test]')) { e.preventDefault(); $('#testBtn').scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
 
