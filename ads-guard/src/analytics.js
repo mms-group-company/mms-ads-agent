@@ -52,6 +52,22 @@ export function negMatcher(db) {
   };
 }
 
+// Cụm từ đã là từ khóa chưa (danh mục tài khoản ads_keywords) hoặc đang trong hàng chờ thêm (rule_actions add_keyword)
+const KW_RANK = { exists: 5, done: 4, approved: 3, pending: 2, failed: 1 };
+export function kwMatcher(db) {
+  const camp = new Map(safe(() => db.prepare('SELECT ad_group_id, campaign_id, ad_group_name FROM ads_ad_groups').all(), []).map((g) => [String(g.ad_group_id), g]));
+  const by = new Map(), put = (cid, t, x) => { const k = `${cid}|${norm(t)}`, o = by.get(k); if (!o || KW_RANK[x.status] > KW_RANK[o.status]) by.set(k, x); };
+  for (const k of safe(() => db.prepare('SELECT ad_group_id, campaign_id, text, match_type FROM ads_keywords').all(), [])) {
+    const g = camp.get(String(k.ad_group_id)); put(String(k.campaign_id || g?.campaign_id || ''), String(k.text).replace(/[[\]"+]/g, ' '), { status: 'exists', match_type: k.match_type, ad_group: g?.ad_group_name || '' });
+  }
+  for (const a of safe(() => db.prepare("SELECT status, params, result FROM rule_actions WHERE kind = 'add_keyword' AND status IN ('pending','approved','done','failed')").all(), [])) {
+    let p = {}; try { p = JSON.parse(a.params || '{}'); } catch { /* bỏ qua */ }
+    const g = camp.get(String(p.ad_group_id)); if (!p.text) continue;
+    put(String(g?.campaign_id || ''), p.text, { status: a.status, match_type: p.match_type, ad_group: g?.ad_group_name || p.ad_group_name || '', ...(a.status === 'failed' ? { error: a.result } : {}) });
+  }
+  return (campaignId, term) => by.get(`${campaignId}|${norm(term)}`) || null;
+}
+
 const safe = (fn, d) => { try { return fn(); } catch { return d; } };
 
 export function makeAnalytics(db) {
@@ -123,14 +139,18 @@ export function makeAnalytics(db) {
     // Cụm từ tìm kiếm (Google, theo ngày)
     // Mỗi dòng = cụm từ × chiến dịch (phủ định gắn vào chiến dịch nên cần campaign_id), kèm trạng thái đã chặn
     const negOf = negMatcher(db);
-    const terms = safe(() => db.prepare(`SELECT term, campaign_id, MAX(campaign_name) campaign, MAX(ad_group_name) ad_group, SUM(impressions) impressions, SUM(clicks) clicks, SUM(cost) cost, SUM(conversions) conv
+    const kwOf = kwMatcher(db);
+    const terms = safe(() => db.prepare(`SELECT term, campaign_id, MAX(campaign_name) campaign, MAX(ad_group_id) ad_group_id, MAX(ad_group_name) ad_group, SUM(impressions) impressions, SUM(clicks) clicks, SUM(cost) cost, SUM(conversions) conv
       FROM search_terms_daily WHERE date BETWEEN ? AND ? GROUP BY term, campaign_id ORDER BY cost DESC LIMIT 300`).all(R.from, R.to), [])
-      .map((r) => derive({ ...r, campaign_id: r.campaign_id == null ? null : String(r.campaign_id), neg: negOf(r.campaign_id, r.term) }));
+      .map((r) => derive({ ...r, campaign_id: r.campaign_id == null ? null : String(r.campaign_id), neg: negOf(r.campaign_id, r.term), kw: kwOf(r.campaign_id, r.term), ad_group_id: r.ad_group_id == null ? null : String(r.ad_group_id) }));
     // Chiến dịch Search có thể thêm phủ định (để chặn một cụm ở tất cả chiến dịch cùng lúc)
     const negCamps = new Map();
     for (const c of campaigns) if ((c.channel || 'SEARCH') === 'SEARCH' && /^\d+$/.test(String(c.campaign_id))) negCamps.set(String(c.campaign_id), c.name);
     for (const t of terms) if (t.campaign_id && /^\d+$/.test(t.campaign_id) && !negCamps.has(t.campaign_id)) negCamps.set(t.campaign_id, t.campaign);
     const searchCampaigns = [...negCamps].map(([id, name]) => ({ id, name: name || id }));
+    // Nhóm quảng cáo (để thêm cụm từ thành từ khóa)
+    const adGroups = safe(() => db.prepare('SELECT ad_group_id id, ad_group_name name, campaign_id, campaign_name FROM ads_ad_groups ORDER BY campaign_name, ad_group_name LIMIT 1000').all(), [])
+      .map((g) => ({ ...g, id: String(g.id), campaign_id: String(g.campaign_id) }));
 
     // Thiết bị: Google + website
     const dev = new Map(), devRow = (k) => { if (!dev.has(k)) dev.set(k, { device: k, label: DEVICE_LABEL[k] || k, impressions: 0, clicks: 0, cost: 0, conv: 0, sessions: 0, webConv: 0, leads: 0 }); return dev.get(k); };
@@ -182,7 +202,7 @@ export function makeAnalytics(db) {
     const geo = safe(() => db.prepare(`SELECT geo_name name, MAX(geo_type) type, SUM(impressions) impressions, SUM(clicks) clicks, SUM(cost) cost, SUM(conversions) conv FROM ads_geo GROUP BY geo_id ORDER BY cost DESC LIMIT 100`).all(), []).map(derive);
 
     const out = { range: { from: R.from, to: R.to, days: R.days }, totals, prev, daily, campaigns, keywords, keywordsAsOf: qsDate, terms, devices, agents,
-      hours: hoursOut, costAllocated: allocated, weekdays, grid: { conv: grid, sessions: gridS }, landing, geo, searchCampaigns };
+      hours: hoursOut, costAllocated: allocated, weekdays, grid: { conv: grid, sessions: gridS }, landing, geo, searchCampaigns, adGroups };
     out.ideas = ideas(out);
     return out;
   }

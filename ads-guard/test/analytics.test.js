@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 process.env.ENV_FILE = '/nonexistent';
 process.env.ADMIN_PASSWORD = 'matkhau-test-1';
 const { openDb } = await import('../src/db.js');
-const { makeAnalytics, parseAgent, derive, negMatcher } = await import('../src/analytics.js');
+const { makeAnalytics, parseAgent, derive, negMatcher, kwMatcher } = await import('../src/analytics.js');
 const { queueNegatives } = await import('../src/terms.js');
 const { makeRange, vnDate } = await import('../src/range.js');
 const { createServer } = await import('../src/server.js');
@@ -102,11 +102,26 @@ test('API /api/analytics: quyền, trang, CSV', async () => {
     assert.equal(D.totals.cost, 4_000_000); assert.ok(D.prev); assert.ok(Array.isArray(D.ideas));
     assert.equal((await (await fetch(base + '/api/analytics?days=7&cmp=none', { headers: { cookie } })).json()).prev, null);
     const page = await fetch(base + '/analytics', { headers: { cookie } }); assert.equal(page.status, 200); assert.match(await page.text(), /Phân tích chỉ số/);
-    assert.deepEqual(D.negatives, { canEdit: true, via: 'none' });
+    assert.deepEqual(D.negatives, { canEdit: true, via: 'none', kwVia: 'none' });
     const nr = await (await fetch(base + '/api/negatives', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ items: ['EXACT', 'PHRASE', 'BROAD'].map((mt) => ({ campaign_id: '1', campaign_name: 'Search Niềng răng', text: 'giá rẻ', match_type: mt })) }) })).json();
     assert.equal(nr.added, 3);
     const D2 = await (await fetch(base + '/api/analytics?days=7', { headers: { cookie } })).json();
     assert.equal(D2.terms.find((t) => t.term === 'niềng răng giá rẻ').neg.status, 'approved');
+    // Thêm cụm từ thành từ khóa (vào nhóm quảng cáo khách đã tìm ra cụm)
+    db.prepare("INSERT INTO ads_ad_groups (ad_group_id, ad_group_name, campaign_id, campaign_name) VALUES ('g', 'G', '1', 'Search Niềng răng')").run();
+    const D3 = await (await fetch(base + '/api/analytics?days=7', { headers: { cookie } })).json();
+    const gold = D3.terms.find((t) => t.term === 'niềng răng mắc cài sứ');
+    assert.equal(gold.ad_group_id, 'g'); assert.equal(gold.kw, null); assert.deepEqual(D3.adGroups.map((g) => g.id), ['g']); assert.equal(D3.negatives.kwVia, 'none');
+    const add = (b) => fetch(base + '/api/growth/add-keyword', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json());
+    const k1 = await add({ query: 'Niềng răng mắc cài sứ!', ad_group_id: 'g', match: 'EXACT', rule: 'term' });
+    assert.equal(k1.status, 'approved');
+    assert.deepEqual(JSON.parse(db.prepare("SELECT params FROM rule_actions WHERE kind = 'add_keyword'").get().params), { ad_group_id: 'g', text: 'niềng răng mắc cài sứ', match_type: 'EXACT' });
+    assert.match((await add({ query: 'niềng răng mắc cài sứ', ad_group_id: 'g', match: 'EXACT', rule: 'term' })).message, /đã có trong hàng chờ/);
+    const D4 = await (await fetch(base + '/api/analytics?days=7', { headers: { cookie } })).json();
+    assert.deepEqual(D4.terms.find((t) => t.term === 'niềng răng mắc cài sứ').kw, { status: 'approved', match_type: 'EXACT', ad_group: 'G' });
+    // Lỗi → thêm lại được
+    db.prepare("UPDATE rule_actions SET status = 'failed', result = 'x' WHERE kind = 'add_keyword'").run();
+    assert.equal((await add({ query: 'niềng răng mắc cài sứ', ad_group_id: 'g', match: 'EXACT', rule: 'term' })).status, 'approved');
     const c = await fetch(base + '/api/analytics.csv?days=7&dim=terms', { headers: { cookie } }); assert.match(c.headers.get('content-disposition'), /phan-tich-terms/); assert.match(await c.text(), /niềng răng giá rẻ/);
   } finally { server.close(); }
 });
@@ -139,4 +154,15 @@ test('Chặn cụm từ: khớp cụm từ / chính xác / mở rộng, trạng 
   assert.equal(queueNegatives(db, [{ campaign_id: '1', text: 'giá rẻ', match_type: 'PHRASE' }]), 1);
   assert.equal(db.prepare("SELECT status FROM neg_queue WHERE text = 'giá rẻ'").get().status, 'approved');
   assert.equal(queueNegatives(db, [{ campaign_id: '1', text: 'giá rẻ', match_type: 'PHRASE' }]), 0); // đã chờ đẩy: không nhân đôi
+});
+
+test('Thêm từ khóa: nhận ra cụm đã là từ khóa hoặc đang chờ thêm', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO ads_ad_groups (ad_group_id, ad_group_name, campaign_id, campaign_name) VALUES ('g1', 'Niềng', '1', 'C1'), ('g2', 'Sứ', '2', 'C2')").run();
+  db.prepare("INSERT INTO ads_keywords VALUES ('g1', '1', '[niềng răng trong suốt]', 'EXACT')").run();
+  db.prepare("INSERT INTO rule_actions (rule, kind, campaign_id, params, dedupe, status, created_at) VALUES ('harvest', 'add_keyword', '2', ?, 'kw|x', 'pending', 0)").run(JSON.stringify({ ad_group_id: 'g2', text: 'bọc răng sứ', match_type: 'PHRASE' }));
+  const m = kwMatcher(db);
+  assert.deepEqual(m('1', 'Niềng răng  trong suốt'), { status: 'exists', match_type: 'EXACT', ad_group: 'Niềng' });
+  assert.equal(m('2', 'niềng răng trong suốt'), null); // khác chiến dịch
+  assert.equal(m('2', 'bọc răng sứ').status, 'pending');
 });
