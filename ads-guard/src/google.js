@@ -255,6 +255,22 @@ export async function fetchAdsDevice(from, to) {
     impressions: Number(r.metrics.impressions || 0), clicks: Number(r.metrics.clicks || 0), cost: Number(r.metrics.costMicros || 0) / 1e6, conversions: Number(r.metrics.conversions || 0) }));
 }
 
+// 📍 Chuyển đổi theo hành động chuyển đổi × chiến dịch × ngày — tách "Hành động tại địa phương" (Google Maps)
+export async function fetchAdsConvDaily(from, to) {
+  const rows = await adsQuery(`
+    SELECT segments.date, campaign.id, campaign.name, segments.conversion_action, segments.conversion_action_name, segments.conversion_action_category,
+           metrics.conversions, metrics.all_conversions
+    FROM campaign WHERE segments.date BETWEEN '${from}' AND '${to}' AND campaign.status != 'REMOVED' AND metrics.all_conversions > 0`);
+  return rows.map((r) => ({ date: r.segments.date, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
+    action_id: String(r.segments.conversionAction || '').split('/').pop(), action_name: r.segments.conversionActionName || '', category: r.segments.conversionActionCategory || '',
+    conversions: Number(r.metrics.conversions || 0), all_conv: Number(r.metrics.allConversions || 0) }));
+}
+// 📍 Tài khoản đã liên kết Google Business Profile (tiện ích vị trí) chưa — thiếu thì quảng cáo không hiện trên Google Maps
+export async function fetchLocationLink() {
+  const rows = await adsQuery("SELECT asset_set.id, asset_set.type, asset_set.status FROM customer_asset_set WHERE asset_set.type IN ('LOCATION_SYNC', 'BUSINESS_PROFILE_DYNAMIC_LOCATION_GROUP') AND customer_asset_set.status = 'ENABLED'").catch(() => null);
+  return rows == null ? null : { linked: rows.length > 0, sets: rows.length };
+}
+
 // 64. Các hành động chuyển đổi + số chuyển đổi 30 ngày của từng hành động
 export async function fetchConversionActions() {
   const acts = await adsQuery(`

@@ -10,6 +10,7 @@ import { makeIngestKey } from './ingest.js';
 import { verifyHook, hookSigStatus, setHookSig } from './hooksig.js';
 import { fraudLearn } from './fraudlearn.js';
 import { bump, dataQuality } from './dataquality.js';
+import { makeMaps } from './maps.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -983,6 +984,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === 'ab') return cvJson(req, res, 200, { tests: abtest.list(), dki: cro.dki(), keywords: cro.topKeywords() });
             if (p === 'widget') return cvJson(req, res, 200, { config: cro.widget(), stats: cro.widgetStats(days), work: sales.config().work });
             if (p === 'calls') return cvJson(req, res, 200, calls.status(days));
+            if (p === 'maps') return cvJson(req, res, 200, makeMaps(db, ws.settings).report(days));
             if (p === 'audience') return cvJson(req, res, 200, { lists: audience.summary() });
             if (p === 'revenue') return cvJson(req, res, 200, revenue.status(publicBaseUrl(req) + ws.prefix));
             if (p === 'audience.csv') {

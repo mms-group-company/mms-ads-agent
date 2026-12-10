@@ -86,6 +86,7 @@
     .flabel { width: 90px; } .fnum { width: auto; }
     .fbar { flex-wrap: wrap; }
   }
+  .mkpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; } .mkpis .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; } .mkpis .l { font-size: 12px; color: var(--muted); } .mkpis .v { font-size: 22px; font-weight: 700; }
   .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -112,6 +113,7 @@
     <button data-t="ab">🧪 A/B & tiêu đề</button>
     <button data-t="nut">📲 Nút liên hệ</button>
     <button data-t="goi">📞 Theo dõi cuộc gọi</button>
+    <button data-t="maps">📍 Google Maps</button>
     <button data-t="remarketing">🎯 Remarketing</button>
     <button data-t="doanh-thu">💵 Nhập doanh thu</button>
   </div>
@@ -195,6 +197,7 @@
           <label class="row">Lead nghi ngờ <input class="money" id="v_form_suspect" inputmode="numeric"> ₫</label>
           <label class="row">Bấm gọi <input class="money" id="v_call" inputmode="numeric"> ₫</label>
           <label class="row">Bấm Zalo/Messenger <input class="money" id="v_zalo" inputmode="numeric"> ₫</label>
+          <label class="row">Bấm chỉ đường (Google Maps) <input class="money" id="v_directions" inputmode="numeric"> ₫</label>
           <label class="row">Khác <input class="money" id="v_other" inputmode="numeric"> ₫</label>
         </div>
         <label style="margin-top:8px">Chờ <input type="number" id="vHold" min="3" max="72" style="width:70px"> giờ rồi mới đẩy (để sale kịp đánh dấu lead rác)</label>
@@ -325,6 +328,21 @@
       <p class="muted small" id="wCb"></p></div>
   </section>
 
+  <!-- ===== 📍 Google Maps ===== -->
+  <section id="tab-maps" class="tab" hidden>
+    <div class="card">
+      <h2>Chuyển đổi từ quảng cáo Google Maps <span class="muted small rlabel"></span></h2>
+      <p class="muted small" style="margin-top:-4px">Khách thấy quảng cáo trên Google Maps thường không vào website mà bấm <b>Chỉ đường</b>, <b>Gọi</b> hoặc ghé thẳng cửa hàng — Google ghi thành <b>"Hành động tại địa phương"</b>. Số dưới đây lấy từ Google Ads (tính cả chuyển đổi phụ), cộng với khách vào website từ Maps và lượt bấm "Chỉ đường" trên website.</p>
+      <div class="mkpis" id="mKpi"></div>
+    </div>
+    <div class="card"><h2>Kiểm tra cài đặt</h2><div id="mChecks"></div></div>
+    <div class="card"><h2>Theo chiến dịch <span class="muted small rlabel"></span></h2>
+      <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th class="num">Chỉ đường</th><th class="num">Gọi</th><th class="num">Ghé cửa hàng</th><th class="num">Vào web</th><th class="num">Khác</th><th class="num">Tổng</th><th class="num">Chi phí</th><th class="num">Chi phí / hành động</th></tr></thead><tbody id="mCamps"></tbody></table></div>
+      <h3 style="margin-top:14px">Hành động chuyển đổi trên Maps</h3>
+      <div class="tbl"><table><thead><tr><th>Tên trong Google Ads</th><th>Loại</th><th>Chính / phụ</th><th class="num">Số lượt</th></tr></thead><tbody id="mActs"></tbody></table></div>
+    </div>
+  </section>
+
   <!-- ===== 23. Theo dõi cuộc gọi ===== -->
   <section id="tab-goi" class="tab" hidden>
     <div class="card">
@@ -422,7 +440,7 @@ const when = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit'
 const parseMoney = (v) => Number(String(v || '').replace(/[^\d]/g, '') || 0);
 const moneyIn = (v) => (v ? nf.format(v) : '');
 const BASEP = () => window.BASE || '';
-const RANGED = ['sale', 'pheu', 'ban-do', 'nut', 'goi'];
+const RANGED = ['sale', 'pheu', 'ban-do', 'nut', 'goi', 'maps'];
 let RANGE = null;
 const rq = () => RANGE.query();
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
@@ -515,7 +533,7 @@ $('#saveSales').onclick = (e) => busy(e.target, async () => {
 });
 
 // ---------- 12. Giá trị chuyển đổi ----------
-const VK = ['form_ok', 'form_suspect', 'call', 'zalo', 'other'];
+const VK = ['form_ok', 'form_suspect', 'call', 'zalo', 'directions', 'other'];
 function renderValues(d) {
   const c = d.config;
   $('#vMode').value = c.mode; $('#vHold').value = c.holdHours;
@@ -703,6 +721,22 @@ function renderCalls(d) {
     <td>${badge(...(STC[r.status] || [r.status, 'muted']))}</td><td class="small">${esc(r.keyword || '')}${r.campaign_name ? ' <span class="muted">· ' + esc(r.campaign_name) + '</span>' : ''}</td></tr>`).join('') : empty(6, 'Chưa có.');
 }
 loaders.goi = async () => renderCalls(await api('/api/cv/calls?' + rq()));
+// ---------- 📍 Google Maps ----------
+const MICON = { ok: '✅', warn: '⚠️', bad: '❌', todo: '⏳', info: 'ℹ️' };
+const n1 = (v) => nf.format(Math.round((v || 0) * 10) / 10);
+loaders.maps = async () => {
+  const M = await api('/api/cv/maps?' + rq()), k = M.kinds, w = M.website;
+  const kpi = (l, v, s) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="small muted">${s}</div>` : ''}</div>`;
+  $('#mKpi').innerHTML = kpi('Hành động trên Maps (Google Ads)', n1(M.total), 'chỉ đường + gọi + ghé + vào web + khác')
+    + kpi('📍 Chỉ đường', n1(k.directions)) + kpi('📞 Gọi', n1(k.call)) + kpi('🏪 Ghé cửa hàng', n1(k.store))
+    + kpi('🌐 Vào website từ Maps', nf.format(w.sessions), w.fromAds ? `${nf.format(w.fromAds)} lượt từ quảng cáo` : 'gồm cả Hồ sơ doanh nghiệp (miễn phí)')
+    + kpi('Bấm "Chỉ đường" trên website', nf.format(w.directionsClicks), w.directionsFromAds ? `${nf.format(w.directionsFromAds)} lượt từ quảng cáo` : '')
+    + kpi('Khách để lại SĐT (đến từ Maps)', nf.format(w.leads), w.won ? `${nf.format(w.won)} chốt đơn` : '');
+  $('#mChecks').innerHTML = M.checks.map((x) => `<div style="display:flex;align-items:flex-start;gap:8px;margin:8px 0"><span style="flex:none">${MICON[x.status] || '•'}</span><div style="flex:1;min-width:0"><b>${esc(x.label)}</b><div class="small muted">${esc(x.detail)}</div></div></div>`).join('');
+  $('#mCamps').innerHTML = M.campaigns.length ? M.campaigns.map((c) => `<tr><td>${esc(c.campaign_name || c.campaign_id)}</td><td class="num">${n1(c.directions)}</td><td class="num">${n1(c.call)}</td><td class="num">${n1(c.store)}</td><td class="num">${n1(c.website)}</td><td class="num">${n1(c.menu + c.other)}</td><td class="num"><b>${n1(c.total)}</b></td><td class="num">${money(c.cost)}</td><td class="num">${c.perAction ? money(c.perAction) : '–'}</td></tr>`).join('')
+    : empty(9, 'Chưa có hành động trên Maps trong khoảng này (hoặc chưa đồng bộ — xem Kiểm tra cài đặt).');
+  $('#mActs').innerHTML = M.actions.length ? M.actions.map((a) => `<tr><td>${esc(a.name || a.id)}</td><td>${esc(M.labels[a.kind] || a.kind)}</td><td>${a.primary == null ? '–' : a.primary ? '<b>Chính</b>' : 'Phụ'}</td><td class="num">${n1(a.all_conv)}</td></tr>`).join('') : empty(4, 'Chưa có.');
+};
 $('#saveCalls').onclick = (e) => busy(e.target, async () => {
   const src = {}; document.querySelectorAll('.cs').forEach((i) => src[i.dataset.k] = i.value);
   renderCalls(await api('/api/cv/calls?' + rq(), { mode: $('#cMode').value, main: $('#cMain').value, src, pool: $('#cPool').value, leaseMin: Number($('#cLease').value), minTalk: Number($('#cMinTalk').value) }));

@@ -284,12 +284,15 @@
         conversion(f.getAttribute('data-ag-name') || 'form_submit', { meta: { form: f.id || f.getAttribute('name') || f.action }, lead: lead });
       }
     }, true);
+    var MAPS = /^geo:|^(https?:)?\/\/([a-z0-9-]+\.)*(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|goo\.gl\/maps|maps\.app\.goo\.gl|g\.page\/|maps\.apple\.com|waze\.com\/(ul|live-map))/i;
     document.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.closest('[data-ag-w]')) return;
       var h = a.getAttribute('href');
       if (/^tel:/i.test(h)) { conversion('call_click', { meta: { tel: h.slice(4), ck: 1 } }); watchCall(); }
       else if (/zalo\.me|zalo:\/\//i.test(h)) conversion('zalo_click');
       else if (/m\.me\/|messenger\.com/i.test(h)) conversion('messenger_click');
+      // Bấm "Chỉ đường" / mở bản đồ (Google Maps, Apple Maps, Waze) — khách sắp tới cửa hàng
+      else if (MAPS.test(h)) conversion('directions_click', { meta: { map: (h.match(/^[a-z]+:\/\/([^/?#]+)/i) || [0, h.split(':')[0]])[1] } });
     }, true);
   }
 

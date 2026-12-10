@@ -303,6 +303,9 @@ export function openDb(file = config.dbPath) {
   add('rule_actions', 'claimed_at', 'INTEGER');
   add('rule_actions', 'decided_by', 'TEXT');         // ai duyệt (người / Telegram / tự động)
   add('conversions', 'flag_reason', 'TEXT');
+  // 📍 Chuyển đổi theo từng hành động chuyển đổi / chiến dịch / ngày (để tách "Hành động tại địa phương" của Google Maps: chỉ đường, gọi, ghé cửa hàng…)
+  db.exec(`CREATE TABLE IF NOT EXISTS ads_conv_daily (date TEXT, campaign_id TEXT, campaign_name TEXT, action_id TEXT, action_name TEXT, category TEXT,
+    conversions REAL, all_conv REAL, PRIMARY KEY (date, campaign_id, action_id));`);
   add('leads', 'win_score', 'INTEGER');               // 🎯 khả năng chốt 0–100 (leadscore.js)
   add('leads', 'win_reasons', 'TEXT');          // vì sao chuyển đổi bị coi là đáng ngờ / bỏ mã click lạ
   add('sessions', 'schema_v', 'INTEGER');             // phiên bản cấu trúc sự kiện t.js (thiếu = bản cũ trước khi có số phiên bản)

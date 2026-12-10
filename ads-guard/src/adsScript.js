@@ -7,12 +7,12 @@ import { readValues, valueFor } from './values.js';
 import { readCheck, decide } from './convcheck.js';
 import { config } from './config.js';
 import { validIpOrCidr } from './fraud.js';
-import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare, saveAdsDevice, saveConvActions, saveAdsTracking } from './sync.js';
+import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare, saveAdsDevice, saveConvActions, saveAdsTracking, saveAdsConvDaily, saveLocationLink } from './sync.js';
 import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
 import { saveIpBlocks, applyUnblockResults, queuedUnblocks, queueRotation } from './ipblocks.js';
 
-export const SCRIPT_VERSION = 16;
+export const SCRIPT_VERSION = 17;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -79,6 +79,8 @@ export function makeAdsScript({ db, settings }) {
       if (Array.isArray(b.device_rows)) saveAdsDevice(db, b.device_rows.slice(0, 50000));
       if (Array.isArray(b.conv_actions)) saveConvActions(db, b.conv_actions.slice(0, 500));
       if (b.tracking && typeof b.tracking === 'object') saveAdsTracking(db, b.tracking);
+      if (Array.isArray(b.conv_rows)) saveAdsConvDaily(db, b.conv_rows.slice(0, 50000));
+      if (b.location && typeof b.location === 'object') saveLocationLink(db, b.location);
       settings.set({ _scriptVersion: String(Number(b.version) || 1), _scriptLastAt: String(Date.now()), _scriptAccount: `${String(b.account?.name || '').slice(0, 200)} (${String(b.account?.id || '').slice(0, 20)})` });
       db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run('google_ads_script', 1, `Nhận ${rows.length} dòng chiến dịch/ngày${Array.isArray(b.terms_daily) ? `, ${b.terms_daily.length} dòng cụm từ tìm kiếm/ngày` : Array.isArray(b.terms) ? `, ${b.terms.length} cụm từ tìm kiếm` : ''}`, Date.now());
       applyScope(db);
@@ -342,6 +344,26 @@ function sendReport() {
         impressions: Number(y.metrics.impressions || 0), clicks: Number(y.metrics.clicks || 0), cost: Number(y.metrics.costMicros || 0) / 1e6, conversions: Number(y.metrics.conversions || 0) });
     }
   } catch (e) { Logger.log('Không lấy được số liệu theo thiết bị: ' + e); }
+  // Bản 17: chuyển đổi theo từng hành động (tách "Hành động tại địa phương" của Google Maps) + đã liên kết Google Business Profile chưa
+  var convRows = [], location = null;
+  try {
+    var cv = AdsApp.search(
+      "SELECT segments.date, campaign.id, campaign.name, segments.conversion_action, segments.conversion_action_name, segments.conversion_action_category, " +
+      "metrics.conversions, metrics.all_conversions FROM campaign WHERE segments.date BETWEEN '" + from + "' AND '" + to + "' AND campaign.status != 'REMOVED' AND metrics.all_conversions > 0");
+    while (cv.hasNext()) {
+      var z = cv.next();
+      convRows.push({ date: z.segments.date, campaign_id: z.campaign.id, campaign_name: z.campaign.name, action_id: String(z.segments.conversionAction || '').split('/').pop(),
+        action_name: z.segments.conversionActionName || '', category: z.segments.conversionActionCategory || '',
+        conversions: Number(z.metrics.conversions || 0), all_conv: Number(z.metrics.allConversions || 0) });
+    }
+  } catch (e) { Logger.log('Không lấy được chuyển đổi theo hành động: ' + e); }
+  if (full) {
+    try {
+      var ls = AdsApp.search("SELECT asset_set.id, asset_set.type FROM customer_asset_set WHERE asset_set.type IN ('LOCATION_SYNC', 'BUSINESS_PROFILE_DYNAMIC_LOCATION_GROUP') AND customer_asset_set.status = 'ENABLED'");
+      var nls = 0; while (ls.hasNext()) { ls.next(); nls++; }
+      location = { linked: nls > 0, sets: nls };
+    } catch (e) { Logger.log('Không đọc được tiện ích vị trí: ' + e); }
+  }
   if (full) {
     try {
       var stat = {};
@@ -369,6 +391,8 @@ function sendReport() {
   }
   var body = { version: VERSION, account: { id: acc.getCustomerId(), name: acc.getName() }, rows: rows, terms_daily: terms, clicks: clicks, click_days: SCOPE.clickDays || [], is_rows: isRows, device_rows: devRows };
   if (convActs) body.conv_actions = convActs;
+  body.conv_rows = convRows;
+  if (location) body.location = location;
   if (tracking) body.tracking = tracking;
   var out = call('/api/ads-script/report', 'post', body);
   if (props && full) { try { props.setProperty(fullKey, to); } catch (e) { /* bỏ qua */ } }

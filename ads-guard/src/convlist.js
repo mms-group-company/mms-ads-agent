@@ -7,7 +7,7 @@ const UP = { sent: 'Đã đẩy về Ads', pending: 'Chờ đẩy', skipped: 'Kh
 export const UPLOAD_LABELS = UP;
 // Tên loại chuyển đổi dễ đọc (tên gốc vẫn dùng để lọc)
 const NAMES = { form_submit: 'Gửi form', form: 'Gửi form', call_click: 'Bấm gọi', call: 'Cuộc gọi', phone_click: 'Bấm gọi', zalo_click: 'Bấm Zalo', zalo: 'Zalo',
-  messenger_click: 'Bấm Messenger', email_click: 'Bấm email', purchase: 'Mua hàng', add_to_cart: 'Thêm giỏ hàng', begin_checkout: 'Bắt đầu thanh toán', sign_up: 'Đăng ký',
+  messenger_click: 'Bấm Messenger', directions_click: 'Bấm chỉ đường', email_click: 'Bấm email', purchase: 'Mua hàng', add_to_cart: 'Thêm giỏ hàng', begin_checkout: 'Bắt đầu thanh toán', sign_up: 'Đăng ký',
   booking: 'Đặt lịch', lead: 'Để lại thông tin', conversion: 'Chuyển đổi' };
 export const nameLabel = (n) => NAMES[n] || String(n || 'Chuyển đổi').replace(/_/g, ' ');
 const LEAD_ST = { new: 'Mới', contacted: 'Đã liên hệ', won: 'Chốt đơn', lost: 'Không mua', junk: 'Rác' };

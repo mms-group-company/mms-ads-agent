@@ -4,7 +4,7 @@
 import { config } from './config.js';
 
 // Bảng có cột campaign_id chứa số liệu / danh mục lấy từ Google Ads
-export const SCOPED_TABLES = ['ads_daily', 'search_terms', 'search_terms_daily', 'ads_is_daily', 'gclid_map', 'ads_keywords', 'ads_ad_groups',
+export const SCOPED_TABLES = ['ads_daily', 'ads_conv_daily', 'search_terms', 'search_terms_daily', 'ads_is_daily', 'gclid_map', 'ads_keywords', 'ads_ad_groups',
   'ads_placements', 'ads_geo', 'ads_ad_issues', 'ads_device_daily', 'ads_ip_blocks', 'ads_changes', 'change_impact'];
 
 const hostOf = (u) => { try { return new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
