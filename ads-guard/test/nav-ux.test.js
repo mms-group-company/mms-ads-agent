@@ -99,6 +99,7 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     // Điện thoại: thanh dưới 5 nút
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(base + pre + '/');
+    await page.waitForSelector('.ag-bottom a span');
     assert.deepEqual((await page.locator('.ag-bottom a span, .ag-bottom button span').allInnerTexts()).map((s) => s.trim()), ['Tổng quan', 'Khách liên hệ', 'Tối ưu', 'Báo cáo', 'Thêm']);
     assert.deepEqual(errs, []);
   });

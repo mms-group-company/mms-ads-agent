@@ -4,7 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, enabled } from './config.js';
 import { openDb } from './db.js';
-import { normalizeIp } from './fraud.js';
+import { normalizeIp, validIpOrCidr } from './fraud.js';
+import { pickClientIp } from './clientip.js';
+import { makeIngestKey } from './ingest.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -103,15 +105,24 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   // 12. Bán phần mềm: tự đăng ký, dùng thử, gói, thanh toán VNPay / MoMo / chuyển khoản
   const saas = makeSaas({ rootDb: db, rootSettings, clients, auth, notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : null) });
   team.extra.saas = (u) => (u.role === 'subscriber' && Array.isArray(u.clients) ? saas.state(u.clients[0]) : null);
-  const rate = new Map(); // giới hạn 120 sự kiện/phút/IP để chống spam DB
+  const rate = new Map(); // giới hạn sự kiện mỗi phút để chống spam DB (xoá mỗi phút)
   setInterval(() => rate.clear(), 60_000).unref();
+  // Giới hạn theo KHÁCH HÀNG + IP (khách này bị spam không làm khách khác hết lượt), và tổng mỗi khách / phút
+  // (nhiều IP cùng dồn vào 1 khách vẫn không làm đầy DB). Trả true nếu vượt.
+  const PER_IP = 120, PER_TENANT = Math.max(600, Number(process.env.INGEST_TENANT_PER_MIN) || 6000);
+  function overLimit(ws, ip, kind = '') {
+    if (rate.size > 200_000) rate.clear(); // bị dội từ quá nhiều IP → không để Map phình bộ nhớ
+    const t = ws.id || 'root', k1 = `${kind}${t}|${ip}`, k2 = `${kind}T|${t}`;
+    const a = (rate.get(k1) || 0) + 1, b = (rate.get(k2) || 0) + 1;
+    rate.set(k1, a); rate.set(k2, b);
+    return a > PER_IP || b > PER_TENANT;
+  }
+  const ingestKeys = new WeakMap();
+  const ingestOf = (ws) => { if (!ingestKeys.has(ws)) ingestKeys.set(ws, makeIngestKey(ws.settings)); return ingestKeys.get(ws); };
 
+  // IP thật của khách (không tin phần X-Forwarded-For do trình duyệt tự ghi) — xem clientip.js
   function clientIp(req) {
-    if (config.trustProxy) {
-      const h = req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0];
-      if (h) return normalizeIp(h);
-    }
-    return normalizeIp(req.socket.remoteAddress);
+    return pickClientIp(req.headers, req.socket.remoteAddress, { trustProxy: config.trustProxy, hops: config.trustProxyHops });
   }
   const admins = new WeakMap();
   const adminOf = (ws) => {
@@ -293,22 +304,22 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/t.js') {
         // Chèn cấu hình (A/B, tiêu đề theo từ khóa, nút liên hệ, số điện thoại) vào mã theo dõi; trình duyệt giữ 5 phút
         const pg = ws.protect.trackerConfig();
-        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}) }).replace(/</g, '\\u003c');
+        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), k: ingestOf(ws).current() }).replace(/</g, '\\u003c');
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
         return res.end(String(TRACKER).replace('/*__AG_CFG__*/null', () => cfg));
       }
       // 🛡 t.js hỏi: thiết bị này có bị nghi click ảo không? (chỉ trả có / không)
       if (req.method === 'GET' && url.pathname === '/v') {
-        const ip = clientIp(req), n = (rate.get(ip) || 0) + 1; rate.set(ip, n);
+        const ip = clientIp(req);
         res.setHeader('access-control-allow-origin', '*'); res.setHeader('cache-control', 'no-store');
-        if (n > 120) return json(res, 429, {});
+        if (overLimit(ws, ip, 'v:')) return json(res, 429, {});
         return json(res, 200, ws.protect.verdict({ vid: url.searchParams.get('vid'), fp: url.searchParams.get('fp'), ip }));
       }
       // Số điện thoại riêng cho lượt click quảng cáo (theo dõi cuộc gọi)
       if (req.method === 'GET' && url.pathname === '/num') {
-        const ip = clientIp(req), n = (rate.get(ip) || 0) + 1; rate.set(ip, n);
+        const ip = clientIp(req);
         res.setHeader('access-control-allow-origin', '*');
-        if (n > 120) return json(res, 429, {});
+        if (overLimit(ws, ip, 'n:')) return json(res, 429, {});
         return json(res, 200, { n: calls.lease(url.searchParams.get('sid'), url.searchParams.get('g')) });
       }
       // Zalo OA báo tin nhắn khách gửi tới (khóa bí mật nằm trong đường dẫn) → xác nhận lượt bấm Zalo là liên hệ thật
@@ -370,9 +381,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         if (req.method !== 'POST') return json(res, 405, {});
         if (!cors(req, res)) return json(res, 403, { error: 'origin' });
         const ip = clientIp(req);
-        const n = (rate.get(ip) || 0) + 1; rate.set(ip, n);
-        if (n > 120) return json(res, 429, {});
-        const ev = JSON.parse(await readBody(req));
+        if (overLimit(ws, ip)) return json(res, 429, {});
+        // JSON hỏng / quá lớn / không phải object → 400 (trước đây ném lỗi thành 500 và ghi log rác)
+        let ev;
+        try { ev = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad event' }); }
+        if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return json(res, 400, { error: 'bad event' });
+        // Khóa nhận sự kiện của đúng khách hàng này (xem ingest.js)
+        if (!ingestOf(ws).check(ev.k)) return json(res, 403, { error: 'ingest key' });
+        delete ev.k;
         collector.handle(ev, { ip, userAgent: req.headers['user-agent'] || '' });
         res.writeHead(204); return res.end();
       }
@@ -898,6 +914,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         } catch (e) { return json(res, 400, { error: e.message }); }
       }
       // ----- 78. Dữ liệu cá nhân: thời gian lưu, yêu cầu xoá, nhật ký truy cập -----
+      // Khóa nhận sự kiện của khách hàng: xem trạng thái / đổi khóa (khóa cũ còn dùng 1 giờ)
+      if (url.pathname === '/api/ingest-key') return json(res, 200, ingestOf(ws).status());
+      if (req.method === 'POST' && url.pathname === '/api/ingest-key/rotate') { ingestOf(ws).rotate(); return json(res, 200, { ok: true, ...ingestOf(ws).status() }); }
       if (url.pathname === '/api/privacy' || url.pathname.startsWith('/api/privacy/')) {
         const p = url.pathname.slice(12);
         try {
@@ -993,7 +1012,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       const m = /^\/api\/flags\/([^/]+)\/(approve|reject|reset)$/.exec(url.pathname);
       if (req.method === 'POST' && m) {
-        const r = await actions.decideFlag(normalizeIp(decodeURIComponent(m[1])), m[2]);
+        let fip; try { fip = normalizeIp(decodeURIComponent(m[1])); } catch { fip = ''; }
+        if (!validIpOrCidr(fip, { minV4: 0, minV6: 0 })) return json(res, 400, { error: 'IP / dải IP không hợp lệ' });
+        const r = await actions.decideFlag(fip, m[2]);
         return json(res, r.status ? 200 : 404, r);
       }
       // 🚫 IP đang chặn trên Google Ads + bỏ chặn

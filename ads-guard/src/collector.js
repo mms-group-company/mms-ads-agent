@@ -1,6 +1,6 @@
 // Nhận sự kiện từ t.js, cập nhật session, chấm điểm click ảo.
 import { config } from './config.js';
-import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, deviceOf } from './fraud.js';
+import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, deviceOf, paidClick } from './fraud.js';
 
 const str = (v, n = 500) => (v == null ? null : String(v).slice(0, n));
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e12) : 0; };
@@ -31,12 +31,22 @@ export function makeCollector(db, hooks = {}) {
   const setLoad = db.prepare('UPDATE sessions SET load_ms = ? WHERE id = ? AND pageviews <= 1');
   const setScore = db.prepare('UPDATE sessions SET fraud_score = ?, fraud_reasons = ?, finalized = ? WHERE id = ?');
 
+  // Mã click (gclid / gbraid / wbraid) có từng xuất hiện ở 1 phiên mở từ quảng cáo không (cookie t.js giữ 90 ngày,
+  // phiên cũ hơn hạn lưu trữ đã xoá → chấp nhận thêm nếu Google Ads đã nhận 1 chuyển đổi khác của mã này)
+  const seenClick = Object.fromEntries(['gclid', 'gbraid', 'wbraid'].map((c) => [c, db.prepare(
+    `SELECT 1 FROM sessions WHERE ${c} = ? UNION ALL SELECT 1 FROM conversions WHERE ${c} = ? AND uploaded_to_ads = 1 LIMIT 1`)]));
+  function knownClick(col, v, s) {
+    if (!v) return null;
+    if (s && s[col] === v) return v;
+    return seenClick[col].get(v, v) ? v : null;
+  }
+
   function rescore(sid, now = Date.now(), finalize = false) {
     const s = getSession.get(sid);
     if (!s) return;
     const { score, reasons } = scoreSession(s, now);
     setScore.run(score, JSON.stringify(reasons), finalize ? 1 : s.finalized, sid);
-    if (s.gclid || s.gbraid || s.wbraid) {
+    if (paidClick(s)) { // click quảng cáo mọi kênh (Google, Facebook, TikTok, Microsoft, utm trả tiền)
       const r = upsertIpFlag(db, evaluateIp(db, s.ip, now));
       if (r === 'new' || r === 'auto') onFlag(s.ip, r);
     }
@@ -70,11 +80,18 @@ export function makeCollector(db, hooks = {}) {
     if (hooks.cro) { try { hooks.cro.ingest(ev, s, now); } catch (e) { console.error('[cro]', e.message); } }
 
     if (ev.type === 'conv') {
+      // Chấm điểm phiên + IP với dữ liệu MỚI NHẤT (thời gian ở lại, tương tác của sự kiện này) TRƯỚC khi quyết định
+      // chuyển đổi có đáng ngờ không. Trước đây chấm sau khi đã ghi → chuyển đổi dùng điểm cũ (thường = 0) nên bot
+      // gửi chuyển đổi ngay trong lần đầu vẫn được coi là hợp lệ và đẩy về Google Ads.
+      rescore(sid, now);
+      s = getSession.get(sid);
       const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
       const flag = db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed')").get(ip);
       const suspicious = (s.fraud_score >= config.fraudThreshold || flag) ? 1 : 0;
       // Mã click: từ cookie của t.js; trình duyệt chặn cookie thì lấy theo phiên (phiên mở từ quảng cáo)
-      let gclid = str(ev.gclid, 200), gbraid = str(ev.gbraid, 200), wbraid = str(ev.wbraid, 200);
+      // Chỉ nhận mã click đã thật sự thấy ở 1 lượt vào từ quảng cáo — chống gửi gclid bịa / gclid của người khác để
+      // đẩy chuyển đổi giả về Google Ads (làm sai Smart Bidding). Mã lạ thì bỏ, dùng mã của phiên hiện tại.
+      let gclid = knownClick('gclid', str(ev.gclid, 200), s), gbraid = knownClick('gbraid', str(ev.gbraid, 200), s), wbraid = knownClick('wbraid', str(ev.wbraid, 200), s);
       if (!gclid && !gbraid && !wbraid) { gclid = s.gclid || null; gbraid = s.gbraid || null; wbraid = s.wbraid || null; }
       const r = db.prepare(`INSERT INTO conversions (session_id, visitor_id, ip, name, value, currency, gclid, gbraid, wbraid, utm_source, utm_campaign, page_url, meta, created_at, suspicious)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
@@ -83,7 +100,7 @@ export function makeCollector(db, hooks = {}) {
         ev.meta ? str(JSON.stringify(ev.meta), 1000) : null, now, suspicious);
       if (hooks.dedupe && sid) { try { hooks.dedupe(sid); } catch (e) { console.error('[dedupe]', e.message); } }
       if (hooks.leads) {
-        try { hooks.leads.fromConversion(Number(r.lastInsertRowid), ev, getSession.get(sid), ip, now); }
+        try { hooks.leads.fromConversion(Number(r.lastInsertRowid), { ...ev, gclid, gbraid, wbraid }, getSession.get(sid), ip, now); }
         catch (e) { console.error('[lead]', e.message); }
       }
     }

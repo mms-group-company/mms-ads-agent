@@ -62,6 +62,9 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
 - **Chưa có developer token?** Dùng *Google Ads Script* (Cài đặt → mục 5 → Cách 1): dán mã do hệ thống sinh vào Google Ads → Tập lệnh, chạy hàng giờ.
   Script gửi số liệu chiến dịch về dashboard và tự chặn các IP đã duyệt. (Không đẩy được chuyển đổi offline — cần API.)
 - Chạy sau proxy (Railway, Nginx…) cần `TRUST_PROXY=true` để Redirect URI là `https://`. Có thể ép bằng biến `PUBLIC_URL`.
+- `TRUST_PROXY=true` cũng dùng để lấy **IP thật của khách**: lấy IP do proxy của mình thêm vào **cuối** `X-Forwarded-For`
+  (phần đầu trình duyệt có thể tự ghi giả để né giới hạn hoặc "đổ tội" click ảo cho IP người khác). `CF-Connecting-IP` chỉ được tin
+  khi yêu cầu đến từ dải IP Cloudflare. Có nhiều hơn 1 proxy của mình xếp chồng → đặt `TRUST_PROXY_HOPS` = số proxy.
 
 ## 3a0. Giao diện & menu
 
@@ -567,6 +570,31 @@ click QC rồi thoát < 3s không tương tác (+30) / < 8s (+15), múi giờ ng
 ≥3 / ≥5 / ≥10 click QC (+25 / +45 / +70), click liên tiếp < 2 phút (+15),
 cùng thiết bị click từ ≥3 IP — dấu hiệu đổi IP/4G (+30), thời gian ở lại TB < 5s (+15),
 **có chuyển đổi hợp lệ (−40)**. IP ≥ `FRAUD_THRESHOLD` (mặc định 60) vào danh sách *Chờ duyệt*.
+"Click liên tiếp" tính cả click chỉ có `gbraid` / `wbraid` (iPhone, ứng dụng Google). Mức −40 chỉ áp dụng cho chuyển đổi từ phiên
+ở lại ≥ 5 giây và không phải trình duyệt tự động — script gửi sự kiện chuyển đổi giả ngay sau click không né được việc bị chặn.
+
+**Click quảng cáo mọi kênh:** phiên được coi là click quảng cáo (tốn tiền) khi có `gclid` / `gbraid` / `wbraid` (Google), `fbclid` (Facebook/Instagram),
+`ttclid` (TikTok), `msclkid` (Microsoft), `twclid` (X) hoặc `utm_medium` trả tiền (`cpc`, `ppc`, `paid`, `cpm`, `display`… — Zalo Ads, Cốc Cốc Ads).
+Chấm điểm phiên, chấm điểm IP (số click, click liên tiếp, đổi IP) và quét định kỳ dùng chung một hàm `paidClick()` — click ảo từ Facebook / TikTok cũng bị gom theo IP.
+
+**Thứ tự chấm điểm:** khi nhận sự kiện chuyển đổi, phiên và IP được chấm điểm lại với dữ liệu mới nhất **trước** khi quyết định chuyển đổi có đáng ngờ không
+(trước đây chấm sau → bot gửi chuyển đổi ngay sự kiện đầu tiên vẫn được coi là hợp lệ và đẩy về Google Ads).
+
+**Kiểm tra IP / dải IP:** IP sai định dạng không được lưu vào đề xuất chặn, không vào danh sách trắng, và bị từ chối ngay trước khi gửi Google Ads
+(chặn theo chiến dịch, cấp tài khoản, Google Ads Script). Dải tự đề xuất phải hẹp hơn hoặc bằng /16 (IPv4) và /48 (IPv6).
+
+**Khóa nhận sự kiện (mỗi khách hàng một khóa):** `t.js` của khách nào được chèn sẵn khóa của khách đó và gửi kèm mọi sự kiện. `/collect` từ chối
+(403) sự kiện mang khóa của khách khác; sự kiện không có khóa chỉ được nhận trong 24 giờ đầu sau khi khóa được tạo (trang đang mở / `t.js` cũ trong bộ nhớ đệm),
+sau đó bắt buộc. Khóa nằm công khai trong `t.js` nên vẫn cần đặt `ALLOWED_ORIGINS`; khóa chặn thêm việc gửi nhầm / gửi thẳng vào `/collect` mà không tải `t.js`,
+và đổi được bất cứ lúc nào (`POST /api/ingest-key/rotate`). Website tự chép `t.js` về máy chủ riêng (không tải từ Ads Guard) sẽ bị từ chối sau 24 giờ — phải tải `t.js` từ Ads Guard.
+
+**Chống chuyển đổi giả đẩy về Google Ads:** chuyển đổi gửi lên `/collect` kèm `gclid` / `gbraid` / `wbraid` chỉ được giữ mã đó khi mã
+đã từng xuất hiện ở một lượt vào từ quảng cáo (hoặc Google Ads đã nhận một chuyển đổi khác của mã này). Mã bịa / mã của người khác bị bỏ,
+hệ thống dùng mã của phiên hiện tại (nếu có) → không thể "bơm" chuyển đổi giả làm sai Smart Bidding. `/collect` trả `400` khi dữ liệu không phải JSON object.
+
+**Đồng bộ Google Ads ổn định hơn:** mỗi lần gọi Google có giới hạn thời gian chờ (2 phút; lấy token 30 giây) để một kết nối treo không
+chặn mãi các lượt đồng bộ sau. Google báo quá tải (`429` / `RESOURCE_EXHAUSTED`) → chờ rồi thử lại tối đa 2 lần (theo `Retry-After` nếu có).
+Lỗi máy chủ tạm thời (`5xx`) / mất mạng chỉ thử lại với lệnh đọc số liệu; lệnh ghi (đẩy chuyển đổi, chặn IP…) không gửi lại để tránh ghi 2 lần.
 
 Khi Sếp bấm **Duyệt chặn**: IP được thêm vào loại trừ IP của mọi campaign Search/Display/Video đang bật
 (Google giới hạn 500 IP/campaign, hệ thống tự bỏ qua campaign đã đầy). Performance Max không hỗ trợ loại trừ IP cấp campaign.
@@ -699,7 +727,8 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | Method | Đường dẫn | Mô tả |
 |---|---|---|
 | GET | `/t.js` | Script tracker (công khai) |
-| POST | `/collect` | Nhận sự kiện (công khai, giới hạn 120 req/phút/IP, kiểm tra `ALLOWED_ORIGINS`) |
+| POST | `/collect` | Nhận sự kiện (công khai, giới hạn 120 req/phút cho mỗi khách hàng + IP và 6.000 req/phút mỗi khách — đổi bằng `INGEST_TENANT_PER_MIN`; kiểm tra `ALLOWED_ORIGINS` và khóa nhận sự kiện) |
+| GET / POST | `/api/ingest-key`, `/api/ingest-key/rotate` | Trạng thái / đổi khóa nhận sự kiện của khách hàng (quyền Cài đặt; khóa cũ còn dùng 1 giờ) |
 | GET | `/api/summary?from=YYYY-MM-DD&to=YYYY-MM-DD&cmp=prev\|year` | Toàn bộ số liệu dashboard theo khoảng ngày (giờ VN, tính cả 2 đầu), kèm kỳ so sánh. Vẫn nhận `?days=30` kiểu cũ. Áp dụng cho `/api/leads`, `/api/leads.csv`, `/api/cv/*` |
 | GET/POST | `/api/settings` | Đọc / lưu cài đặt (không bao giờ trả về mã bí mật) |
 | GET | `/oauth/start`, `/oauth/callback` | Đăng nhập Google |

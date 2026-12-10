@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { readValues, valueFor } from './values.js';
 import { readCheck, decide } from './convcheck.js';
 import { config } from './config.js';
+import { validIpOrCidr } from './fraud.js';
 import { saveSearchTerms, saveSearchTermsDaily, saveGclidMap, saveImpressionShare, saveAdsDevice, saveConvActions, saveAdsTracking } from './sync.js';
 import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
@@ -103,7 +104,7 @@ export function makeAdsScript({ db, settings }) {
       json(res, 200, { campaigns: ids, ip: ipScoped() ? ids : [], clickDays: missingClickDays(db, Date.now(), 5) }); return true; // bản 16: ngày cần tra lại click
     }
     if (url.pathname === '/api/ads-script/ips' && req.method === 'GET') {
-      const ips = db.prepare("SELECT ip FROM ip_flags WHERE status = 'approved' ORDER BY decided_at LIMIT 200").all().map((r) => r.ip);
+      const ips = db.prepare("SELECT ip FROM ip_flags WHERE status = 'approved' ORDER BY decided_at LIMIT 200").all().map((r) => r.ip).filter((ip) => validIpOrCidr(ip));
       json(res, 200, { ips }); return true;
     }
     if (url.pathname === '/api/ads-script/ip-result' && req.method === 'POST') {

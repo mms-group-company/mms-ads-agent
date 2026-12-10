@@ -1,5 +1,6 @@
 // Chấm điểm click ảo. Điểm 0–100; càng cao càng đáng ngờ.
 // Mỗi điểm cộng đều kèm lý do tiếng Việt để Sếp xem khi duyệt.
+import net from 'node:net';
 import { config, loadDatacenterCidrs } from './config.js';
 
 const BOT_UA = /headless|phantomjs|selenium|puppeteer|playwright|webdriver|bot\b|crawler|spider|python-requests|curl\/|wget|httpclient|okhttp|go-http/i;
@@ -22,6 +23,19 @@ function ipToBig(ip) {
   return { v: 6, n: parts.reduce((a, b) => (a << 16n) + BigInt(parseInt(b || '0', 16)), 0n) };
 }
 
+// IP đơn (v4/v6) hoặc dải CIDR hợp lệ — kiểm tra trước khi lưu, chặn trên Google Ads hay đưa vào danh sách trắng.
+// Dải quá rộng (IPv4 < /16, IPv6 < /48) bị từ chối để không lỡ tay chặn cả nhà mạng.
+export function validIp(ip) { return net.isIP(normalizeIp(ip)) !== 0; }
+export function validCidr(c, { minV4 = 16, minV6 = 48 } = {}) {
+  const m = /^([^/\s]+)\/(\d{1,3})$/.exec(String(c || '').trim());
+  if (!m) return false;
+  const v = net.isIP(m[1]), bits = Number(m[2]);
+  if (v === 4) return bits >= minV4 && bits <= 32;
+  if (v === 6) return bits >= minV6 && bits <= 128;
+  return false;
+}
+export const validIpOrCidr = (x, o) => validIp(x) || validCidr(x, o);
+
 export function normalizeIp(ip) {
   if (!ip) return '';
   ip = String(ip).trim();
@@ -36,6 +50,7 @@ export function makeCidrMatcher(cidrs) {
     if (!a) continue;
     const total = a.v === 4 ? 32 : 128;
     const bits = bitsStr === undefined ? total : Number(bitsStr);
+    if (!Number.isInteger(bits) || bits < 0 || bits > total) continue; // dải sai (vd /99) → bỏ, không khớp nhầm mọi IP
     const shift = BigInt(total - bits);
     ranges.push({ v: a.v, shift, net: a.n >> shift });
   }
@@ -53,17 +68,35 @@ function isDatacenter(ip) {
 }
 export function _setDatacenterCidrs(cidrs) { dcMatcher = makeCidrMatcher(cidrs); }
 
-// Click quảng cáo trên kênh khác Google (Facebook/Instagram, TikTok, Zalo Ads, Cốc Cốc Ads… có gắn utm_medium trả tiền)
+// ---------- Nhận diện click quảng cáo (tốn tiền) cho MỌI kênh ----------
+// Google (gclid / gbraid / wbraid), Facebook/Instagram (fbclid), TikTok (ttclid), Microsoft/Bing (msclkid), X (twclid),
+// và mọi kênh khác có utm_medium trả tiền (Zalo Ads, Cốc Cốc Ads…). Một chỗ duy nhất để chấm điểm phiên, chấm điểm IP và
+// quét định kỳ dùng chung — trước đây chấm điểm IP chỉ xét click Google nên click ảo Facebook/TikTok không bao giờ bị gom theo IP.
 export const PAID_MEDIUMS = ['cpc', 'ppc', 'paid', 'ad', 'ads', 'paidsocial', 'paid_social', 'cpm', 'display'];
-export const otherAdClick = (s) => /[?&](fbclid|ttclid)=/.test(String(s.landing_url || '')) || PAID_MEDIUMS.includes(String(s.utm_medium || '').toLowerCase());
-export const OTHER_AD_SQL = (a = '') => `(${a}landing_url LIKE '%fbclid=%' OR ${a}landing_url LIKE '%ttclid=%' OR lower(${a}utm_medium) IN (${PAID_MEDIUMS.map((x) => `'${x}'`).join(',')}))`;
+const CLICK_PARAMS = [['fbclid', 'facebook'], ['ttclid', 'tiktok'], ['msclkid', 'microsoft'], ['twclid', 'x']];
+export function paidClick(s) {
+  if (!s) return null;
+  const g = s.gclid || s.gbraid || s.wbraid;
+  if (g) return { network: 'google', id: g };
+  const url = String(s.landing_url || '');
+  for (const [p, network] of CLICK_PARAMS) {
+    const m = new RegExp(`[?&]${p}=([^&#]+)`).exec(url);
+    if (m) return { network, id: `${p}:${m[1].slice(0, 200)}` };
+  }
+  if (PAID_MEDIUMS.includes(String(s.utm_medium || '').toLowerCase())) return { network: String(s.utm_source || 'other').toLowerCase().slice(0, 40), id: `sid:${s.id}` };
+  return null;
+}
+export const otherAdClick = (s) => { const p = paidClick(s); return !!p && p.network !== 'google'; };
+export const OTHER_AD_SQL = (a = '') => `(${CLICK_PARAMS.map(([p]) => `${a}landing_url LIKE '%${p}=%'`).join(' OR ')} OR lower(${a}utm_medium) IN (${PAID_MEDIUMS.map((x) => `'${x}'`).join(',')}))`;
+export const PAID_SQL = (a = '') => `(${a}gclid IS NOT NULL OR ${a}gbraid IS NOT NULL OR ${a}wbraid IS NOT NULL OR ${OTHER_AD_SQL(a)})`;
+const clickId = (r) => paidClick(r)?.id ?? null;
 
 // ---------- Điểm theo từng session ----------
 export function scoreSession(s, now = Date.now()) {
   const reasons = [];
   let score = 0;
   const add = (pts, why) => { score += pts; reasons.push(`+${pts} ${why}`); };
-  const isAdClick = !!(s.gclid || s.gbraid || s.wbraid) || otherAdClick(s);
+  const isAdClick = !!paidClick(s);
   const interactions = (s.mouse_moves || 0) + (s.key_presses || 0) + (s.touches || 0) + (s.clicks || 0) + (s.max_scroll || 0);
   const finished = s.ended || now - (s.last_seen_at || s.started_at) > 60_000;
 
@@ -86,13 +119,13 @@ export function scoreSession(s, now = Date.now()) {
 // ---------- Điểm theo IP (gom 24h) ----------
 export function evaluateIp(db, ip, now = Date.now()) {
   ip = normalizeIp(ip);
-  if (!ip || config.whitelistIps.has(ip)) return null;
+  if (!ip || !validIp(ip) || config.whitelistIps.has(ip)) return null;
   const since = now - DAY;
   const rows = db.prepare(
     `SELECT * FROM sessions WHERE ip = ? AND started_at >= ? ORDER BY started_at`
   ).all(ip, since);
-  const adRows = rows.filter((r) => r.gclid || r.gbraid || r.wbraid);
-  if (adRows.length === 0) return null; // chỉ quan tâm IP có click quảng cáo (tốn tiền)
+  const adRows = rows.filter((r) => paidClick(r));
+  if (adRows.length === 0) return null; // chỉ quan tâm IP có click quảng cáo (tốn tiền) — mọi kênh
 
   const reasons = [];
   let score = 0;
@@ -105,15 +138,16 @@ export function evaluateIp(db, ip, now = Date.now()) {
     reasons.push(...JSON.parse(worst.fraud_reasons || '[]'));
   }
 
-  // Số click quảng cáo (mỗi gclid khác nhau = 1 click tính tiền)
-  const clicks = new Set(adRows.map((r) => r.gclid || r.gbraid || r.wbraid)).size;
+  // Số click quảng cáo (mỗi mã click khác nhau = 1 click tính tiền; kênh chỉ có utm → mỗi phiên = 1 click)
+  const clicks = new Set(adRows.map(clickId)).size;
   if (clicks >= 10) add(70, `${clicks} click quảng cáo trong 24h từ cùng IP`);
   else if (clicks >= 5) add(45, `${clicks} click quảng cáo trong 24h từ cùng IP`);
   else if (clicks >= 3) add(25, `${clicks} click quảng cáo trong 24h từ cùng IP`);
 
-  // Click dồn dập: 2 click quảng cáo cách nhau < 2 phút
+  // Click dồn dập: 2 click quảng cáo (gclid / gbraid / wbraid khác nhau) cách nhau < 2 phút — trước đây chỉ so gclid,
+  // nên click từ iPhone / ứng dụng Google (chỉ có gbraid / wbraid) không bao giờ bị tính
   for (let i = 1; i < adRows.length; i++) {
-    if (adRows[i].started_at - adRows[i - 1].started_at < 120_000 && adRows[i].gclid !== adRows[i - 1].gclid) {
+    if (adRows[i].started_at - adRows[i - 1].started_at < 120_000 && clickId(adRows[i]) !== clickId(adRows[i - 1])) {
       add(15, 'Nhiều click quảng cáo liên tiếp trong vòng 2 phút');
       break;
     }
@@ -123,7 +157,7 @@ export function evaluateIp(db, ip, now = Date.now()) {
   const fps = [...new Set(adRows.map((r) => r.fingerprint).filter(Boolean))];
   for (const fp of fps) {
     const n = db.prepare(
-      `SELECT COUNT(DISTINCT ip) n FROM sessions WHERE fingerprint = ? AND started_at >= ? AND (gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL)`
+      `SELECT COUNT(DISTINCT ip) n FROM sessions WHERE fingerprint = ? AND started_at >= ? AND ${PAID_SQL()}`
     ).get(fp, since).n;
     if (n >= 3) { add(30, `Cùng một thiết bị click quảng cáo từ ${n} IP khác nhau (đổi IP)`); break; }
   }
@@ -141,7 +175,11 @@ export function evaluateIp(db, ip, now = Date.now()) {
   if (adRows.length >= 2 && avgDur < 5000) add(15, `Thời gian ở lại trung bình chỉ ${(avgDur / 1000).toFixed(1)} giây`);
 
   // Có chuyển đổi thật → giảm điểm (khách thật, hoặc NAT chung của nhà mạng)
-  const conv = db.prepare(`SELECT COUNT(*) n FROM conversions WHERE ip = ? AND created_at >= ? AND suspicious = 0`).get(ip, since).n;
+  // Chỉ tính chuyển đổi từ phiên có ở lại thật (≥ 5 giây, không phải trình duyệt tự động): script gửi sự kiện "conv" giả
+  // ngay sau khi click không còn được trừ điểm để né bị chặn
+  const conv = db.prepare(`SELECT COUNT(*) n FROM conversions c LEFT JOIN sessions s ON s.id = c.session_id
+    WHERE c.ip = ? AND c.created_at >= ? AND c.suspicious = 0
+      AND (c.session_id IS NULL OR (s.webdriver = 0 AND s.duration_ms >= 5000))`).get(ip, since).n;
   if (conv > 0) { score -= 40; reasons.push(`-40 Có ${conv} chuyển đổi hợp lệ từ IP này`); }
 
   return {
@@ -158,7 +196,7 @@ export function evaluateIp(db, ip, now = Date.now()) {
 // Ghi/ cập nhật đề xuất chặn nếu vượt ngưỡng. Không đụng vào IP Sếp đã quyết định.
 // Trả về: 'new' (mới chờ duyệt), 'auto' (mới & tự duyệt vì điểm rất cao), 'updated', hoặc false.
 export function upsertIpFlag(db, ev) {
-  if (!ev || ev.score < config.fraudThreshold) return false;
+  if (!ev || ev.score < config.fraudThreshold || !validIpOrCidr(ev.ip)) return false;
   const existing = db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(ev.ip);
   if (existing && existing.status !== 'pending') {
     db.prepare('UPDATE ip_flags SET score=?, reasons=?, ad_clicks=?, sessions=?, last_seen=? WHERE ip=?')
@@ -200,11 +238,13 @@ export function evaluateRanges(db, now = Date.now()) {
     groups.get(r).push(f);
   }
   const created = [];
+  let convIps = null;
   for (const [range, list] of groups) {
     if (list.length < 3) continue;
+    if (!validCidr(range)) continue;
     const inRange = makeCidrMatcher([range]);
     if ([...config.whitelistIps].some((w) => inRange(w))) continue;
-    const convIps = db.prepare('SELECT DISTINCT ip FROM conversions WHERE suspicious = 0 AND created_at >= ?').all(now - 7 * DAY).map((r) => r.ip);
+    convIps ??= db.prepare('SELECT DISTINCT ip FROM conversions WHERE suspicious = 0 AND created_at >= ? AND ip IS NOT NULL').all(now - 7 * DAY).map((r) => r.ip);
     if (convIps.some((ip) => inRange(ip))) continue; // có khách thật trong dải → không chặn cả dải
     const existing = db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(range);
     if (existing && existing.status !== 'pending') continue;

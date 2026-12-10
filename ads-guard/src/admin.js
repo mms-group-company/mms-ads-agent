@@ -4,9 +4,9 @@ import { config, enabled } from './config.js';
 import * as g from './google.js';
 import { parseCookies, publicBaseUrl, isHttps } from './auth.js';
 import { monitorTargets } from './monitor.js';
+import { validIp } from './fraud.js';
 
 const mask = (s) => (s ? `••••${String(s).slice(-4)}` : '');
-const ipRe = /^[0-9a-fA-F:.]+$/;
 
 // Đếm lần đăng nhập sai (dùng chung mọi khách hàng)
 const fails = new Map();
@@ -134,7 +134,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     }
     if ('whitelistIps' in body) {
       const ips = str(body.whitelistIps, 5000).split(/[\s,]+/).filter(Boolean);
-      const bad = ips.find((ip) => !ipRe.test(ip));
+      const bad = ips.find((ip) => !validIp(ip));
       if (bad) throw new Error(`IP không hợp lệ: ${bad}`);
       v.whitelistIps = ips.join(',');
     }

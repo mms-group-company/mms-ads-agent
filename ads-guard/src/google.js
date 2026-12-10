@@ -2,6 +2,7 @@
 // Không cần thư viện ngoài.
 import { inScope, ipScoped } from './scope.js';
 import { config } from './config.js';
+import { normalizeIp, validIpOrCidr } from './fraud.js';
 import { userIdentifiers } from './hashid.js';
 
 let tokenCache = { token: '', exp: 0, rt: '' };
@@ -89,12 +90,28 @@ export function adsFailure(err) {
   return { code: parts[0].code, text: parts.map((x) => x.text).join(' · ') + (list.length > 3 ? ` · và ${list.length - 3} lỗi khác` : '') };
 }
 
-// fetch có báo lỗi mạng bằng tiếng Việt
-async function netFetch(url, opts) {
-  try { return await fetch(url, opts); } catch (e) {
-    throw new GoogleError(`Không kết nối được tới máy chủ Google (${new URL(url).host}). Thử lại sau ít phút.`, { code: 'NETWORK', raw: e.message });
+// fetch có báo lỗi mạng bằng tiếng Việt + giới hạn thời gian chờ: trước đây Google treo kết nối thì lượt đồng bộ treo mãi,
+// và vì mỗi khách chỉ chạy 1 lượt đồng bộ một lúc (sync.js) nên mọi lượt sau cũng không chạy nữa
+const TIMEOUT_MS = 120_000;
+async function netFetch(url, opts, timeoutMs = TIMEOUT_MS) {
+  try { return await fetch(url, { ...opts, signal: opts?.signal || AbortSignal.timeout(timeoutMs) }); } catch (e) {
+    const slow = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+    throw new GoogleError(`${slow ? 'Máy chủ Google không phản hồi' : 'Không kết nối được tới máy chủ Google'} (${new URL(url).host}). Thử lại sau ít phút.`, { code: 'NETWORK', raw: e.message });
   }
 }
+
+// Google báo quá tải / giới hạn tần suất (429, RESOURCE_EXHAUSTED) hoặc lỗi tạm thời (500, 502, 503, 504) → chờ rồi thử lại.
+// Lệnh ghi (đẩy chuyển đổi, chặn IP…) chỉ thử lại khi Google đã từ chối hẳn (429) để không ghi 2 lần;
+// lệnh đọc (GET, :search, :searchStream) thử lại cả khi lỗi máy chủ / mất mạng.
+let retryDelays = [2_000, 8_000];
+export function _setRetryDelays(d) { retryDelays = d; }
+const READ_ONLY = (url, method) => method === 'GET' || /:(search|searchStream)(\?|$)/.test(url);
+function retryWait(res, attempt) {
+  const ra = Number(res?.headers?.get?.('retry-after'));
+  const base = retryDelays[attempt] ?? retryDelays[retryDelays.length - 1] ?? 0;
+  return Math.min(30_000, Number.isFinite(ra) && ra > 0 ? ra * 1000 : base);
+}
+const sleep = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
 
 async function accessToken() {
   if (!config.google.refreshToken) throw new GoogleError('Chưa đăng nhập Google.', { code: 'REAUTH' });
@@ -108,7 +125,7 @@ async function accessToken() {
       refresh_token: config.google.refreshToken,
       grant_type: 'refresh_token',
     }),
-  });
+  }, 30_000);
   const j = await res.json();
   if (!res.ok) {
     if (j.error === 'invalid_grant') throw new GoogleError('Phiên đăng nhập Google đã hết hạn hoặc bị thu hồi. Bấm "Đăng nhập Google" lại.', { code: 'REAUTH' });
@@ -120,12 +137,26 @@ async function accessToken() {
 }
 
 async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
-  const res = await netFetch(url, {
-    method: method || (body === undefined ? 'GET' : 'POST'),
-    headers: { authorization: `Bearer ${await accessToken()}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...extraHeaders },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
+  const m0 = method || (body === undefined ? 'GET' : 'POST'), readOnly = READ_ONLY(url, m0);
+  let res, text;
+  for (let attempt = 0; ; attempt++) {
+    const more = attempt < retryDelays.length;
+    try {
+      res = await netFetch(url, {
+        method: m0,
+        headers: { authorization: `Bearer ${await accessToken()}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...extraHeaders },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      text = await res.text();
+    } catch (e) {
+      if (more && readOnly && e?.code === 'NETWORK') { await sleep(retryWait(null, attempt)); continue; }
+      throw e;
+    }
+    const busy = res.status === 429 || (res.status === 400 && /RESOURCE_EXHAUSTED/.test(text) && !/quota.*(day|daily)|DAILY/i.test(text));
+    const transient = [500, 502, 503, 504].includes(res.status);
+    if (more && (busy || (transient && readOnly))) { await sleep(retryWait(res, attempt)); continue; }
+    break;
+  }
   let j; try { j = JSON.parse(text); } catch { j = text; }
   if (!res.ok) {
     // Phiên bản Google Ads API đã bị Google ngừng → tự dò bản mới nhất rồi thử lại 1 lần
@@ -154,7 +185,7 @@ export function detectAdsVersion() {
       const ok = await Promise.all(tries.map(async (n) => {
         try {
           const r = await fetch(`https://googleads.googleapis.com/v${n}/customers:listAccessibleCustomers`, {
-            headers: { authorization: `Bearer ${token}`, 'developer-token': config.ads.developerToken },
+            headers: { authorization: `Bearer ${token}`, 'developer-token': config.ads.developerToken }, signal: AbortSignal.timeout(30_000),
           });
           return r.status !== 404;
         } catch { return false; }
@@ -272,6 +303,8 @@ export async function fetchKeywordHistory(keywords) {
 const IP_EXCLUDABLE = ['SEARCH', 'DISPLAY', 'VIDEO'];
 
 export async function excludeIpInAds(ip) {
+  ip = normalizeIp(ip);
+  if (!validIpOrCidr(ip)) throw new GoogleError(`IP / dải IP không hợp lệ: ${String(ip).slice(0, 60)}`, { code: 'BAD_IP' });
   const campaigns = await adsQuery(`
     SELECT campaign.resource_name, campaign.name, campaign.advertising_channel_type
     FROM campaign WHERE campaign.status = 'ENABLED'`);
@@ -893,6 +926,7 @@ export async function listAccountIpBlocks() {
   return rows.map((r) => ({ id: String(r.customerNegativeCriterion?.id ?? ''), ip: r.customerNegativeCriterion?.ipBlock?.ipAddress || '' })).filter((x) => x.id && x.ip);
 }
 export async function mutateAccountIpBlocks({ add = [], remove = [] }) {
+  add = add.map(normalizeIp).filter((ip) => validIpOrCidr(ip)); // IP sai định dạng không gửi lên Google
   const cid = config.ads.customerId;
   const operations = [...add.map((ip) => ({ create: { ipBlock: { ipAddress: ip } } })), ...remove.map((id) => ({ remove: `customers/${cid}/customerNegativeCriteria/${id}` }))];
   if (!operations.length) return { results: [] };
