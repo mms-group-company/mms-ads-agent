@@ -283,6 +283,7 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   }
 
   // ---------- 2. Kiểm tra đo lường ----------
+  const uploadOn = () => (isApi() ? !!enabled.offlineConversions : settings.get('offlineViaScript') === '1');
   function tracking() {
     // acts: nút sửa ngay trên trang (POST /api/setup/enable { what, id, kind })
     const t = now(), items = [], add = (key, label, status, detail, fix, acts) => items.push({ key, label, status, detail, fix, ...(acts?.length ? { acts } : {}) });
@@ -310,7 +311,7 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
         api ? [...weak.slice(0, 3).map((c) => ({ what: 'convfix', id: c.id, kind: 'secondary', label: `Đổi "${c.name}" thành phụ` })),
           ...many.filter((c) => !weak.includes(c)).slice(0, 3).map((c) => ({ what: 'convfix', id: c.id, kind: 'once', label: `"${c.name}" đếm Một lần` }))] : []);
     } else add('primary', 'Chuyển đổi chính trong Google Ads', api ? 'todo' : 'manual', api ? 'Chưa đọc được danh sách chuyển đổi — bấm "Đồng bộ" ở Ads nâng cao' : 'Tự kiểm tra: Google Ads → Mục tiêu → Chuyển đổi: chỉ "Gửi form / Gọi / Zalo" là Chính, đếm "Một lần"', null);
-    const up = api ? enabled.offlineConversions : settings.get('offlineViaScript') === '1';
+    const up = uploadOn();
     // "Đang bật" chưa đủ: nếu 7 ngày qua đẩy lỗi hết thì Google không nhận được gì — báo rõ, không ghi "ok"
     const upd = up ? db.prepare(`SELECT COALESCE(SUM(uploaded_to_ads = 1),0) sent, COALESCE(SUM(uploaded_to_ads = -1),0) err,
       (SELECT upload_error FROM conversions WHERE uploaded_to_ads = -1 AND created_at >= ? ORDER BY id DESC LIMIT 1) last FROM conversions WHERE created_at >= ?`).get(t - 7 * DAY, t - 7 * DAY) : null;
@@ -347,13 +348,68 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
       }
     }
     const test = getJ('setup.test', null);
+    let golive = null;
     if (test?.at) {
       const got = db.prepare('SELECT name, COUNT(*) n FROM conversions WHERE created_at >= ? GROUP BY name').all(test.at);
       add('test', 'Gửi thử 1 chuyển đổi', got.length ? 'ok' : t - test.at > 30 * 60_000 ? 'bad' : 'wait', got.length ? `Đã nhận: ${got.map((x) => `${x.name} ×${x.n}`).join(', ')}` : t - test.at > 30 * 60_000 ? 'Quá 30 phút chưa nhận — kiểm tra mã theo dõi trên trang có form / nút' : 'Đang chờ… mở website, gửi form hoặc bấm nút gọi / Zalo', null);
+      golive = goLive(test, up);
     }
     const bad = items.filter((x) => x.status === 'bad').length;
     if (!bad && items.some((x) => x.key === 'test' && x.status === 'ok')) markDone('tracking', true);
-    return { items, bad, warn: items.filter((x) => x.status === 'warn').length, ok: items.filter((x) => x.status === 'ok').length };
+    return { items, golive, bad, warn: items.filter((x) => x.status === 'warn').length, ok: items.filter((x) => x.status === 'ok').length };
+  }
+
+  // 🚦 Chạy thử TOÀN BỘ luồng trước khi nhận khách / bật quảng cáo: mở website bằng link có ?ag_test=MÃ → gửi form →
+  // từng bước được kiểm: có lượt vào → có chuyển đổi → không bị coi là click ảo → thành khách tiềm năng → báo Telegram →
+  // giao cho sale → sẵn sàng đẩy về Google Ads. Lượt thử nhận ra nhờ mã trong địa chỉ trang (không lẫn với khách thật).
+  function goLive(test, uploadOn) {
+    const t = now(), late = t - test.at > 30 * 60_000, steps = [];
+    const step = (key, label, status, detail) => steps.push({ key, label, status, detail });
+    const code = test.code || '';
+    const ses = code ? db.prepare("SELECT id, started_at FROM sessions WHERE started_at >= ? AND landing_url LIKE ? ORDER BY started_at LIMIT 5").all(test.at - 60_000, `%ag_test=${code}%`) : [];
+    const ids = ses.map((s) => s.id);
+    // Không thấy lượt có mã (website bỏ tham số URL / mở link khác) → dùng chuyển đổi đầu tiên sau khi bấm "Bắt đầu"
+    const conv = ids.length ? db.prepare(`SELECT * FROM conversions WHERE session_id IN (${ids.map(() => '?').join(',')}) ORDER BY id LIMIT 1`).get(...ids)
+      : db.prepare('SELECT * FROM conversions WHERE created_at >= ? ORDER BY id LIMIT 1').get(test.at);
+    const wait = late ? 'bad' : 'wait';
+    step('visit', 'Có lượt vào website từ link thử', ids.length ? 'ok' : conv ? 'warn' : wait,
+      ids.length ? 'Mã theo dõi đang chạy' : conv ? 'Nhận được chuyển đổi nhưng không thấy lượt mở bằng link thử — website có thể đang bỏ tham số trên địa chỉ trang (chuyển hướng), làm mất cả mã click Google' : late ? 'Quá 30 phút chưa thấy — kiểm tra mã theo dõi đã gắn trên website chưa' : 'Đang chờ… mở link thử trên điện thoại');
+    step('conv', 'Gửi form / bấm gọi được ghi nhận', conv ? 'ok' : ids.length ? (late ? 'bad' : 'wait') : 'wait',
+      conv ? `Đã nhận "${conv.name}"` : ids.length ? (late ? 'Có lượt vào nhưng chưa có chuyển đổi — form / nút chưa được theo dõi (xem mục "Chuyển đổi" ở trên)' : 'Đang chờ… gửi form hoặc bấm nút gọi / Zalo') : 'Chờ bước trên');
+    if (!conv) return { code, steps, passed: false, done: false };
+    const lead = db.prepare('SELECT * FROM leads WHERE conv_id = ? ORDER BY id LIMIT 1').get(conv.id);
+    let leadWhy = []; try { leadWhy = JSON.parse(lead?.quality_reasons || '[]'); } catch { leadWhy = []; }
+    const why = conv.flag_reason || (lead?.quality === 'spam' ? `lead bị chấm rác (${leadWhy.slice(0, 2).join('; ') || 'xem chất lượng'}) — khi thử hãy điền tên, SĐT thật và thao tác như khách` : 'điểm click ảo cao');
+    step('clean', 'Không bị chặn nhầm là click ảo / lead rác', conv.suspicious ? 'bad' : 'ok',
+      conv.suspicious ? `Bị đánh dấu đáng ngờ: ${why}${conv.flag_reason ? ' — ngưỡng chặn có thể đang quá chặt, hoặc IP mạng công ty đang bị gắn cờ' : ''}` : 'Khách thật được giữ nguyên');
+    step('lead', 'Thành khách tiềm năng (có tên / SĐT)', lead ? (lead.quality === 'spam' ? 'bad' : 'ok') : 'warn',
+      lead ? (lead.quality === 'spam' ? 'Bị chấm là lead rác — kiểm tra lại bộ lọc chất lượng' : `Khách #${lead.id}${lead.phone ? ' · có SĐT' : ''}`) : 'Chuyển đổi chưa tạo khách — với nút gọi / Zalo là bình thường; hãy thử thêm 1 lần GỬI FORM để kiểm tra form có gửi tên / SĐT về Ads Guard');
+    if (lead) {
+      const tg = telegram?.enabled?.();
+      step('telegram', 'Báo khách mới qua Telegram', !tg ? 'warn' : lead.notified ? 'ok' : t - lead.created_at > 3 * 60_000 ? 'bad' : 'wait',
+        !tg ? 'Chưa kết nối Telegram — sale sẽ không được báo ngay khi có khách' : lead.notified ? 'Đã gửi vào nhóm Telegram' : t - lead.created_at > 3 * 60_000 ? 'Quá 3 phút chưa gửi — kiểm tra "Báo lead" trong Cài đặt Telegram' : 'Đang chờ gửi…');
+      step('assign', 'Giao cho sale', lead.assigned_to ? 'ok' : 'warn', lead.assigned_to ? `Đã giao cho ${lead.assigned_to}` : 'Chưa giao cho ai — bật Phân công tự động ở Chuyển đổi → Sale (không bắt buộc nếu chỉ 1 người gọi)');
+    }
+    const click = conv.gclid || conv.gbraid || conv.wbraid;
+    step('upload', 'Sẵn sàng đẩy chuyển đổi về Google Ads', !uploadOn ? 'warn' : 'ok',
+      !uploadOn ? 'Chưa bật đẩy chuyển đổi — Google không học được khách thật' : click ? (conv.uploaded_to_ads === 1 ? 'Lượt thử có mã click và đã đẩy' : 'Lượt thử có mã click — sẽ được đẩy ở lần đồng bộ tới') : 'Đang bật · lượt thử không đến từ quảng cáo nên không đẩy (đúng)');
+    const done = steps.every((s) => s.status !== 'wait'), passed = done && !steps.some((s) => s.status === 'bad');
+    if (passed && !test.passedAt) setJ('setup.test', { ...test, passedAt: t });
+    return { code, steps, passed, done, passedAt: passed ? test.passedAt || t : null, lead: lead?.id || null, cleaned: !!test.cleaned };
+  }
+  // Dọn dữ liệu thử: khách thử chuyển sang "rác", không đẩy về Google Ads, không tính vào báo cáo
+  function cleanTest() {
+    const test = getJ('setup.test', null);
+    if (!test?.at) throw new Error('Chưa chạy thử');
+    const code = test.code || '';
+    const ids = code ? db.prepare("SELECT id FROM sessions WHERE started_at >= ? AND landing_url LIKE ?").all(test.at - 60_000, `%ag_test=${code}%`).map((r) => r.id) : [];
+    if (!ids.length) return { leads: 0, conversions: 0 };
+    const q = ids.map(() => '?').join(',');
+    const c = db.prepare(`UPDATE conversions SET uploaded_to_ads = CASE WHEN uploaded_to_ads = 0 THEN 2 ELSE uploaded_to_ads END,
+      upload_error = COALESCE(upload_error, 'Lượt chạy thử'), flag_reason = 'Lượt chạy thử go-live' WHERE session_id IN (${q})`).run(...ids).changes;
+    const l = db.prepare(`UPDATE leads SET status = 'junk', note = TRIM(COALESCE(note, '') || ' [Chạy thử go-live]'), updated_at = ? WHERE session_id IN (${q})`).run(now(), ...ids).changes;
+    setJ('setup.test', { ...test, cleaned: now() });
+    return { leads: l, conversions: c };
   }
   // Nút "sửa ngay" trong bảng kiểm tra đo lường
   async function enable({ what, id, kind } = {}) {
@@ -369,7 +425,13 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     } else throw new Error('Việc không hợp lệ');
     return tracking();
   }
-  function startTest() { const at = now(); setJ('setup.test', { at }); return { at, url: profile().website || '' }; }
+  function startTest() {
+    const at = now(), code = Math.random().toString(36).slice(2, 8).toUpperCase();
+    setJ('setup.test', { at, code });
+    let url = profile().website || '';
+    if (url) { try { const u = new URL(/^https?:/i.test(url) ? url : `https://${url}`); u.searchParams.set('ag_test', code); url = u.toString(); } catch { url = ''; } }
+    return { at, code, url };
+  }
 
   // ---------- 4 + 5. Soát cài đặt + tiện ích ----------
   async function refreshAudit() {
@@ -731,6 +793,6 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   function restart() { saveProfile({ start: vnDate(now()) }); const d = getJ('setup.done', {}); const keep = {}; for (const k of ['profile', 'tracking', 'settings', 'landing']) if (d[k]) keep[k] = d[k]; setJ('setup.done', keep); return plan(); }
   function setRemind(on) { settings.set({ 'setup.remind': on ? '1' : '0' }); return plan(); }
 
-  return { profile, saveProfile, calc, tracking, enable, startTest, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck,
+  return { profile, saveProfile, calc, tracking, enable, startTest, cleanTest, uploadOn, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck,
     leadHours, strength, landing, lastLanding, launchList, launchCheck, launch };
 }

@@ -93,6 +93,7 @@
       <div class="row">
         <div id="range"></div>
         <select id="quality" aria-label="Lọc theo chất lượng"><option value="">Mọi chất lượng</option><option value="valid">Hợp lệ</option><option value="ok">Tốt</option><option value="suspect">Nghi ngờ</option><option value="spam">Rác/ảo</option><option value="dup">Trùng</option></select>
+        <select id="sort" aria-label="Sắp xếp"><option value="">Mới nhất trước</option><option value="score">🎯 Dễ chốt nhất trước</option></select>
         <input id="q" class="grow" placeholder="Tìm tên, SĐT, nội dung…">
         <button id="csv">⬇ Tải Excel</button>
       </div>
@@ -148,7 +149,7 @@ async function api(path, body) {
   if (!r.ok) throw new Error(j.error || 'Có lỗi');
   return j;
 }
-const params = () => new URLSearchParams({ from: RANGE.value().from, to: RANGE.value().to, status, quality: $('#quality').value, q: $('#q').value.trim(), ...(OLD ? { order: 'old' } : {}) });
+const params = () => new URLSearchParams({ from: RANGE.value().from, to: RANGE.value().to, status, quality: $('#quality').value, q: $('#q').value.trim(), ...(OLD ? { order: 'old' } : $('#sort').value ? { order: $('#sort').value } : {}) });
 
 async function load() {
   data = await api('/api/leads?' + params());
@@ -160,6 +161,13 @@ function reasonsHtml(rs) {
   if (!rs || !rs.length) return '';
   const ul = `<ul class="reasons">${rs.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`;
   return rs.length <= 2 ? ul : `<details class="reasons"><summary>${rs.length} lý do · ${esc(rs[0]).slice(0, 40)}${rs[0].length > 40 ? '…' : ''}</summary>${ul}</details>`;
+}
+// 🎯 Khả năng chốt (leadscore.js): học từ khách đã chốt / không mua; chưa đủ dữ liệu thì là điểm theo quy tắc
+function winHtml(l) {
+  if (l.win_score == null || l.quality === 'spam' || l.status === 'junk') return '';
+  const s = l.win_score, cls = s >= 50 ? 'b-green' : s >= 25 ? 'b-amber' : 'b-muted';
+  const tip = (l.win_reasons || []).join('\n') || (data.scoring?.model === 'rule' ? 'Điểm theo quy tắc (chưa đủ khách chốt / không mua để học)' : '');
+  return ` <span class="badge ${cls}" title="${esc(tip)}">🎯 ${s}%</span>`;
 }
 function kpi(label, val, sub) { return `<div class="card kpi"><div class="label">${label}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`; }
 
@@ -188,7 +196,7 @@ function render() {
       <td data-l="Nguồn"><span class="badge ${l.channel === 'Google Ads' ? 'b-blue' : 'b-muted'}">${esc(l.channel)}</span>
         ${l.campaign ? `<div class="small">${esc(l.campaign)}</div>` : ''}${l.keyword ? `<div class="small muted">🔑 ${esc(l.keyword)}</div>` : ''}
         ${l.page_url ? `<div class="small muted" title="${esc(l.page_url)}">${esc(l.page_url.replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 40) || '/')}</div>` : ''}</td>
-      <td data-l="Chất lượng"><span class="badge ${q[1]}">${q[0]}</span>${reasonsHtml(l.quality_reasons)}</td>
+      <td data-l="Chất lượng"><span class="badge ${q[1]}">${q[0]}</span>${winHtml(l)}${reasonsHtml(l.quality_reasons)}</td>
       <td data-l="Trạng thái"><select data-id="${l.id}" data-f="status" aria-label="Trạng thái khách #${l.id}">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${v}</option>`).join('')}</select>${up}</td>
       <td class="num" data-l="Giá trị">${l.status === 'won' ? `${money(l.value)} <button class="sm" data-id="${l.id}" data-f="value">Sửa</button>` : '–'}</td>
       <td data-l="Ghi chú"><div class="small">${esc(l.note || '')}</div><button class="sm" data-id="${l.id}" data-f="note">${l.note ? 'Sửa' : '+ Ghi chú'}</button></td>
@@ -230,6 +238,7 @@ $('#statusTabs').addEventListener('click', (e) => {
   load();
 });
 $('#quality').onchange = load;
+$('#sort').onchange = load;
 let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(load, 300); };
 $('#csv').onclick = () => { location.href = (window.BASE || '') + '/api/leads.csv?' + RANGE.query(); };
 $('#addBtn').onclick = async (e) => {

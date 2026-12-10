@@ -121,7 +121,7 @@
   }
 
   function send(type, extra) {
-    var data = { type: type, sid: sid, pid: pid, vid: vid, url: location.href, t: Date.now(), duration_ms: Date.now() - start };
+    var data = { v: 2, type: type, sid: sid, pid: pid, vid: vid, url: location.href, t: Date.now(), duration_ms: Date.now() - start }; // v: phiên bản cấu trúc sự kiện
     if (CFG.k) data.k = CFG.k; // khóa nhận sự kiện riêng của khách hàng (máy chủ chèn sẵn)
     if (!FP && type !== 'pv' && consentOk()) { FP = fingerprint(); data.fingerprint = FP; } // vừa đồng ý → gửi bổ sung
     var lm = loadMs(); if (lm) data.load_ms = lm;

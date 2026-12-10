@@ -175,7 +175,7 @@ export function makeSales({ db, settings, send = null, enabledTg = () => false, 
     WHERE l.status = 'new' AND l.quality != 'spam' AND l.contacted_at IS NULL AND (l.source = 'web' OR l.form = 'call-tracking') AND l.created_at > ?
     ORDER BY l.created_at`).all(Date.now() - 3 * DAY);
 
-  const leadLine = (l) => [l.name ? esc(l.name) : null, l.phone ? `📞 <b>${esc(l.phone)}</b>` : null, l.message ? `📝 ${esc(l.message.slice(0, 120))}` : null].filter(Boolean).join(' · ');
+  const leadLine = (l) => [l.name ? esc(l.name) : null, l.phone ? `📞 <b>${esc(l.phone)}</b>` : null, l.message ? `📝 ${esc(l.message.slice(0, 120))}` : null, l.win_score != null ? `🎯 ${l.win_score}%` : null].filter(Boolean).join(' · ');
   const markup = (rows) => (buttons() ? { reply_markup: { inline_keyboard: [rows] } } : {});
 
   async function tick(now = Date.now()) {
@@ -293,7 +293,7 @@ export function makeSales({ db, settings, send = null, enabledTg = () => false, 
     // Lead đang trễ lúc này (không phụ thuộc khoảng ngày đang xem)
     for (const l of waiting()) {
       const m = workMinutes(l.created_at, now, c.work);
-      if (m > c.slaMin) breaches.push({ id: l.id, name: l.name, phone: l.phone, assigned_to: l.assigned_to, minutes: Math.round(m) });
+      if (m > c.slaMin) breaches.push({ id: l.id, name: l.name, phone: l.phone, assigned_to: l.assigned_to, minutes: Math.round(m), score: l.win_score ?? null });
     }
     const rate = (x) => (x.met + x.missed ? x.met / (x.met + x.missed) : null);
     return { slaMin: c.slaMin, rate: rate(tot), ...tot, reps: [...by.values()].map((r) => ({ ...r, rate: rate(r) })).sort((a, b) => (a.rate ?? 2) - (b.rate ?? 2)),
@@ -305,7 +305,9 @@ export function makeSales({ db, settings, send = null, enabledTg = () => false, 
     const smtpOk = !!(settings.get('agency.smtpHost') && settings.get('agency.smtpPass'));
     return {
       config: c, smtpOk, statuses: STATUSES, board: board(R, now), sla: sla(R, now), routeFields: ROUTE_FIELDS, range: { from: R.from, to: R.to, days: R.days },
-      waiting: waiting().map((l) => ({ id: l.id, name: l.name, phone: l.phone, assigned_to: l.assigned_to, created_at: l.created_at, minutes: Math.round(workMinutes(l.created_at, now, c.work)), remind_level: l.remind_level })),
+      waiting: waiting().map((l) => ({ id: l.id, name: l.name, phone: l.phone, assigned_to: l.assigned_to, created_at: l.created_at, minutes: Math.round(workMinutes(l.created_at, now, c.work)), remind_level: l.remind_level, score: l.win_score ?? null }))
+        // Khách dễ chốt lên trước (cùng mức thì khách chờ lâu trước)
+        .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.created_at - b.created_at),
       followups: db.prepare(`SELECT g.at, g.kind, g.who, g.note, l.id lead_id, l.name, l.assigned_to FROM lead_log g JOIN leads l ON l.id = g.lead_id
         WHERE g.kind IN ('followup','followup_tg','email','escalate','reassign') AND g.at BETWEEN ? AND ? ORDER BY g.at DESC LIMIT 100`).all(R.since, R.until),
     };
