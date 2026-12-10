@@ -30,7 +30,7 @@ Mọi cài đặt lưu trong cơ sở dữ liệu (thư mục `data/`); biến m
 Chạy trên máy (dành cho dev):
 ```bash
 npm start          # http://localhost:8080
-npm test           # test chấm điểm + trang quản trị (giả lập Google)
+npm test           # toàn bộ test (giả lập Google) — xem mục 4a. Chạy kiểm thử
 DB_PATH=./data/demo.db npm run seed-demo   # dữ liệu mẫu
 ```
 
@@ -636,6 +636,34 @@ Sếp gõ yêu cầu, ví dụ *"Chiến dịch nào CPA trên 300k trong 7 ngà
 **Lưu ý thực tế ở Việt Nam:** mạng 4G (Viettel/Vina/Mobi) dùng chung IP cho nhiều người (CGNAT) và đổi IP liên tục,
 nên chặn IP chỉ hiệu quả với click ảo dùng wifi/IP cố định/datacenter. Vì vậy hệ thống để **Sếp duyệt** chứ không tự chặn.
 Thêm IP văn phòng/nhân viên vào `WHITELIST_IPS`. Google vẫn tự lọc và hoàn tiền click không hợp lệ (cột *Click không hợp lệ*).
+
+## 4a. Chạy kiểm thử
+
+```bash
+cd ads-guard
+npm test                                   # toàn bộ test (khoảng 360), không cần mạng, không cần tài khoản Google
+node --no-warnings --test test/exec.test.js   # chạy 1 file
+```
+
+- Test chạy trên cơ sở dữ liệu tạm trong bộ nhớ và giả lập Google / Telegram — không đụng dữ liệu thật, không cần biến môi trường.
+- **Test giao diện** (tên bắt đầu bằng `[UI]`) mở trang thật bằng trình duyệt Chromium qua Playwright. Máy chưa cài Playwright thì các test này
+  được **bỏ qua kèm lý do** ("Máy này chưa cài Playwright…"), các test khác vẫn chạy. Để chạy cả test giao diện trên máy:
+  ```bash
+  cd ads-guard
+  npm install --no-save --no-package-lock playwright@1.63.0
+  npx playwright install --with-deps chromium
+  REQUIRE_UI=1 npm test                    # REQUIRE_UI=1: thiếu trình duyệt là lỗi, không bỏ qua
+  ```
+  Thêm `UI_ARTIFACTS=./ui-artifacts` để lưu ảnh chụp màn hình khi test giao diện lỗi.
+
+**Kiểm thử tự động trên GitHub** (`.github/workflows/test.yml`): mỗi PR và mỗi lần push vào `main` chạy 2 job —
+**API & logic** (mọi test trừ `[UI]`) và **Giao diện (Playwright)** (test `[UI]`, bắt buộc có trình duyệt, không được bỏ qua).
+Bảng tổng kết đạt / lỗi / bỏ qua nằm ở tab *Summary* của lần chạy; khi lỗi có file log và ảnh chụp ở mục *Artifacts*.
+Workflow chỉ có quyền đọc mã nguồn và không dùng secret nào.
+
+**Bắt buộc CI xanh trước khi merge** (chủ repository làm 1 lần): GitHub → repository → *Settings* → *Branches* (hoặc *Rules → Rulesets*) →
+thêm quy tắc cho nhánh `main`: bật *Require a pull request before merging* và *Require status checks to pass* →
+chọn 2 check **API & logic** và **Giao diện (Playwright)** (2 check chỉ hiện trong danh sách sau khi workflow đã chạy ít nhất 1 lần).
 
 ## 5. Triển khai
 

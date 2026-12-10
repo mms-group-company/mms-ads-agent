@@ -1,0 +1,91 @@
+# Kiểm thử tự động cho mọi PR và mọi lần push vào main.
+# 2 job: "API & logic" (toàn bộ test trừ test giao diện) và "Giao diện" (test [UI] bằng Playwright + Chromium).
+# Không dùng secret nào: test chạy trên cơ sở dữ liệu tạm trong bộ nhớ, không gọi Google / Telegram thật.
+name: Kiểm thử
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logic:
+    name: API & logic
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ads-guard
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - name: Chạy test (trừ test giao diện — chạy ở job "Giao diện")
+        run: >
+          node --no-warnings --test --test-skip-pattern="\[UI\]"
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=tap --test-reporter-destination=logic.tap
+          test/*.test.js
+      - name: Tổng kết
+        if: always()
+        run: node scripts/ci-summary.js logic.tap "API & logic" --min-tests=300 >> "$GITHUB_STEP_SUMMARY"
+      - name: Lưu log test khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: logic-test-log
+          path: ads-guard/logic.tap
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ui:
+    name: Giao diện (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ads-guard
+    env:
+      PLAYWRIGHT_VERSION: 1.63.0
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - name: Cài Playwright + Chromium
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          npx playwright install --with-deps chromium
+      - name: Chạy test giao diện
+        env:
+          REQUIRE_UI: '1'   # thiếu Playwright / trình duyệt → lỗi, không bỏ qua
+          UI_ARTIFACTS: ${{ github.workspace }}/ads-guard/ui-artifacts
+        run: |
+          files=$(grep -l "test('\[UI\]" test/*.test.js)
+          echo "Các file có test giao diện: $files"
+          node --no-warnings --test --test-name-pattern="\[UI\]" \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination=ui.tap \
+            $files
+      - name: Tổng kết
+        if: always()
+        run: node scripts/ci-summary.js ui.tap "Giao diện (Playwright)" --min-tests=1 --no-skip >> "$GITHUB_STEP_SUMMARY"
+      - name: Lưu ảnh chụp + log khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ui-test-artifacts
+          path: |
+            ads-guard/ui-artifacts
+            ads-guard/ui.tap
+          if-no-files-found: ignore
+          retention-days: 14

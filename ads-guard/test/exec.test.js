@@ -7,6 +7,7 @@ const { openDb } = await import('../src/db.js');
 const { createServer } = await import('../src/server.js');
 const { vnDate } = await import('../src/range.js');
 const { permFor, rootPermFor } = await import('../src/roles.js');
+const { uiRun } = await import('./ui.js');
 
 const D = 86400_000, NOW = Date.now();
 const day = (n) => vnDate(NOW - n * D);
@@ -291,30 +292,29 @@ test('📐 chỉ số mọi khách (Điều hành) + chỉ số ghim trong cổn
   assert.equal((await json(owner, P + '/api/kpi/breakdown?dim=abc')).code, 400);
 });
 
-test('#2: giao diện điều hành hiện "Chưa đánh giá được", không báo an toàn khi khách lỗi dữ liệu', async (t) => {
-  let chromium;
-  try { ({ chromium } = (await import('node:module')).createRequire(import.meta.url)('playwright')); } catch { t.skip('máy này chưa có Playwright'); return; }
+test('[UI] #2: giao diện điều hành hiện "Chưa đánh giá được", không báo an toàn khi khách lỗi dữ liệu', async (t) => {
   const run = A.ws.run;
   A.ws.run = () => { throw new Error('database disk image is malformed'); };
-  const browser = await chromium.launch();
   try {
-    const page = await browser.newPage();
-    const [name, value] = owner.split('=');
-    await page.context().addCookies([{ name, value, url: base }]);
-    await page.goto(base + '/exec');
-    await page.waitForSelector('#ovTbl table');
-    const row = await page.locator('#ovTbl tr', { hasText: 'Nha khoa Ánh Dương' }).innerText();
-    assert.match(row, /Chưa đánh giá được/); assert.doesNotMatch(row, /Thấp/); assert.doesNotMatch(row, /malformed/);
-    assert.match(await page.locator('#ovKpi').innerText(), /Chưa đánh giá được/);
-    const note = await page.locator('#ovNote').innerText();
-    assert.match(note, /chỉ tính trên khách có dữ liệu đủ điều kiện/); assert.match(note, /1 khách không đọc được dữ liệu/);
-    assert.match(note, /Nha khoa Ánh Dương \(lỗi\)/);
-    await page.click('button[data-t="sap-bo"]');
-    await page.waitForSelector('#riskList .opp');
-    const risk = await page.locator('#riskList').innerText();
-    assert.match(risk, /Nha khoa Ánh Dương[\s\S]*Chưa đánh giá được/);
-    assert.doesNotMatch(risk, /Không có khách nào có dấu hiệu rủi ro/);
-  } finally { A.ws.run = run; await browser.close(); }
+    await uiRun(t, async (newPage) => {
+      const page = await newPage();
+      const [name, value] = owner.split('=');
+      await page.context().addCookies([{ name, value, url: base }]);
+      await page.goto(base + '/exec');
+      await page.waitForSelector('#ovTbl table');
+      const row = await page.locator('#ovTbl tr', { hasText: 'Nha khoa Ánh Dương' }).innerText();
+      assert.match(row, /Chưa đánh giá được/); assert.doesNotMatch(row, /Thấp/); assert.doesNotMatch(row, /malformed/);
+      assert.match(await page.locator('#ovKpi').innerText(), /Chưa đánh giá được/);
+      const note = await page.locator('#ovNote').innerText();
+      assert.match(note, /chỉ tính trên khách có dữ liệu đủ điều kiện/); assert.match(note, /1 khách không đọc được dữ liệu/);
+      assert.match(note, /Nha khoa Ánh Dương \(lỗi\)/);
+      await page.click('button[data-t="sap-bo"]');
+      await page.waitForSelector('#riskList .opp');
+      const risk = await page.locator('#riskList').innerText();
+      assert.match(risk, /Nha khoa Ánh Dương[\s\S]*Chưa đánh giá được/);
+      assert.doesNotMatch(risk, /Không có khách nào có dấu hiệu rủi ro/);
+    });
+  } finally { A.ws.run = run; }
 });
 
 test('#3: chỉ chủ agency nhận phí dịch vụ, công nợ, đơn giá giờ từ /api/exec/*', async () => {

@@ -7,6 +7,7 @@ const { openDb } = await import('../src/db.js');
 const { createServer } = await import('../src/server.js');
 const { vnDate } = await import('../src/range.js');
 const { dataHealth, vnTime, timeText, safeError } = await import('../src/datahealth.js');
+const { uiRun } = await import('./ui.js');
 
 const D = 86400_000, NOW = Date.now();
 const day = (n) => vnDate(NOW - n * D);
@@ -185,13 +186,13 @@ test('dataHealth gọi trực tiếp không phụ thuộc HTTP', () => {
   assert.equal(h.dataConfidence, 'good');
 });
 
-test('giao diện /exec: trả lời được 3 câu hỏi trong 10 giây (owner + manager)', async (t) => {
-  let chromium;
-  try { ({ chromium } = (await import('node:module')).createRequire(import.meta.url)('playwright')); } catch { t.skip('máy này chưa có Playwright'); return; }
-  const browser = await chromium.launch();
-  try {
+test('[UI] giao diện /exec: trả lời được 3 câu hỏi trong 10 giây (owner + manager)', async (t) => {
+  // Tự chuẩn bị: 1 việc đã giao cho khách đồng bộ cũ (không phụ thuộc thứ tự test — CI chạy riêng test [UI])
+  const st = find(await ov(), 'Khách Đồng Bộ Cũ');
+  assert.equal((await json(owner, '/api/exec/data-task', { wsId: st.wsId, key: st.issues[0].key })).code, 200);
+  await uiRun(t, async (newPage) => {
     for (const who of [owner, manager]) {
-      const page = await browser.newPage();
+      const page = await newPage();
       const [name, value] = who.split('=');
       await page.context().addCookies([{ name, value, url: base }]);
       await page.goto(base + '/exec');
@@ -217,5 +218,5 @@ test('giao diện /exec: trả lời được 3 câu hỏi trong 10 giây (owner
       if (who === manager) assert.equal(await page.locator('text=Phí dịch vụ dự kiến').count(), 0, 'quản lý không thấy phí');
       await page.close();
     }
-  } finally { await browser.close(); }
+  });
 });
