@@ -57,7 +57,7 @@ export function makeAuth(settings, db = null) {
 
   // ----- Nhân viên -----
   const shape = (r) => r && withTf({ id: r.id, username: r.username, name: r.name || r.username, role: ROLES[r.role] ? r.role : 'viewer',
-    clients: r.clients === 'all' ? 'all' : JSON.parse(r.clients || '[]'), saleName: r.sale_name || '', active: !!r.active,
+    clients: r.clients === 'all' || ROLES[r.role]?.allClients ? 'all' : JSON.parse(r.clients || '[]'), saleName: r.sale_name || '', active: !!r.active,
     mustChange: !!r.must_change, createdAt: r.created_at, lastLogin: r.last_login, note: r.note || '', ver: r.ver, tg: r.tg || '' });
   const row = (id) => db?.prepare('SELECT * FROM users WHERE id = ?').get(id);
   const listUsers = () => (db ? db.prepare('SELECT * FROM users ORDER BY active DESC, name COLLATE NOCASE').all().map(shape) : []);
@@ -74,7 +74,7 @@ export function makeAuth(settings, db = null) {
     if (b.name !== undefined || isNew) { v.name = String(b.name || '').trim().slice(0, 80); if (!v.name) throw new Error('Nhập tên nhân viên'); }
     if (b.role !== undefined || isNew) { if (!ROLES[b.role] || b.role === 'owner') throw new Error('Chọn vai trò'); v.role = b.role; }
     if (b.clients !== undefined || isNew) {
-      if (b.clients === 'all') v.clients = 'all';
+      if (b.clients === 'all' || ROLES[b.role]?.allClients) v.clients = 'all';
       else {
         const ids = [...new Set((Array.isArray(b.clients) ? b.clients : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0))];
         if (!ids.length) throw new Error('Chọn ít nhất 1 khách hàng (hoặc "Tất cả")');

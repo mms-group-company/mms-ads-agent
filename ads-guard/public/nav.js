@@ -56,7 +56,7 @@
   var AGROUPS = [
     { k: 'ag-cli', t: 'Tất cả khách hàng', i: 'building', items: [['/clients', 'Danh sách khách hàng', 'building'], ['/mcc', 'Tài khoản MCC', 'tree'], ['/audits', 'Audit khách mới', 'search']] },
     { k: 'ag-task', t: 'Việc cần làm', i: 'check', badge: 'tasks', items: [['/tasks', 'Việc cần làm', 'check']] },
-    { k: 'ag-exec', t: 'Điều hành', i: 'briefcase', items: [['/exec', 'Điều hành', 'briefcase'], ['/status', 'Kiểm tra hệ thống', 'pulse'], ['/billing', 'Phí dịch vụ', 'cash'], ['/saas', 'Bán phần mềm', 'store']] }
+    { k: 'ag-exec', t: 'Điều hành', i: 'briefcase', items: [['/platform', 'Tổng quan hệ thống', 'pulse'], ['/exec', 'Điều hành', 'briefcase'], ['/status', 'Kiểm tra hệ thống', 'pulse'], ['/billing', 'Phí dịch vụ', 'cash'], ['/saas', 'Bán phần mềm', 'store']] }
   ];
   var WS_PATHS = {}; GROUPS.forEach(function (g) { g.items.forEach(function (it) { WS_PATHS[it[0]] = g.k; }); });
   var ROOT_PATHS = { '/team': 'team' }; AGROUPS.forEach(function (g) { g.items.forEach(function (it) { ROOT_PATHS[it[0]] = g.k; }); });

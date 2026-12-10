@@ -12,6 +12,7 @@ import { fraudLearn } from './fraudlearn.js';
 import { bump, dataQuality } from './dataquality.js';
 import { makeMaps } from './maps.js';
 import { makeCampaignTypes } from './campaigntypes.js';
+import { makePlatform } from './platform.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -59,9 +60,9 @@ const file = (f) => {
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html') };
+const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
-const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas']);
+const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas', 'platform']);
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
 // Khung app dùng chung: ui.css (bộ giao diện) + nav.js (menu). Không có JS vẫn xem được trang như cũ.
 function shell(html, ag) {
@@ -109,6 +110,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
 
   // 12. Bán phần mềm: tự đăng ký, dùng thử, gói, thanh toán VNPay / MoMo / chuyển khoản
   const saas = makeSaas({ rootDb: db, rootSettings, clients, auth, notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : null) });
+  const platform = makePlatform({ clients, saas });
   team.extra.saas = (u) => (u.role === 'subscriber' && Array.isArray(u.clients) ? saas.state(u.clients[0]) : null);
   const rate = new Map(); // giới hạn sự kiện mỗi phút để chống spam DB (xoá mỗi phút)
   setInterval(() => rate.clear(), 60_000).unref();
@@ -248,6 +250,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (await benchmark.handle(req, res, raw)) return;
       if (await checkup.handle(req, res, raw, pages)) return;
       if (await exec.handle(req, res, raw, pages)) return;
+      if (await platform.handle(req, res, raw, pages)) return;
       if (await mcc.handle(req, res, raw, pages)) return;
       if (await portal.handle(req, res, raw, pages)) return;
       if (await audits.handle(req, res, raw, pages)) return;
