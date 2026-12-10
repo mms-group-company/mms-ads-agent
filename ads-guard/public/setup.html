@@ -113,6 +113,18 @@
   .hint { font-size: 12px; color: var(--muted); }
   .tier { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 4px; } .tier.rec { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
   .tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .ty { border: 1px solid var(--line); border-radius: 10px; margin-top: 10px; min-width: 0; }
+  .ty > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+  .ty > summary::-webkit-details-marker { display: none; }
+  .ty .ico { font-size: 24px; } .ty .nm { font-weight: 650; } .ty .sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .ty .body { padding: 0 14px 14px; border-top: 1px solid var(--line); }
+  .ty.off { opacity: .85; } .ty.off .nm::after { content: ' · chưa dùng'; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .tyk { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; }
+  .tyk div { background: var(--soft); border-radius: 8px; padding: 8px 10px; min-width: 0; } .tyk .l { font-size: 12px; color: var(--muted); } .tyk .v { font-weight: 650; overflow-wrap: anywhere; }
+  .tyc { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; margin: 6px 0; font-size: 13px; }
+  .tyc .i { flex: none; } .tyc .x { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .tyc.bad { background: var(--red-bg); } .tyc.warn { background: var(--amber-bg); } .tyc.ok { background: var(--green-bg); } .tyc.info { background: var(--blue-bg); }
+  @media (max-width: 640px) { .ty > summary { grid-template-columns: 28px minmax(0, 1fr); } .ty > summary > :last-child { grid-column: 2; } }
   .chk { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: start; }
   .chk .ic { font-size: 18px; line-height: 1.2; } .chk .t { font-weight: 600; } .chk .d { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   .grp { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; } .grp + .grp { margin-top: 10px; }
@@ -149,6 +161,7 @@
     <button data-t="learning"><b>8. Giai đoạn học &amp; giá thầu</b><span class="s">khi nào được sửa</span></button>
     <button data-t="plan"><b>9. Lịch 30 ngày</b><span class="s" id="s-plan"></span></button>
     <button data-t="policy"><b>Soát chính sách</b><span class="s">trước khi đăng</span></button>
+    <button data-t="types"><b>Theo dạng chiến dịch</b><span class="s" id="s-types">Search, PMax, Video…</span></button>
   </div>
 
   <section class="tab card" id="t-budget">
@@ -238,6 +251,14 @@
       <label class="row small"><input type="checkbox" id="remind"> Nhắc việc qua Telegram 9 giờ sáng</label><button class="sm" id="remindTest">Gửi thử</button></div>
     <div class="note" id="planOld" hidden style="margin-top:8px">Tài khoản đã chạy hơn 1 tháng — lịch này dành cho giai đoạn đầu. Nếu vừa dựng chiến dịch mới, bấm <button class="sm" id="planRestart">Bắt đầu lại từ hôm nay</button></div>
     <div class="plan" id="plan" style="margin-top:8px"></div>
+  </section>
+
+  <section class="tab card" id="t-types" hidden>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Hướng dẫn &amp; theo dõi chuyển đổi theo dạng chiến dịch</h2>
+      <select id="tyDays"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select></div>
+    <p class="hint">Mỗi dạng chiến dịch Google Ads cần cài đặt và đo chuyển đổi khác nhau. Dạng đang chạy trong tài khoản được xếp lên đầu, kèm kiểm tra tự động từ số liệu thật.</p>
+    <div id="tySum"></div>
+    <div id="types"></div>
   </section>
 
   <section class="tab card" id="t-policy" hidden>
@@ -526,6 +547,34 @@ function renderPlan() {
     <div><input type="checkbox" data-done="${x.key}" ${x.done ? 'checked' : ''}></div><div><div class="t">${esc(x.title)}</div><div class="w">${esc(x.why)}</div></div>
     <div>${x.tab ? `<a href="#" data-tab="${x.tab === 'bidding' ? 'learning' : x.tab}">Làm →</a>` : `<a href="${B()}${x.link}">Làm →</a>`}</div></div>`).join('');
 }
+const TYI = { bad: '❌', warn: '⚠️', ok: '✅', info: 'ℹ️' };
+const TYFIX = { tracking: 'Mở Đo lường', audit: 'Mở Soát cài đặt', build: 'Mở Từ khóa' };
+async function loadTypes() {
+  const R = await api('/api/setup/types?days=' + $('#tyDays').value);
+  const issues = R.types.reduce((a, x) => a + x.bad + x.warn, 0);
+  $('#s-types').textContent = R.used ? `${R.used} dạng đang chạy${issues ? ' · ' + issues + ' cần xem' : ''}` : 'Search, PMax, Video…';
+  $('#tySum').innerHTML = R.used ? `<div class="note">${R.days} ngày qua: <b>${R.used}</b> dạng chiến dịch, chi <b>${money(R.totalCost)}</b>. ${issues ? `<b>${issues}</b> điểm cần sửa về đo lường / cài đặt.` : 'Chưa thấy lỗi đo lường.'}</div>`
+    : '<div class="note">Chưa có số liệu chiến dịch (chưa kết nối Google Ads hoặc chưa chạy). Đọc hướng dẫn từng dạng bên dưới trước khi dựng.</div>';
+  const li = (a) => a.length ? `<ul class="items">${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  $('#types').innerHTML = R.types.map((x, i) => { const S = x.stats;
+    const badge = x.bad ? `<span class="badge b-red">${x.bad} lỗi</span>` : x.warn ? `<span class="badge b-amber">${x.warn} cần xem</span>` : x.used && S.cost ? '<span class="badge b-green">ổn</span>' : !x.track ? '<span class="badge b-muted">chỉ hướng dẫn</span>' : '';
+    const sub = x.used ? `${S.campaigns} chiến dịch · ${money(S.cost)} · ${nf.format(S.conv)} chuyển đổi Google · ${S.leads} khách thật` : esc(x.when);
+    return `<details class="ty${x.used ? '' : ' off'}" data-type="${x.type}"${x.used && i < 2 || x.bad ? ' open' : ''}>
+      <summary><span class="ico">${x.icon}</span><div style="min-width:0"><div class="nm">${esc(x.name)}</div><div class="sub">${sub}</div></div><div>${badge}</div></summary>
+      <div class="body">
+        ${x.used ? `<div class="tyk"><div><div class="l">Chi phí</div><div class="v">${money(S.cost)}</div></div><div><div class="l">Click</div><div class="v">${nf.format(S.clicks)}</div></div>
+          <div><div class="l">Chuyển đổi (Google)</div><div class="v">${nf.format(S.conv)}</div></div><div><div class="l">CPA Google</div><div class="v">${money(S.cpa)}</div></div>
+          <div><div class="l">Khách thật (website)</div><div class="v">${S.leads}${S.leadsOk !== S.leads ? ` <span class="small muted">(${S.leadsOk} sạch)</span>` : ''}</div></div><div><div class="l">Chi phí / khách thật</div><div class="v">${money(S.cpl)}</div></div>
+          ${S.weakShare != null ? `<div><div class="l">Chuyển đổi "nhẹ"</div><div class="v">${pct(S.weakShare, 0)}</div></div>` : ''}${S.conv_value ? `<div><div class="l">Giá trị / ROAS</div><div class="v">${money(S.conv_value)} · ${(S.conv_value / (S.cost || 1)).toFixed(1)}</div></div>` : ''}</div>
+          ${S.names.length ? `<div class="small muted">Chiến dịch: ${S.names.map(esc).join(', ')}${S.campaigns > S.names.length ? '…' : ''}</div>` : ''}` : ''}
+        ${x.checks.length ? `<h3>Kiểm tra tự động</h3>${x.checks.map((c) => `<div class="tyc ${c.level}"><span class="i">${TYI[c.level]}</span><div class="x"><b>${esc(c.title)}</b><div>${esc(c.detail)}</div></div>${c.fix ? `<a href="#" data-tab="${c.fix}" style="flex:none">${TYFIX[c.fix] || 'Sửa →'}</a>` : ''}</div>`).join('')}` : ''}
+        <div class="grid2" style="margin-top:8px"><div><h3>Khi nào dùng</h3><p class="small">${esc(x.when)}</p><h3>Không nên khi</h3><p class="small">${esc(x.not)}</p><h3>Ngân sách</h3><p class="small">${esc(x.budget)}</p></div>
+          <div><h3>Đo chuyển đổi</h3><div class="small"><b>Đặt làm CHÍNH</b> (Google tối ưu theo):</div>${li(x.conv.primary)}<div class="small" style="margin-top:6px"><b>Để làm PHỤ</b> (chỉ quan sát):</div>${li(x.conv.secondary)}
+          <h3>Bẫy thường gặp</h3>${li(x.traps)}</div></div>
+        <h3>Các bước dựng</h3><ol class="items">${x.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
+      </div></details>`; }).join('');
+}
+$('#tyDays').onchange = () => loadTypes().catch((e) => toast(e.message));
 async function loadPlan() { PLAN = await api('/api/setup/plan'); renderPlan(); }
 document.addEventListener('change', (e) => { const d = e.target.closest('[data-done]'); if (d) api('/api/setup/plan/done', { key: d.dataset.done, done: d.checked }).then((p) => { PLAN = p; renderPlan(); }).catch((er) => toast(er.message)); });
 $('#remind').onchange = (e) => api('/api/setup/plan/remind', { on: e.target.checked }).then((p) => { PLAN = p; toast(p.remind ? 'Đã bật nhắc việc' : 'Đã tắt nhắc việc'); }).catch((er) => toast(er.message));
@@ -546,7 +595,7 @@ function tab(t) {
   if (!document.getElementById('t-' + t)) t = 'budget';
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.id !== 't-' + t; });
-  const L = { tracking: loadTracking, landing: loadLanding, assets: loadAssets, audit: loadAudit, launch: loadLaunch, learning: loadLearning, plan: loadPlan };
+  const L = { tracking: loadTracking, landing: loadLanding, assets: loadAssets, audit: loadAudit, launch: loadLaunch, learning: loadLearning, plan: loadPlan, types: loadTypes };
   if (!loaded[t] && L[t]) { loaded[t] = true; L[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
   history.replaceState(null, '', '#' + t);
   const ab = document.querySelector('#tabs button.active'); if (ab && innerWidth < 700) ab.scrollIntoView({ block: 'nearest', inline: 'center' });

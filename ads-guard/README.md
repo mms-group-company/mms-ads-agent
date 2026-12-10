@@ -548,6 +548,7 @@ Dành cho người mới chạy Google Ads. Làm lần lượt từng bước, m
 8. **Giai đoạn học & giá thầu:** cảnh báo sửa quá nhiều khi đang học; lộ trình chuyển sang CPA / ROAS mục tiêu.
 9. **Lịch 30 ngày:** 17 việc theo ngày, tích hoàn thành, nhắc Telegram 9h sáng.
 10. **Soát chính sách:** kiểm tra tiêu đề / mô tả trước khi đăng.
+11. **Theo dạng chiến dịch:** hướng dẫn dựng & đo chuyển đổi cho Tìm kiếm, Performance Max, Hiển thị, Video/YouTube, Demand Gen, Mua sắm (kèm cài Merchant Center), Thông minh; Ứng dụng và Khách sạn chỉ có hướng dẫn. Mỗi dạng: khi nào dùng / không nên, ngân sách tối thiểu, các bước, chuyển đổi nên đặt CHÍNH / PHỤ, bẫy thường gặp. Dạng đang chạy trong tài khoản xếp lên đầu kèm số liệu (chi phí, chuyển đổi Google, khách thật từ website qua gclid, chi phí / khách thật) và **kiểm tra tự động**: chi tiền mà không có chuyển đổi, tỷ lệ chuyển đổi "nhẹ" (xem trang, tương tác, hành động Maps) — nguy hiểm với PMax / Hiển thị / Demand Gen, Google đếm gấp nhiều lần khách thật, click không hợp lệ cao, tiền vào ứng dụng / game, cụm từ tìm kiếm lãng phí, PMax / Smart chưa liên kết Business Profile, Shopping thiếu giá trị đơn / chưa có chuyển đổi Mua hàng, ROAS. API `GET /api/setup/types?days=30`.
 
 Thuật ngữ (CPA, CTR, CVR, QS, GCLID…) trên mọi trang có dấu **?** nhỏ — rê chuột hoặc chạm để xem giải thích.
 
