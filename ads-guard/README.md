@@ -573,6 +573,21 @@ cùng thiết bị click từ ≥3 IP — dấu hiệu đổi IP/4G (+30), thờ
 "Click liên tiếp" tính cả click chỉ có `gbraid` / `wbraid` (iPhone, ứng dụng Google). Mức −40 chỉ áp dụng cho chuyển đổi từ phiên
 ở lại ≥ 5 giây và không phải trình duyệt tự động — script gửi sự kiện chuyển đổi giả ngay sau click không né được việc bị chặn.
 
+**Click quảng cáo mọi kênh:** phiên được coi là click quảng cáo (tốn tiền) khi có `gclid` / `gbraid` / `wbraid` (Google), `fbclid` (Facebook/Instagram),
+`ttclid` (TikTok), `msclkid` (Microsoft), `twclid` (X) hoặc `utm_medium` trả tiền (`cpc`, `ppc`, `paid`, `cpm`, `display`… — Zalo Ads, Cốc Cốc Ads).
+Chấm điểm phiên, chấm điểm IP (số click, click liên tiếp, đổi IP) và quét định kỳ dùng chung một hàm `paidClick()` — click ảo từ Facebook / TikTok cũng bị gom theo IP.
+
+**Thứ tự chấm điểm:** khi nhận sự kiện chuyển đổi, phiên và IP được chấm điểm lại với dữ liệu mới nhất **trước** khi quyết định chuyển đổi có đáng ngờ không
+(trước đây chấm sau → bot gửi chuyển đổi ngay sự kiện đầu tiên vẫn được coi là hợp lệ và đẩy về Google Ads).
+
+**Kiểm tra IP / dải IP:** IP sai định dạng không được lưu vào đề xuất chặn, không vào danh sách trắng, và bị từ chối ngay trước khi gửi Google Ads
+(chặn theo chiến dịch, cấp tài khoản, Google Ads Script). Dải tự đề xuất phải hẹp hơn hoặc bằng /16 (IPv4) và /48 (IPv6).
+
+**Khóa nhận sự kiện (mỗi khách hàng một khóa):** `t.js` của khách nào được chèn sẵn khóa của khách đó và gửi kèm mọi sự kiện. `/collect` từ chối
+(403) sự kiện mang khóa của khách khác; sự kiện không có khóa chỉ được nhận trong 24 giờ đầu sau khi khóa được tạo (trang đang mở / `t.js` cũ trong bộ nhớ đệm),
+sau đó bắt buộc. Khóa nằm công khai trong `t.js` nên vẫn cần đặt `ALLOWED_ORIGINS`; khóa chặn thêm việc gửi nhầm / gửi thẳng vào `/collect` mà không tải `t.js`,
+và đổi được bất cứ lúc nào (`POST /api/ingest-key/rotate`). Website tự chép `t.js` về máy chủ riêng (không tải từ Ads Guard) sẽ bị từ chối sau 24 giờ — phải tải `t.js` từ Ads Guard.
+
 **Chống chuyển đổi giả đẩy về Google Ads:** chuyển đổi gửi lên `/collect` kèm `gclid` / `gbraid` / `wbraid` chỉ được giữ mã đó khi mã
 đã từng xuất hiện ở một lượt vào từ quảng cáo (hoặc Google Ads đã nhận một chuyển đổi khác của mã này). Mã bịa / mã của người khác bị bỏ,
 hệ thống dùng mã của phiên hiện tại (nếu có) → không thể "bơm" chuyển đổi giả làm sai Smart Bidding. `/collect` trả `400` khi dữ liệu không phải JSON object.
@@ -712,7 +727,8 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | Method | Đường dẫn | Mô tả |
 |---|---|---|
 | GET | `/t.js` | Script tracker (công khai) |
-| POST | `/collect` | Nhận sự kiện (công khai, giới hạn 120 req/phút/IP, kiểm tra `ALLOWED_ORIGINS`) |
+| POST | `/collect` | Nhận sự kiện (công khai, giới hạn 120 req/phút cho mỗi khách hàng + IP và 6.000 req/phút mỗi khách — đổi bằng `INGEST_TENANT_PER_MIN`; kiểm tra `ALLOWED_ORIGINS` và khóa nhận sự kiện) |
+| GET / POST | `/api/ingest-key`, `/api/ingest-key/rotate` | Trạng thái / đổi khóa nhận sự kiện của khách hàng (quyền Cài đặt; khóa cũ còn dùng 1 giờ) |
 | GET | `/api/summary?from=YYYY-MM-DD&to=YYYY-MM-DD&cmp=prev\|year` | Toàn bộ số liệu dashboard theo khoảng ngày (giờ VN, tính cả 2 đầu), kèm kỳ so sánh. Vẫn nhận `?days=30` kiểu cũ. Áp dụng cho `/api/leads`, `/api/leads.csv`, `/api/cv/*` |
 | GET/POST | `/api/settings` | Đọc / lưu cài đặt (không bao giờ trả về mã bí mật) |
 | GET | `/oauth/start`, `/oauth/callback` | Đăng nhập Google |

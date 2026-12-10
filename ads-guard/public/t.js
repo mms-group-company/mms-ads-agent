@@ -105,6 +105,7 @@
 
   function send(type, extra) {
     var data = { type: type, sid: sid, pid: pid, vid: vid, url: location.href, t: Date.now(), duration_ms: Date.now() - start };
+    if (CFG.k) data.k = CFG.k; // khóa nhận sự kiện riêng của khách hàng (máy chủ chèn sẵn)
     var lm = loadMs(); if (lm) data.load_ms = lm;
     for (var k in b) data[k] = b[k];
     for (var e in extra || {}) data[e] = extra[e];

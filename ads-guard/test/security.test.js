@@ -120,3 +120,119 @@ test('/collect: JSON hỏng / quá lớn / không phải object → 400; IP lấ
   assert.equal(r.status, 204);
   assert.equal(db.prepare("SELECT ip FROM sessions WHERE id = 'srv1'").get().ip, '203.0.113.77');
 });
+
+// ======================= P0: thứ tự chấm điểm, paid click đa kênh, IP/CIDR, khóa nhận sự kiện, giới hạn theo khách =======================
+const { paidClick, validIp, validCidr, makeCidrMatcher, upsertIpFlag } = await import('../src/fraud.js');
+const { makeIngestKey, GRACE_MS, ROTATE_GRACE_MS } = await import('../src/ingest.js');
+
+test('Chấm điểm TRƯỚC khi ghi chuyển đổi: bot gửi chuyển đổi ngay sự kiện đầu tiên bị đánh dấu nghi ngờ', () => {
+  const db = openDb(':memory:');
+  const c = makeCollector(db);
+  const t0 = Date.now() - 3600_000;
+  // Sự kiện đầu tiên của phiên là "conv", trình duyệt tự động → trước đây điểm phiên còn 0 lúc ghi nên được coi là hợp lệ
+  c.handle({ ...pv('bot1', { gclid: 'GB1', webdriver: true }), type: 'conv', name: 'form_submit' }, { ip: '203.0.113.60', userAgent: 'Mozilla/5.0 HeadlessChrome/120' }, t0);
+  assert.equal(db.prepare("SELECT suspicious FROM conversions WHERE session_id = 'bot1'").get().suspicious, 1);
+  // Khách thật vẫn hợp lệ
+  c.handle(pv('ok1'), { ip: '203.0.113.61', userAgent: UA }, t0);
+  c.handle({ type: 'hb', sid: 'ok1', pid: 'ok1p', duration_ms: 40_000, touches: 8, max_scroll: 60 }, { ip: '203.0.113.61', userAgent: UA }, t0 + 40_000);
+  c.handle({ type: 'conv', sid: 'ok1', name: 'form_submit' }, { ip: '203.0.113.61', userAgent: UA }, t0 + 41_000);
+  assert.equal(db.prepare("SELECT suspicious FROM conversions WHERE session_id = 'ok1'").get().suspicious, 0);
+});
+
+test('Nhận diện click quảng cáo mọi kênh (một hàm dùng chung)', () => {
+  assert.deepEqual(paidClick({ gclid: 'G' }), { network: 'google', id: 'G' });
+  assert.equal(paidClick({ wbraid: 'W' }).network, 'google');
+  assert.deepEqual(paidClick({ landing_url: 'https://x.vn/?a=1&fbclid=IwAR1' }), { network: 'facebook', id: 'fbclid:IwAR1' });
+  assert.equal(paidClick({ landing_url: 'https://x.vn/?ttclid=T1' }).network, 'tiktok');
+  assert.equal(paidClick({ landing_url: 'https://x.vn/?msclkid=M1' }).network, 'microsoft');
+  assert.deepEqual(paidClick({ id: 's9', utm_source: 'Zalo', utm_medium: 'CPC' }), { network: 'zalo', id: 'sid:s9' });
+  assert.equal(paidClick({ landing_url: 'https://x.vn/?utm_source=newsletter', utm_medium: 'email' }), null);
+  assert.equal(paidClick({ referrer: 'https://google.com' }), null);
+});
+
+test('Click ảo từ Facebook / TikTok cũng bị gom theo IP và đề xuất chặn', () => {
+  const db = openDb(':memory:');
+  const c = makeCollector(db);
+  const t0 = Date.now() - 3600_000;
+  for (let i = 0; i < 5; i++) {
+    const sid = 'fb' + i;
+    c.handle(pv(sid, { url: `https://x.vn/?fbclid=F${i}`, fingerprint: 'same' }), { ip: '203.0.113.70', userAgent: UA }, t0 + i * 60_000);
+    c.handle({ type: 'end', sid, pid: sid + 'p', duration_ms: 1500 }, { ip: '203.0.113.70', userAgent: UA }, t0 + i * 60_000 + 1500);
+  }
+  const f = db.prepare('SELECT * FROM ip_flags WHERE ip = ?').get('203.0.113.70');
+  assert.ok(f, 'phải có đề xuất chặn IP click ảo Facebook');
+  assert.equal(f.ad_clicks, 5);
+  assert.match(f.reasons, /5 click quảng cáo/);
+  // TikTok: 2 click khác nhau trong 2 phút
+  c.handle(pv('tt1', { url: 'https://x.vn/?ttclid=A' }), { ip: '203.0.113.71', userAgent: UA }, t0);
+  c.handle(pv('tt2', { url: 'https://x.vn/?ttclid=B' }), { ip: '203.0.113.71', userAgent: UA }, t0 + 20_000);
+  assert.ok(evaluateIp(db, '203.0.113.71', t0 + 60_000).reasons.some((r) => /liên tiếp/.test(r)));
+  // Truy cập tự nhiên không bị xét
+  c.handle(pv('org1', { url: 'https://x.vn/' }), { ip: '203.0.113.72', userAgent: UA }, t0);
+  assert.equal(evaluateIp(db, '203.0.113.72', t0 + 60_000), null);
+});
+
+test('Kiểm tra IP / CIDR trước khi lưu và chặn', async () => {
+  for (const ok of ['1.2.3.4', '2001:db8::1', '::ffff:1.2.3.4']) assert.ok(validIp(ok), ok);
+  for (const bad of ['1.2.3.256', '1.2.3', 'abc', '', null, '1.2.3.4/24', '1.2.3.4; DROP']) assert.ok(!validIp(bad), String(bad));
+  for (const ok of ['1.2.3.0/24', '10.0.0.0/16', '2001:db8::/64']) assert.ok(validCidr(ok), ok);
+  for (const bad of ['1.2.3.0/33', '1.0.0.0/8', '0.0.0.0/0', '2001:db8::/16', '1.2.3.0/', 'x/24', '1.2.3.0/24/1']) assert.ok(!validCidr(bad), bad);
+  // Dải sai không được khớp nhầm mọi IP
+  const m = makeCidrMatcher(['1.2.3.0/99', 'abc/24']);
+  assert.equal(m('1.2.3.4'), false);
+  // Đề xuất chặn với IP rác bị bỏ
+  const db = openDb(':memory:');
+  assert.equal(upsertIpFlag(db, { ip: '999.1.1.1', score: 99, reasons: [], adClicks: 9, sessions: 9, firstSeen: 1, lastSeen: 2 }), false);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ip_flags').get().n, 0);
+  // Lớp cuối trước khi gửi Google Ads
+  const g = await import('../src/google.js');
+  await assert.rejects(g.excludeIpInAds('1.2.3.4 OR 1=1'), /không hợp lệ/);
+});
+
+test('Khóa nhận sự kiện: đúng khóa nhận, sai khóa từ chối, không khóa chỉ nhận trong 24 giờ đầu, đổi khóa còn 1 giờ', () => {
+  const m = new Map();
+  const settings = { get: (k) => m.get(k) ?? null, set: (o) => { for (const [k, v] of Object.entries(o)) v === null ? m.delete(k) : m.set(k, String(v)); } };
+  const ik = makeIngestKey(settings), t0 = 1_800_000_000_000;
+  assert.equal(ik.check(undefined, t0), 'legacy', 'chưa phát khóa → nhận như cũ');
+  const k1 = ik.current(t0);
+  assert.match(k1, /^[0-9a-f]{24}$/);
+  assert.equal(ik.current(t0 + 5), k1, 'giữ nguyên khóa');
+  assert.equal(ik.check(k1, t0), 'ok');
+  assert.equal(ik.check('sai', t0), false);
+  assert.equal(ik.check(undefined, t0 + GRACE_MS - 1), 'legacy');
+  assert.equal(ik.check(undefined, t0 + GRACE_MS), false);
+  assert.equal(ik.status(t0 + GRACE_MS).enforced, true);
+  const k2 = ik.rotate(t0 + GRACE_MS);
+  assert.notEqual(k2, k1);
+  assert.equal(ik.check(k1, t0 + GRACE_MS + ROTATE_GRACE_MS - 1), 'ok', 'khóa cũ còn dùng 1 giờ');
+  assert.equal(ik.check(k1, t0 + GRACE_MS + ROTATE_GRACE_MS), false);
+  assert.equal(ik.check(k2, t0 + GRACE_MS + ROTATE_GRACE_MS), 'ok');
+});
+
+test('/collect: t.js chèn khóa của đúng khách; khóa khác bị từ chối; giới hạn theo khách hàng + IP', async () => {
+  const post = (p, ev, ip) => fetch(base + p + '/collect', { method: 'POST', headers: { 'content-type': 'text/plain', 'x-forwarded-for': ip }, body: JSON.stringify(ev) });
+  const A = server.clients.create({ name: 'Khách Bảo Mật', website: 'bm.vn' });
+  const pA = `/c/${A.slug}`;
+  const kRoot = /"k":"([0-9a-f]{24})"/.exec(await (await fetch(base + '/t.js')).text())?.[1];
+  const kA = /"k":"([0-9a-f]{24})"/.exec(await (await fetch(base + pA + '/t.js')).text())?.[1];
+  assert.ok(kRoot && kA && kRoot !== kA, 'mỗi khách một khóa');
+  assert.equal((await post(pA, { ...pv('kA1'), k: kA }, '203.0.113.90')).status, 204);
+  assert.equal((await post(pA, { ...pv('kA2'), k: kRoot }, '203.0.113.90')).status, 403, 'khóa của khách khác');
+  assert.equal((await post(pA, pv('kA3'), '203.0.113.90')).status, 204, 'chưa có khóa: còn trong 24 giờ đầu');
+  db.prepare("UPDATE settings SET value = '1' WHERE key = '_ingestKeyAt'").run(); // hết thời gian chuyển đổi (khách gốc)
+  assert.equal((await post('', pv('kR1'), '203.0.113.91')).status, 403, 'hết 24 giờ → bắt buộc có khóa');
+  assert.equal((await post('', { ...pv('kR2'), k: kRoot }, '203.0.113.91')).status, 204);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sessions WHERE id = 'kR2'").get().n, 1);
+
+  // 1 IP spam khách gốc tới giới hạn → bị chặn ở khách gốc nhưng khách A vẫn nhận bình thường
+  let last;
+  for (let i = 0; i < 121; i++) last = await post('', { type: 'hb', sid: 'kR2', k: kRoot }, '203.0.113.99');
+  assert.equal(last.status, 429);
+  assert.equal((await post(pA, { ...pv('kA4'), k: kA }, '203.0.113.99')).status, 204);
+});
+
+test('/api/flags: IP sai định dạng → 400, không chạm Google Ads', async () => {
+  const cookie = (await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: 'admin', password: process.env.ADMIN_PASSWORD }) })).headers.get('set-cookie')?.split(';')[0];
+  const r = await fetch(base + '/api/flags/' + encodeURIComponent('1.2.3.4 x') + '/approve', { method: 'POST', headers: { cookie } });
+  assert.equal(r.status, 400);
+});

@@ -2,6 +2,7 @@
 // Không cần thư viện ngoài.
 import { inScope, ipScoped } from './scope.js';
 import { config } from './config.js';
+import { normalizeIp, validIpOrCidr } from './fraud.js';
 import { userIdentifiers } from './hashid.js';
 
 let tokenCache = { token: '', exp: 0, rt: '' };
@@ -302,6 +303,8 @@ export async function fetchKeywordHistory(keywords) {
 const IP_EXCLUDABLE = ['SEARCH', 'DISPLAY', 'VIDEO'];
 
 export async function excludeIpInAds(ip) {
+  ip = normalizeIp(ip);
+  if (!validIpOrCidr(ip)) throw new GoogleError(`IP / dải IP không hợp lệ: ${String(ip).slice(0, 60)}`, { code: 'BAD_IP' });
   const campaigns = await adsQuery(`
     SELECT campaign.resource_name, campaign.name, campaign.advertising_channel_type
     FROM campaign WHERE campaign.status = 'ENABLED'`);
@@ -923,6 +926,7 @@ export async function listAccountIpBlocks() {
   return rows.map((r) => ({ id: String(r.customerNegativeCriterion?.id ?? ''), ip: r.customerNegativeCriterion?.ipBlock?.ipAddress || '' })).filter((x) => x.id && x.ip);
 }
 export async function mutateAccountIpBlocks({ add = [], remove = [] }) {
+  add = add.map(normalizeIp).filter((ip) => validIpOrCidr(ip)); // IP sai định dạng không gửi lên Google
   const cid = config.ads.customerId;
   const operations = [...add.map((ip) => ({ create: { ipBlock: { ipAddress: ip } } })), ...remove.map((id) => ({ remove: `customers/${cid}/customerNegativeCriteria/${id}` }))];
   if (!operations.length) return { results: [] };

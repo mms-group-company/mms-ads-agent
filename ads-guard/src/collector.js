@@ -1,6 +1,6 @@
 // Nhận sự kiện từ t.js, cập nhật session, chấm điểm click ảo.
 import { config } from './config.js';
-import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, deviceOf } from './fraud.js';
+import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, deviceOf, paidClick } from './fraud.js';
 
 const str = (v, n = 500) => (v == null ? null : String(v).slice(0, n));
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e12) : 0; };
@@ -46,7 +46,7 @@ export function makeCollector(db, hooks = {}) {
     if (!s) return;
     const { score, reasons } = scoreSession(s, now);
     setScore.run(score, JSON.stringify(reasons), finalize ? 1 : s.finalized, sid);
-    if (s.gclid || s.gbraid || s.wbraid) {
+    if (paidClick(s)) { // click quảng cáo mọi kênh (Google, Facebook, TikTok, Microsoft, utm trả tiền)
       const r = upsertIpFlag(db, evaluateIp(db, s.ip, now));
       if (r === 'new' || r === 'auto') onFlag(s.ip, r);
     }
@@ -80,6 +80,11 @@ export function makeCollector(db, hooks = {}) {
     if (hooks.cro) { try { hooks.cro.ingest(ev, s, now); } catch (e) { console.error('[cro]', e.message); } }
 
     if (ev.type === 'conv') {
+      // Chấm điểm phiên + IP với dữ liệu MỚI NHẤT (thời gian ở lại, tương tác của sự kiện này) TRƯỚC khi quyết định
+      // chuyển đổi có đáng ngờ không. Trước đây chấm sau khi đã ghi → chuyển đổi dùng điểm cũ (thường = 0) nên bot
+      // gửi chuyển đổi ngay trong lần đầu vẫn được coi là hợp lệ và đẩy về Google Ads.
+      rescore(sid, now);
+      s = getSession.get(sid);
       const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
       const flag = db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed')").get(ip);
       const suspicious = (s.fraud_score >= config.fraudThreshold || flag) ? 1 : 0;

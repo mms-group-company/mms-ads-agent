@@ -4,7 +4,7 @@
 // Bỏ chặn hết các chiến dịch → IP chuyển sang "Bỏ qua" để hệ thống không tự đề xuất chặn lại (bấm "Xem xét lại" nếu muốn).
 import { enabled } from './config.js';
 import { listIpBlocksInAds, removeIpBlocksInAds } from './google.js';
-import { normalizeIp, makeCidrMatcher } from './fraud.js';
+import { normalizeIp, makeCidrMatcher, validIpOrCidr } from './fraud.js';
 
 export const UNBLOCK_SCRIPT_VERSION = 11;
 export const UNBLOCK_ALL_VERSION = 13; // lệnh "bỏ chặn TẤT CẢ" (ip = '*') cần Script bản 13
@@ -197,7 +197,7 @@ export function makeIpBlocks({ db, settings, adsScript }) {
 
   // ips: danh sách IP / dải; campaignId: chỉ gỡ ở 1 chiến dịch (bỏ trống = mọi chiến dịch)
   async function unblock({ ips, campaignId = null, by = '' } = {}) {
-    const all = [...new Set((Array.isArray(ips) ? ips : []).map((x) => normalizeIp(x)).filter((x) => x && x.length <= 60))];
+    const all = [...new Set((Array.isArray(ips) ? ips : []).map((x) => normalizeIp(x)).filter((x) => x && x.length <= 60 && validIpOrCidr(x, { minV4: 0, minV6: 0 })))];
     const want = all.slice(0, MAX_IPS), cut = all.length > MAX_IPS ? ` Mỗi lần tối đa ${MAX_IPS} IP — bấm lại để làm tiếp ${all.length - MAX_IPS} IP còn lại.` : '';
     if (!want.length) return { ok: false, message: 'Chưa chọn IP nào' };
     const cid = campaignId ? String(campaignId).replace(/\D/g, '') : null;
