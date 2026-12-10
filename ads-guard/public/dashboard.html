@@ -69,8 +69,13 @@
   .todo a.go { white-space: nowrap; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); color: var(--accent); background: var(--card); font-weight: 600; font-size: 13px; }
   .todo li.critical a.go { background: var(--accent); border-color: var(--accent); color: #fff; }
   .todo-more { margin-top: 10px; }
+  .tchips { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; order: 3; }
+  .tchips button { font: 500 13px/1.2 inherit; font-family: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; min-height: 0; }
+  .tchips button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .todo .acts { display: flex; gap: 6px; align-items: center; }
+  .todo button.dn { white-space: nowrap; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 500; font-size: 13px; cursor: pointer; }
   .all-ok { padding: 14px 16px; border-radius: 10px; background: var(--green-bg); color: var(--green); font-weight: 600; }
-  @media (max-width: 560px) { .todo li { grid-template-columns: 4px minmax(0, 1fr); row-gap: 8px; } .todo a.go { grid-column: 2; justify-self: start; } }
+  @media (max-width: 560px) { .todo li { grid-template-columns: 4px minmax(0, 1fr); row-gap: 8px; } .todo .acts { grid-column: 2; justify-self: start; } }
   /* 4 số chính */
   .hero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   @media (max-width: 1100px) { .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -114,7 +119,7 @@
 <main>
   <section class="card setup" id="setupBanner" hidden></section>
   <section class="card" id="todayCard" aria-labelledby="todayH">
-    <div class="today-h"><h2 id="todayH">Việc cần làm hôm nay</h2><span class="muted" id="todayCount"></span><a id="hsChip" href="/coach" hidden style="margin-left:auto;text-decoration:none;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px"></a></div>
+    <div class="today-h"><h2 id="todayH">Việc cần làm</h2><span class="muted" id="todayCount"></span><div class="tchips" id="todayF" role="tablist" aria-label="Lọc việc"></div><a id="hsChip" href="/coach" hidden style="margin-left:auto;text-decoration:none;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px"></a></div>
     <div id="today"><div class="empty">Đang tải…</div></div>
   </section>
   <div id="cmpNote" class="muted small" style="font-size:12px"></div>
@@ -585,23 +590,38 @@ $('#syncBtn').addEventListener('click', async () => {
   $('#syncBtn').disabled = false; $('#syncInfo').textContent = ''; toast(j.message || j.error || 'Đồng bộ xong'); load();
 });
 load(); setInterval(load, 60_000);
-// ----- Việc cần làm hôm nay -----
+// ----- Việc cần làm (gộp: việc hệ thống phát hiện + liên hệ chờ xử lý + việc được giao + việc định kỳ trong tuần) -----
 const LV = { critical: 'Gấp', warning: 'Nên làm', info: 'Gợi ý' };
-let setupItem = null, todayItems = null, todayAll = false;
+const SRC = { task: 'Được giao', week: 'Việc tuần' };
+let setupItem = null, todayItems = null, todayAll = false, todayF = 'all';
+const TF = [['all', 'Tất cả'], ['critical', 'Gấp'], ['task', 'Được giao'], ['week', 'Việc tuần']];
 function renderToday() {
   if (!todayItems) return;
-  const crit = todayItems.filter((x) => x.level === 'critical');
-  const items = crit.concat(setupItem ? [setupItem] : [], todayItems.filter((x) => x.level !== 'critical'));
-  const urgent = items.filter((x) => x.level === 'critical').length;
-  $('#todayCount').textContent = items.length ? `${items.length} việc${urgent ? ` · ${urgent} gấp` : ''}` : '';
-  if (!items.length) { $('#today').innerHTML = '<div class="all-ok">✓ Mọi thứ đang ổn. Hôm nay không có việc gấp.</div>'; return; }
-  const max = todayAll ? items.length : innerWidth < 600 ? 3 : 5;
+  const all = todayItems.filter((x) => x.level === 'critical').concat(setupItem ? [setupItem] : [], todayItems.filter((x) => x.level !== 'critical'));
+  const urgent = all.filter((x) => x.level === 'critical').length;
+  const cnt = { all: all.length, critical: urgent, task: all.filter((x) => x.src === 'task').length, week: all.filter((x) => x.src === 'week').length };
+  $('#todayCount').textContent = all.length ? `${all.length} việc${urgent ? ` · ${urgent} gấp` : ''}` : '';
+  $('#todayF').innerHTML = all.length > 3 ? TF.filter(([k]) => k === 'all' || cnt[k]).map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === todayF}">${l} ${cnt[k]}</button>`).join('') : '';
+  const items = todayF === 'all' ? all : todayF === 'critical' ? all.filter((x) => x.level === 'critical') : all.filter((x) => x.src === todayF);
+  if (!all.length) { $('#today').innerHTML = '<div class="all-ok">✓ Mọi thứ đang ổn. Hôm nay không có việc gấp.</div>'; return; }
+  const max = todayAll || todayF !== 'all' ? items.length : innerWidth < 600 ? 3 : 5;
   $('#today').innerHTML = '<ul class="todo">' + items.slice(0, max).map((x) => `<li class="${x.level}">
-      <div><span class="tag">${LV[x.level]}</span><b>${esc(x.title)}</b>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
-      <a class="go" href="${esc(x.href)}">${esc(x.cta)} →</a></li>`).join('') + '</ul>'
+      <div><span class="tag">${SRC[x.src] || LV[x.level]}</span><b>${esc(x.title)}</b>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
+      <div class="acts">${x.src === 'week' ? `<button type="button" class="dn" data-wk="${esc(x.wk)}">✓ Đã làm</button>` : x.src === 'task' && x.canDone ? `<button type="button" class="dn" data-task="${x.id}">✓ Xong</button>` : ''}<a class="go" href="${esc(x.href)}">${esc(x.cta)} →</a></div></li>`).join('') + '</ul>'
     + (items.length > max ? `<div class="todo-more"><button id="todayAll">Xem thêm ${items.length - max} việc</button></div>` : '');
   const more = $('#todayAll'); if (more) more.onclick = () => { todayAll = true; renderToday(); };
 }
+$('#todayF').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; todayF = b.dataset.f; renderToday(); };
+$('#today').onclick = async (e) => {
+  const b = e.target.closest('[data-wk],[data-task]'); if (!b) return;
+  b.disabled = true;
+  try {
+    const r = b.dataset.wk ? await fetch('/api/coach/done', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: b.dataset.wk, done: true }) })
+      : await fetch('/api/tasks/' + b.dataset.task, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done' }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Lỗi');
+    toast('Đã đánh dấu xong'); loadToday();
+  } catch (er) { b.disabled = false; toast(er.message); }
+};
 async function loadToday() {
   const r = await fetch('/api/today'); if (!r.ok) { $('#todayCard').hidden = true; return; }
   todayItems = (await r.json()).items || []; renderToday();

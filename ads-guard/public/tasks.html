@@ -57,6 +57,12 @@
   .task .acts select { width: auto; padding: 4px 8px; font-size: 13px; }
   .b-amber { background: var(--amber-bg); color: var(--amber); }
   .stats td:not(:first-child), .stats th:not(:first-child) { text-align: right; }
+  .hot-c { margin-top: 12px; } .hot-c > b { display: block; margin-bottom: 4px; }
+  .hot { display: flex; gap: 10px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+  .hot.critical { border-left-color: var(--red); }
+  .hot .tx { min-width: 0; } .hot .tx div { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .hot .ac { display: flex; gap: 6px; flex: none; }
+  @media (max-width: 600px) { .hot { flex-direction: column; align-items: stretch; } }
   .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
 </style>
 </head>
@@ -66,7 +72,13 @@
   <div class="row" style="margin:0"><a class="btn sm" id="back" href="/">← Về trang làm việc</a><a class="btn sm" href="/team">👤 Tài khoản</a></div>
 </header>
 <main>
+  <section class="card" id="hotBox" hidden>
+    <div class="row" style="margin:0;justify-content:space-between"><h2 style="margin:0">Việc gấp ở các khách hàng</h2><span class="small muted" id="hotSum"></span></div>
+    <div class="small muted">Hệ thống tự phát hiện từ dữ liệu từng khách (giống mục "Việc cần làm" ở Tổng quan). Bấm <b>Mở</b> để xử lý ngay, hoặc <b>Giao việc</b> để giao cho nhân viên.</div>
+    <div id="hot"></div>
+  </section>
   <section class="card">
+    <h2>Việc đã giao</h2>
     <div class="row" style="margin:0;justify-content:space-between">
       <div class="tabs" id="scopes"></div>
       <button class="btn primary" id="newBtn">+ Thêm việc</button>
@@ -307,6 +319,22 @@ $('cSave').onclick = async () => {
 };
 api('/api/me').then((me) => { if (me.home) $('back').href = me.home; }).catch(() => {});
 load().catch((e) => { $('list').innerHTML = `<div class="bad">${esc(e.message)}</div>`; });
+// Việc gấp tự phát hiện ở từng khách hàng
+let HOT = null;
+async function loadHot() {
+  HOT = await api('/api/tasks/today');
+  $('hotBox').hidden = !HOT.clients.length;
+  $('hotSum').textContent = HOT.total ? `${HOT.total} việc ở ${HOT.clients.length} khách${HOT.critical ? ` · ${HOT.critical} gấp` : ''}` : '';
+  $('hot').innerHTML = HOT.clients.map((c, ci) => `<div class="hot-c"><b>${esc(c.name)}</b>${c.items.map((x, i) => `<div class="hot ${x.level}">
+      <div class="tx"><span class="badge ${x.level === 'critical' ? 'b-red' : 'b-amber'}">${x.level === 'critical' ? 'Gấp' : 'Nên làm'}</span> ${esc(x.title)}${x.detail ? `<div>${esc(x.detail)}</div>` : ''}</div>
+      <div class="ac"><a class="btn sm primary" href="${esc(x.href)}">${esc(x.cta)} →</a>${D && D.canManage ? `<button class="btn sm" data-hot="${ci}|${i}">Giao việc</button>` : ''}</div></div>`).join('')}</div>`).join('');
+}
+$('hot').onclick = (e) => {
+  const b = e.target.closest('[data-hot]'); if (!b) return;
+  const [ci, i] = b.dataset.hot.split('|').map(Number), c = HOT.clients[ci], x = c.items[i];
+  openNew({ ws: c.id, title: x.title, detail: x.detail, link: x.href.slice(c.prefix.length) || '/', pri: x.level === 'critical' ? 'cao' : '' });
+};
+loadHot().catch(() => {}); setInterval(() => loadHot().catch(() => {}), 120_000);
 </script>
 </body>
 </html>
