@@ -10,6 +10,7 @@
 //  9. Lịch việc 30 ngày đầu (+ nhắc Telegram mỗi sáng)
 // Không gửi thông tin khách hàng ra ngoài: chỉ dùng số liệu tổng hợp + hồ sơ doanh nghiệp do người dùng nhập.
 import { config, enabled } from './config.js';
+import { readValues, validateValues } from './values.js';
 import * as g from './google.js';
 import { INDUSTRIES } from './benchmark.js';
 import { NEG_PRESETS } from './adsplus.js';
@@ -212,7 +213,7 @@ export const PLAN = [
 ];
 
 // Mục giải thích thuật ngữ (dùng chung với nav.js qua API /api/setup/glossary nếu cần)
-export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', api = g, now = () => Date.now(), isApi = () => enabled.ads, fetchImpl = (...a) => fetch(...a) }) {
+export function makeSetup({ db, settings, adsplus = null, convCheck = null, telegram = null, dashUrl = () => '', api = g, now = () => Date.now(), isApi = () => enabled.ads, fetchImpl = (...a) => fetch(...a) }) {
   const getJ = (k, d) => { try { return JSON.parse(settings.get(k) || '') ?? d; } catch { return d; } };
   const setJ = (k, v) => settings.set({ [k]: JSON.stringify(v) });
 
@@ -282,8 +283,9 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
 
   // ---------- 2. Kiểm tra đo lường ----------
   function tracking() {
-    const t = now(), items = [], add = (key, label, status, detail, fix) => items.push({ key, label, status, detail, fix });
-    const s7 = db.prepare('SELECT COUNT(*) n, SUM(gclid IS NOT NULL) ads FROM sessions WHERE started_at >= ?').get(t - 7 * DAY);
+    // acts: nút sửa ngay trên trang (POST /api/setup/enable { what, id, kind })
+    const t = now(), items = [], add = (key, label, status, detail, fix, acts) => items.push({ key, label, status, detail, fix, ...(acts?.length ? { acts } : {}) });
+    const s7 = db.prepare('SELECT COUNT(*) n, SUM(gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL) ads FROM sessions WHERE started_at >= ?').get(t - 7 * DAY);
     add('tag', 'Mã theo dõi Ads Guard trên website', s7.n ? 'ok' : 'bad', s7.n ? `${s7.n.toLocaleString('vi')} lượt truy cập 7 ngày qua` : 'Chưa nhận lượt truy cập nào — chưa gắn mã hoặc gắn sai trang', s7.n ? null : '/connect');
     const cv = db.prepare('SELECT name, COUNT(*) n FROM conversions WHERE created_at >= ? GROUP BY name ORDER BY n DESC').all(t - 30 * DAY);
     const tot = cv.reduce((a, x) => a + x.n, 0), names = cv.map((x) => x.name);
@@ -303,7 +305,9 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
       add('primary', 'Chuyển đổi chính trong Google Ads', !prim.length ? 'bad' : weak.length || many.length ? 'warn' : 'ok',
         !prim.length ? 'Chưa có hành động chuyển đổi nào là "Chính" → Google không biết tối ưu theo cái gì'
           : [`${prim.length} chuyển đổi chính: ${prim.slice(0, 4).map((c) => c.name).join(', ')}`, weak.length ? `⚠ "${weak[0].name}" là xem trang / tương tác — không nên là chuyển đổi chính` : '', many.length ? `⚠ "${many[0].name}" đang đếm "Mọi lần" — khách liên hệ nên đếm "Một lần"` : ''].filter(Boolean).join(' · '),
-        !prim.length || weak.length || many.length ? '/adsplus#diag' : null);
+        !prim.length || weak.length || many.length ? '/adsplus#diag' : null,
+        api ? [...weak.slice(0, 3).map((c) => ({ what: 'convfix', id: c.id, kind: 'secondary', label: `Đổi "${c.name}" thành phụ` })),
+          ...many.filter((c) => !weak.includes(c)).slice(0, 3).map((c) => ({ what: 'convfix', id: c.id, kind: 'once', label: `"${c.name}" đếm Một lần` }))] : []);
     } else add('primary', 'Chuyển đổi chính trong Google Ads', api ? 'todo' : 'manual', api ? 'Chưa đọc được danh sách chuyển đổi — bấm "Đồng bộ" ở Ads nâng cao' : 'Tự kiểm tra: Google Ads → Mục tiêu → Chuyển đổi: chỉ "Gửi form / Gọi / Zalo" là Chính, đếm "Một lần"', null);
     const up = api ? enabled.offlineConversions : settings.get('offlineViaScript') === '1';
     // "Đang bật" chưa đủ: nếu 7 ngày qua đẩy lỗi hết thì Google không nhận được gì — báo rõ, không ghi "ok"
@@ -312,6 +316,35 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
     if (up && upd.err) add('upload', 'Đẩy chuyển đổi (đã lọc click ảo) về Google Ads', upd.sent ? 'warn' : 'bad',
       `${upd.sent ? `Đẩy được ${upd.sent}, lỗi ${upd.err}` : `Không đẩy được chuyển đổi nào (${upd.err} lỗi)`} trong 7 ngày. Lỗi gần nhất: ${String(upd.last || '').slice(0, 200)} Sửa xong, các chuyển đổi lỗi tự gửi lại trong vòng 1 giờ.`, '/settings');
     else add('upload', 'Đẩy chuyển đổi (đã lọc click ảo) về Google Ads', up ? 'ok' : 'warn', up ? (upd?.sent ? `Đang bật · đẩy được ${upd.sent} trong 7 ngày` : 'Đang bật') : 'Chưa bật — Google sẽ học cả chuyển đổi ảo / trùng', up ? null : '/settings');
+    // Chỉ đẩy liên hệ thật (lọc bấm gọi không gọi, xác nhận Zalo) — convcheck.js
+    if (convCheck && up) {
+      const C = convCheck.cfg(), S = convCheck.stats(t);
+      const lost = S.call.desktop + S.call.noLeave + S.call.back;
+      add('verify', 'Chỉ đẩy liên hệ thật (lọc bấm gọi không gọi được, xác nhận Zalo)', C.call === 'smart' ? 'ok' : 'warn',
+        C.call === 'smart' ? `Đang lọc · 7 ngày: ${S.call.total} lượt bấm gọi, ${lost} không phải cuộc gọi thật${S.zalo.total ? ` · Zalo ${S.zalo.total} lượt, ${S.zalo.confirmed} đã xác nhận nhắn tin` : ''}${C.zalo === 'confirmed' ? ' · chỉ đẩy Zalo đã nhắn' : ''}`
+          : 'Đang đẩy mọi lượt bấm gọi — kể cả bấm trên máy tính (không gọi được) → Google học sai', '/conversions#xac-nhan',
+        C.call === 'smart' ? [] : [{ what: 'verify', label: 'Bật lọc' }]);
+    }
+    // Cho Google biết khách nào đáng giá: giá trị theo chất lượng → đơn chốt kèm doanh thu → khớp bằng email / SĐT
+    if (up) {
+      const V = readValues(settings);
+      add('values', 'Giá trị chuyển đổi theo chất lượng khách', V.mode === 'quality' ? 'ok' : 'warn',
+        V.mode === 'quality' ? `Đang bật: form tốt ${V.form_ok.toLocaleString('vi')} ₫ · gọi ${V.call.toLocaleString('vi')} ₫ · Zalo ${V.zalo.toLocaleString('vi')} ₫ · lead rác không đẩy`
+          : 'Đang TẮT — mọi chuyển đổi gửi giá trị 0, Google tối ưu theo số lượt bấm chứ không theo khách tốt', '/convert#gia-tri',
+        V.mode === 'quality' ? [] : [{ what: 'values', label: 'Bật với giá trị mặc định' }]);
+      const won = api ? !!config.ads.wonConversionAction : settings.get('wonViaScript') === '1';
+      add('won', 'Đẩy đơn chốt kèm doanh thu thật về Google Ads', won ? 'ok' : 'warn',
+        won ? 'Đang bật — lead chuyển "Chốt đơn" kèm giá trị được gửi thành chuyển đổi "Chốt đơn"' : 'Chưa bật — Google không biết lượt liên hệ nào thành đơn hàng, không dùng được giá thầu theo doanh thu',
+        api ? null : '/settings#ads', api && !won ? [{ what: 'won', label: 'Tạo chuyển đổi "Chốt đơn"' }] : []);
+      if (api) {
+        let tr = null; try { tr = JSON.parse(settings.get('_adsTracking') || 'null'); } catch { tr = null; }
+        const on = !!config.ads.ecl;
+        add('ecl', 'Chuyển đổi nâng cao cho khách tiềm năng (khớp bằng SĐT / email đã mã hoá)', on && tr?.ecl !== false ? 'ok' : 'warn',
+          !on ? 'Đang TẮT — khách gửi form không còn mã click (đổi máy, sau nhiều ngày) thì Google không khớp được'
+            : tr?.ecl === false ? 'Ads Guard đã bật nhưng trong Google Ads chưa bật: Mục tiêu → Chuyển đổi → Cài đặt → Chuyển đổi nâng cao cho khách hàng tiềm năng → Bật → chọn "Google Ads API"'
+              : 'Đang bật — gửi kèm SĐT / email đã mã hoá SHA-256', '/adsplus#ecl', on ? [] : [{ what: 'ecl', label: 'Bật' }]);
+      }
+    }
     const test = getJ('setup.test', null);
     if (test?.at) {
       const got = db.prepare('SELECT name, COUNT(*) n FROM conversions WHERE created_at >= ? GROUP BY name').all(test.at);
@@ -320,6 +353,20 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
     const bad = items.filter((x) => x.status === 'bad').length;
     if (!bad && items.some((x) => x.key === 'test' && x.status === 'ok')) markDone('tracking', true);
     return { items, bad, warn: items.filter((x) => x.status === 'warn').length, ok: items.filter((x) => x.status === 'ok').length };
+  }
+  // Nút "sửa ngay" trong bảng kiểm tra đo lường
+  async function enable({ what, id, kind } = {}) {
+    if (what === 'values') settings.set({ convValues: JSON.stringify(validateValues({ mode: 'quality' }, readValues(settings))) });
+    else if (what === 'verify') { if (!convCheck) throw new Error('Chưa có'); convCheck.save({ call: 'smart' }); }
+    else if (what === 'ecl') { if (!isApi()) throw new Error('Cần kết nối Google Ads API'); settings.set({ 'ads.ecl': '1' }); }
+    else if (what === 'won') {
+      if (!isApi()) throw new Error('Cần kết nối Google Ads API — tài khoản chạy bằng Script: bật "Đẩy đơn chốt" trong Cài đặt');
+      if (!config.ads.wonConversionAction) settings.set({ 'ads.wonConversionAction': await api.createUploadConversionAction(config.wonConvName, 'CONVERTED_LEAD') });
+    } else if (what === 'convfix') {
+      if (!adsplus) throw new Error('Chưa có');
+      await adsplus.fixConversion({ id, kind });
+    } else throw new Error('Việc không hợp lệ');
+    return tracking();
   }
   function startTest() { const at = now(); setJ('setup.test', { at }); return { at, url: profile().website || '' }; }
 
@@ -683,6 +730,6 @@ export function makeSetup({ db, settings, telegram = null, dashUrl = () => '', a
   function restart() { saveProfile({ start: vnDate(now()) }); const d = getJ('setup.done', {}); const keep = {}; for (const k of ['profile', 'tracking', 'settings', 'landing']) if (d[k]) keep[k] = d[k]; setJ('setup.done', keep); return plan(); }
   function setRemind(on) { settings.set({ 'setup.remind': on ? '1' : '0' }); return plan(); }
 
-  return { profile, saveProfile, calc, tracking, startTest, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck,
+  return { profile, saveProfile, calc, tracking, enable, startTest, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck,
     leadHours, strength, landing, lastLanding, launchList, launchCheck, launch };
 }

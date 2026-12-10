@@ -118,6 +118,14 @@
     <div class="chips" id="names" style="margin-top:10px"></div>
   </section>
 
+  <section class="card" id="uniqCard" hidden>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Chi phí cho mỗi khách thật (khách duy nhất)</h2>
+      <span class="small muted">Gộp nhiều lần gọi / Zalo / form của cùng 1 người (theo SĐT, thiết bị) thành 1 khách; bỏ lượt đáng ngờ, trùng, bấm gọi không gọi được.</span></div>
+    <div id="uniqSum" class="small" style="margin:8px 0"></div>
+    <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th class="num">Chi phí</th><th class="num">Lượt liên hệ</th><th class="num">Khách duy nhất</th><th class="num">Chi phí / lượt</th><th class="num">Chi phí / khách thật</th></tr></thead>
+      <tbody id="uniqRows"></tbody></table></div>
+  </section>
+
   <section class="card">
     <div class="row">
       <input id="q" style="flex:1 1 220px" placeholder="Tìm trang, IP, chiến dịch, từ khóa, mã lead #…" autocomplete="off">
@@ -152,6 +160,28 @@
     <label><input type="checkbox" id="cfgDedupe"><span><b>Tự bỏ chuyển đổi trùng khi đẩy về Google Ads</b><br><span class="small muted">Khi thẻ đo trên web bắn 2 lần trong cùng một lượt truy cập (cùng loại, cách nhau dưới 30 phút), chỉ bản đầu được đẩy về Google Ads — tránh số chuyển đổi trong Ads cao hơn thật. Bản trùng vẫn hiện trong danh sách, ghi rõ "Trùng".</span></span></label>
     <label><input type="checkbox" id="cfgWeekly"><span><b>Báo cáo chuyển đổi đáng ngờ & trùng mỗi thứ Hai (9 giờ) qua Telegram</b><br><span class="small muted" id="cfgWeeklyNote">Tổng chuyển đổi tuần trước, số đáng ngờ và chiến dịch bị nhiều nhất, số trùng và số đã lỡ đẩy về Ads, IP lặp lại, lỗi đẩy về Google Ads.</span></span></label>
     <div class="row" style="margin-top:8px"><button id="cfgTest">Gửi thử báo cáo ngay</button><span class="small muted" id="cfgMsg"></span></div>
+  </section>
+
+  <section class="card cfg" id="xac-nhan" hidden>
+    <h2>✅ Chỉ đẩy liên hệ thật về Google Ads</h2>
+    <p class="small muted" style="margin-top:-6px">Bấm nút gọi / Zalo chưa chắc là khách liên hệ. Đẩy lượt bấm "ảo" về Google làm Google đi tìm thêm người bấm nhầm.</p>
+    <label><input type="checkbox" id="ccCall"><span><b>Lọc lượt bấm gọi không thành cuộc gọi</b><br><span class="small muted">Không đẩy: bấm gọi trên máy tính (không gọi được), bấm mà không mở trình gọi, hoặc quay lại trang ngay (huỷ gọi). Áp dụng cho lượt bấm từ bản mã theo dõi mới.</span></span></label>
+    <div id="ccStats" class="small" style="margin:6px 0 10px 26px"></div>
+    <h3 style="margin-top:14px">Xác nhận Zalo bằng Zalo OA</h3>
+    <p class="small muted">Nếu nút Zalo trên website mở <b>Zalo OA</b> (trang doanh nghiệp), nối webhook để Ads Guard biết khách có thật sự nhắn tin: tin nhắn tới OA trong 15 phút sau lượt bấm → "Đã nhắn Zalo OA". Nút Zalo mở số cá nhân thì sale xác nhận ở hộp "Liên hệ chờ xử lý" (trang Khách tiềm năng).</p>
+    <ol class="small" style="margin:6px 0 10px 18px;padding:0">
+      <li>Zalo for Developers → ứng dụng của OA → <b>Xác thực tên miền</b>: chọn cách "file HTML", chép mã (phần sau <code>zalo_verifier</code>) vào ô dưới, bấm Lưu, rồi bấm Xác thực bên Zalo.
+        <div class="row" style="margin-top:4px"><input id="ccVerifier" placeholder="Mã xác thực tên miền" style="width:260px"><button id="ccVerifierSave">Lưu</button><span id="ccVerifierList" class="muted"></span></div></li>
+      <li>Webhook → dán đường dẫn này, bật sự kiện <b>"Người dùng gửi tin nhắn"</b>:
+        <div class="row" style="margin-top:4px"><code id="ccUrl" style="overflow-wrap:anywhere">—</code><button id="ccKey">Tạo đường dẫn</button></div></li>
+      <li>(Nên làm) Chép <b>OA Secret Key</b> của webhook vào đây để Ads Guard kiểm tra chữ ký của Zalo:
+        <div class="row" style="margin-top:4px"><input id="ccSecret" type="password" placeholder="OA Secret Key" style="width:260px"><button id="ccSecretSave">Lưu</button><span id="ccSigned" class="muted"></span></div></li>
+    </ol>
+    <div id="ccZalo" class="small"></div>
+    <label style="margin-top:8px"><input type="checkbox" id="ccZaloOnly"><span><b>Chỉ đẩy lượt bấm Zalo đã nhắn tin tới OA</b><br><span class="small muted">Lượt bấm không có tin nhắn trong 60 phút sẽ không đẩy (sale vẫn xác nhận tay được). Chỉ bật khi nút Zalo trên website mở Zalo OA.</span></span></label>
+    <h3 style="margin-top:14px">Nhắc & cảnh báo qua Telegram</h3>
+    <label><input type="checkbox" id="ccInbox"><span><b>Nhắc liên hệ gọi / Zalo chưa xử lý quá 24 giờ</b> <span class="small muted">(1 lần / ngày)</span></span></label>
+    <label><input type="checkbox" id="ccHealth"><span><b>Cảnh báo mất đo lường trong ngày</b><br><span class="small muted">Có click quảng cáo mà 3 giờ không có chuyển đổi nào, Google báo click nhưng website không nhận lượt nào, hoặc website ngừng gửi lượt truy cập.</span></span></label>
   </section>
 </main>
 <div class="scrim" id="scrim" hidden></div>
@@ -197,6 +227,7 @@ function syncUrl() { const p = new URLSearchParams(); KEYS.forEach((k) => F[k] &
 async function load(append = false) {
   offset = append ? offset + 50 : 0;
   const j = await api('/api/conversions?' + params({ offset, limit: 50 }));
+  if (!append) loadUnique().catch(() => { $('#uniqCard').hidden = true; });
   data = j; items = append ? items.concat(j.items) : j.items;
   syncUrl(); render();
 }
@@ -215,7 +246,8 @@ function fillSelect(sel, list, cur, label = (x) => x) {
 // Cột của bảng — chọn ở "Chọn cột", lưu trên máy này; Excel tải đúng các cột đang hiện
 const ago = (sec) => sec < 120 ? sec + ' giây' : sec < 7200 ? Math.round(sec / 60) + ' phút' : Math.round(sec / 3600) + ' giờ';
 const badgeUp = (r) => { const u = UP[r.upload] || ['–', 'b-muted']; return `<span><span class="badge ${u[1]}" ${r.upload_error ? `title="${esc(r.upload_error)}"` : ''}>${u[0]}</span>${r.upload_error && r.upload !== 'sent' ? `<span class="small muted" style="display:block">${esc(r.upload_error.slice(0, 90))}</span>` : ''}</span>`; };
-const checkOf = (r) => [r.suspicious ? '<span class="badge b-red">Đáng ngờ</span>' : '', r.dup ? `<span class="badge ${r.dup.pushed ? 'b-red' : 'b-amber'}" title="${esc(r.dup.label)}">Trùng${r.dup.of ? ' #' + r.dup.of : ''}${r.dup.pushed ? ' · đã đẩy' : ''}</span>` : '',
+const VERIFY_BAD = /^(Không mở|Sale đánh dấu rác|Sale: không)/;
+const checkOf = (r) => [r.check ? `<span class="badge ${VERIFY_BAD.test(r.check) ? 'b-amber' : 'b-green'}">${esc(r.check)}</span>` : '', r.suspicious ? '<span class="badge b-red">Đáng ngờ</span>' : '', r.dup ? `<span class="badge ${r.dup.pushed ? 'b-red' : 'b-amber'}" title="${esc(r.dup.label)}">Trùng${r.dup.of ? ' #' + r.dup.of : ''}${r.dup.pushed ? ' · đã đẩy' : ''}</span>` : '',
   r.repeat_ip >= 2 ? `<span class="badge b-amber">IP ×${r.repeat_ip}</span>` : ''].filter(Boolean).join(' ') || '<span class="badge b-green">Ổn</span>';
 const COLS = [
   ['name', 'Loại', (r) => `<span><b>${esc(r.label)}</b>${r.value && !vis.has('value') ? ` <span class="small">${money(r.value)}</span>` : ''}</span>`, 1],
@@ -329,6 +361,45 @@ async function post(p, b) {
 $('#cfgTest').onclick = async (e) => { e.target.disabled = true; try { toast((await post('/api/conversions/weekly-test')).message); } catch (er) { toast(er.message); } finally { e.target.disabled = false; } };
 loadCfg().catch(() => { $('#cfgCard').hidden = true; });
 
+// Chi phí cho mỗi khách thật
+async function loadUnique() {
+  const U = await api('/api/convcheck/unique?' + new URLSearchParams({ from: RANGE.value().from, to: RANGE.value().to }));
+  $('#uniqCard').hidden = !U.ads.contacts;
+  const cpa = (v) => v == null ? '–' : money(v);
+  $('#uniqSum').innerHTML = `Từ quảng cáo: <b>${nf.format(U.ads.contacts)}</b> lượt liên hệ thật của <b>${nf.format(U.ads.unique)}</b> khách → chi phí / lượt <b>${cpa(U.ads.cpa_contact)}</b>, chi phí / khách thật <b>${cpa(U.ads.cpa_unique)}</b>`
+    + (U.ads.contacts > U.ads.unique ? ` <span class="muted">(${nf.format(U.ads.contacts - U.ads.unique)} lượt là cùng khách liên hệ lại)</span>` : '');
+  $('#uniqRows').innerHTML = U.byCampaign.map((x) => `<tr><td>${esc(x.campaign)}</td><td class="num">${x.cost == null ? '–' : money(x.cost)}</td><td class="num">${nf.format(x.contacts)}</td>
+    <td class="num">${nf.format(x.unique)}</td><td class="num">${cpa(x.cpa_contact)}</td><td class="num"><b>${cpa(x.cpa_unique)}</b></td></tr>`).join('');
+}
+
+// ✅ Chỉ đẩy liên hệ thật
+let CC = null;
+function renderCC(c) {
+  CC = c; $('#xac-nhan').hidden = false;
+  $('#ccCall').checked = c.config.call === 'smart'; $('#ccZaloOnly').checked = c.config.zalo === 'confirmed';
+  $('#ccInbox').checked = c.config.inboxRemind; $('#ccHealth').checked = c.config.health;
+  const S = c.stats, lost = S.call.desktop + S.call.noLeave + S.call.back;
+  $('#ccStats').innerHTML = `7 ngày: ${S.call.total} lượt bấm gọi${S.call.checked ? ` (${S.call.checked} có tín hiệu: ${S.call.real} mở trình gọi thật)` : ''}`
+    + (lost ? ` · không đẩy ${lost}: máy tính ${S.call.desktop}, không mở trình gọi ${S.call.noLeave}, huỷ gọi ${S.call.back}` : '')
+    + (S.braid ? ` · ${S.braid} chuyển đổi từ iPhone đẩy bằng mã gbraid / wbraid` : '');
+  $('#ccUrl').textContent = c.zalo.url || 'Chưa tạo'; $('#ccKey').textContent = c.zalo.url ? 'Tạo lại' : 'Tạo đường dẫn';
+  $('#ccSigned').textContent = c.zalo.signed ? '✅ đang kiểm tra chữ ký' : '';
+  $('#ccVerifierList').textContent = (c.verifier || []).length ? `Đã lưu ${c.verifier.length} mã` : '';
+  $('#ccZalo').innerHTML = c.zalo.lastAt ? `✅ Zalo gửi sự kiện gần nhất: ${dt(c.zalo.lastAt)} · 7 ngày: ${S.zalo.total} lượt bấm Zalo, <b>${S.zalo.oa}</b> đã nhắn tin tới OA, ${S.zalo.confirmed - S.zalo.oa} sale xác nhận`
+    : c.zalo.url ? '⏳ Chưa nhận sự kiện nào từ Zalo — dán đường dẫn vào Webhook của OA rồi nhắn thử 1 tin tới OA.' : '';
+  $('#ccZaloOnly').disabled = !c.zalo.ready;
+}
+const saveCC = (b, msg) => post('/api/convcheck', b).then((c) => { renderCC(c); toast(msg); }).catch((er) => { toast(er.message); if (CC) renderCC(CC); });
+$('#ccCall').onchange = (e) => saveCC({ call: e.target.checked ? 'smart' : 'all' }, e.target.checked ? 'Đã bật lọc bấm gọi' : 'Đã tắt lọc — đẩy mọi lượt bấm gọi');
+$('#ccZaloOnly').onchange = (e) => saveCC({ zalo: e.target.checked ? 'confirmed' : 'all' }, e.target.checked ? 'Chỉ đẩy Zalo đã nhắn tin' : 'Đẩy mọi lượt bấm Zalo');
+$('#ccInbox').onchange = (e) => saveCC({ inboxRemind: e.target.checked }, 'Đã lưu');
+$('#ccHealth').onchange = (e) => saveCC({ health: e.target.checked }, 'Đã lưu');
+$('#ccVerifierSave').onclick = () => saveCC({ verifier: $('#ccVerifier').value }, 'Đã lưu mã — bấm Xác thực bên Zalo');
+$('#ccSecretSave').onclick = () => saveCC({ oaSecret: $('#ccSecret').value }, 'Đã lưu OA Secret Key');
+$('#ccKey').onclick = () => { if (CC?.zalo.url && !confirm('Tạo đường dẫn mới? Đường dẫn cũ sẽ ngừng nhận.')) return; post('/api/convcheck/zalo-key').then((c) => { renderCC({ ...CC, ...c }); toast('Đã tạo — dán vào Webhook của Zalo OA'); }).catch((er) => toast(er.message)); };
+api('/api/convcheck').then(renderCC).catch(() => {});
+if (location.hash === '#xac-nhan') setTimeout(() => $('#xac-nhan').scrollIntoView({ behavior: 'smooth' }), 800);
+
 function closeDetail() { $('#panel').hidden = true; $('#scrim').hidden = true; document.documentElement.style.overflow = ''; }
 $('#pClose').onclick = closeDetail; $('#scrim').onclick = closeDetail;
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
@@ -342,6 +413,7 @@ async function openDetail(id) {
     <div><div class="row"><b style="font-size:16px">${esc(d.label)}</b>${d.value ? `<span>${money(d.value)}</span>` : ''}${d.suspicious ? '<span class="badge b-red">Đáng ngờ</span>' : ''}</div>
       <div class="small muted">${dt(d.at)} · mã #${d.id}</div></div>
     <div><h3>Đẩy về Google Ads</h3><span class="badge ${u[1]}">${u[0]}</span>${d.upload_error ? `<div class="small" style="margin-top:4px">${esc(d.upload_error)}</div>` : ''}
+      ${d.check ? `<div class="small" style="margin-top:4px">Xác nhận liên hệ: <b>${esc(d.check)}</b></div>` : ''}${d.click_id && d.click_id !== 'gclid' ? `<div class="small muted" style="margin-top:4px">Mã click: ${esc(d.click_id)}</div>` : ''}
       ${d.upload === 'none' ? '<div class="small muted" style="margin-top:4px">Khách không đến từ quảng cáo Google (không có mã click), nên không cần đẩy.</div>' : ''}
       ${d.upload === 'pending' ? '<div class="small muted" style="margin-top:4px">Sẽ gửi ở lần đồng bộ tới (giữ lại vài giờ để lọc lead rác / trùng trước khi gửi).</div>' : ''}</div>
     <div><h3>Nguồn</h3><dl>

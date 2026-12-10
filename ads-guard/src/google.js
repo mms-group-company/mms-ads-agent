@@ -347,9 +347,11 @@ async function uploadLegacy(convs, action) {
   const body = {
     partialFailure: true,
     conversions: convs.map((c) => ({
-      ...(c.gclid ? { gclid: c.gclid } : {}),
+      // Mỗi chuyển đổi chỉ 1 mã click: gclid, hoặc gbraid / wbraid (click từ iPhone / ứng dụng)
+      ...(c.gclid ? { gclid: c.gclid } : c.gbraid ? { gbraid: c.gbraid } : c.wbraid ? { wbraid: c.wbraid } : {}),
       // Enhanced Conversions for Leads: thêm email / SĐT đã băm SHA-256 → Google khớp được cả lead không có gclid
-      ...(c.ids?.length ? { userIdentifiers: c.ids.map((x) => ({ ...x, userIdentifierSource: 'FIRST_PARTY' })) } : {}),
+      // (không gửi kèm gbraid / wbraid — Google không nhận thông tin khách cho 2 loại mã này)
+      ...(c.ids?.length && !(!c.gclid && (c.gbraid || c.wbraid)) ? { userIdentifiers: c.ids.map((x) => ({ ...x, userIdentifierSource: 'FIRST_PARTY' })) } : {}),
       conversionAction: action,
       conversionDateTime: fmt(c.created_at),
       conversionValue: c.value || 0,
@@ -371,7 +373,7 @@ export function dataManagerBody(convs, action, kind = 'conv') {
       productDestinationId: actionId }],
     ...(withIds ? { encoding: 'HEX', consent: { adUserData: 'CONSENT_GRANTED', adPersonalization: 'CONSENT_DENIED' } } : {}),
     events: convs.map((c) => ({
-      ...(c.gclid ? { adIdentifiers: { gclid: c.gclid } } : {}),
+      ...(c.gclid ? { adIdentifiers: { gclid: c.gclid } } : c.gbraid ? { adIdentifiers: { gbraid: c.gbraid } } : c.wbraid ? { adIdentifiers: { wbraid: c.wbraid } } : {}),
       ...(c.ids?.length ? { userData: { userIdentifiers: c.ids.map((x) => (x.hashedEmail ? { emailAddress: x.hashedEmail } : { phoneNumber: x.hashedPhoneNumber })) } } : {}),
       eventTimestamp: new Date(c.created_at).toISOString(),
       eventSource: 'WEB',

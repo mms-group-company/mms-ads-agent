@@ -139,6 +139,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     if (!cfg().retract) return 0;
     return Number(db.prepare(`UPDATE conversions SET retract = 1 WHERE uploaded_to_ads = 1 AND COALESCE(retract, 0) = 0 AND created_at >= ? AND gclid IS NOT NULL AND (
         id IN (SELECT conv_id FROM leads WHERE conv_id IS NOT NULL AND (status = 'junk' OR quality = 'spam'))
+        OR handled = 'junk'
         OR session_id IN (SELECT id FROM sessions WHERE fraud_score >= ? AND started_at >= ?))`).run(now - 55 * DAY, thr(), now - 60 * DAY).changes);
   }
   const retractQueue = (limit = 500) => db.prepare('SELECT id, gclid, created_at FROM conversions WHERE retract = 1 ORDER BY created_at LIMIT ?').all(limit);

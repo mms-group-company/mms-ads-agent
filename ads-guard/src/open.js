@@ -210,7 +210,7 @@ MMS Ads Guard
 `;
 }
 
-export function makeOpen({ db, settings, whyCpa, convList, setup, coach = null }) {
+export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, setup, coach = null }) {
   const key = () => settings.get('openKey') || '';
   const ensureKey = () => { let k = key(); if (!k) { k = crypto.randomBytes(18).toString('base64url'); settings.set({ openKey: k }); } return k; };
   const rotateKey = () => { settings.set({ openKey: crypto.randomBytes(18).toString('base64url') }); return key(); };
@@ -331,7 +331,13 @@ export function makeOpen({ db, settings, whyCpa, convList, setup, coach = null }
         return { from: R.from, to: R.to, total: S.total, value: r0(S.value), valid: S.valid, suspicious: S.suspicious, same_ip_repeat: S.repeat, from_google_ads: S.ads, with_lead: S.withLead,
           duplicates: S.dup, duplicates_already_pushed: S.dupPushed, duplicates_by_kind: S.dupKind, upload_status: S.upload,
           upload_problems: [...errs].sort((x, y) => y[1] - x[1]).slice(0, 20).map(([reason, n]) => ({ reason, n })),
-          by_type: S.byName.map(lbl), by_source: S.byGroup.map((x) => ({ source: x.key, n: x.n })), by_campaign: S.byCampaign.map((x) => ({ campaign: x.key, n: x.n })), by_device: S.byDevice.map((x) => ({ device: x.key, n: x.n })) };
+          by_type: S.byName.map(lbl), by_source: S.byGroup.map((x) => ({ source: x.key, n: x.n })), by_campaign: S.byCampaign.map((x) => ({ campaign: x.key, n: x.n })), by_device: S.byDevice.map((x) => ({ device: x.key, n: x.n })),
+          // Liên hệ thật: gộp cùng 1 người (SĐT / thiết bị); chi phí cho mỗi khách thật theo chiến dịch
+          ...(convCheck ? (() => { const U = convCheck.unique(R), C = convCheck.stats(Date.now(), Math.min(365, Number(a?.days) || 30)), I = convCheck.inbox({});
+            return { real_contacts: { contacts: U.contacts, unique_people: U.unique, ads: U.ads, by_campaign: U.byCampaign.slice(0, 15) },
+              verification: { call_clicks: C.call.total, call_real: C.call.real, call_not_pushed: { desktop: C.call.desktop, no_dialer: C.call.noLeave, cancelled: C.call.back },
+                zalo_clicks: C.zalo.total, zalo_confirmed: C.zalo.confirmed, zalo_oa_messages: C.zalo.oa, iphone_click_ids: C.braid },
+              inbox_pending: I.total, inbox_older_24h: I.old }; })() : {}) };
       } },
     { name: 'conversions', description: 'Danh sách từng chuyển đổi (mới nhất trước), có lọc: loại, nguồn, chiến dịch, thiết bị, chất lượng (hợp lệ / đáng ngờ / trùng), trạng thái đẩy về Ads, lead đi kèm. Có mã lead + trạng thái lead; không có tên / số điện thoại khách, IP đã che số cuối.',
       input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' }, limit: { type: 'integer', description: 'Tối đa (1–100), mặc định 30' },
