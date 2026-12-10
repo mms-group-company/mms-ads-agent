@@ -219,6 +219,7 @@ test('10. Trang /setup + API + phân quyền (sale chỉ xem, không sửa / t�
   assert.equal((await fetch(base + '/collect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{hỏng' })).status, 400);
   const Q = await (await fetch(base + '/api/setup/quality', { headers: { cookie: sale } })).json();
   assert.ok(Q.items.some((x) => x.key === 'gclid_land')); assert.ok(Q.rejected.some((x) => x.key === 'bad_event'));
+  const TY = await (await fetch(base + '/api/setup/types?days=7', { headers: { cookie: sale } })).json(); assert.equal(TY.types.length, 9); assert.equal(TY.days, 7);
   assert.equal((await fetch(base + '/api/setup/test/clean', { method: 'POST', headers: H(sale), body: '{}' })).status, 403);
   const T = await (await fetch(base + '/api/setup/test', { method: 'POST', headers: H(owner), body: '{}' })).json(); assert.match(T.url, /\?ag_test=[A-Z0-9]{6}$/);
   assert.equal((await fetch(base + '/api/setup/test/clean', { method: 'POST', headers: H(owner), body: '{}' })).status, 200);

@@ -11,6 +11,7 @@ import { verifyHook, hookSigStatus, setHookSig } from './hooksig.js';
 import { fraudLearn } from './fraudlearn.js';
 import { bump, dataQuality } from './dataquality.js';
 import { makeMaps } from './maps.js';
+import { makeCampaignTypes } from './campaigntypes.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -811,6 +812,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '') return json(res, 200, su.overview());
             if (p === '/tracking') return json(res, 200, su.tracking());
             if (p === '/quality') return json(res, 200, dataQuality(db, { days: Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30)), uploadOn: su.uploadOn() }));
+            if (p === '/types') return json(res, 200, makeCampaignTypes(db, ws.settings).report(Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30))));
             if (p === '/audit') return json(res, 200, su.audit());
             if (p === '/assets') return json(res, 200, { draft: su.assetDraft(), audit: su.audit() });
             if (p === '/learning') return json(res, 200, su.learning());
