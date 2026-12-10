@@ -76,7 +76,7 @@ export function makePortal({ rootDb, clients, auth, tasks, billing, brand = () =
         const aid = Number(m[3]);
         const a = entry.ws.db.prepare('SELECT kind, status FROM rule_actions WHERE id = ?').get(aid);
         if (!a || !BIG_KINDS.includes(a.kind)) throw new Error('Không tìm thấy đề xuất');
-        const r = await entry.ws.run(() => entry.ws.rules.decide(aid, m[2] === 'approve' ? 'approve' : 'reject'));
+        const r = await entry.ws.run(() => entry.ws.rules.decide(aid, m[2] === 'approve' ? 'approve' : 'reject', Date.now(), `Khách · ${String(u.name || '').slice(0, 60)}`));
         entry.ws.db.prepare('UPDATE rule_actions SET result = COALESCE(result, ?) WHERE id = ?').run(`${m[2] === 'approve' ? 'Khách duyệt' : 'Khách từ chối'}: ${u.name}`, aid);
         if (notify) notify(`${m[2] === 'approve' ? '✅' : '✋'} Khách <b>${String(entry.row.name).replace(/[<>&]/g, '')}</b> ${m[2] === 'approve' ? 'đã duyệt' : 'đã từ chối'} đề xuất: ${KIND_LABEL[a.kind]}`).catch(() => {});
         return json(res, 200, r), true;

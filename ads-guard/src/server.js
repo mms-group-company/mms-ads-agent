@@ -8,6 +8,7 @@ import { normalizeIp, validIpOrCidr } from './fraud.js';
 import { pickClientIp } from './clientip.js';
 import { makeIngestKey } from './ingest.js';
 import { verifyHook, hookSigStatus, setHookSig } from './hooksig.js';
+import { fraudLearn } from './fraudlearn.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -572,6 +573,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       // ----- Tối ưu: quy tắc tự động, đối thủ, trợ lý AI -----
       if (req.method === 'GET' && url.pathname === '/optimize') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.optimize()); }
       if (req.method === 'GET' && url.pathname === '/api/rules') return json(res, 200, rules.list());
+      if (req.method === 'GET' && url.pathname === '/api/rules/simulate') {
+        try { return json(res, 200, rules.whatIf({ kind: url.searchParams.get('kind'), campaign_id: url.searchParams.get('campaign_id'), amount: url.searchParams.get('amount') })); }
+        catch (e) { return json(res, 400, { error: e.message }); }
+      }
       if (req.method === 'POST' && url.pathname === '/api/rules/config') {
         try { rules.saveConfig(JSON.parse(await readBody(req) || '{}')); } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 200, rules.list());
@@ -714,6 +719,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             const out = {
               goals: () => ({ ...biz.goals(), settings: biz.cfg() }),
               profit: () => biz.profit(rangeFromQuery(q, { def: 30 })),
+              attribution: () => ({ funnel: biz.funnel(rangeFromQuery(q, { def: 30 })), cohorts: biz.cohorts() }),
               allocation: () => biz.allocation(),
               experiments: () => ({ items: biz.experiments(), campaigns: db.prepare('SELECT DISTINCT campaign_name n FROM ads_daily WHERE date >= ? ORDER BY 1').all(new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10)).map((x) => x.n).filter(Boolean) }),
               seasonality: () => biz.seasonality(Date.now(), { refresh: q.get('refresh') === '1' }),
@@ -758,6 +764,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && p === '/sync') { await pr.tick(); return json(res, 200, { ok: true, status: pr.status() }); }
           if (req.method === 'GET' && p === '/retract.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="rut-chuyen-doi.csv"' }); return res.end(pr.retractCsv()); }
           if (req.method === 'POST' && p === '/retract-done') return json(res, 200, { ...pr.retractDone(), status: pr.status() });
+          if (req.method === 'GET' && p === '/learn') return json(res, 200, fraudLearn(db, Number(config.fraudThreshold) || 60, { days: Math.min(180, Math.max(30, Number(q.get('days')) || 90)) }));
           if (req.method === 'GET' && p === '/refund') return json(res, 200, pr.refund(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/channels') return json(res, 200, pr.channels(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/channel-ips.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-click-ao-${String(q.get('ch') || '').replace(/[^a-z_]/g, '')}.csv"` }); return res.end(pr.channelIpsCsv(String(q.get('ch') || ''), rangeFromQuery(q, { def: 30 }))); }

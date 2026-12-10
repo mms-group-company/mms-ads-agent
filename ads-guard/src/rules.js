@@ -33,7 +33,9 @@ export const DEFAULT_RULES = {
   geo: { mode: 'suggest', area: '', minCost: 100000 },                         // vùng ngoài khu vực bán hàng → loại trừ
   waste: { mode: 'suggest', minCost: 150000, maxItems: 10 },                  // cụm từ tìm kiếm tốn tiền 0 chuyển đổi → phủ định khớp chính xác
   // 58. Giới hạn an toàn cho chế độ "Tự động làm": vượt giới hạn thì chuyển thành đề xuất chờ duyệt
-  guard: { stop: false, maxPerDay: 5, maxBudgetUp: 30, protect: '' },
+  guard: { stop: false, maxPerDay: 5, maxBudgetUp: 30, protect: '', twoStep: false, bigShare: 30, bigAmount: 0 },
+  // Tăng ngân sách xong mà CPA xấu đi / doanh thu không tăng → trả về ngân sách cũ
+  rollback: { mode: 'suggest', days: 3, worse: 30 },
 };
 
 export function readRules(settings) {
@@ -65,7 +67,10 @@ export function validateRules(body) {
   if (body.geo) r.geo = { mode: mode(body.geo.mode), area: String(body.geo.area || '').replace(/[\r\n]+/g, ', ').slice(0, 500), minCost: num(body.geo.minCost || 0, 10000, 1e10, 'Chi phí tối thiểu') };
   if (body.waste) r.waste = { mode: mode(body.waste.mode), minCost: num(body.waste.minCost || 0, 10000, 1e10, 'Chi phí tối thiểu'), maxItems: num(body.waste.maxItems, 1, 50, 'Số cụm từ mỗi lần') };
   if (body.guard) r.guard = { stop: body.guard.stop === true || body.guard.stop === 'true', maxPerDay: num(body.guard.maxPerDay, 0, 100, 'Số thao tác tự động mỗi ngày'),
-    maxBudgetUp: num(body.guard.maxBudgetUp, 0, 200, 'Mức tăng ngân sách tối đa'), protect: String(body.guard.protect || '').replace(/[\r\n]+/g, ', ').slice(0, 1000) };
+    maxBudgetUp: num(body.guard.maxBudgetUp, 0, 200, 'Mức tăng ngân sách tối đa'), protect: String(body.guard.protect || '').replace(/[\r\n]+/g, ', ').slice(0, 1000),
+    twoStep: body.guard.twoStep === true || body.guard.twoStep === 'true', bigShare: num(body.guard.bigShare ?? 30, 5, 100, '% chi phí tài khoản'),
+    bigAmount: num(body.guard.bigAmount || 0, 0, 1e11, 'Mức tăng ngân sách lớn') };
+  if (body.rollback) r.rollback = { mode: mode(body.rollback.mode), days: num(body.rollback.days, 2, 14, 'Số ngày theo dõi'), worse: num(body.rollback.worse, 10, 200, 'Mức CPA xấu đi') };
   return r;
 }
 
@@ -120,9 +125,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
   function guardBlock(a, now) {
     const gc = getCfg().guard;
     if (gc.stop) return 'đang bật "Dừng mọi thao tác tự động"';
-    const prot = String(gc.protect || '').split(/[,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
-    const name = String(a.campaign_name || '').toLowerCase();
-    if (a.campaign_id && prot.some((x) => x === String(a.campaign_id) || (x.length >= 3 && name.includes(x)))) return `chiến dịch "${a.campaign_name}" nằm trong danh sách không cho tự động`;
+    if (protectedCamp(a)) return `chiến dịch "${a.campaign_name}" nằm trong danh sách không cho tự động`;
     const n = db.prepare('SELECT COUNT(*) n FROM rule_actions WHERE auto = 1 AND created_at >= ?').get(dayStart(now)).n;
     if (n >= gc.maxPerDay) return `hôm nay đã tự làm đủ ${gc.maxPerDay} thao tác (giới hạn mỗi ngày)`;
     if (a.kind === 'budget') {
@@ -136,12 +139,85 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     return null;
   }
 
+  // ---------- Mô phỏng: tác động dự kiến bằng tiền trước khi dừng chiến dịch / đổi ngân sách ----------
+  const margin = () => { try { const m = Number(JSON.parse(settings.get('biz') || '{}').margin); return m > 0 && m <= 100 ? m / 100 : 0.4; } catch { return 0.4; } };
+  function campStats(cid, now, days = 14) {
+    const from = vnDate(now - days * DAY), to = vnDate(now - DAY);
+    const r = db.prepare('SELECT COUNT(DISTINCT date) d, COALESCE(SUM(cost),0) cost, COALESCE(SUM(conversions),0) conv FROM ads_daily WHERE campaign_id = ? AND date BETWEEN ? AND ? AND cost > 0').get(String(cid), from, to);
+    const acct = db.prepare('SELECT COALESCE(SUM(cost),0) c FROM ads_daily WHERE date BETWEEN ? AND ?').get(from, to).c;
+    const w = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(l.value),0) v FROM leads l JOIN gclid_map m ON m.gclid = l.gclid
+      WHERE m.campaign_id = ? AND l.status = 'won' AND l.created_at >= ?`).get(String(cid), now - days * DAY);
+    const d = r.d || 0;
+    return { days: d, cost: r.cost, conv: r.conv, won: w.n, revenue: w.v, share: acct ? r.cost / acct : 0 };
+  }
+  // Chi phí biên: thêm tiền thì mỗi chuyển đổi thêm đắt hơn trung bình ~25% (bớt tiền thì mất những chuyển đổi đắt nhất)
+  const MARGINAL = 1.25;
+  function simulate(a, now = Date.now()) {
+    const p = a.params || {};
+    if (!a.campaign_id || !['pause', 'budget'].includes(a.kind)) return null;
+    const st = campStats(a.campaign_id, now), m = margin();
+    if (!st.days) return { confidence: 'none', text: 'Chưa đủ số liệu 14 ngày để ước tính tác động.' };
+    const cpa = st.conv ? st.cost / st.conv : null, revPerConv = st.conv && st.revenue ? st.revenue / st.conv : 0;
+    let cost, conv, revenue, label;
+    if (a.kind === 'pause') {
+      const f = p.untilTomorrow ? Math.max(0, (nextVnMidnight(now) - now) / DAY) : 1;
+      cost = -st.cost / st.days * f; conv = -st.conv / st.days * f; revenue = -st.revenue / st.days * f;
+      label = p.untilTomorrow ? 'đến hết hôm nay' : 'mỗi ngày';
+    } else {
+      const delta = (Number(p.amount) || 0) - (Number(p.from) || 0);
+      cost = delta > 0 ? delta * 0.9 : delta; // chiến dịch bị giới hạn ngân sách thường tiêu ~90% phần tăng thêm
+      conv = cpa ? cost / (cpa * MARGINAL) : 0; revenue = conv * revPerConv; label = 'mỗi ngày';
+    }
+    const profit = revenue * m - cost;
+    const confidence = st.conv >= 10 && st.days >= 10 ? 'high' : st.conv >= 3 ? 'medium' : 'low';
+    const sign = (v, f) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${f(Math.abs(v))}`;
+    const num1 = (v) => (Math.round(v * 10) / 10).toLocaleString('vi-VN');
+    let text = `📊 Dự kiến ${label}: chi phí ${sign(cost, money)}, chuyển đổi ${sign(conv, num1)}`;
+    if (st.revenue > 0) text += `, doanh thu ${sign(revenue, money)}, lãi gộp ${sign(profit, money)} (biên lãi ${Math.round(m * 100)}%)`;
+    if (a.kind === 'budget' || !p.untilTomorrow) text += `; ≈ ${sign(cost * 30, money)} chi phí/tháng`;
+    text += ` — dựa trên ${st.days} ngày gần nhất${confidence === 'low' ? ', ít dữ liệu nên chỉ tham khảo' : ''}.`;
+    return { label, cost: Math.round(cost), conv: Math.round(conv * 10) / 10, revenue: Math.round(revenue), profit: Math.round(profit), monthCost: Math.round(cost * 30),
+      share: Math.round(st.share * 100), cpa: cpa && Math.round(cpa), basis: st, confidence, text };
+  }
+
+  // ---------- Thay đổi lớn: cần 2 người khác nhau duyệt ----------
+  const protectedCamp = (a) => {
+    const prot = String(getCfg().guard.protect || '').split(/[,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const name = String(a.campaign_name || '').toLowerCase();
+    return !!a.campaign_id && prot.some((x) => x === String(a.campaign_id).toLowerCase() || (x.length >= 3 && name.includes(x)));
+  };
+  function bigReason(a, impact) {
+    const gc = getCfg().guard;
+    if (!gc.twoStep || !['pause', 'budget'].includes(a.kind)) return null;
+    if (protectedCamp(a)) return 'chiến dịch nằm trong vùng bảo vệ (thương hiệu / không cho tự động)';
+    if (a.kind === 'pause' && impact?.basis && impact.basis.share * 100 >= gc.bigShare) return `chiến dịch chiếm ${Math.round(impact.basis.share * 100)}% chi phí tài khoản`;
+    if (a.kind === 'budget') {
+      const add = (Number(a.params?.amount) || 0) - (Number(a.params?.from) || 0);
+      if (add <= 0) return null;
+      if (gc.bigAmount > 0 && add >= gc.bigAmount) return `tăng ${money(add)}/ngày (từ ${money(gc.bigAmount)} trở lên)`;
+      const latest = db.prepare('SELECT MAX(date) d FROM ads_daily').get().d;
+      const total = latest ? db.prepare("SELECT COALESCE(SUM(budget),0) b FROM ads_daily WHERE date = ? AND status = 'ENABLED'").get(latest).b : 0;
+      if (total > 0 && add >= total * gc.bigShare / 100) return `tăng ${pct(add / total)} tổng ngân sách ngày của tài khoản`;
+    }
+    return null;
+  }
+
   function propose(mode, a, now) {
     let auto = mode === 'auto';
-    if (auto) { const why = guardBlock(a, now); if (why) { auto = false; a = { ...a, reason: `${a.reason} ⚠️ Không tự làm vì ${why} — chờ Sếp duyệt.` }; } }
+    const impact = simulate(a, now);
+    const big = bigReason(a, impact);
+    if (impact) a = { ...a, reason: `${a.reason}\n${impact.text}` };
+    if (big) a = { ...a, reason: `${a.reason}\n🔐 Thay đổi lớn (${big}): cần 2 người khác nhau duyệt.` };
+    if (auto) {
+      const why = big ? 'đây là thay đổi lớn' : a.rule === 'rollback' ? (getCfg().guard.stop ? 'đang bật "Dừng mọi thao tác tự động"' : null) : guardBlock(a, now);
+      if (why) { auto = false; a = { ...a, reason: `${a.reason}\n⚠️ Không tự làm vì ${why} — chờ Sếp duyệt.` }; }
+    }
     const r = insert.run(a.rule, a.kind, a.campaign_id || '', a.campaign_name || '', JSON.stringify(a.params || {}), a.reason, a.dedupe,
       auto ? 'approved' : 'pending', auto ? 1 : 0, now, auto ? now : null, a.resume_at || null);
-    return r.changes ? Number(r.lastInsertRowid) : null;
+    if (!r.changes) return null;
+    const id = Number(r.lastInsertRowid);
+    if (impact || big) db.prepare('UPDATE rule_actions SET impact = ?, need2 = ? WHERE id = ?').run(impact ? JSON.stringify(impact) : null, big ? 1 : 0, id);
+    return id;
   }
   const openFor = (campaignId, kind) => db.prepare("SELECT 1 FROM rule_actions WHERE campaign_id = ? AND kind = ? AND status IN ('pending','approved')").get(campaignId, kind);
 
@@ -535,7 +611,16 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
       db.prepare("UPDATE rule_actions SET status = 'expired', decided_at = ? WHERE id = ?").run(now, id);
       return { ok: false, status: 'expired', message: 'Đề xuất đã hết hạn (sang ngày mới)' };
     }
-    db.prepare("UPDATE rule_actions SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?").run(now, String(by || '').slice(0, 80) || null, id);
+    const who = String(by || '').slice(0, 80);
+    if (a.need2) {
+      if (!a.approved1_by) {
+        if (!who) return { ok: false, status: 'pending', message: 'Thay đổi lớn: cần biết ai duyệt — hãy duyệt trên trang Tối ưu hoặc Telegram.' };
+        db.prepare('UPDATE rule_actions SET approved1_by = ?, approved1_at = ? WHERE id = ?').run(who, now, id);
+        return { ok: true, status: 'pending', step: 1, message: `Đã duyệt bước 1${who ? ` (${who})` : ''}. Thay đổi lớn: cần thêm 1 người khác duyệt nữa mới thực hiện.` };
+      }
+      if (!who || who === a.approved1_by) return { ok: false, status: 'pending', step: 1, message: `Thay đổi lớn: cần một người KHÁC ${a.approved1_by} duyệt bước 2.` };
+    }
+    db.prepare("UPDATE rule_actions SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?").run(now, (a.need2 ? `${a.approved1_by} + ${who}` : who).slice(0, 160) || null, id);
     if (a.kind === 'negative') { flushNegatives(now); onNegatives(); const r = db.prepare('SELECT result FROM rule_actions WHERE id = ?').get(id); return { ok: true, status: 'done', message: r.result }; }
     if (viaApi()) {
       await runApproved();
@@ -586,13 +671,58 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     }
   }
 
+  // ---------- Tự hoàn tác: tăng ngân sách xong mà CPA xấu đi / doanh thu không tăng → trả về ngân sách cũ ----------
+  function windowStats(cid, from, to) {
+    const r = db.prepare('SELECT COUNT(DISTINCT date) d, COALESCE(SUM(cost),0) cost, COALESCE(SUM(conversions),0) conv FROM ads_daily WHERE campaign_id = ? AND date BETWEEN ? AND ?').get(cid, from, to);
+    const t0 = Date.parse(from + 'T00:00:00+07:00'), t1 = Date.parse(to + 'T00:00:00+07:00') + DAY;
+    const w = db.prepare(`SELECT COALESCE(SUM(l.value),0) v FROM leads l JOIN gclid_map m ON m.gclid = l.gclid
+      WHERE m.campaign_id = ? AND l.status = 'won' AND l.created_at >= ? AND l.created_at < ?`).get(cid, t0, t1).v;
+    return { ...r, revenue: w, cpa: r.conv ? r.cost / r.conv : null, roas: r.cost ? w / r.cost : 0 };
+  }
+  function checkRollback(rc, now) {
+    if (rc.mode === 'off') return [];
+    const ids = [];
+    const latest = db.prepare('SELECT MAX(date) d FROM ads_daily').get().d;
+    const rows = db.prepare("SELECT * FROM rule_actions WHERE kind = 'budget' AND status = 'done' AND rule != 'rollback' AND review IS NULL AND done_at >= ? AND done_at <= ?")
+      .all(now - 30 * DAY, now - (rc.days + 1) * DAY);
+    for (const a of rows) {
+      const p = JSON.parse(a.params || '{}');
+      const doneDay = vnDate(a.done_at);
+      const beforeFrom = vnDate(a.done_at - 7 * DAY), beforeTo = vnDate(a.done_at - DAY);
+      const afterFrom = vnDate(a.done_at + DAY), afterTo = vnDate(a.done_at + rc.days * DAY);
+      if (!latest || latest < afterTo) continue; // chưa đủ số liệu sau thay đổi
+      const b = windowStats(a.campaign_id, beforeFrom, beforeTo), af = windowStats(a.campaign_id, afterFrom, afterTo);
+      let verdict = 'ok', why = '';
+      if (!b.conv || b.conv < 3 || !af.d) verdict = 'unknown';
+      else {
+        const cpaWorse = af.cpa == null ? af.cost >= b.cpa * 2 : af.cpa > b.cpa * (1 + rc.worse / 100);
+        const revUp = b.revenue > 0 ? af.roas >= b.roas : af.revenue > 0;
+        if (cpaWorse && !revUp) {
+          verdict = 'worse';
+          why = af.cpa == null ? `${rc.days} ngày sau khi tăng ngân sách (${doneDay.split('-').reverse().join('/')}) tiêu ${money(af.cost)} mà 0 chuyển đổi (trước đó CPA ${money(b.cpa)})`
+            : `CPA ${rc.days} ngày sau khi tăng ngân sách tăng từ ${money(b.cpa)} lên ${money(af.cpa)} (+${pct(af.cpa / b.cpa - 1)}, ngưỡng ${rc.worse}%)${b.revenue > 0 ? ` và ROAS giảm ${b.roas.toFixed(1)} → ${af.roas.toFixed(1)}` : ''}`;
+        }
+      }
+      db.prepare('UPDATE rule_actions SET review = ? WHERE id = ?').run(JSON.stringify({ at: now, verdict, before: { cost: b.cost, conv: b.conv, cpa: b.cpa, roas: b.roas }, after: { cost: af.cost, conv: af.conv, cpa: af.cpa, roas: af.roas } }), a.id);
+      if (verdict !== 'worse') continue;
+      const cur = db.prepare('SELECT budget FROM ads_daily WHERE campaign_id = ? AND date = ?').get(a.campaign_id, latest)?.budget;
+      if (cur != null && Math.abs(cur - p.amount) > 1000) continue; // ngân sách đã bị đổi tay sau đó → không đụng
+      if (openFor(a.campaign_id, 'budget')) continue;
+      const id = propose(rc.mode, { rule: 'rollback', kind: 'budget', campaign_id: a.campaign_id, campaign_name: a.campaign_name, params: { amount: p.from, from: p.amount, undo: a.id },
+        reason: `${why}. Trả ngân sách về ${money(p.from)}/ngày như trước.`, dedupe: `rollback|${a.id}` }, now);
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+
   async function tick(now = Date.now()) {
     housekeeping(now);
     const rc = getCfg();
     const goldenOn = rc.golden.mode !== 'off';
     const ids = [...checkCpa(rc.cpa, now), ...checkOverspend(rc.overspend, now), ...checkFraud(rc.fraud, now, goldenOn),
       ...checkScale(rc.scale, rc.cpa, now), ...checkGolden(rc.golden, rc.fraud, now),
-      ...checkHarvest(rc.harvest, now), ...checkPlacements(rc.placement, now), ...checkGeo(rc.geo, now), ...checkWaste(rc.waste, now)];
+      ...checkHarvest(rc.harvest, now), ...checkPlacements(rc.placement, now), ...checkGeo(rc.geo, now), ...checkWaste(rc.waste, now),
+      ...checkRollback(rc.rollback, now)];
     flushNegatives(now); onNegatives();
     await runApproved();
     return ids;
@@ -616,7 +746,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
   }
 
   function list() {
-    const parse = (a) => ({ ...a, params: JSON.parse(a.params || '{}') });
+    const parse = (a) => ({ ...a, params: JSON.parse(a.params || '{}'), impact: a.impact ? JSON.parse(a.impact) : null, review: a.review ? JSON.parse(a.review) : null });
     return {
       config: getCfg(), modes: MODES, note: waitingNote(), viaApi: viaApi(), scriptReady: scriptReady(),
       pending: db.prepare("SELECT * FROM rule_actions WHERE status IN ('pending','approved') ORDER BY id DESC").all().map(parse),
@@ -625,6 +755,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
       fraud: (() => { const s = fraudStats(getCfg().fraud.days, Date.now()); return { n: s.n, bad: s.bad, rate: s.rate }; })(),
       inventory: Object.fromEntries(db.prepare('SELECT kind, at FROM inventory_meta').all().map((r) => [r.kind, r.at])),
       scriptVersion: adsScript.status().version,
+      campaigns: activeCampaigns().list.map((c) => ({ campaign_id: c.campaign_id, campaign_name: c.campaign_name, budget: c.budget })),
     };
   }
 
@@ -636,6 +767,18 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
 
   // Đề xuất chờ Sếp duyệt (không tự làm), dùng cho các trang phân tích
   const suggest = (a, now = Date.now()) => propose('suggest', a, now);
-  return { tick, decide, list, saveConfig, scriptQueue, markResult, runApproved, enqueue, suggest, waitingNote, viaApi, config: getCfg,
+  // Mô phỏng tay (trang Tối ưu): "nếu dừng / đổi ngân sách chiến dịch này thì sao?"
+  function whatIf({ kind, campaign_id, amount } = {}, now = Date.now()) {
+    if (!['pause', 'budget'].includes(kind)) throw new Error('Chỉ mô phỏng được tạm dừng hoặc đổi ngân sách');
+    const latest = db.prepare('SELECT MAX(date) d FROM ads_daily').get().d;
+    const c = latest && db.prepare('SELECT campaign_id, campaign_name, budget FROM ads_daily WHERE date = ? AND campaign_id = ?').get(latest, String(campaign_id || ''));
+    if (!c) throw new Error('Không tìm thấy chiến dịch');
+    const params = kind === 'budget' ? { amount: Number(amount) || 0, from: c.budget } : {};
+    if (kind === 'budget' && !(params.amount > 0)) throw new Error('Nhập ngân sách mới');
+    const a = { kind, campaign_id: c.campaign_id, campaign_name: c.campaign_name, params };
+    const impact = simulate(a, now);
+    return { campaign: c.campaign_name, params, impact, big: bigReason(a, impact) };
+  }
+  return { tick, decide, list, whatIf, simulate, saveConfig, scriptQueue, markResult, runApproved, enqueue, suggest, waitingNote, viaApi, config: getCfg,
     placementCandidates: () => placementCandidates(getCfg().placement), geoCandidates: () => geoCandidates(getCfg().geo) };
 }
