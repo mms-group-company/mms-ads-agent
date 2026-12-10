@@ -8,7 +8,7 @@ export const JUNK_WORDS = [
   'tiểu luận', 'giáo trình', 'bài giảng', 'đề thi', 'wiki', 'cũ', 'thanh lý', 'hình ảnh', 'ảnh đẹp', 'meme',
 ];
 
-const norm = (s) => String(s || '').toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
+export const norm = (s) => String(s || '').toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
 export const junkOf = (term) => JUNK_WORDS.find((w) => new RegExp(`(^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(term));
 
 // range: khoảng ngày (mặc định 30 ngày). Có dữ liệu theo ngày thì lọc đúng khoảng; chưa có (Script cũ) thì dùng bảng tổng 30 ngày.
@@ -91,12 +91,16 @@ function queue(db) {
 
 export function queueNegatives(db, items) {
   const st = db.prepare(`INSERT OR IGNORE INTO neg_queue (campaign_id, campaign_name, text, match_type, status, created_at) VALUES (?,?,?,?, 'approved', ?)`);
+  const retry = db.prepare(`UPDATE neg_queue SET status = 'approved', result = NULL, done_at = NULL, created_at = ? WHERE campaign_id = ? AND text = ? AND match_type = ? AND status IN ('push_failed','rejected')`);
   let n = 0;
   for (const it of items) {
-    const text = norm(it.text).slice(0, 80);
+    // Google không nhận ký tự đặc biệt trong từ khóa và tối đa 10 từ / 80 ký tự
+    const text = norm(String(it.text || '').replace(/[!@%^*()={}~`<>?\\|,;"[\]+]/g, ' ')).split(' ').slice(0, 10).join(' ').slice(0, 80);
     const mt = ['EXACT', 'PHRASE', 'BROAD'].includes(it.match_type) ? it.match_type : 'EXACT';
     if (!text || !/^\d+$/.test(String(it.campaign_id))) continue;
-    n += st.run(String(it.campaign_id), String(it.campaign_name || '').slice(0, 300), text, mt, Date.now()).changes;
+    const c = st.run(String(it.campaign_id), String(it.campaign_name || '').slice(0, 300), text, mt, Date.now()).changes;
+    // Lần trước đẩy lỗi (hoặc đã bỏ qua) → cho duyệt lại để thử đẩy lần nữa
+    n += c || retry.run(Date.now(), String(it.campaign_id), text, mt).changes;
   }
   return n;
 }

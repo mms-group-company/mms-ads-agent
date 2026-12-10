@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 process.env.ENV_FILE = '/nonexistent';
 process.env.ADMIN_PASSWORD = 'matkhau-test-1';
 const { openDb } = await import('../src/db.js');
-const { makeAnalytics, parseAgent, derive } = await import('../src/analytics.js');
+const { makeAnalytics, parseAgent, derive, negMatcher } = await import('../src/analytics.js');
+const { queueNegatives } = await import('../src/terms.js');
 const { makeRange, vnDate } = await import('../src/range.js');
 const { createServer } = await import('../src/server.js');
 
@@ -101,6 +102,41 @@ test('API /api/analytics: quyền, trang, CSV', async () => {
     assert.equal(D.totals.cost, 4_000_000); assert.ok(D.prev); assert.ok(Array.isArray(D.ideas));
     assert.equal((await (await fetch(base + '/api/analytics?days=7&cmp=none', { headers: { cookie } })).json()).prev, null);
     const page = await fetch(base + '/analytics', { headers: { cookie } }); assert.equal(page.status, 200); assert.match(await page.text(), /Phân tích chỉ số/);
+    assert.deepEqual(D.negatives, { canEdit: true, via: 'none' });
+    const nr = await (await fetch(base + '/api/negatives', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ items: ['EXACT', 'PHRASE', 'BROAD'].map((mt) => ({ campaign_id: '1', campaign_name: 'Search Niềng răng', text: 'giá rẻ', match_type: mt })) }) })).json();
+    assert.equal(nr.added, 3);
+    const D2 = await (await fetch(base + '/api/analytics?days=7', { headers: { cookie } })).json();
+    assert.equal(D2.terms.find((t) => t.term === 'niềng răng giá rẻ').neg.status, 'approved');
     const c = await fetch(base + '/api/analytics.csv?days=7&dim=terms', { headers: { cookie } }); assert.match(c.headers.get('content-disposition'), /phan-tich-terms/); assert.match(await c.text(), /niềng răng giá rẻ/);
   } finally { server.close(); }
+});
+
+test('Chặn cụm từ: khớp cụm từ / chính xác / mở rộng, trạng thái trên báo cáo, thử lại khi lỗi', () => {
+  const db = openDb(':memory:'), now = Date.now(); seed(db, now);
+  // Làm sạch ký tự Google không nhận, tối đa 10 từ
+  assert.equal(queueNegatives(db, [{ campaign_id: '1', text: 'Giá  Rẻ!!', match_type: 'PHRASE' }, { campaign_id: 'abc', text: 'x', match_type: 'EXACT' }]), 1);
+  assert.equal(db.prepare("SELECT text FROM neg_queue").get().text, 'giá rẻ');
+  queueNegatives(db, [{ campaign_id: '1', text: 'a b c d e f g h i j k l', match_type: 'BROAD' }]);
+  assert.equal(db.prepare("SELECT text FROM neg_queue WHERE match_type = 'BROAD'").get().text, 'a b c d e f g h i j');
+  const m = negMatcher(db);
+  assert.equal(m('1', 'niềng răng giá rẻ').match_type, 'PHRASE');
+  assert.equal(m('1', 'rẻ giá niềng răng'), null); // cụm từ: phải đúng thứ tự
+  assert.equal(m('2', 'niềng răng giá rẻ'), null); // phủ định gắn theo chiến dịch
+  queueNegatives(db, [{ campaign_id: '1', text: 'răng sứ thẩm mỹ', match_type: 'BROAD' }, { campaign_id: '1', text: 'niềng răng', match_type: 'EXACT' }]);
+  const m2 = negMatcher(db);
+  assert.equal(m2('1', 'thẩm mỹ bọc răng sứ').match_type, 'BROAD'); // mở rộng: đủ từ, bất kỳ thứ tự
+  assert.equal(m2('1', 'niềng răng').match_type, 'EXACT');
+  assert.equal(m2('1', 'niềng răng trẻ em'), null); // chính xác: thêm từ thì không chặn
+  // Báo cáo: mỗi cụm có campaign_id + trạng thái chặn; danh sách chiến dịch Search
+  const D = makeAnalytics(db).report(makeRange(vnDate(now - 6 * DAY), vnDate(now)), { cmp: null });
+  const cheap = D.terms.find((t) => t.term === 'niềng răng giá rẻ');
+  assert.equal(cheap.campaign_id, '1'); assert.equal(cheap.neg.status, 'approved');
+  assert.equal(D.terms.find((t) => t.term === 'niềng răng mắc cài sứ').neg, null);
+  assert.deepEqual(D.searchCampaigns, [{ id: '1', name: 'Search Niềng răng' }]);
+  // Đẩy lỗi → chặn lại thì được duyệt lại để thử lần nữa
+  db.prepare("UPDATE neg_queue SET status = 'push_failed', result = 'lỗi' WHERE text = 'giá rẻ'").run();
+  assert.equal(negMatcher(db)('1', 'niềng răng giá rẻ').error, 'lỗi');
+  assert.equal(queueNegatives(db, [{ campaign_id: '1', text: 'giá rẻ', match_type: 'PHRASE' }]), 1);
+  assert.equal(db.prepare("SELECT status FROM neg_queue WHERE text = 'giá rẻ'").get().status, 'approved');
+  assert.equal(queueNegatives(db, [{ campaign_id: '1', text: 'giá rẻ', match_type: 'PHRASE' }]), 0); // đã chờ đẩy: không nhân đôi
 });

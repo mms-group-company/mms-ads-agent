@@ -934,7 +934,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           return res.end(an.csv(R, dim));
         }
         const cmp = url.searchParams.get('cmp');
-        return json(res, 200, an.report(R, { cmp: cmp === 'none' ? null : cmp === 'year' ? 'year' : 'prev' }));
+        const out = an.report(R, { cmp: cmp === 'none' ? null : cmp === 'year' ? 'year' : 'prev' });
+        // Chặn cụm từ (thêm phủ định) cần quyền sửa quảng cáo; cách đẩy: API trực tiếp hay Ads Script
+        out.negatives = { canEdit: !req.user || can(req.user, 'ads.edit'), via: enabled.ads ? 'api' : adsScript.status().connected ? 'script' : 'none' };
+        return json(res, 200, out);
       }
       if (req.method === 'GET' && url.pathname === '/kpi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.kpi()); }
       if (url.pathname === '/api/kpi.csv' && req.method === 'GET') {
