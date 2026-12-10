@@ -293,3 +293,9 @@ test('[route] Thiết lập → Đo lường: bật nhanh giá trị theo chất
   assert.equal((await req(owner, pre + '/api/setup/enable', { what: 'xx' })).status, 400);
   assert.equal((await req(sale, pre + '/api/setup/enable', { what: 'values' })).status, 403);
 });
+
+test('Danh sách chuyển đổi không có ô mật khẩu (trình duyệt tự điền "admin" vào ô tìm kiếm)', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../public/conversions.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /type="password"/);
+});
