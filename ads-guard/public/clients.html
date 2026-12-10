@@ -66,6 +66,7 @@
   <div id="list"></div>
 
   <section class="card" id="archivedCard" hidden><h2>Đã lưu trữ</h2><div id="archived"></div></section>
+  <section class="card" id="trashCard" hidden><h2>🗑 Thùng rác <span class="small muted">— dự án đã xóa được giữ 7 ngày, khôi phục được; hết hạn tự xóa hẳn</span></h2><div id="trash"></div></section>
 
   <section class="card" id="agencyCard">
     <details id="agencyBox"><summary>🎨 Thương hiệu & email gửi báo cáo</summary>
@@ -121,7 +122,7 @@ async function busy(b, fn) { b.disabled = true; try { await fn(); } catch (e) { 
 
 let ARCH = [];
 function renderArchived() {
-  $('#archived').innerHTML = ARCH.map((a) => `<div class="row" style="margin-top:6px"><span>${esc(a.name)}</span><button class="btn sm" data-restore="${a.id}">Khôi phục</button>${window.ME?.role === 'owner' ? `<button class="btn sm" data-del="${a.id}" data-name="${esc(a.name)}" style="color:#c0392b">🗑 Xóa vĩnh viễn</button>` : ''}</div>`).join('');
+  $('#archived').innerHTML = ARCH.map((a) => `<div class="row" style="margin-top:6px"><span>${esc(a.name)}</span><button class="btn sm" data-restore="${a.id}">Khôi phục</button>${window.ME?.role === 'owner' ? `<button class="btn sm" data-del="${a.id}" data-name="${esc(a.name)}" style="color:#c0392b">🗑 Xóa</button>` : ''}</div>`).join('');
 }
 async function load() {
   const j = await api('/api/clients');
@@ -130,7 +131,26 @@ async function load() {
   $('#archivedCard').hidden = !j.archived.length;
   loadBench();
   ARCH = j.archived; renderArchived();
+  TRASH = j.trash || []; renderTrash();
 }
+let TRASH = [];
+const dmy = (ms) => new Date(ms).toLocaleDateString('vi-VN');
+function renderTrash() {
+  $('#trashCard').hidden = !TRASH.length;
+  $('#trash').innerHTML = TRASH.map((a) => `<div class="row" style="margin-top:6px"><span><b>${esc(a.name)}</b> <span class="small muted">xóa ngày ${dmy(a.deletedAt)} · tự xóa hẳn ${a.daysLeft ? `sau ${a.daysLeft} ngày (${dmy(a.purgeAt)})` : 'trong hôm nay'}</span></span>
+    <button class="btn sm" data-restore="${a.id}">↩ Khôi phục</button>${window.ME?.role === 'owner' ? `<button class="btn sm" data-purge="${a.id}" data-name="${esc(a.name)}" style="color:#c0392b">Xóa hẳn ngay</button>` : ''}</div>`).join('');
+}
+$('#trash').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.restore) busy(b, async () => { await api(`/api/clients/${b.dataset.restore}`, { archived: false }); toast('Đã khôi phục dự án'); load(); });
+  if (b.dataset.purge) {
+    const name = b.dataset.name;
+    const typed = prompt(`XÓA HẲN NGAY "${name}"?\nKhông chờ hết 7 ngày, KHÔNG khôi phục được nữa (hóa đơn đã xuất vẫn giữ).\n\nGõ đúng tên để xác nhận:`);
+    if (typed === null) return;
+    if (typed.trim().toLowerCase() !== name.trim().toLowerCase()) { toast('Tên không khớp — chưa xóa'); return; }
+    busy(b, async () => { await api(`/api/clients/${b.dataset.purge}/delete`, { confirm: typed, now: true }); toast('Đã xóa hẳn'); load(); });
+  }
+});
 
 // 48. So với mặt bằng ngành (30 ngày): trung vị của các khách cùng ngành, cần ≥ 3 khách
 const IND = { 'nha-khoa': 'Nha khoa', 'tham-my': 'Thẩm mỹ / spa', 'y-te': 'Phòng khám / y tế', 'bat-dong-san': 'Bất động sản', 'noi-that': 'Nội thất / xây dựng',
@@ -231,10 +251,10 @@ function askDelete(btn, id, name) {
     if (confirm(`Chỉ chủ tài khoản mới xóa vĩnh viễn được.\nLưu trữ "${name}" thay thế? Dashboard, mã theo dõi, báo cáo ngừng hoạt động; dữ liệu vẫn giữ và khôi phục được.`)) busy(btn, async () => { await api(`/api/clients/${id}`, { archived: true }); toast('Đã lưu trữ'); load(); });
     return;
   }
-  const typed = prompt(`XÓA VĨNH VIỄN "${name}"?\nToàn bộ số liệu, lead, IP đã chặn, cài đặt của dự án này sẽ bị xóa và KHÔNG khôi phục được (hóa đơn đã xuất vẫn giữ).\nMuốn tạm ngừng mà giữ dữ liệu thì bấm Hủy rồi dùng "Lưu trữ khách hàng".\n\nGõ đúng tên để xác nhận:`);
+  const typed = prompt(`XÓA "${name}"?\nDự án ngừng ngay (dashboard, mã theo dõi, báo cáo) và chuyển vào Thùng rác.\nTrong 7 ngày vẫn khôi phục được; sau 7 ngày toàn bộ số liệu, lead, IP đã chặn, cài đặt bị xóa hẳn (hóa đơn đã xuất vẫn giữ).\n\nGõ đúng tên để xác nhận:`);
   if (typed === null) return;
   if (typed.trim().toLowerCase() !== String(name).trim().toLowerCase()) { toast('Tên không khớp — chưa xóa'); return; }
-  busy(btn, async () => { await api(`/api/clients/${id}/delete`, { confirm: typed }); toast('Đã xóa vĩnh viễn'); load(); });
+  busy(btn, async () => { const r = await api(`/api/clients/${id}/delete`, { confirm: typed }); toast(`Đã chuyển vào Thùng rác — tự xóa hẳn ngày ${dmy(r.purgeAt)}`); load(); });
 }
 $('#addBtn').onclick = (e) => busy(e.target, async () => {
   const r = await api('/api/clients', { name: $('#newName').value, website: $('#newSite').value });
@@ -279,7 +299,7 @@ $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: '
 
 load();
 api('/api/me').then((me) => {
-  window.ME = me; renderArchived();
+  window.ME = me; renderArchived(); renderTrash();
   $('#meName').textContent = `👤 ${me.name} · ${me.roleLabel}`;
   if (me.role !== 'owner') { $('#agencyCard').hidden = true; $('#billLink').hidden = true; $('#saasLink').hidden = true; $('#teamLink').textContent = 'Tài khoản'; return; }
   api('/api/agency').then((a) => { A = a; renderAgency(); });

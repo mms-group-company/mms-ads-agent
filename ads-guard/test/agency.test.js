@@ -191,23 +191,38 @@ test('Telegram dùng chung: tin ghi tên khách, nút bấm về đúng khách h
   assert.equal((await get(`/c/${slug}/api/summary`)).status, 200);
 });
 
-test('đổi tên + xóa vĩnh viễn khách hàng (gõ đúng tên, chỉ chủ tài khoản; xóa thẳng không cần lưu trữ trước)', async () => {
+test('đổi tên + xóa dự án: vào thùng rác 7 ngày (khôi phục được), quá hạn tự xóa hẳn; xóa hẳn ngay chỉ khi đã trong thùng rác', async () => {
   const c = await post('/api/clients', { name: 'Dự án Thử Xóa' });
   assert.equal((await post(`/api/clients/${c.id}`, { name: 'Dự án Đổi Tên' })).ok, true);
   let list = (await (await get('/api/clients')).json()).items;
-  assert.ok(list.find((x) => x.id === c.id && x.name === 'Dự án Đổi Tên'));
-  assert.match((await post(`/api/clients/${c.id}/delete`, { confirm: 'sai tên' })).error, /Gõ đúng tên/);
-  assert.equal((await post(`/api/clients/${c.id}/delete`, { confirm: 'dự án đổi tên' })).ok, true);
-  const j = await (await get('/api/clients')).json();
-  assert.ok(!j.items.some((x) => x.id === c.id) && !j.archived.some((x) => x.id === c.id), 'không còn trong danh sách');
-  assert.match((await post('/api/clients/0/delete', { confirm: 'x' })).error, /Không tìm thấy|website chính/);
-  // đang chạy (chưa lưu trữ) cũng xóa thẳng được: dashboard ngừng ngay
-  const d = await post('/api/clients', { name: 'Dự án Xóa Thẳng' });
-  const slug = (await (await get('/api/clients')).json()).items.find((x) => x.id === d.id).dashboard.split('/')[2];
+  const slug = list.find((x) => x.id === c.id && x.name === 'Dự án Đổi Tên').dashboard.split('/')[2];
   assert.equal((await get(`/c/${slug}/api/summary`)).status, 200);
-  assert.equal((await post(`/api/clients/${d.id}/delete`, { confirm: 'Dự án Xóa Thẳng' })).ok, true);
+  assert.match((await post(`/api/clients/${c.id}/delete`, { confirm: 'sai tên' })).error, /Gõ đúng tên/);
+  assert.match((await post(`/api/clients/${c.id}/delete`, { confirm: 'Dự án Đổi Tên', now: true })).error, /thùng rác/, 'chưa vào thùng rác thì không xóa hẳn ngay được');
+  // Xóa → thùng rác: ngừng ngay, không còn trong danh sách / lưu trữ, còn trong thùng rác 7 ngày
+  const d1 = await post(`/api/clients/${c.id}/delete`, { confirm: 'dự án đổi tên' });
+  assert.equal(d1.ok, true); assert.ok(d1.purgeAt - Date.now() > 6.9 * 86400_000);
   assert.equal((await get(`/c/${slug}/api/summary`)).status, 404);
-  assert.ok(!(await (await get('/api/clients')).json()).items.some((x) => x.id === d.id));
+  let j = await (await get('/api/clients')).json();
+  assert.ok(!j.items.some((x) => x.id === c.id) && !j.archived.some((x) => x.id === c.id));
+  assert.equal(j.trash.find((x) => x.id === c.id).daysLeft, 7);
+  // Khôi phục → chạy lại, số liệu còn nguyên
+  await post(`/api/clients/${c.id}`, { archived: false });
+  assert.equal((await get(`/c/${slug}/api/summary`)).status, 200);
+  j = await (await get('/api/clients')).json();
+  assert.ok(j.items.some((x) => x.id === c.id) && !j.trash.some((x) => x.id === c.id));
+  // Xóa lại; chưa hết 7 ngày thì lịch dọn không đụng tới, quá 7 ngày thì xóa hẳn
+  await post(`/api/clients/${c.id}/delete`, { confirm: 'Dự án Đổi Tên' });
+  assert.deepEqual(server.agency.purgeTrash(Date.now() + 6 * 86400_000), []);
+  assert.deepEqual(server.agency.purgeTrash(Date.now() + 7 * 86400_000 + 1000), [c.id]);
+  j = await (await get('/api/clients')).json();
+  assert.ok(!j.items.some((x) => x.id === c.id) && !j.trash.some((x) => x.id === c.id), 'đã xóa hẳn');
+  // Xóa hẳn ngay từ thùng rác
+  const d = await post('/api/clients', { name: 'Dự án Xóa Ngay' });
+  await post(`/api/clients/${d.id}/delete`, { confirm: 'Dự án Xóa Ngay' });
+  assert.equal((await post(`/api/clients/${d.id}/delete`, { confirm: 'Dự án Xóa Ngay', now: true })).purged, true);
+  assert.ok(!(await (await get('/api/clients')).json()).trash.some((x) => x.id === d.id));
+  assert.match((await post('/api/clients/0/delete', { confirm: 'x' })).error, /Không tìm thấy|website chính/);
   // website chính cũng đổi tên được
   const rootId = (await (await get('/api/clients')).json()).items.find((x) => x.isRoot).id;
   assert.equal((await post(`/api/clients/${rootId}`, { name: 'MMS GROUP' })).ok, true);

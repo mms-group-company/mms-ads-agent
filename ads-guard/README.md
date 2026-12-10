@@ -168,7 +168,7 @@ Dành cho trường hợp MMS chạy quảng cáo cho nhiều khách. Mở **�
   email của MMS vào tài khoản của họ, hoặc liên kết tài khoản Ads vào MCC của MMS).
 - Trong **Cài đặt của từng khách**: gắn **mã theo dõi riêng** của khách lên website khách, chọn GA4 / Search Console /
   tài khoản Ads của khách, và dán **Google Ads Script riêng** vào tài khoản Google Ads của khách (mã script đã chứa đúng địa chỉ của khách).
-- **Xóa / lưu trữ dự án**: nút **🗑 Xóa** cạnh tên khách. Chủ tài khoản gõ đúng tên để **xóa vĩnh viễn** (số liệu, lead, IP đã chặn, cài đặt, file CSDL riêng; hóa đơn đã xuất vẫn giữ — không khôi phục được). Người không phải chủ chỉ **lưu trữ** được (ngừng dashboard, mã theo dõi, báo cáo; giữ dữ liệu, khôi phục ở mục "Đã lưu trữ"). Website chính không xóa được.
+- **Xóa / lưu trữ dự án**: nút **🗑 Xóa** cạnh tên khách (chủ tài khoản, gõ đúng tên). Dự án ngừng ngay và vào **🗑 Thùng rác 7 ngày**: bấm **↩ Khôi phục** là chạy lại nguyên vẹn; hết 7 ngày hệ thống tự xóa hẳn (số liệu, lead, IP đã chặn, cài đặt, file CSDL riêng; hóa đơn đã xuất vẫn giữ). Muốn xóa luôn thì bấm **Xóa hẳn ngay** trong thùng rác. Người không phải chủ chỉ **lưu trữ** được (giữ dữ liệu, khôi phục ở mục "Đã lưu trữ"). Website chính không xóa được.
 - **Telegram**: mặc định gửi về nhóm chung, mỗi tin có tên khách ở đầu; có thể bấm "Gửi vào nhóm riêng của khách này".
 - **Báo cáo cho khách** (nút 📑 Báo cáo trên từng khách):
   - **Link báo cáo** `/r/<mã-bí-mật>` gửi cho khách xem không cần đăng nhập (tuần trước, tháng trước, 7/30 ngày qua; in / lưu PDF).
