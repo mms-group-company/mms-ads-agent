@@ -2,6 +2,7 @@
 // đơn chốt được đẩy về Google Ads kèm doanh thu.
 import { config } from './config.js';
 import { toRange } from './range.js';
+import { makeLeadScore } from './leadscore.js';
 
 const str = (v, n = 500) => (v == null || v === '' ? null : String(v).trim().slice(0, n) || null);
 const DAY = 86400_000;
@@ -89,6 +90,7 @@ export function leadFromEvent(ev) {
 
 export function makeLeads(db, hooks = {}) {
   const onLead = hooks.onLead || (() => {});
+  const scorer = makeLeadScore(db);
 
   function insert(lead, session, now = Date.now()) {
     const r = db.prepare(`INSERT INTO leads (conv_id, session_id, visitor_id, ip, fingerprint, name, phone, email, message, extra, form, page_url, source,
@@ -103,6 +105,7 @@ export function makeLeads(db, hooks = {}) {
     // Lead ảo / trùng: không đẩy chuyển đổi về Google Ads (tránh dạy sai thuật toán)
     if (lead.conv_id && q.quality === 'spam') db.prepare('UPDATE conversions SET suspicious = 1 WHERE id = ? AND uploaded_to_ads = 0').run(lead.conv_id);
     if (lead.conv_id && q.quality === 'dup') db.prepare("UPDATE conversions SET uploaded_to_ads = 2, upload_error = 'Lead trùng SĐT — không đẩy' WHERE id = ? AND uploaded_to_ads = 0").run(lead.conv_id);
+    try { scorer.scoreOne(id); } catch (e) { console.error('[leadscore]', e.message); } // trước khi báo Telegram / giao sale
     onLead(id, q.quality);
     return { id, ...q };
   }
@@ -166,6 +169,7 @@ export function makeLeads(db, hooks = {}) {
     if (b.note !== undefined) set.note = str(b.note, 2000);
     const cols = Object.keys(set);
     db.prepare(`UPDATE leads SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...cols.map((c) => set[c]), id);
+    if ((set.status === 'won' || set.status === 'lost') && set.status !== l.status) scorer.invalidate(); // có kết quả mới → lần sau học lại
     // Sale đánh dấu Rác → không đẩy chuyển đổi form về Google Ads (nếu chưa đẩy)
     if (l.conv_id && set.status === 'junk') db.prepare('UPDATE conversions SET suspicious = 1 WHERE id = ? AND uploaded_to_ads = 0').run(l.conv_id);
     if (l.conv_id && set.status && set.status !== 'junk' && l.status === 'junk' && l.quality !== 'spam') db.prepare('UPDATE conversions SET suspicious = 0 WHERE id = ? AND uploaded_to_ads = 0').run(l.conv_id);
@@ -174,13 +178,14 @@ export function makeLeads(db, hooks = {}) {
 
   const SELECT = `SELECT l.*, m.campaign_name ads_campaign, m.ad_group_name ads_ad_group, m.keyword ads_keyword, m.match_type ads_match
     FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid`;
-  const shape = (r) => r && ({ ...r, quality_reasons: JSON.parse(r.quality_reasons || '[]'), extra: r.extra ? JSON.parse(r.extra) : null,
+  const shape = (r) => r && ({ ...r, quality_reasons: JSON.parse(r.quality_reasons || '[]'), win_reasons: JSON.parse(r.win_reasons || '[]'), extra: r.extra ? JSON.parse(r.extra) : null,
     channel: channelOf(r), campaign: r.ads_campaign || r.utm_campaign || null, keyword: r.ads_keyword || r.utm_term || null });
   const get = (id) => shape(db.prepare(`${SELECT} WHERE l.id = ?`).get(id));
 
   // old = true: khách cũ nhất trước (danh sách lead "Đã liên hệ" treo lâu từ 🔬 ⏳)
-  function list({ days = 30, status = '', quality = '', q = '', limit = 500, onlySale = '', old = false } = {}) {
+  function list({ days = 30, status = '', quality = '', q = '', limit = 500, onlySale = '', old = false, sort = '' } = {}) {
     const { since, until } = toRange(days);
+    try { scorer.refresh(); } catch (e) { console.error('[leadscore]', e.message); }
     const where = ['l.created_at BETWEEN ? AND ?']; const args = [since, until];
     if (status) { where.push('l.status = ?'); args.push(status); }
     if (quality === 'valid') where.push("l.quality IN ('ok','suspect')");
@@ -189,8 +194,9 @@ export function makeLeads(db, hooks = {}) {
     const byId = /^#(\d+)$/.exec(String(q || '').trim());
     if (byId) { where.push('l.id = ?'); args.push(Number(byId[1])); }
     else if (q) { where.push('(l.name LIKE ? OR l.phone LIKE ? OR l.email LIKE ? OR l.message LIKE ?)'); const k = `%${q}%`; args.push(k, k, k, k); }
-    const items = db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY l.created_at ${old ? 'ASC' : 'DESC'} LIMIT ?`).all(...args, limit).map(shape);
-    return { items, stats: stats(days), byCampaign: byCampaign(days) };
+    const order = sort === 'score' ? "CASE WHEN l.status IN ('new','contacted') THEN 0 ELSE 1 END, COALESCE(l.win_score, -1) DESC, l.created_at DESC" : `l.created_at ${old ? 'ASC' : 'DESC'}`;
+    const items = db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`).all(...args, limit).map(shape);
+    return { items, stats: stats(days), byCampaign: byCampaign(days), scoring: scorer.info() };
   }
 
   function stats(days = 30) {
@@ -236,7 +242,7 @@ export function makeLeads(db, hooks = {}) {
     return '﻿' + [cols.map((c) => cell(c[1])).join(','), ...rows.map((r) => cols.map(([k]) => cell(fmt(r, k))).join(','))].join('\r\n');
   }
 
-  return { insert, fromConversion, addManual, update, get, list, stats, byCampaign, csv };
+  return { insert, fromConversion, addManual, update, get, list, stats, byCampaign, csv, scorer };
 }
 
 export const QUALITY = { ok: 'Tốt', suspect: 'Nghi ngờ', spam: 'Rác/ảo', dup: 'Trùng' };

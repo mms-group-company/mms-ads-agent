@@ -302,6 +302,11 @@ export function openDb(file = config.dbPath) {
   // Lệnh Google Ads đang được thực hiện (API) / đã giao cho Script — không chạy 2 lần cùng lúc
   add('rule_actions', 'claimed_at', 'INTEGER');
   add('rule_actions', 'decided_by', 'TEXT');         // ai duyệt (người / Telegram / tự động)
+  add('conversions', 'flag_reason', 'TEXT');
+  add('leads', 'win_score', 'INTEGER');               // 🎯 khả năng chốt 0–100 (leadscore.js)
+  add('leads', 'win_reasons', 'TEXT');          // vì sao chuyển đổi bị coi là đáng ngờ / bỏ mã click lạ
+  add('sessions', 'schema_v', 'INTEGER');             // phiên bản cấu trúc sự kiện t.js (thiếu = bản cũ trước khi có số phiên bản)
+  db.exec(`CREATE TABLE IF NOT EXISTS ingest_stats (date TEXT, kind TEXT, key TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (date, kind, key));`);
   add('rule_actions', 'impact', 'TEXT');             // mô phỏng tác động (JSON): chi phí / chuyển đổi / doanh thu dự kiến
   add('rule_actions', 'need2', 'INTEGER DEFAULT 0');  // thay đổi lớn: cần 2 người khác nhau duyệt
   add('rule_actions', 'approved1_by', 'TEXT');

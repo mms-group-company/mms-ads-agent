@@ -9,6 +9,7 @@ import { pickClientIp } from './clientip.js';
 import { makeIngestKey } from './ingest.js';
 import { verifyHook, hookSigStatus, setHookSig } from './hooksig.js';
 import { fraudLearn } from './fraudlearn.js';
+import { bump, dataQuality } from './dataquality.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -400,15 +401,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (url.pathname === '/collect') {
         if (req.method === 'OPTIONS') { cors(req, res); res.setHeader('access-control-allow-methods', 'POST'); res.setHeader('access-control-allow-headers', 'content-type'); res.writeHead(204); return res.end(); }
         if (req.method !== 'POST') return json(res, 405, {});
-        if (!cors(req, res)) return json(res, 403, { error: 'origin' });
+        if (!cors(req, res)) { bump(db, 'reject', 'origin'); return json(res, 403, { error: 'origin' }); }
         const ip = clientIp(req);
-        if (overLimit(ws, ip)) return json(res, 429, {});
+        if (overLimit(ws, ip)) { bump(db, 'reject', 'rate_limit'); return json(res, 429, {}); }
         // JSON hỏng / quá lớn / không phải object → 400 (trước đây ném lỗi thành 500 và ghi log rác)
         let ev;
-        try { ev = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad event' }); }
-        if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return json(res, 400, { error: 'bad event' });
+        try { ev = JSON.parse(await readBody(req)); } catch { bump(db, 'reject', 'bad_event'); return json(res, 400, { error: 'bad event' }); }
+        if (!ev || typeof ev !== 'object' || Array.isArray(ev)) { bump(db, 'reject', 'bad_event'); return json(res, 400, { error: 'bad event' }); }
         // Khóa nhận sự kiện của đúng khách hàng này (xem ingest.js)
-        if (!ingestOf(ws).check(ev.k)) return json(res, 403, { error: 'ingest key' });
+        if (!ingestOf(ws).check(ev.k)) { bump(db, 'reject', 'ingest_key'); return json(res, 403, { error: 'ingest key' }); }
         delete ev.k;
         collector.handle(ev, { ip, userAgent: req.headers['user-agent'] || '' });
         res.writeHead(204); return res.end();
@@ -503,7 +504,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/api/leads') {
         const q = url.searchParams;
         try { ws.privacy.access('view', req.user); } catch { /* không chặn việc xem */ }
-        return json(res, 200, leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100), onlySale: saleOnly(req), old: q.get('order') === 'old' }));
+        return json(res, 200, leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100), onlySale: saleOnly(req), old: q.get('order') === 'old', sort: q.get('order') === 'score' ? 'score' : '' }));
       }
       if (req.method === 'GET' && url.pathname === '/api/leads.csv') {
         res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"` });
@@ -808,6 +809,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET') {
             if (p === '') return json(res, 200, su.overview());
             if (p === '/tracking') return json(res, 200, su.tracking());
+            if (p === '/quality') return json(res, 200, dataQuality(db, { days: Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30)), uploadOn: su.uploadOn() }));
             if (p === '/audit') return json(res, 200, su.audit());
             if (p === '/assets') return json(res, 200, { draft: su.assetDraft(), audit: su.audit() });
             if (p === '/learning') return json(res, 200, su.learning());
@@ -819,6 +821,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           } else if (req.method === 'POST') {
             if (p === '/profile') { su.saveProfile(await b()); return json(res, 200, su.overview()); }
             if (p === '/test') return json(res, 200, su.startTest());
+            if (p === '/test/clean') return json(res, 200, su.cleanTest());
             if (p === '/enable') return json(res, 200, await su.enable(await b()));
             if (p === '/audit/refresh') return json(res, 200, await su.refreshAudit());
             if (p === '/audit/tick') { const x = await b(); return json(res, 200, su.tick(String(x.key || ''), !!x.done)); }

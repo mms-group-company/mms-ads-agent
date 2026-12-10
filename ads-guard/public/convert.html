@@ -477,7 +477,7 @@ function renderSales(d) {
   const c = d.config;
   $('#remindTxt').textContent = c.remindMin; $('#escTxt').textContent = c.escalateMin;
   $('#waitBadge').innerHTML = d.waiting.length ? badge(d.waiting.length + ' lead', 'red') : badge('0', 'green');
-  $('#waiting').innerHTML = d.waiting.length ? d.waiting.map((l) => `<tr><td>#${l.id}</td><td>${esc(l.name || '')} <b>${esc(l.phone || '')}</b></td><td>${esc(l.assigned_to || '—')}</td>
+  $('#waiting').innerHTML = d.waiting.length ? d.waiting.map((l) => `<tr><td>#${l.id}</td><td>${esc(l.name || '')} <b>${esc(l.phone || '')}</b>${l.score != null ? ` <span class="small muted" title="Khả năng chốt">🎯 ${l.score}%</span>` : ''}</td><td>${esc(l.assigned_to || '—')}</td>
     <td class="num">${l.minutes} phút</td><td>${l.remind_level >= 2 ? badge('Đã báo quản lý', 'red') : l.remind_level ? badge('Đã nhắc', 'amber') : badge('Mới', 'blue')}</td></tr>`).join('')
     : empty(5, 'Không có lead nào đang chờ — tuyệt vời!');
   const rows = d.board.reps;
@@ -493,7 +493,7 @@ function renderSales(d) {
   $('#slaKpi').innerHTML = `<div><div class="muted small">Gọi đúng hạn</div><b style="font-size:22px" class="${S.rate == null ? '' : S.rate >= 0.9 ? 'up' : S.rate < 0.7 ? 'down' : ''}">${pct(S.rate)}</b></div>
     <div><div class="muted small">Đúng hạn</div><b>${S.met}</b></div><div><div class="muted small">Trễ</div><b>${S.missed}</b></div><div><div class="muted small">Đang trong hạn</div><b>${S.open}</b></div>`;
   $('#slaReps').innerHTML = S.reps.length ? S.reps.map((r) => `<tr><td>${esc(r.name || '(chưa giao)')}</td><td class="num">${r.met}</td><td class="num">${r.missed}</td><td class="num">${pct(r.rate)}</td></tr>`).join('') : empty(4, 'Chưa có lead.');
-  $('#slaLate').innerHTML = S.breaches.length ? S.breaches.map((l) => `<tr><td>#${l.id}</td><td>${esc(l.name || '')} <b>${esc(l.phone || '')}</b></td><td>${esc(l.assigned_to || '—')}</td><td class="num down">${l.minutes} phút</td></tr>`).join('') : empty(4, 'Không có lead nào đang trễ.');
+  $('#slaLate').innerHTML = S.breaches.length ? S.breaches.map((l) => `<tr><td>#${l.id}</td><td>${esc(l.name || '')} <b>${esc(l.phone || '')}</b>${l.score != null ? ` <span class="small muted" title="Khả năng chốt">🎯 ${l.score}%</span>` : ''}</td><td>${esc(l.assigned_to || '—')}</td><td class="num down">${l.minutes} phút</td></tr>`).join('') : empty(4, 'Không có lead nào đang trễ.');
   $('#sAssign').value = c.assign; $('#sRemind').value = c.remindMin; $('#sEsc').value = c.escalateMin; $('#sManager').value = c.manager;
   $('#sStart').value = c.work.start; $('#sEnd').value = c.work.end;
   $('#sDays').innerHTML = DAYN.map((n, i) => `<label style="margin-right:6px"><input type="checkbox" class="wd" value="${i}" ${c.work.days.includes(i) ? 'checked' : ''}>${n}</label>`).join('');

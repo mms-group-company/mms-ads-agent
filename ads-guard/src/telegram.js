@@ -197,6 +197,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
         extra ? `📋 ${extra}` : null,
         l.assigned_to ? `👤 Giao cho: <b>${esc(l.assigned_to)}</b>${sales?.repTag(l.assigned_to) ? ' ' + esc(sales.repTag(l.assigned_to)) : ''}` : null,
         `📍 ${esc(channelOf(l))}${camp ? ` · ${esc(camp)}` : ''}${kw ? ` · từ khóa "${esc(kw)}"` : ''}`,
+        l.win_score != null && l.quality !== 'spam' ? `🎯 Khả năng chốt: <b>${l.win_score}%</b>${l.win_score >= 50 ? ' 🔥 gọi ngay' : ''}` : null,
         `${icon} Chất lượng: <b>${QUALITY[l.quality]}</b>${reasons.length ? '\n' + reasons.slice(0, 4).map((r) => '• ' + esc(r)).join('\n') : ''}`,
         dashUrl() ? `<a href="${esc(dashUrl())}/leads">Mở danh sách lead</a>` : null,
       ].filter(Boolean).join('\n');

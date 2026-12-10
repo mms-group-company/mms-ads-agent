@@ -1,6 +1,7 @@
 // Nhận sự kiện từ t.js, cập nhật session, chấm điểm click ảo.
 import { config } from './config.js';
 import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, deviceOf, paidClick } from './fraud.js';
+import { bump } from './dataquality.js';
 
 const str = (v, n = 500) => (v == null ? null : String(v).slice(0, n));
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e12) : 0; };
@@ -54,7 +55,7 @@ export function makeCollector(db, hooks = {}) {
 
   function handle(ev, { ip, userAgent }, now = Date.now()) {
     const sid = str(ev.sid, 64);
-    if (!sid || !ev.type) return { ok: false };
+    if (!sid || !ev.type) { bump(db, 'reject', 'no_sid', now); return { ok: false }; }
     let s = getSession.get(sid);
 
     if (!s) {
@@ -67,6 +68,9 @@ export function makeCollector(db, hooks = {}) {
         screen: str(ev.screen, 20), webdriver: ev.webdriver ? 1 : 0, device: deviceOf(userAgent || ''), now,
       });
       s = getSession.get(sid);
+      // Phiên bản cấu trúc sự kiện: thiếu = t.js bản cũ; bản mới hơn máy chủ biết vẫn nhận các trường quen thuộc
+      const v = Number(ev.v);
+      if (Number.isInteger(v) && v > 0 && v < 1000) db.prepare('UPDATE sessions SET schema_v = ? WHERE id = ?').run(v, sid);
     }
 
     // Khách vừa đồng ý thu thập → t.js gửi bổ sung dấu vân tay thiết bị
@@ -84,6 +88,7 @@ export function makeCollector(db, hooks = {}) {
     // Chống ghi trùng: cùng mã sự kiện (t.js gửi lại, tải lại trang cảm ơn có mã đơn) → bỏ qua
     const eid = ev.type === 'conv' ? str(ev.eid, 100) : null;
     const dupConv = eid && db.prepare('SELECT 1 FROM conversions WHERE event_id = ?').get(eid);
+    if (dupConv) bump(db, 'reject', 'duplicate', now);
     if (ev.type === 'conv' && !dupConv) {
       // Chấm điểm phiên + IP với dữ liệu MỚI NHẤT (thời gian ở lại, tương tác của sự kiện này) TRƯỚC khi quyết định
       // chuyển đổi có đáng ngờ không. Trước đây chấm sau khi đã ghi → chuyển đổi dùng điểm cũ (thường = 0) nên bot
@@ -93,16 +98,20 @@ export function makeCollector(db, hooks = {}) {
       const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
       const flag = db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed')").get(ip);
       const suspicious = (s.fraud_score >= config.fraudThreshold || flag) ? 1 : 0;
+      const why = [];
+      if (s.fraud_score >= config.fraudThreshold) { why.push(`Phiên ${s.fraud_score} điểm click ảo (ngưỡng ${config.fraudThreshold})`); bump(db, 'note', 'susp_score', now); }
+      if (flag) { why.push(`IP đang bị gắn cờ (${flag.status})`); bump(db, 'note', 'susp_ip', now); }
       // Mã click: từ cookie của t.js; trình duyệt chặn cookie thì lấy theo phiên (phiên mở từ quảng cáo)
       // Chỉ nhận mã click đã thật sự thấy ở 1 lượt vào từ quảng cáo — chống gửi gclid bịa / gclid của người khác để
       // đẩy chuyển đổi giả về Google Ads (làm sai Smart Bidding). Mã lạ thì bỏ, dùng mã của phiên hiện tại.
       let gclid = knownClick('gclid', str(ev.gclid, 200), s), gbraid = knownClick('gbraid', str(ev.gbraid, 200), s), wbraid = knownClick('wbraid', str(ev.wbraid, 200), s);
+      if ((ev.gclid && !gclid) || (ev.gbraid && !gbraid) || (ev.wbraid && !wbraid)) { why.push('Bỏ mã click lạ (không khớp lượt vào từ quảng cáo nào)'); bump(db, 'note', 'gclid_unknown', now); }
       if (!gclid && !gbraid && !wbraid) { gclid = s.gclid || null; gbraid = s.gbraid || null; wbraid = s.wbraid || null; }
-      const r = db.prepare(`INSERT INTO conversions (session_id, visitor_id, ip, name, value, currency, gclid, gbraid, wbraid, utm_source, utm_campaign, page_url, meta, created_at, suspicious, event_id)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      const r = db.prepare(`INSERT INTO conversions (session_id, visitor_id, ip, name, value, currency, gclid, gbraid, wbraid, utm_source, utm_campaign, page_url, meta, created_at, suspicious, event_id, flag_reason)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         sid, str(ev.vid, 64), ip, str(ev.name, 64) || 'conversion', num(ev.value), str(ev.currency, 3) || 'VND',
         gclid, gbraid, wbraid, str(utm.utm_source, 100), str(utm.utm_campaign, 200), str(ev.url, 1000),
-        ev.meta ? str(JSON.stringify(ev.meta), 1000) : null, now, suspicious, eid);
+        ev.meta ? str(JSON.stringify(ev.meta), 1000) : null, now, suspicious, eid, why.length ? why.join('; ') : null);
       if (hooks.dedupe && sid) { try { hooks.dedupe(sid); } catch (e) { console.error('[dedupe]', e.message); } }
       if (hooks.leads) {
         try { hooks.leads.fromConversion(Number(r.lastInsertRowid), { ...ev, gclid, gbraid, wbraid }, getSession.get(sid), ip, now); }
