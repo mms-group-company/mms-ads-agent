@@ -235,7 +235,8 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 ### Giai đoạn 3 — Một danh sách việc (1–2 tuần)
 - [x] API `/api/actions` (`src/todo.js`) gom 6 nguồn: cảnh báo, việc được giao, kiểm tra định kỳ, cơ hội tăng trưởng, gợi ý từ số liệu, chỗ nên sửa trên website. Mỗi việc có khoá ổn định, gộp việc trùng chủ đề, lọc theo quyền. Trang **Việc cần làm** (`/coach`): điểm sức khỏe ở trên (bấm từng phần để lọc), lọc Gấp / Của tôi / Tiền nhiều nhất, 4 hành động Làm ngay · Giao việc · Hoãn 7 ngày · Bỏ qua.
 - [x] Gỡ "Gợi ý nhanh", "Cơ hội tuần này", danh sách "Nên sửa gì trước", "Việc tuần này" cũ (`/growth#co-hoi`, `/analytics#y-tuong` tự chuyển sang Việc cần làm). Một điểm sức khỏe duy nhất: điểm ở Chỉ số / Điều hành đổi tên thành "Điểm đạt mục tiêu".
-- [ ] Tổng quan rút gọn còn 6 khối.
+- [x] Tổng quan rút gọn còn 6 khối: dòng trạng thái dữ liệu · 4 số chính · 5 việc đầu · Chiến dịch · Tiền đang mất (từ khóa lãng phí / IP nghi click ảo / IP đang chặn) · Xem thêm số liệu (thu gọn). Khối "Cảnh báo Google Ads" bỏ vì đã nằm trong Việc cần làm.
+- [ ] Còn lại cho sau: 4 thành phần điểm thay cho 6 (gộp Từ khóa, Giá thầu, Quảng cáo); cột điểm sức khỏe từng khách ở Điều hành; chuyển GA4 / Search Console / click theo giờ sang Báo cáo (giai đoạn 4).
 - **Xong khi**: cùng một việc không hiện ở 2 nơi; Tổng quan ≤ 6 khối.
 
 ### Giai đoạn 4 — Gộp theo chủ đề (2 tuần)

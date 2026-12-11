@@ -269,3 +269,24 @@ test('Việc cần làm (/api/actions): 1 danh sách mọi nguồn, lọc quyề
   const T = await (await req(owner, pre + '/api/today')).json();
   assert.ok(T.items.every((i) => i.src !== 'opp' && i.src !== 'idea' && i.src !== 'cro'), 'Tổng quan không gọi nguồn chậm');
 });
+
+test('[UI] Tổng quan ≤ 6 khối; liên kết tới IP chờ duyệt / sức khỏe website mở đúng chỗ', async (t) => {
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 860 } });
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(base + pre + '/');
+    await page.waitForSelector('#statusBar .sdot');
+    const blocks = await page.evaluate(() => [...document.querySelectorAll('main > *')].filter((x) => x.offsetHeight > 0 && !['cmpNote', 'moreKpis'].includes(x.id)).map((x) => x.id || x.className));
+    assert.ok(blocks.length <= 6, JSON.stringify(blocks));
+    assert.equal(await page.locator('#alertsCard').count(), 0, 'cảnh báo đã nằm trong Việc cần làm');
+    assert.equal(await page.locator('#sMore').evaluate((d) => d.open), false, 'số liệu phụ thu gọn');
+    await page.goto(base + pre + '/#flagsCard');
+    await page.waitForSelector('#flagsCard', { state: 'visible' });
+    assert.equal(await page.locator('#wasteCard').isVisible(), false);
+    await page.goto(base + pre + '/#healthCard');
+    await page.waitForSelector('#healthCard', { state: 'visible' });
+    assert.deepEqual(errs, []);
+  });
+});
