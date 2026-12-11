@@ -20,6 +20,7 @@ import { makeInsights } from './insights.js';
 import { makeAbTest } from './abtest.js';
 import { makeCalls } from './calls.js';
 import { makeLpAudit } from './lpaudit.js';
+import { makeSeo200 } from './seo200.js';
 import { makeAudience } from './audience.js';
 import { makeBudget } from './budget.js';
 import { makeAdHealth } from './adHealth.js';
@@ -79,6 +80,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     cro = makeCro({ db, settings, workHours: () => sales.config().work, abtest, calls });
     const insights = makeInsights({ db, settings, rules, telegram: tgObj('optimize'), scriptVersion: () => Number(settings.get('_scriptVersion') || 0) });
     const lpaudit = makeLpAudit({ db, settings, send: tgAs('tracking'), dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
+    const seo200 = makeSeo200({ db, settings, lpaudit, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
     const audience = makeAudience({ db });
     const budget = makeBudget({ db, settings, send: tgAs('optimize'), dashUrl: telegram.dashUrl });
     const adHealth = makeAdHealth({ db, send: tgAs('optimize'), dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}) });
@@ -162,7 +164,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, convCheck, zaloRot, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };
