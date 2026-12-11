@@ -226,3 +226,15 @@ body.ag-app > header { top: 0; }
   button[data-tip], button[data-pin], button.pin { min-width: 32px; min-height: 32px !important; }
   input[type=checkbox], input[type=radio] { min-width: 20px; min-height: 20px; }
 }
+
+/* Dòng "Trang này để…" dưới tiêu đề và dòng "Cùng chủ đề" đầu tab (giúp người mới phân biệt các trang gần giống nhau) */
+.ag-desc { display: flex; align-items: flex-start; gap: 8px; margin: 10px 24px 0; padding: 8px 12px; border-radius: 8px; background: var(--soft); color: var(--muted); font: 13px/1.45 var(--ui-font); }
+.ag-desc b { color: var(--text); font-weight: 600; }
+.ag-desc span { flex: 1; }
+.ag-desc button { flex: none; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 4px; min-height: 0; cursor: pointer; }
+.ag-desc button:hover { color: var(--text); }
+.ag-rel { margin: 0 0 10px; font: 13px/1.5 var(--ui-font); color: var(--muted); }
+.ag-rel a { color: var(--accent); text-decoration: none; }
+.ag-rel a:hover { text-decoration: underline; }
+@media (max-width: 1023px) { .ag-desc { margin: 8px 12px 0; } }
+@media print { .ag-desc, .ag-rel { display: none !important; } }

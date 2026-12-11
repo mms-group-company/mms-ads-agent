@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tối ưu chuyển đổi</title>
+<title>Chuyển đổi website</title>
 <style>
   :root {
     --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
@@ -92,7 +92,7 @@
 </head>
 <body>
 <header>
-  <h1>📈 Tối ưu chuyển đổi</h1>
+  <h1>📈 Chuyển đổi website</h1>
   <div class="row">
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
     <a href="/leads" style="text-decoration:none"><button>👥 Lead</button></a>
@@ -105,11 +105,11 @@
 </header>
 <main>
   <div class="tabs" id="tabs">
-    <button data-t="sale" class="active">☎️ Sale</button>
+    <button data-t="sale" class="active">☎️ Gọi khách đúng hạn</button>
     <button data-t="gia-tri">💰 Giá trị chuyển đổi</button>
-    <button data-t="pheu">🔻 Phễu & form</button>
+    <button data-t="pheu">🔻 Phễu web & form</button>
     <button data-t="ban-do">🔥 Bản đồ click</button>
-    <button data-t="trang-dich">🧭 Trang đích AI</button>
+    <button data-t="trang-dich">🧭 AI chấm trang đích</button>
     <button data-t="ab">🧪 A/B & tiêu đề</button>
     <button data-t="nut">📲 Nút liên hệ</button>
     <button data-t="goi">📞 Theo dõi cuộc gọi</button>
@@ -613,7 +613,7 @@ $('#hPage').onchange = $('#hDev').onchange = () => loadHeat().catch((e) => toast
 // ---------- 16. Trang đích AI ----------
 const scoreBadge = (s) => s == null ? badge('Lỗi', 'muted') : badge(s + '/100', s >= 75 ? 'green' : s >= 50 ? 'amber' : 'red');
 function renderLp(d) {
-  $('#lpAi').innerHTML = d.ai ? badge('AI: đã có API key', 'green') : badge('Chấm theo luật (chưa có API key — nhập ở 🎯 Tối ưu → Trợ lý AI)', 'amber');
+  $('#lpAi').innerHTML = d.ai ? badge('AI: đã có API key', 'green') : badge('Chấm theo luật (chưa có API key — nhập ở Tối ưu tự động → AI phân tích tuần)', 'amber');
   $('#lpWeekly').checked = d.weekly;
   $('#lpCand').textContent = d.candidates.length ? 'Trang nhiều click quảng cáo nhất: ' + d.candidates.map((c) => c.url.replace(/^https?:\/\//, '') + (c.visits ? ` (${c.visits})` : '')).join(', ') : 'Chưa có trang nào nhận click quảng cáo — nhập địa chỉ trang để chấm thử.';
   $('#lpList').innerHTML = d.latest.map((a) => {

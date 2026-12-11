@@ -53,7 +53,7 @@ test('Chủ cấp superadmin → luôn "tất cả dự án"; superadmin xem t�
   assert.equal((await call(su, '/api/users', { name: 'x', username: 'x2', role: 'superadmin', password: 'tam-thoi-123' })).status, 403, 'superadmin không tự cấp thêm superadmin');
   assert.equal((await call(su, B.prefix + '/api/summary')).status, 200);
   const me = await json(su, '/api/me'); assert.equal(me.pages['/platform'], true);
-  const page = await call(su, '/platform'); assert.equal(page.status, 200); assert.match(await page.text(), /Tổng quan hệ thống/);
+  const page = await call(su, '/platform'); assert.equal(page.status, 200); assert.match(await page.text(), /Mọi dự án \(toàn hệ thống\)/);
 
   const P = await json(su, '/api/platform');
   const pa = P.projects.find((x) => x.id === A.id), pb = P.projects.find((x) => x.id === B.id);

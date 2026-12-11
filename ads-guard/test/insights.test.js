@@ -224,7 +224,7 @@ test('66: trang Cơ hội — xếp hạng, giao việc, bỏ qua, quyền', asy
   assert.equal(permFor('POST', '/api/growth/add-keyword'), 'ads.edit');
   const page = await call(owner, '/growth');
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Cơ hội tối ưu/);
+  assert.match(await page.text(), /Cơ hội tăng trưởng/);
   assert.equal((await json(owner, '/api/growth/khong-co')).code, 404);
 });
 

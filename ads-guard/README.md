@@ -70,8 +70,10 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
 
 Mọi trang làm việc dùng chung một bộ giao diện (`public/ui.css`) và một menu (`public/nav.js`):
 
-- **Máy tính:** menu cố định bên trái, gom theo 4 nhóm: **Tổng quan · Quảng cáo** (Tối ưu tự động, Ads nâng cao, Chống click ảo) **· Khách hàng** (Lead, Chuyển đổi website) **· Báo cáo** (Chỉ số, Cơ hội, Kinh doanh). Bên dưới có **Thiết lập** (Kết nối, Cài đặt) và **Agency** (bấm để mở/thu gọn).
-- **Điện thoại:** thanh 5 nút dưới đáy màn hình (Tổng quan, Quảng cáo, Khách hàng, Báo cáo, Thêm). Trong mỗi nhóm có hàng nút nhỏ ở đầu trang để chuyển qua lại giữa các trang cùng nhóm.
+- **Máy tính:** menu cố định bên trái, mỗi nhóm 1 mục: **Tổng quan · Khách liên hệ** (Khách liên hệ, Zalo sale) **· Báo cáo** (Chỉ số chính, Số liệu chi tiết, Danh sách chuyển đổi, Lợi nhuận & mục tiêu) **· Tối ưu** (Việc tuần này, Cơ hội tăng trưởng, Tối ưu tự động, Ads nâng cao) **· Chuyển đổi website · Chiến dịch** (Quản lý, Dựng chiến dịch mới) **· Chống click ảo · Kết nối & cài đặt**. Agency có thêm **Tất cả khách hàng · Việc cần làm · Điều hành** (Bảng điều hành, Kiểm tra kết nối, Phí dịch vụ, Bán phần mềm, Mọi dự án).
+- **Điện thoại:** thanh 5 nút dưới đáy màn hình (Tổng quan, Khách liên hệ, Báo cáo, Tối ưu, Thêm). Trong mỗi nhóm có hàng nút nhỏ ở đầu trang để chuyển qua lại giữa các trang cùng nhóm.
+- **Cho người mới:** dưới tiêu đề mỗi trang có dòng **"Trang này để: …"** nói trang dùng làm gì (bấm × để ẩn, nhớ theo từng trang). Người mới nên bắt đầu ở **Kết nối** rồi **Tối ưu → Việc tuần này**.
+- **Không trùng tên:** các tab cùng chủ đề ở nhiều trang có tên riêng và dòng **"Cùng chủ đề: …"** dẫn sang trang kia — ví dụ ngân sách (*Giữ ngân sách tháng* ở Tối ưu tự động · *Dồn tiền vào đâu* ở Lợi nhuận & mục tiêu · *Tính ngân sách* khi dựng chiến dịch), trang đích (*Số liệu theo trang đích* · *Khách có đọc trang?* · *AI chấm trang đích*), phễu, đo lường chuyển đổi. Tên cũ vẫn tìm được bằng **Ctrl K**.
 - **Chọn khách hàng** ở đầu menu: đổi khách mà vẫn ở nguyên trang đang xem.
 - Nhân viên chỉ thấy những mục mình có quyền vào.
 - Số tiền quá dài trong ô số liệu tự thu nhỏ chữ. Nếu vẫn không vừa thì viết gọn (vd. `51,5 tr ₫`); bấm vào để xem số đầy đủ.

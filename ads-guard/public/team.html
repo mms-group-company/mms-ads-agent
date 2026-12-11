@@ -193,7 +193,7 @@ const scopeText = (c) => c === 'all' ? 'Tất cả' : c.map((id) => D.clients.fi
 
 function renderMe() {
   $('#meLine').innerHTML = `${esc(ME.name)} · đăng nhập bằng <b>${esc(ME.username)}</b> · vai trò <b>${esc(ME.roleLabel)}</b>`;
-  $('#meScope').innerHTML = ME.role === 'owner' ? '' : ME.role === 'superadmin' ? 'Thấy tất cả dự án · <a href="/platform">Tổng quan hệ thống</a>' : `Khách hàng được giao: ${ME.clients.map((c) => `<a href="${esc(c.prefix)}/">${esc(c.name)}</a>`).join(', ') || '<i>chưa có — liên hệ chủ agency</i>'}`
+  $('#meScope').innerHTML = ME.role === 'owner' ? '' : ME.role === 'superadmin' ? 'Thấy tất cả dự án · <a href="/platform">Mọi dự án (toàn hệ thống)</a>' : `Khách hàng được giao: ${ME.clients.map((c) => `<a href="${esc(c.prefix)}/">${esc(c.name)}</a>`).join(', ') || '<i>chưa có — liên hệ chủ agency</i>'}`
     + (ME.saleName ? `<br>Chỉ thấy lead giao cho sale <b>${esc(ME.saleName)}</b>` : '');
   $('#mustBox').hidden = !ME.mustChange;
   $('#back').hidden = ME.mustChange || (ME.twofa.required && !ME.twofa.on); $('#back').href = ME.home || '/';
