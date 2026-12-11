@@ -4,6 +4,7 @@
 // Zalo OA (tuỳ chọn): khách nào dùng OA thì có thêm giờ khách nhắn thật + thời gian OA trả lời (convcheck.js nhận webhook).
 import { config } from './config.js';
 import { readSales, ROUTE_FIELDS } from './sales.js';
+import { publicUrl } from './adHealth.js';
 
 const DAY = 86400_000, MIN = 60_000, VN = 7 * 3600_000;
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -85,6 +86,14 @@ export function validateZr(b = {}, cur = DEFAULT_ZR) {
   return out;
 }
 
+// Link Zalo nào được chia (giống hệt t.js): mặc định link zalo.me/<số điện thoại> hoặc zalo://; có "chỉ đổi link chứa" thì theo chữ đó
+export function zrHit(href, m = '') {
+  const h = String(href || '');
+  if (m) return /zalo/i.test(h) && h.includes(m);
+  return /zalo\.me\/(0|\+?84)\d{9}(\D|$)|^zalo:\/\//i.test(h);
+}
+const zrWhy = (href, m) => m ? `link không chứa "${m}"` : /oa\.zalo\.me|zalo\.me\/\d{12,}/i.test(href) ? 'link Zalo OA (không phải số điện thoại)' : /zalo\.me\/g\//i.test(href) ? 'link nhóm Zalo' : 'không phải link zalo.me/<số điện thoại>';
+
 const vnParts = (ms) => { const d = new Date(ms + VN); return { day: d.getUTCDay(), hour: d.getUTCHours() }; };
 const dayStart = (ms) => ms - ((ms + VN) % DAY);
 export function inShift(line, now) {
@@ -94,7 +103,7 @@ export function inShift(line, now) {
 }
 const deviceOf = (ua = '') => (/ipad|tablet/i.test(ua) ? 'tablet' : /mobi|android|iphone/i.test(ua) ? 'mobile' : ua ? 'desktop' : '');
 
-export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand = Math.random }) {
+export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand = Math.random, fetchImpl = (...a) => fetch(...a) }) {
   db.exec(`CREATE TABLE IF NOT EXISTS zalo_rot (
       id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT, zalo TEXT, why TEXT,
       session_id TEXT, visitor_id TEXT, ip TEXT, gclid TEXT, utm_source TEXT, utm_campaign TEXT, utm_term TEXT,
@@ -110,8 +119,8 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
     if (!act.length) return null;
     const byName = (n) => act.find((l) => l.name === n);
     // 1. Khách cũ quay lại → sale cũ (nếu số đó còn bật)
-    if (c.sticky && ctx.vid) {
-      const prev = db.prepare('SELECT line FROM zalo_rot WHERE visitor_id = ? AND at > ? ORDER BY at DESC LIMIT 1').get(ctx.vid, at - c.stickyDays * DAY);
+    if (c.sticky && ctx.vid && !ctx.test) {
+      const prev = db.prepare("SELECT line FROM zalo_rot WHERE visitor_id = ? AND at > ? AND COALESCE(src, '') != 'test' ORDER BY at DESC LIMIT 1").get(ctx.vid, at - c.stickyDays * DAY);
       if (prev && byName(prev.line)) return { line: byName(prev.line), why: 'khách cũ → sale cũ' };
     }
     // 2. Số trong ca
@@ -160,14 +169,16 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
 
   // ---------- Khách bấm nút Zalo (GET /z) ----------
   // q: { sid, vid, p (trang), s (nguồn khi dùng link tay: qr, fb…) }
+  // q.t = 1: lượt bấm thử (chế độ thử trên website) — bỏ qua "khách cũ → sale cũ", không vào báo cáo, không tạo liên hệ
   function route(q = {}, { ip = '', userAgent = '' } = {}, at = clock()) {
     const c = cfg();
     if (!c.lines.length) return null;
+    const test = String(q.t || '') === '1';
     const sid = str(q.sid, 64) || null, vid = str(q.vid, 64) || null;
     const s = sid ? db.prepare('SELECT * FROM sessions WHERE id = ?').get(sid) : null;
     const g = s?.gclid ? db.prepare('SELECT campaign_name, keyword FROM gclid_map WHERE gclid = ?').get(s.gclid) : null;
     const ctx = { vid: vid || s?.visitor_id, campaign: g?.campaign_name, keyword: g?.keyword, utm_campaign: s?.utm_campaign, utm_term: s?.utm_term,
-      utm_source: s?.utm_source, page: str(q.p, 300) || s?.landing_url, src: str(q.s, 30) };
+      utm_source: s?.utm_source, page: str(q.p, 300) || s?.landing_url, src: test ? 'test' : str(q.s, 30), test };
     // Tắt chia → vẫn mở số đầu tiên đang bật (link /z đã dán ở Facebook / mã QR không bị hỏng)
     const p = c.on ? pick(ctx, at, c) : (() => { const l = c.lines.find((x) => x.active && zaloUrl(x.zalo)); return l ? { line: l, why: 'đang tắt chia → số đầu tiên' } : null; })();
     if (!p) return null;
@@ -178,7 +189,7 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
     const id = Number(r.lastInsertRowid);
     // Link dán tay (Facebook, mã QR, chữ ký email…): không có t.js báo lượt bấm → tự tạo 1 liên hệ Zalo để sale xử lý trong hộp "chưa xử lý"
     // (có sid = bấm trên website có t.js: t.js tự báo lượt bấm Zalo, không tạo thêm)
-    if (!sid && ctx.src !== 'web') {
+    if (!sid && ctx.src !== 'web' && !test) {
       // Cùng người (hoặc cùng IP) mở lại link trong 10 phút → không tạo thêm liên hệ (chống spam hộp chờ xử lý)
       const dup = db.prepare('SELECT 1 FROM zalo_rot WHERE id != ? AND at > ? AND conv_id IS NOT NULL AND session_id IS NULL AND ((? IS NOT NULL AND visitor_id = ?) OR (? IS NOT NULL AND ip = ?))')
         .get(id, at - 10 * MIN, vid, vid, ip || null, ip || null);
@@ -188,7 +199,7 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
         db.prepare('UPDATE zalo_rot SET conv_id = ? WHERE id = ?').run(Number(cr.lastInsertRowid), id);
       }
     }
-    return { id, line: p.line.name, url: zaloUrl(p.line.zalo), why: p.why };
+    return { id, line: p.line.name, url: zaloUrl(p.line.zalo), why: p.why, on: !!c.on, test };
   }
 
   // Ghép lượt chia với lượt bấm Zalo mà t.js báo (cùng phiên, lệch ≤ 2 phút)
@@ -196,7 +207,7 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
     db.prepare(`UPDATE zalo_rot SET conv_id = (SELECT c.id FROM conversions c WHERE c.session_id = zalo_rot.session_id AND c.name LIKE '%zalo%'
         AND c.created_at BETWEEN zalo_rot.at - 120000 AND zalo_rot.at + 120000 AND NOT EXISTS (SELECT 1 FROM zalo_rot z2 WHERE z2.conv_id = c.id)
         ORDER BY ABS(c.created_at - zalo_rot.at) LIMIT 1)
-      WHERE conv_id IS NULL AND session_id IS NOT NULL AND at > ?`).run(at - 3 * DAY);
+      WHERE conv_id IS NULL AND session_id IS NOT NULL AND COALESCE(src, '') != 'test' AND at > ?`).run(at - 3 * DAY);
   }
   // Liên hệ Zalo này đã được chia cho sale nào (hộp liên hệ chưa xử lý + giao lead)
   function lineOf(convId) {
@@ -221,7 +232,7 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
   function config_() {
     const c = cfg();
     const reps = readSales(settings).reps;
-    return { ...c, modes: ZR_MODES, routeFields: ROUTE_FIELDS, lines: c.lines.map((l) => ({ ...l, url: zaloUrl(l.zalo), inShift: inShift(l, clock()) })),
+    return { ...c, site: (config.allowedOrigins || [])[0] || '', tests: db.prepare("SELECT COUNT(*) n FROM zalo_rot WHERE src = 'test' AND at > ?").get(clock() - DAY).n, modes: ZR_MODES, routeFields: ROUTE_FIELDS, lines: c.lines.map((l) => ({ ...l, url: zaloUrl(l.zalo), inShift: inShift(l, clock()) })),
       fromSales: reps.filter((r) => r.phone).map((r) => ({ name: r.name, zalo: r.phone, active: r.active !== false })) };
   }
   function save(b = {}) {
@@ -257,7 +268,7 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
         l.id lead_id, l.status, l.value, l.contacted_at, l.created_at l_at
       FROM zalo_rot z LEFT JOIN sessions s ON s.id = z.session_id LEFT JOIN gclid_map m ON m.gclid = z.gclid
       LEFT JOIN conversions c ON c.id = z.conv_id LEFT JOIN leads l ON l.conv_id = z.conv_id
-      WHERE z.at >= ? AND z.at < ? AND z.why != 'sim' ORDER BY z.at`).all(R.since, R.until);
+      WHERE z.at >= ? AND z.at < ? AND z.why != 'sim' AND COALESCE(z.src, '') != 'test' ORDER BY z.at`).all(R.since, R.until);
     const by = new Map();
     const lineRow = (n) => {
       if (!by.has(n)) by.set(n, { line: n, clicks: 0, visitors: new Set(), sus: 0, ads: 0, handled: 0, waiting: 0, leads: 0, won: 0, value: 0, junk: 0, resp: [] });
@@ -343,8 +354,79 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
     link();
     return db.prepare(`SELECT z.id, z.at, z.line, z.why, z.src, z.page, z.device, z.gclid IS NOT NULL ads, m.campaign_name campaign, m.keyword, s.fraud_score, c.handled, l.status
       FROM zalo_rot z LEFT JOIN sessions s ON s.id = z.session_id LEFT JOIN gclid_map m ON m.gclid = z.gclid LEFT JOIN conversions c ON c.id = z.conv_id LEFT JOIN leads l ON l.conv_id = z.conv_id
-      WHERE z.why != 'sim' ORDER BY z.id DESC LIMIT ?`).all(Math.min(200, limit)).map((r) => ({ ...r, ads: !!r.ads, sus: (r.fraud_score || 0) >= config.fraudThreshold }));
+      WHERE z.why != 'sim' AND COALESCE(z.src, '') != 'test' ORDER BY z.id DESC LIMIT ?`).all(Math.min(200, limit)).map((r) => ({ ...r, ads: !!r.ads, sus: (r.fraud_score || 0) >= config.fraudThreshold }));
   }
 
-  return { config: config_, save, pick, route, link, lineOf, linesOf, trackerConfig, simulate, report, recent };
+  // ---------- 🔍 Kiểm tra website: tải trang, tìm mã theo dõi + từng link Zalo, báo link nào sẽ được chia ----------
+  // tjsPath: đường dẫn t.js của đúng dự án này (vd /c/abc/t.js); widgetZalo: link Zalo của nút liên hệ nổi (nếu bật)
+  async function checkSite(url, { tjsPath = '/t.js', widgetZalo = '' } = {}) {
+    let u = str(url, 500);
+    if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
+    if (!publicUrl(u)) throw new Error('Nhập địa chỉ website công khai, vd https://tenmien.vn/trang');
+    let cur = u, r = null;
+    try {
+      for (let hop = 0; hop < 6; hop++) {
+        r = await fetchImpl(cur, { redirect: 'manual', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardCheck', accept: 'text/html,*/*' } });
+        if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
+          try { await r.body?.cancel(); } catch { /* bỏ qua */ }
+          const next = new URL(r.headers.get('location'), cur).href;
+          if (!publicUrl(next)) throw new Error('Trang chuyển hướng tới địa chỉ không hợp lệ');
+          cur = next; r = null; continue;
+        }
+        break;
+      }
+    } catch (e) {
+      const m = String(e?.cause?.code || (e?.name === 'TimeoutError' ? 'Timeout' : e?.message) || e);
+      throw new Error(/ENOTFOUND|EAI_AGAIN/.test(m) ? 'Không tìm thấy tên miền này' : /Timeout|abort/i.test(m) ? 'Website tải quá chậm (quá 20 giây)' : /không hợp lệ/.test(m) ? m : 'Không mở được website: ' + m.slice(0, 120));
+    }
+    if (!r) throw new Error('Website chuyển hướng quá nhiều lần');
+    if (r.status >= 400) throw new Error(`Website trả về lỗi ${r.status}`);
+    let html = '';
+    const reader = r.body?.getReader?.();
+    if (reader) {
+      const dec = new TextDecoder();
+      for (let n = 0; n < 3_000_000;) { const { done, value } = await reader.read(); if (done) break; n += value.length; html += dec.decode(value, { stream: true }); }
+      try { await reader.cancel(); } catch { /* bỏ qua */ }
+    } else html = String(await r.text()).slice(0, 3_000_000);
+    const c = cfg();
+    const attr = (tag, name) => { const x = new RegExp(`(?:^|\\s)${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag); return x ? (x[2] ?? x[3] ?? x[4] ?? '') : null; };
+    const dehtml = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'");
+    // Mã theo dõi
+    const scripts = [...html.matchAll(/<script\b[^>]*>/gi)].map((m) => attr(m[0], 'src')).filter(Boolean).map((s) => { try { return new URL(dehtml(s), cur); } catch { return null; } }).filter(Boolean);
+    const tj = scripts.filter((s) => /\/t\.js$/.test(s.pathname));
+    const mine = tj.find((s) => s.pathname === tjsPath);
+    const tjs = { found: tj.length > 0, ok: !!mine, src: (mine || tj[0])?.href || '', other: !mine && tj.length ? tj[0].href : '' };
+    const gtm = /googletagmanager\.com\/gtm\.js|GTM-[A-Z0-9]{4,}/.test(html);
+    // Link Zalo
+    const links = [];
+    for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]{0,600}?)<\/a>/gi)) {
+      const href = dehtml(attr(m[1], 'href') || '');
+      if (!/zalo/i.test(href)) continue;
+      const text = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || (/<img/i.test(m[2]) ? '(hình ảnh)' : '');
+      const nozr = /\bdata-ag-nozr\b/i.test(m[1]);
+      const hit = !nozr && zrHit(href, c.match);
+      links.push({ href: href.slice(0, 200), text, split: hit && c.on && tjs.ok, reason: nozr ? 'có data-ag-nozr (cố ý giữ nguyên)' : !hit ? zrWhy(href, c.match) : !tjs.ok ? 'website chưa gắn mã theo dõi của dự án này' : !c.on ? 'đang tắt chia' : '' });
+      if (links.length >= 60) break;
+    }
+    const seen = new Set(), uniq = links.filter((l) => !seen.has(l.href + '|' + l.text) && seen.add(l.href + '|' + l.text));
+    const plugin = /sp\.zalo\.me\/plugins|class\s*=\s*["'][^"']*zalo-chat-widget/i.test(html);
+    const jsZalo = /onclick\s*=\s*("[^"]*zalo|'[^']*zalo)/i.test(html);
+    const widget = widgetZalo ? { href: widgetZalo, split: zrHit(widgetZalo, c.match) && c.on && tjs.ok, reason: !zrHit(widgetZalo, c.match) ? zrWhy(widgetZalo, c.match) : '' } : null;
+    // Kết luận
+    const issues = [];
+    if (!c.lines.some((l) => l.active)) issues.push({ level: 'bad', text: 'Chưa có số Zalo nào đang bật.' });
+    else if (!c.on) issues.push({ level: 'bad', text: 'Đang TẮT chia Zalo — bật ở tab Số Zalo & cách chia rồi bấm Lưu.' });
+    if (!tjs.found) issues.push({ level: gtm ? 'warn' : 'bad', text: gtm ? 'Không thấy mã theo dõi trong mã trang, nhưng website dùng Google Tag Manager — nếu gắn qua GTM thì dùng Chế độ thử để kiểm tra trên trình duyệt.' : 'Website chưa gắn mã theo dõi t.js → nút Zalo không được chia. Gắn mã ở Kết nối & cài đặt, hoặc dùng link chia dán tay.' });
+    else if (!tjs.ok) issues.push({ level: 'bad', text: 'Website đang gắn mã theo dõi của dự án KHÁC (' + tjs.other + ') — số Zalo sẽ chia theo cài đặt của dự án đó.' });
+    const nSplit = uniq.filter((l) => l.split).length + (widget?.split ? 1 : 0);
+    const notHit = uniq.filter((l) => !l.split && l.reason && !/data-ag-nozr|mã theo dõi|tắt chia/.test(l.reason));
+    if (!uniq.length && !widget) issues.push({ level: 'warn', text: plugin ? 'Không thấy link Zalo, chỉ thấy plugin chat Zalo (nút do Zalo tự vẽ) — loại này không chia được, nên đổi sang nút link.' : 'Không thấy link Zalo nào trong mã trang. Nút có thể được tạo bằng JavaScript sau khi tải trang — dùng Chế độ thử để xem trên trình duyệt.' });
+    if (notHit.length) issues.push({ level: 'warn', text: `${notHit.length} link Zalo sẽ KHÔNG được chia (${notHit[0].reason}). Muốn chia: điền chữ có trong link vào ô "Chỉ đổi link Zalo có chứa", hoặc đổi link thành link chia dán tay.` });
+    if (plugin && uniq.length) issues.push({ level: 'warn', text: 'Có plugin chat Zalo (nút do Zalo tự vẽ) — nút đó không chia được.' });
+    if (jsZalo) issues.push({ level: 'warn', text: 'Có nút mở Zalo bằng JavaScript (onclick) — loại này không tự chia được, nên đổi thành link chia dán tay.' });
+    if (nSplit && !issues.some((x) => x.level === 'bad')) issues.unshift({ level: 'ok', text: `${nSplit} nút / link Zalo sẽ được chia cho sale. Dùng Chế độ thử để bấm thử trên website.` });
+    return { url: cur, status: r.status, tjs, gtm, links: uniq, widget, plugin, jsZalo, on: c.on, match: c.match, issues };
+  }
+
+  return { checkSite, config: config_, save, pick, route, link, lineOf, linesOf, trackerConfig, simulate, report, recent };
 }

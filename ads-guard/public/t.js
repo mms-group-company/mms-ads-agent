@@ -289,7 +289,7 @@
       var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.closest('[data-ag-w]')) return;
       var h = a.getAttribute('href');
       if (/^tel:/i.test(h)) { conversion('call_click', { meta: { tel: h.slice(4), ck: 1 } }); watchCall(); }
-      else if (/zalo\.me|zalo:\/\//i.test(a.getAttribute('data-ag-zh') || h)) conversion('zalo_click');
+      else if (/zalo\.me|zalo:\/\//i.test(a.getAttribute('data-ag-zh') || h)) { if (!ZT) conversion('zalo_click'); } // chế độ thử: không tính
       else if (/m\.me\/|messenger\.com/i.test(h)) conversion('messenger_click');
       // Bấm "Chỉ đường" / mở bản đồ (Google Maps, Apple Maps, Waze) — khách sắp tới cửa hàng
       else if (MAPS.test(h)) conversion('directions_click', { meta: { map: (h.match(/^[a-z]+:\/\/([^/?#]+)/i) || [0, h.split(':')[0]])[1] } });
@@ -299,13 +299,84 @@
   // ---- Chia khách Zalo cho nhiều sale (CFG.zr): nút / link Zalo đi qua /z của Ads Guard → chọn số Zalo của 1 sale ----
   // Mặc định chỉ đổi link Zalo dạng số điện thoại (zalo.me/09…); CFG.zr.m = chỉ đổi link có chứa chữ này. Gắn data-ag-nozr để giữ nguyên 1 link.
   var ZR = CFG.zr;
-  if (ZR) document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.getAttribute('data-ag-nozr') !== null) return;
+  function zrHit(h) { return ZR && ZR.m ? (/zalo/i.test(h) && h.indexOf(ZR.m) >= 0) : /zalo\.me\/(0|\+?84)\d{9}(\D|$)|^zalo:\/\//i.test(h); }
+  function zrHref(test) { return BASE + '/z?sid=' + encodeURIComponent(sid || '') + '&vid=' + encodeURIComponent(vid || '') + (test ? '&t=1&j=1' : '&s=web') + '&p=' + encodeURIComponent(location.pathname); }
+  // 🧪 Chế độ thử: thêm #ag-zalo-test vào địa chỉ trang → đánh dấu từng nút Zalo (có chia / không, vì sao). Bấm thử chỉ hiện sale nhận,
+  // không mở Zalo, không tính vào báo cáo, bỏ qua "khách cũ → sale cũ". Giữ trong tab này đến khi bấm Tắt (hoặc #ag-zalo-test-off).
+  var ZT = false;
+  try {
+    if (/ag-zalo-test-off/.test(location.hash)) sessionStorage.removeItem('_ag_zt'); else if (/ag-zalo-test/.test(location.hash)) sessionStorage.setItem('_ag_zt', '1');
+    ZT = sessionStorage.getItem('_ag_zt') === '1';
+  } catch (x) { ZT = /ag-zalo-test(?!-off)/.test(location.hash); }
+  if (ZR || ZT) document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]'); if (!a || (a.closest('[data-ag-zt]'))) return;
     var h = a.getAttribute('data-ag-zh') || a.getAttribute('href') || '';
-    if (ZR.m ? (!/zalo/i.test(h) || h.indexOf(ZR.m) < 0) : !/zalo\.me\/(0|\+?84)\d{9}(\D|$)|^zalo:\/\//i.test(h)) return;
+    if (!/zalo/i.test(h)) return;
+    if (ZT) { e.preventDefault(); ztClick(a, h); return; }
+    if (a.getAttribute('data-ag-nozr') !== null || !zrHit(h)) return;
     a.setAttribute('data-ag-zh', h);
-    a.href = BASE + '/z?sid=' + encodeURIComponent(sid || '') + '&vid=' + encodeURIComponent(vid || '') + '&s=web&p=' + encodeURIComponent(location.pathname);
+    a.href = zrHref(0);
   }, true);
+  function ztWhy(a, h) {
+    if (!ZR) return 'đang tắt chia (vừa bật thì chờ 5 phút rồi tải lại trang)';
+    if (a.getAttribute('data-ag-nozr') !== null) return 'có data-ag-nozr (cố ý giữ nguyên)';
+    if (zrHit(h)) return '';
+    if (ZR.m) return 'link không chứa "' + ZR.m + '"';
+    return /oa\.zalo\.me|zalo\.me\/\d{12,}/i.test(h) ? 'link Zalo OA' : /zalo\.me\/g\//i.test(h) ? 'link nhóm Zalo' : 'không phải link zalo.me/<số điện thoại>';
+  }
+  var ztBox = null, ztRes = null, ztSum = null, ztN = 0;
+  function el(tag, css, text) { var x = document.createElement(tag); if (css) x.style.cssText = css; if (text != null) x.textContent = text; x.setAttribute('data-ag-w', '1'); x.setAttribute('data-ag-zt', '1'); return x; }
+  function ztScan() {
+    if (!document.body) return;
+    if (!ztBox) {
+      ztBox = el('div', 'position:fixed;left:12px;bottom:12px;z-index:2147483646;max-width:min(380px,calc(100vw - 24px));background:#fff;color:#1b1f24;border:2px solid #0068ff;border-radius:12px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.25);font:13px/1.45 system-ui,Arial,sans-serif');
+      ztBox.appendChild(el('div', 'font-weight:700;margin-bottom:4px', '🧪 Ads Guard — thử chia Zalo'));
+      ztSum = el('div'); ztBox.appendChild(ztSum);
+      ztRes = el('div', 'margin-top:6px;padding:6px 8px;background:#eaf1fe;border-radius:8px', 'Bấm 1 nút Zalo trên trang để xem lượt này chia cho sale nào (không mở Zalo, không tính vào báo cáo).'); ztBox.appendChild(ztRes);
+      var row = el('div', 'margin-top:8px;display:flex;gap:6px;flex-wrap:wrap'), bs = 'padding:4px 10px;border:1px solid #ccd;border-radius:6px;background:#fff;color:#1b1f24;cursor:pointer;font:inherit';
+      var re = el('button', bs, 'Quét lại'); re.type = 'button'; re.onclick = ztScan;
+      var off = el('button', bs, 'Tắt chế độ thử'); off.type = 'button';
+      off.onclick = function () { try { sessionStorage.removeItem('_ag_zt'); } catch (x) { } location.hash = ''; location.reload(); };
+      row.appendChild(re); row.appendChild(off); ztBox.appendChild(row);
+      document.body.appendChild(ztBox);
+    }
+    var all = document.querySelectorAll('a[href]'), yes = 0, no = 0;
+    for (var i = 0; i < all.length; i++) {
+      var a = all[i]; if (a.closest('[data-ag-zt]')) continue;
+      var h = a.getAttribute('data-ag-zh') || a.getAttribute('href') || '';
+      if (!/zalo/i.test(h)) continue;
+      var why = ztWhy(a, h);
+      if (why) no++; else yes++;
+      if (a.getAttribute('data-ag-ztm')) continue;
+      a.setAttribute('data-ag-ztm', '1');
+      a.style.outline = '3px dashed ' + (why ? '#d97706' : '#16a34a'); a.style.outlineOffset = '2px';
+      var tag = el('span', 'display:inline-block;margin:2px 4px;padding:1px 6px;border-radius:999px;font:600 11px/1.5 system-ui,Arial,sans-serif;vertical-align:middle;color:#fff;background:' + (why ? '#d97706' : '#16a34a'), why ? '⚠️ Không chia: ' + why : '✅ Chia cho sale');
+      if (a.closest('[data-ag-w]')) { tag.style.position = 'absolute'; tag.style.right = '100%'; tag.style.whiteSpace = 'nowrap'; a.style.position = 'relative'; a.appendChild(tag); }
+      else if (a.parentNode) a.parentNode.insertBefore(tag, a.nextSibling);
+    }
+    ztSum.textContent = (yes + no) ? '✅ ' + yes + ' nút sẽ chia · ⚠️ ' + no + ' nút không chia' : 'Không thấy nút / link Zalo nào trên trang này.';
+  }
+  function ztClick(a, h) {
+    if (!ztBox) ztScan();
+    var why = ztWhy(a, h);
+    ztRes.textContent = '';
+    if (why) { ztRes.appendChild(el('div', '', '⚠️ Nút này KHÔNG chia (' + why + '). Khách sẽ mở thẳng: ' + h.slice(0, 80))); return; }
+    ztRes.textContent = 'Đang chọn sale…';
+    fetch(zrHref(1), { mode: 'cors' }).then(function (r) { return r.json(); }).then(function (j) {
+      ztRes.textContent = '';
+      if (!j.line) { ztRes.appendChild(el('div', '', '⚠️ ' + (j.error || 'Không chọn được sale'))); return; }
+      ztN++;
+      var d = el('div'); d.appendChild(el('span', '', 'Lượt thử ' + ztN + ' → ')); d.appendChild(el('b', '', j.line)); d.appendChild(el('span', 'color:#5f6b7a', ' (' + j.why + ')'));
+      ztRes.appendChild(d);
+      var go = el('a', 'color:#0068ff', 'Mở Zalo của ' + j.line + ' ↗'); go.href = j.url; go.target = '_blank'; go.rel = 'noopener';
+      var d2 = el('div'); d2.appendChild(go); ztRes.appendChild(d2);
+      if (!j.on) ztRes.appendChild(el('div', 'color:#b45309', 'Đang tắt chia: khách luôn vào số đầu tiên.'));
+    }).catch(function () { ztRes.textContent = '⚠️ Không kết nối được Ads Guard.'; });
+  }
+  if (ZT) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ztScan); else ztScan();
+    setTimeout(ztScan, 1500); setTimeout(ztScan, 4000);
+  }
 
   // ---- Bỏ dở form: chỉ ghi TÊN ô khách dừng lại và số ô đã điền, không lấy nội dung ----
   var forms = {};
@@ -392,7 +463,7 @@
       a.addEventListener('click', function () {
         fev.push({ n: 'widget', f: name });
         if (name === 'widget_call') { conversion(name, { meta: { open: open, ck: 1 } }); watchCall(); }
-        else if (name === 'widget_zalo') conversion(name, { meta: { open: open } });
+        else if (name === 'widget_zalo') { if (!ZT) conversion(name, { meta: { open: open } }); }
         else send('hb');
       });
       return a;

@@ -86,6 +86,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/hook-signing') return 'settings';
   if (p === '/api/telegram/token' || p === '/api/google/disconnect' || p === '/api/account') return 'system';
   if (p === '/api/telegram/disconnect' && !wsId) return 'system';
+  if (p === '/api/zrot/check' || p === '/api/zrot/simulate') return 'convert.view'; // chỉ kiểm tra / mô phỏng, không đổi gì
   if (p === '/api/zrot' || p.startsWith('/api/zrot/')) return GET ? 'convert.view' : 'convert.edit';
   if (p.startsWith('/api/zalo')) return 'settings';
   if (p.startsWith('/api/settings') || p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p.startsWith('/api/telegram/') || p === '/api/script-key/rotate') return 'settings';

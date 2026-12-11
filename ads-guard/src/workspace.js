@@ -84,7 +84,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const adsplus = makeAdsPlus({ db, settings, rsa, send: tgSend, dashUrl: telegram.dashUrl });
     const today = makeToday({ db, budget, adHealth, adsplus, setup: { calc: () => setup.calc(), learning: () => setup.learning(), lastLanding: () => setup.lastLanding() }, useLeads: () => settings.get('leads.use') === '1' }); // setup tạo ở dưới, gọi lúc chạy;
     const convList = makeConvList({ db, settings, telegram, dashUrl: telegram.dashUrl });
-    const zaloRot = makeZaloRot({ db, settings });
+    const zaloRot = makeZaloRot({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     const convCheck = makeConvCheck({ db, settings, leads, telegram, dashUrl: telegram.dashUrl, zaloRot });
     // Việc cần làm: liên hệ gọi / Zalo chưa xử lý + cảnh báo mất đo lường (convcheck.js)
     today.addSource((now) => {
