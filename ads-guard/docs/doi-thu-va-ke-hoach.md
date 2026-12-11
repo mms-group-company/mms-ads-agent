@@ -1,6 +1,6 @@
 # MMS Ads Guard: so sánh đối thủ và kế hoạch sản phẩm
 
-*Cập nhật 12/2026. Giá đối thủ lấy từ trang của nhà cung cấp và các trang so sánh. Các nguồn này hay lệch nhau, nên mỗi mức giá chỉ để tham khảo; trước khi chốt giá bán cần mở trang giá của từng hãng kiểm lại. Chỗ nào ghi "chưa xác minh" là chưa tìm được nguồn chắc chắn.*
+*Cập nhật 12/2026, đã sửa theo quyết định của anh: chức năng trước, gói và giá sau; có xin quyền Google Ads API mức Standard. Giá đối thủ lấy từ trang của nhà cung cấp và các trang so sánh. Các nguồn này hay lệch nhau, nên mỗi mức giá chỉ để tham khảo; trước khi chốt giá bán cần mở trang giá của từng hãng kiểm lại. Chỗ nào ghi "chưa xác minh" là chưa tìm được nguồn chắc chắn.*
 
 ## 1. Tóm tắt
 
@@ -17,11 +17,7 @@
   - **Chưa có bằng chứng hiệu quả công khai:** chưa có con số kiểu "đã tiết kiệm X đồng".
   - **Định vị chưa rõ:** quá nhiều tính năng, người mới không biết sản phẩm này là gì.
   - **Không có gói rẻ hay miễn phí** để cạnh tranh với plugin 100–200 nghìn.
-- **Đề xuất:** không đánh giá rẻ với plugin. Định vị là **"Trợ lý Google Ads cho doanh nghiệp Việt: chặn click ảo + đếm đúng khách thật"**. Ưu tiên lần lượt:
-  1. kết nối một lần bấm (bản dịch vụ do MMS chạy sẵn);
-  2. con số "tiền đã giữ lại" ngay trên Tổng quan;
-  3. gói miễn phí giới hạn để khách tự tìm đến;
-  4. gói agency tính theo số khách.
+- **Đề xuất (đã chốt với anh):** làm chức năng vượt đối thủ trước (mục 7), gói và giá để sau (mục 9). Song song xin quyền Google Ads API mức Standard (mục 8), để khách tự đăng ký cũng chỉ cần "Đăng nhập Google" là dùng được đủ chức năng.
 
 ## 2. Bản đồ đối thủ
 
@@ -151,64 +147,119 @@ Nhận xét:
 > **MMS Ads Guard: trợ lý Google Ads cho doanh nghiệp Việt.**
 > Chặn click ảo, đếm đúng khách thật (form, gọi, Zalo, đơn chốt) và mỗi sáng báo việc cần làm. Bằng tiếng Việt.
 
-- **Với chủ doanh nghiệp:** "Biết mỗi đồng quảng cáo ra bao nhiêu khách thật". So với plugin: plugin chỉ chặn, MMS cho thấy luôn chặn xong được gì.
-- **Với agency:** "Công cụ để giữ khách". Báo cáo gắn logo, cổng khách, chứng minh được hiệu quả, nhắc công nợ.
-- **Không cạnh tranh** với ClickCease ở thị trường quốc tế. Không chiến giá với plugin.
+Quyết định 12/2026: **làm chức năng vượt đối thủ trước, rồi mới tính đến gói và giá** (mục 9). **Có xin quyền Google Ads API mức Standard** (mục 8).
 
-## 7. Kế hoạch
+## 7. Kế hoạch chức năng
 
-### Giai đoạn A (0–3 tháng): dễ bắt đầu dùng, có bằng chứng
+Mục tiêu: ở mỗi việc khách cần, MMS phải **bằng hoặc hơn đối thủ mạnh nhất về việc đó**:
+- chống click ảo: hơn ClickCease;
+- tối ưu và việc cần làm: hơn Opteo;
+- đo khách thật: hiện chưa có ai làm.
 
-| # | Việc | Vì sao | Xong khi |
+Mỗi mục dưới đây đã đối chiếu với code hiện tại. Những gì app đã có thì không đưa vào lại: chặn IP datacenter/VPN, chấm lead rác (điền form quá nhanh, trùng SĐT), enhanced conversions cho lead, thử A/B trang đích, bản đồ click, danh sách khách rác để loại trừ.
+
+### Giai đoạn F0: nền móng (làm ngay, song song với việc xin quyền Standard)
+
+| # | Chức năng | Vượt ai, vì sao | Xong khi |
 |---|---|---|---|
-| A1 | **Khách tự đăng ký cũng "Đăng nhập Google" một bấm**, dùng Google Ads API qua OAuth app đã xác minh và developer token Standard của MMS. Hiện khách tự đăng ký chỉ có Script. Bản tự host vẫn giữ cho agency cần. | Rào cản lớn nhất so với mọi đối thủ | Khách mới từ lúc đăng ký đến khi thấy số liệu Ads ≤ 5 phút, không phải đọc hướng dẫn OAuth |
-| A2 | **Thẻ "Tiền đã giữ lại tháng này"** ở đầu Tổng quan và trong báo cáo gửi khách: click ảo đã chặn × giá click, cộng chuyển đổi rác đã thu hồi | Chủ doanh nghiệp mua vì con số này; ClickCease bán bằng con số này | Thẻ có trên Tổng quan, báo cáo tuần/tháng và cổng khách |
-| A3 | **Gói Miễn phí:** 1 website, báo cáo click ảo và lead, chặn tay ≤ 20 IP, không có tự động | Kéo khách đang tìm "chặn click ảo miễn phí"; khách tự thấy giá trị rồi nâng gói | Có trên trang đăng ký; theo dõi tỉ lệ nâng lên gói trả phí |
-| A4 | **3 nghiên cứu điển hình** (nha khoa, bất động sản, dịch vụ địa phương) lấy từ khách thật, được đồng ý | Chưa có bằng chứng công khai | Trang công khai + tệp PDF cho sale |
-| A5 | **Đổi tên hiển thị hoặc thêm thương hiệu riêng**, ví dụ "MMS Ads Guard" ở mọi nơi, kiểm tra nhãn hiệu | Trùng tên Soft Việt Ads Guard | Quyết định tên; tìm "MMS Ads Guard" trên Google ra đúng trang mình |
+| F0.1 | **Rà RMF** (mục 8): đối chiếu từng chức năng bắt buộc của Google với trang Dựng chiến dịch và Quản lý chiến dịch, rồi làm nốt phần thiếu | Điều kiện để được duyệt Standard | Bảng RMF trong `docs/` có đủ cột: mục, trang trong app, trạng thái |
+| F0.2 | **Khách tự đăng ký cũng dùng Google Ads API**, dùng đăng nhập Google và token chung của MMS, chỉ thấy tài khoản của mình. Script vẫn giữ làm phương án dự phòng. | Ngang ClickCease/Opteo ("Đăng nhập Google" là xong). Đồng thời mở cho khách tự đăng ký các chức năng chỉ có ở chế độ API: đẩy chuyển đổi offline, thu hồi chuyển đổi rác, Ads nâng cao | Bật khi có Standard. Từ lúc đăng ký đến khi thấy số liệu ≤ 5 phút |
+| F0.3 | **Thẻ "Tiền đã giữ lại"**, đặt ở Tổng quan, báo cáo tuần/tháng và cổng khách. Số này gồm: click ảo đã chặn × giá click trung bình, chuyển đổi rác đã thu hồi, và tiền đã đòi lại từ Google (nếu có) | ClickCease bán bằng con số này. MMS tính được sát hơn vì biết click nào thật sự ra khách | Thẻ có ở 3 nơi; mỗi số giải thích được cách tính |
 
-### Giai đoạn B (3–6 tháng): gói và kênh bán
+### Giai đoạn F1: chống click ảo mạnh hơn ClickCease
 
-| # | Việc | Vì sao | Xong khi |
+| # | Chức năng | Vượt ai, vì sao | Xong khi |
 |---|---|---|---|
-| B1 | **Bảng giá mới.** Miễn phí · Cơ bản 290–390 nghìn (chặn tự động + đo khách) · Chuyên nghiệp 990 nghìn (giữ) · Agency **tính theo số khách** (ví dụ 5 khách 1,99 triệu, mỗi khách thêm 290 nghìn) · trả năm giảm 2 tháng | Gói Cơ bản đang kẹp giữa plugin và quốc tế; agency giá cố định không vừa ai | Bảng giá trên `/saas`, đã thử với 5 khách |
-| B2 | **Chương trình đối tác agency (white-label):** agency dùng tên và logo của mình, MMS bán sỉ | Biến "agency tặng công cụ miễn phí" từ đối thủ thành kênh bán | 5 agency đầu tiên |
-| B3 | **Tự đẩy đối tượng loại trừ sang Meta qua API** (thay việc người dùng tự gắn `AgFraud`) | ClickCease làm tự động, mình đang làm bằng tay | Bật 1 nút trên trang Chống click ảo |
-| B4 | **Đo chat Zalo từ quảng cáo Google (Message Ads x Zalo)** thành chuyển đổi, đẩy về Google Ads | Kênh mới, chỉ có ở VN | Lead Zalo từ Message Ads hiện ở Khách liên hệ với nguồn đúng |
-| B5 | **Trang so sánh công khai** "MMS Ads Guard so với plugin chặn click ảo / ClickCease": chỉ nói điều kiểm chứng được | Khách tìm "ClickCease tiếng Việt", "so sánh phần mềm chặn click ảo" | Trang lên Google |
+| F1.1 | **Tự đẩy danh sách thiết bị/khách nghi ảo sang Meta và TikTok qua API** (đối tượng tuỳ chỉnh), thay cho việc người dùng tự tạo đối tượng từ sự kiện `AgFraud` | ClickCease làm tự động với Meta; MMS hiện phải làm tay. Làm xong thì MMS có cả TikTok | Nút "Tự loại trừ trên Meta / TikTok" ở trang Chống click ảo, đồng bộ mỗi giờ |
+| F1.2 | **Ngắt khẩn cấp:** click ảo hoặc chi tiêu tăng đột biến trong 1–2 giờ (đối thủ phá) thì tự tạm dừng chiến dịch, báo Telegram, tự bật lại khi hết | Một số công cụ quốc tế có ("pause hijacked campaigns"); plugin VN thì không. Hiện app chỉ cảnh báo chi tiêu gấp đôi trong ngày | Quy tắc mặc định (bật/tắt được), có test giả lập đợt tấn công |
+| F1.3 | **Xem lại phiên đáng ngờ** dạng dòng thời gian: vào trang nào, cuộn, chạm, gõ, rời đi, kèm lý do bị chấm điểm. Không quay video màn hình. Đính kèm được vào hồ sơ đòi hoàn tiền | ClickCease chỉ có ở gói giữa. Dữ liệu `page_events` / `click_points` đã có, chỉ cần ghép theo từng phiên | Bấm 1 IP/phiên ở trang Chống click ảo là thấy dòng thời gian |
+| F1.4 | **Phát hiện đối thủ click lặp:** cùng thiết bị hay dấu vân tay quay lại qua nhiều IP hoặc nhiều ngày, giờ giấc đều đặn, chỉ click từ khoá đắt. Gom thành "nhóm nghi cùng 1 người" | Plugin chỉ thấy IP rời rạc | Bảng "Nhóm nghi cùng người" kèm số tiền và cách chặn |
+| F1.5 | **Theo dõi tiền Google hoàn lại** (click không hợp lệ được hoàn trên hoá đơn), đối chiếu với hồ sơ đã gửi | Hiện chưa ai cho thấy "đòi được bao nhiêu". Cần kiểm tra API có trả số này không; nếu không có thì người dùng nhập tay | Số hoàn lại hiện trong thẻ F0.3 |
 
-### Giai đoạn C (6–12 tháng): đào sâu chỗ mạnh
+### Giai đoạn F2: đo khách thật, phần chưa ai làm
 
-| # | Việc | Vì sao |
+| # | Chức năng | Vượt ai, vì sao | Xong khi |
+|---|---|---|---|
+| F2.1 | **Đo chat Zalo từ quảng cáo Google (Message Ads x Zalo)**: khớp lượt bấm quảng cáo với tin Zalo OA đầu tiên, rồi thành lead có nguồn là từ khoá hoặc chiến dịch, và đẩy về Google Ads | Tính năng chỉ có ở VN, Google đang đẩy mạnh; không công cụ nào đo được | Lead Zalo từ Message Ads hiện ở Khách liên hệ với nguồn đúng |
+| F2.2 | **Giá trị chuyển đổi theo chất lượng khách:** lead tốt hoặc đơn chốt mang giá trị thật (doanh thu, biên lãi ở trang Kinh doanh), lead rác giá trị 0. Tự điều chỉnh chuyển đổi đã gửi khi trạng thái lead đổi | Giúp Google tối ưu theo khách ra tiền, không theo số form. Đối thủ chống click ảo không làm; công cụ tối ưu cũng không có dữ liệu sale VN | Bật ở Đo lường chuyển đổi; báo cáo giá trị trước/sau |
+| F2.3 | **Kiểm tra đo lường hằng ngày:** mã theo dõi, thẻ Google, chuyển đổi gửi lỗi, tỉ lệ khớp enhanced conversions, consent. Hỏng gì thì vào Việc cần làm kèm cách sửa | Đo sai thì mọi tối ưu đều sai. Opteo chỉ kiểm phía Google Ads, không kiểm được website | Mỗi lỗi có 1 việc và 1 nút sửa (hoặc hướng dẫn) |
+| F2.4 | **Đo cuộc gọi, thêm nhà cung cấp và ghi chất lượng cuộc gọi** (thời lượng, gọi lại, cuộc gọi nhỡ chưa gọi lại) | Google chưa chắc hỗ trợ số chuyển tiếp ở VN (cần xác minh). Đây là điểm khác biệt lớn | Có thêm ≥ 2 tổng đài phổ biến, kèm hướng dẫn |
+
+### Giai đoạn F3: tối ưu hơn Opteo, sẵn sàng cho AI Max
+
+| # | Chức năng | Vượt ai, vì sao | Xong khi |
+|---|---|---|---|
+| F3.1 | **Mọi việc trong Việc cần làm sửa được bằng 1 nút** (xem trước → áp dụng → hoàn tác): thêm từ khoá phủ định, chuyển ngân sách, hạ hay tạm dừng từ khoá đắt mà không ra khách, sửa link lỗi, bật lại quảng cáo bị từ chối sau khi sửa | Thế mạnh của Opteo. MMS hơn ở chỗ quyết định dựa trên khách thật, không chỉ chuyển đổi của Google | ≥ 80% loại việc có nút áp dụng, mỗi thay đổi ghi lịch sử và hoàn tác được |
+| F3.2 | **Soi Performance Max và AI Max:** chi tiêu theo kênh (Search, YouTube, Display…), cụm từ tìm kiếm, nhóm tài sản và tài sản yếu, từ khoá thương hiệu bị ăn, gợi ý phủ định hoặc loại trừ thương hiệu | AI Max/PMax đang thay chiến dịch Tìm kiếm; người chạy quảng cáo mất quyền nhìn. Optmyzr có một phần, plugin VN không có | Tab PMax/AI Max ở Quản lý chiến dịch, có việc cần làm đi kèm |
+| F3.3 | **Thử nghiệm quảng cáo** (RSA và tiêu đề): so tỉ lệ ra khách thật giữa các mẫu, báo mẫu thắng khi đủ chắc chắn. Nối với chức năng AI viết RSA đã có | Thế mạnh của Adalysis | Báo cáo thử nghiệm theo nhóm quảng cáo, mỗi kết quả có nút áp dụng |
+| F3.4 | **Kiểm tra chuyên sâu tài khoản mới** (audit) theo checklist chuyên gia, kèm điểm và việc cần làm, xuất PDF gửi khách tiềm năng | Agency dùng để chào khách. Audit đã có; mở rộng theo checklist RMF và PMax | PDF gắn logo agency |
+
+### Thứ tự và cách kiểm tra
+
+- **F0 làm trước.** F0.2 phải chờ Google duyệt Standard; trong lúc chờ thì làm F0.1, F0.3 và F1.
+- **Thứ tự tiếp theo: F1 → F2 → F3.** Lý do: chống click ảo là lý do khách tìm đến, đo khách thật là lý do khách ở lại, tối ưu là lý do khách nâng gói.
+- **Mỗi chức năng phải có:**
+  - test giả lập Google (như hiện nay);
+  - việc tương ứng trong Việc cần làm;
+  - test giao diện theo quy tắc của kế hoạch UX (1 nút chính, nhãn ô nhập, cỡ điện thoại).
+- **Sau mỗi giai đoạn,** đối chiếu lại bảng so sánh ở mục 3 và đổi ✗/~ thành ✓ khi đã làm thật.
+
+## 8. Xin quyền Google Ads API mức Standard
+
+**Đã quyết: có xin.** Những điều đã biết:
+- **Phải có Basic trước,** Standard là nâng cấp từ Basic.
+- **Cần nộp:** mô tả thiết kế công cụ, đơn xin Standard, và trả lời các câu hỏi thêm của Google.
+- **Mức Standard phải tuân thủ RMF** (Required Minimum Functionality). Công cụ "toàn phần" (khách dùng để quản lý hẳn tài khoản Google Ads) phải đủ chức năng ở cả 3 nhóm: Tạo, Quản lý, Báo cáo. Ví dụ các mục bắt buộc trong danh sách của Google:
+  - tạo chiến dịch, đặt ngân sách;
+  - tạo nhóm quảng cáo, thêm từ khoá và kiểu khớp;
+  - từ khoá phủ định cấp chiến dịch;
+  - chiến lược giá thầu Tối đa hoá chuyển đổi.
+- **Công cụ chỉ báo cáo** thì nghĩa vụ hẹp hơn.
+- **Google có thể kiểm tra sau khi duyệt,** sai thì bị phạt phí.
+- **Thời gian duyệt** theo các blog khoảng 10 ngày làm việc trở lên, có thể lâu hơn khi xét RMF.
+- **Chưa xác minh:** vài blog năm 2026 nói developer token đã chuyển sang gắn với Google Cloud project và phải xác minh thương hiệu từ 9/2026. Chưa có trang chính thức của Google xác nhận.
+
+**Việc cần làm:**
+
+| # | Việc | Ai |
 |---|---|---|
-| C1 | **Xem lại phiên đáng ngờ** (chuột, cuộn, chạm dạng dòng thời gian, không quay màn hình) để gửi khiếu nại Google | ClickCease có ở gói giữa; giúp hồ sơ đòi hoàn tiền thuyết phục hơn |
-| C2 | **Lọc form rác trước khi thành lead** (điểm click ảo + kiểm tra SĐT VN + chống gửi lặp) | Lead rác là nỗi đau lớn của sale VN |
-| C3 | **Chỉ số chuẩn ngành VN** (CPA, tỉ lệ click ảo theo ngành, theo tỉnh) từ dữ liệu ẩn danh của khách đồng ý | Không đối thủ nào có số liệu VN; vừa là tính năng vừa là nội dung tiếp thị |
-| C4 | **Microsoft Ads:** chỉ làm khi có ≥ 10 khách trả phí yêu cầu | Ở VN ít người dùng; không làm theo đối thủ quốc tế |
+| S1 | Mở trang chính thức của Google: [Access levels and RMF](https://developers.google.com/google-ads/api/docs/productionize/access-levels) và [Google Ads API policies](https://support.google.com/adspolicy/answer/6169371). Chép danh sách RMF hiện hành vào `docs/`. (Máy chạy Claude không mở được 2 trang này.) | Anh hoặc người được giao |
+| S2 | Xác nhận MMS đã có Basic chưa, token gắn với tài khoản quản lý (MCC) nào, có phải xác minh thương hiệu không | Anh |
+| S3 | Chọn loại công cụ: **toàn phần** (vì có dựng chiến dịch, quy tắc tự động, chặn IP) hay chỉ khai một phần. Đề xuất: toàn phần, vì app đã có trang Dựng chiến dịch và Quản lý chiến dịch | Anh quyết, Claude soạn |
+| S4 | Rà RMF (F0.1) và làm nốt phần thiếu | Claude |
+| S5 | Soạn mô tả thiết kế: luồng đăng nhập, dữ liệu đọc/ghi, ảnh chụp từng màn hình RMF, cách xử lý dữ liệu cá nhân. Trang công khai cho Google xác minh thương hiệu đã có | Claude soạn, anh nộp |
+| S6 | Nộp đơn, trả lời câu hỏi của Google, sửa nếu bị từ chối | Anh |
 
-### Không làm (để giữ sản phẩm gọn)
+## 9. Gói và giá (làm sau khi xong F0–F1)
 
-- Không chiến giá với plugin 100.000 ₫.
-- Không thêm kênh quảng cáo mới (LinkedIn…) khi chưa có khách yêu cầu.
-- Không thêm trang mới cho người mới. Mọi tính năng mới đi theo quy tắc kế hoạch UX: một nút chính, đi vào Việc cần làm.
+Phần này **để sau** theo quyết định ở mục 6. Ghi lại để không quên:
+- **Gói Cơ bản 490.000 ₫** đắt gấp 2,5–5 lần plugin VN. Khi chức năng đã vượt rõ (F1, F2), bán bằng giá trị chứ không hạ giá.
+- **Các hướng cần cân nhắc:**
+  - gói Miễn phí có giới hạn để khách tự tìm đến;
+  - gói Agency tính theo số khách thay cho giá cố định;
+  - trả năm giảm 2 tháng;
+  - bán white-label cho agency.
+- **Trước khi chốt giá:** kiểm lại giá đối thủ trên trang của chính họ, vì các nguồn hiện lệch nhau.
+- **Việc không thuộc chức năng nhưng vẫn cần làm:**
+  - 3 câu chuyện khách hàng thật (cần số liệu từ F0.3);
+  - quyết định tên thương hiệu, vì trùng "Ads Guard" với Soft Việt.
 
-## 8. Chỉ số theo dõi
+## 10. Chỉ số theo dõi chức năng
 
-| Chỉ số | Đo ở đâu | Mục tiêu 6 tháng (đặt lại sau khi có số liệu gốc) |
+| Chỉ số | Đo ở đâu | Mục tiêu |
 |---|---|---|
-| Thời gian từ đăng ký đến khi thấy số liệu Ads | Sự kiện nội bộ (giai đoạn 5 kế hoạch UX) | ≤ 5 phút (trung vị) |
-| Tỉ lệ dùng thử → trả phí | `/saas` | Đo số gốc tháng đầu, rồi đặt mục tiêu |
-| Tỉ lệ miễn phí → trả phí | `/saas` | Đo số gốc tháng đầu, rồi đặt mục tiêu |
-| Khách huỷ mỗi tháng | `/saas`, Phí dịch vụ | Đo số gốc tháng đầu, rồi đặt mục tiêu |
-| Số agency đối tác | Thủ công | 5 (B2) |
-| "Tiền đã giữ lại" trung bình mỗi khách | Thẻ A2 | Dùng làm con số tiếp thị |
+| Thời gian từ đăng ký đến khi thấy số liệu Ads | Sự kiện nội bộ | ≤ 5 phút (sau F0.2) |
+| Tỉ lệ khách bật chặn tự động | Cài đặt từng khách | Đo số gốc, rồi đặt mục tiêu |
+| Tỉ lệ việc cần làm có nút áp dụng | Danh sách loại việc | ≥ 80% (F3.1) |
+| Tỉ lệ lead có nguồn đúng (từ khoá hoặc chiến dịch) | Khách liên hệ | Đo số gốc; tăng sau F2.1 |
+| "Tiền đã giữ lại" trung bình mỗi khách | Thẻ F0.3 | Dùng làm con số tiếp thị |
+| Số ô ✗/~ của MMS trong bảng so sánh mục 3 | Tài liệu này | Giảm sau mỗi giai đoạn |
 
-## 9. Việc cần anh quyết
+## 11. Việc cần anh quyết hoặc làm
 
-1. Có làm bản dịch vụ do MMS chạy sẵn (A1) không? Việc này cần MMS tự xin developer token Standard và xác minh OAuth app với Google. Đây là việc giấy tờ, mất vài tuần, nên bắt đầu sớm.
-2. Có mở gói Miễn phí (A3) không, và giới hạn bao nhiêu?
-3. Có giữ tên "Ads Guard" (A5) không?
-4. Có bán white-label cho agency (B2) không?
+1. **S1–S2:** mở 2 trang chính sách của Google và cho em biết tình trạng Basic / MCC / xác minh thương hiệu.
+2. **S3:** đăng ký là công cụ toàn phần (đề xuất)?
+3. **Thứ tự F1 → F2 → F3** có hợp không, hay có chức năng nào anh muốn làm trước?
 
 ## Nguồn
 
@@ -220,6 +271,7 @@ Nhận xét:
 - So sánh công cụ quốc tế: [aboutmartech.com: ClickCease vs CHEQ vs Lunio](https://aboutmartech.com/blog/clickcease-vs-cheq-vs-lunio/), [conversiongems.com: ClickCease](https://www.conversiongems.com/tools/clickcease), [clickpatrol.com: Lunio](https://clickpatrol.com/lunio-review-2026-pricing-features-and-the-7-best-alternatives/), [botblocker.pro](https://botblocker.pro/compare/best-click-fraud-software), [adsafee.com](https://adsafee.com/blog/en/best-click-fraud-protection-software-2026/), [guideflow.com](https://www.guideflow.com/blog/best-click-fraud-software)
 - ClickCease, cách hoạt động: [clickcease.com/howitworks.html](https://www.clickcease.com/howitworks.html), [Capterra: CHEQ Essentials](https://www.capterra.com/p/156209/CHEQ-Essentials/)
 - Optmyzr, Opteo, Adalysis: [G2: Adalysis vs Optmyzr](https://www.g2.com/compare/adalysis-vs-optmyzr), [Capterra: Opteo vs Optmyzr](https://www.capterra.com/compare/153001-156308/Opteo-vs-Optmyzr), [rework.com: Optmyzr alternatives](https://resources.rework.com/tools/advertising/best-optmyzr-alternatives)
+- RMF và quyền Standard: [Google Ads API policies](https://support.google.com/adspolicy/answer/6169371?hl=en-AU), [RMF (bản lưu)](https://developers.google.cn/google-ads/api/docs/rmf?hl=sv-FI), [soku.ai: Basic vs Standard](https://soku.ai/blog/google-ads-api-basic-vs-standard-access), [roition.com: thời gian duyệt](https://roition.com/en/blog/google-ads-api-access-how-long), [gomarble.ai](https://www.gomarble.ai/ai-tools/mcp/google-ads-api/)
 - Message Ads x Zalo: [brandsvietnam.com](https://www.brandsvietnam.com/congdong/topic/google-ads-x-zalo-oa-xu-huong-hoi-thoai-va-chia-khoa-chuyen-doi-moi-cho-marketer); PangoCDP: [brandsvietnam.com](https://www.brandsvietnam.com/congdong/topic/pangocdp-ra-mat-google-analytics-cho-kenh-zalo)
 - Đo cuộc gọi của Google: [support.google.com/google-ads/answer/6100664](https://support.google.com/google-ads/answer/6100664?hl=en)
 - AI Max / Performance Max 2026: [Google: PMax updates 2026](https://business.google.com/us/accelerate/resources/articles/new-performance-max-steering-and-reporting-updates-coming-in-2026), [seroundtable.com](https://www.seroundtable.com/google-ads-ai-max-more-40087.html)
