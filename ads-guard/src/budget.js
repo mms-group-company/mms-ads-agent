@@ -108,7 +108,7 @@ export function makeBudget({ db, settings, send = null, dashUrl = () => '' }) {
       const results = basis === 'leads' ? (l?.n || 0) : c.conv;
       const scale = 30 / Math.max(1, Math.min(30, c.days)); // quy về 30 ngày nếu chiến dịch mới chạy
       return { id: c.campaign_id, name: c.name, channel: c.channel, cost: c.cost * scale, results: results * scale, capped: c.capped, budget: active.get(c.campaign_id) || 0,
-        is: is.get(c.campaign_id) || null, won: l?.won || 0, rev: l?.rev || 0 };
+        is: is.get(c.campaign_id) || null, won: (l?.won || 0) * scale, rev: (l?.rev || 0) * scale }; // cùng quy về 30 ngày như kết quả
     });
     return { basis, list, totalLeads };
   }

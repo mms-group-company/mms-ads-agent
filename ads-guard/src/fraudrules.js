@@ -26,6 +26,7 @@ const PARAM_RANGE = { sec: [1, 3600], n: [2, 100], from: [0, 23], to: [1, 24] };
 // Gộp cài đặt người dùng (settings 'fraudRules') với mặc định → { k: { on, pts, ...p } }
 export function parseFraudRules(raw) {
   let u = {}; try { u = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw || {}; } catch { u = {}; }
+  if (!u || typeof u !== 'object' || Array.isArray(u)) u = {}; // 'null', '[]', '5' → mặc định (trước đây 'null' làm lỗi)
   const out = {};
   for (const d of FRAUD_SIGNALS) {
     const x = u[d.k] || {}, r = { on: x.on === undefined ? d.on !== false : !!x.on, pts: d.pts, ...d.p };
