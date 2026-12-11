@@ -189,6 +189,9 @@ Dành cho trường hợp MMS chạy quảng cáo cho nhiều khách. Mở **�
   **Khách không có nhóm**: bấm **Tạo link cho khách** → gửi link `t.me/<bot>?start=<mã>` qua Zalo/email → khách bấm **Start** là nhận tin
   của đúng dự án đó ngay trong Telegram cá nhân (chọn loại tin, mặc định lead + báo cáo; chỉ xem, không có nút Chặn / Duyệt).
   Khách gõ `/stop` hoặc chặn bot là ngừng; **Đổi link** để link cũ hết hiệu lực.
+  **Chat riêng của Agency** (Cài đặt → Telegram của website chính): bấm **Kết nối chat riêng** → mở bot, bấm **Start** 1 lần.
+  Từ đó dự án **chưa có nhóm riêng** gửi vào chat riêng này thay vì nhóm chung (mỗi tin ghi tên dự án ở đầu); nhóm chung chỉ còn
+  tin của Agency. Website chính chưa chọn nhóm cũng gửi vào chat riêng. Gõ `/stop` trong chat riêng hoặc bấm **Ngắt** → quay về nhóm chung.
 - **Báo cáo cho khách** (nút 📑 Báo cáo trên từng khách):
   - **Link báo cáo** `/r/<mã-bí-mật>` gửi cho khách xem không cần đăng nhập (tuần trước, tháng trước, 7/30 ngày qua; in / lưu PDF).
     Bấm **Đổi link** để link cũ hết hiệu lực.

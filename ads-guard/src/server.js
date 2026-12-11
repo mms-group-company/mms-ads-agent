@@ -211,13 +211,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         // people: khách tự nhận tin qua link (t.me/<bot>?start=<mã>) — mã → dự án; /stop → bỏ khỏi mọi dự án
         const people = {
           join: async (code, chat) => {
+            if (await root.run(() => root.telegram.joinDm(code, chat))) return; // chat riêng của Agency
             const id = root.telegram.inviteMap()[code];
             const w = id === 0 ? root : id ? clients.byId(id) : null;
             if (w && (await w.run(() => w.telegram.joinByInvite(code, chat)))) return;
             await root.run(() => root.telegram.reply(chat.id, 'Link nhận thông báo này không còn hiệu lực. Xin link mới từ đơn vị quản lý quảng cáo.')).catch(() => {});
           },
           leave: async (chatId) => {
-            let n = 0;
+            let n = root.run(() => root.telegram.leaveDm(chatId));
             for (const w of [root, ...clients.all().map((e) => e.ws).filter((x) => x && x !== root)]) {
               n += w.run(() => { const before = w.telegram.status().routes.length; w.telegram.removeRoute(chatId); return before - w.telegram.status().routes.length; });
             }

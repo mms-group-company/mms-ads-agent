@@ -322,6 +322,14 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
           await telegram.send('✅ Ads Guard đã kết nối Telegram. Từ giờ cảnh báo click ảo và báo cáo hằng ngày sẽ gửi vào đây.');
         } else if (p === '/api/telegram/invite') {
           telegram.invite({ kinds: b.kinds, renew: !!b.renew });
+        } else if (p.startsWith('/api/telegram/dm') && ws.id) {
+          throw new Error('Chat riêng của Agency cài ở website chính');
+        } else if (p === '/api/telegram/dm') {
+          telegram.dmLink({ renew: !!b.renew });
+        } else if (p === '/api/telegram/dm/test') {
+          await telegram.testDm();
+        } else if (p === '/api/telegram/dm/remove') {
+          telegram.dropDm();
         } else if (p === '/api/telegram/route/add') {
           await telegram.addRoute();
         } else if (p === '/api/telegram/route/save') {
@@ -339,7 +347,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
         } else if (p === '/api/telegram/disconnect' && ws.id) {
           settings.set({ 'telegram.chatId': null, _tgChatTitle: null }); // khách hàng quay về dùng nhóm chung
         } else if (p === '/api/telegram/disconnect') {
-          settings.set({ 'telegram.botToken': '', 'telegram.chatId': '', _tgChatTitle: '', _tgBotUsername: '', _tgWebhook: '' });
+          settings.set({ 'telegram.botToken': '', 'telegram.chatId': '', _tgChatTitle: '', _tgBotUsername: '', _tgWebhook: '', _tgDmId: null, _tgDmTitle: null });
         } else { json(res, 404, {}); return true; }
         json(res, 200, state(req));
       } catch (e) { json(res, 400, { error: e.message }); }
