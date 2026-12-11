@@ -1,6 +1,6 @@
 // Cảnh báo & báo cáo qua Telegram, duyệt chặn IP bằng nút bấm ngay trong Telegram.
 import crypto from 'node:crypto';
-import { config } from './config.js';
+import { config, TG_KINDS } from './config.js';
 import { anomalies } from './api.js';
 import { wastedTerms } from './terms.js';
 import { STATUSES, QUALITY, channelOf } from './leads.js';
@@ -10,6 +10,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<'
 const money = (v) => `${Math.round(v || 0).toLocaleString('vi-VN')} ₫`;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
 const vnHour = (ms = Date.now()) => new Date(ms + 7 * 3600_000).getUTCHours();
+const KIND_NAMES = { fraud: 'click ảo', leads: 'lead', reports: 'báo cáo', optimize: 'tối ưu', tracking: 'website & đo lường' };
 const CHAT_UPDATES = ['message', 'my_chat_member', 'channel_post'];
 // Lấy nhóm / chat từ 1 cập nhật Telegram (bỏ qua lúc bot bị xoá khỏi nhóm)
 function chatOf(u) {
@@ -36,9 +37,10 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       // Nhóm thường được Telegram nâng cấp thành siêu nhóm (thêm quản trị viên, bật lịch sử chat, quá 200 người…) → đổi mã nhóm.
       // Tự chuyển sang mã mới rồi gửi lại, không để mất cảnh báo.
       const mig = j.parameters?.migrate_to_chat_id;
-      if (mig && retry && body?.chat_id != null && String(body.chat_id) === String(config.telegram.chatId)) {
-        migrateChat(mig);
-        return call(method, { ...body, chat_id: mig }, token, false);
+      if (mig && retry && body?.chat_id != null) {
+        const id = String(body.chat_id), rs = routes(), r = rs.find((x) => x.id === id);
+        if (id === String(config.telegram.chatId)) { migrateChat(mig); return call(method, { ...body, chat_id: mig }, token, false); }
+        if (r) { r.id = String(mig); saveRoutes(rs); return call(method, { ...body, chat_id: mig }, token, false); }
       }
       if (res.status === 401 || res.status === 404) throw new Error('Bot token không đúng. Kiểm tra lại token từ @BotFather.');
       if (res.status === 403) throw new Error('Bot bị chặn hoặc chưa được thêm vào nhóm. Mở bot và bấm Start (hoặc thêm bot vào nhóm).');
@@ -85,6 +87,16 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
         else add('ok', `Gửi tin vào ${chat.type === 'private' ? 'chat riêng' : chat.type === 'channel' ? 'kênh' : 'nhóm'} "${title}"`, settings.get('_tgChatInherited') === '1' ? 'Dự án này dùng nhóm chung của agency.' : '');
       }
     }
+    // Nhóm khác của dự án (mỗi nhóm nhận một số loại thông báo)
+    for (const r of routes()) {
+      const kinds = r.kinds.length ? r.kinds.map((k) => KIND_NAMES[k]).join(', ') : 'chưa chọn loại nào — nhóm này sẽ không nhận tin';
+      try {
+        const chat = await call('getChat', { chat_id: r.id });
+        const member = chat.type !== 'private' ? await call('getChatMember', { chat_id: r.id, user_id: me.id }).catch(() => null) : null;
+        if (member && ['left', 'kicked'].includes(member.status)) add('bad', `Bot đã bị xoá khỏi nhóm "${r.title}"`, 'Thêm lại bot vào nhóm, hoặc xoá nhóm này khỏi danh sách.');
+        else add(r.kinds.length ? 'ok' : 'warn', `Nhóm khác: "${chat.title || r.title}"`, `Nhận: ${kinds}`);
+      } catch (e) { add('bad', `Không gửi được vào nhóm "${r.title}"`, e.message); }
+    }
     // Nút bấm (Chặn / Duyệt) trong Telegram: Telegram gọi về Ads Guard qua webhook
     const base = settings.get('_publicUrl') || '', want = base ? `${base}/tg/webhook` : '';
     let wh = null;
@@ -108,11 +120,53 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
 
   // Nhiều khách hàng dùng chung 1 nhóm Telegram → mỗi tin ghi rõ tên khách
   const lbl = () => (typeof label === 'function' ? label() : label);
-  const send = (text, extra = {}) => call('sendMessage', { chat_id: config.telegram.chatId, text: lbl() ? `🏷 <b>${esc(lbl())}</b>\n${text}` : text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
+  const sendTo = (chatId, text, extra = {}) => call('sendMessage', { chat_id: chatId, text: lbl() ? `🏷 <b>${esc(lbl())}</b>\n${text}` : text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
+  const send = (text, extra = {}) => sendTo(config.telegram.chatId, text, extra);
   const dashUrl = () => { const u = settings.get('_publicUrl'); return u ? u + prefix : ''; };
   // Chọn loại thông báo theo dự án: loại bị tắt thì bỏ qua (không dồn lại gửi sau)
   const muted = (kind) => !!kind && !!config.telegram.mute?.has(kind);
-  const sendAs = (kind) => (text, extra) => (muted(kind) ? Promise.resolve(null) : send(text, extra));
+  // Nhóm chính theo "loại thông báo"; các nhóm khác của dự án nhận đúng loại đã chọn (lỗi ở nhóm phụ không làm hỏng nhóm chính)
+  const sendAs = (kind) => async (text, extra) => {
+    const main = String(config.telegram.chatId || '');
+    const r = muted(kind) || !main ? null : await send(text, extra);
+    for (const g of routes()) {
+      if (g.id !== main && g.kinds.includes(kind)) await sendTo(g.id, text, extra).catch((e) => console.error('[telegram] nhóm', g.title, e.message));
+    }
+    return r;
+  };
+
+  // ---- Nhiều nhóm cho 1 dự án ----
+  function routes() {
+    try { const r = JSON.parse(settings.get('_tgRoutes') || '[]'); return Array.isArray(r) ? r.filter((x) => x && x.id).map((x) => ({ id: String(x.id), title: String(x.title || x.id), kinds: (x.kinds || []).filter((k) => TG_KINDS.includes(k)) })) : []; }
+    catch { return []; }
+  }
+  function saveRoutes(rs) { settings.set({ _tgRoutes: rs.length ? JSON.stringify(rs) : null }); }
+  const chatAllowed = (id) => id != null && (String(id) === String(config.telegram.chatId) || routes().some((g) => g.id === String(id)));
+  async function addRoute() {
+    const chat = await findChat();
+    const id = String(chat.id);
+    if (id === String(config.telegram.chatId)) throw new Error(`"${chat.title}" đang là nhóm chính của dự án. Gõ /start@${settings.get('_tgBotUsername') || 'tên_bot'} trong nhóm MỚI rồi bấm lại.`);
+    const rs = routes();
+    if (rs.some((g) => g.id === id)) throw new Error(`Nhóm "${chat.title}" đã có trong danh sách. Muốn thêm nhóm khác: gõ /start@${settings.get('_tgBotUsername') || 'tên_bot'} trong nhóm mới rồi bấm lại.`);
+    if (rs.length >= 10) throw new Error('Tối đa 10 nhóm khác cho 1 dự án.');
+    rs.push({ id, title: chat.title, kinds: ['leads'] });
+    saveRoutes(rs);
+    await sendTo(id, '✅ Đã thêm nhóm này vào Ads Guard. Mặc định nhận <b>lead mới</b>; đổi loại thông báo ở Cài đặt → Telegram.').catch(() => {});
+    return chat.title;
+  }
+  function setRoute(id, kinds) {
+    const rs = routes(), g = rs.find((x) => x.id === String(id));
+    if (!g) throw new Error('Không thấy nhóm này');
+    if (!Array.isArray(kinds) || kinds.some((k) => !TG_KINDS.includes(k))) throw new Error('Loại thông báo không hợp lệ');
+    g.kinds = [...new Set(kinds)];
+    saveRoutes(rs);
+  }
+  function removeRoute(id) { saveRoutes(routes().filter((x) => x.id !== String(id))); }
+  async function testRoute(id) {
+    const g = routes().find((x) => x.id === String(id));
+    if (!g) throw new Error('Không thấy nhóm này');
+    await sendTo(g.id, `🧪 <b>Tin thử</b> — nhóm này nhận: ${g.kinds.length ? g.kinds.map((k) => KIND_NAMES[k]).join(', ') : 'chưa chọn loại nào'}.`);
+  }
 
   // ---- Cài đặt ----
   async function connectBot(token) {
@@ -124,7 +178,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
 
   // Tin nhắn mới nhất bot nhận qua webhook (khi nút bấm đang bật, getUpdates không đọc được)
   const lastChat = () => { try { const c = JSON.parse(settings.get('_tgLastChat') || 'null'); return c && Date.now() - c.at < 7 * 86400_000 ? c : null; } catch { return null; } };
-  async function detectChat() {
+  async function findChat() {
     const saved = lastChat();
     await call('deleteWebhook', {});
     // allowed_updates phải ghi rõ: nếu bỏ trống, Telegram dùng lại bộ lọc cũ của webhook (chỉ lượt bấm nút) → không thấy tin nhắn
@@ -135,10 +189,14 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       await setupWebhook().catch(() => {}); // bật lại nút bấm; từ giờ webhook cũng ghi nhận tin nhắn mới
       throw new Error(`Chưa thấy tin nhắn nào gửi tới bot. Chat riêng: mở bot, bấm Start hoặc gửi 1 tin. Nhóm: gõ /start@${settings.get('_tgBotUsername') || 'tên_bot'} trong nhóm (bot không đọc được tin thường trong nhóm), hoặc xoá bot khỏi nhóm rồi thêm lại. Sau đó bấm lại nút này.`);
     }
-    const title = chat.title;
-    settings.set({ 'telegram.chatId': String(chat.id), _tgChatTitle: title });
     await setupWebhook();
-    return title;
+    return chat;
+  }
+  async function detectChat() {
+    const chat = await findChat();
+    settings.set({ 'telegram.chatId': String(chat.id), _tgChatTitle: chat.title });
+    removeRoute(chat.id); // nhóm vừa chọn làm nhóm chính thì không gửi trùng ở danh sách nhóm khác
+    return chat.title;
   }
 
   async function setupWebhook() {
@@ -154,7 +212,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   function status() {
     return {
       hasToken: !!config.telegram.botToken, botUsername: settings.get('_tgBotUsername') || '',
-      chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', chatInherited: settings.get('_tgChatInherited') === '1', dailyHour: config.telegram.dailyHour, mute: [...(config.telegram.mute || [])],
+      chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', chatInherited: settings.get('_tgChatInherited') === '1', dailyHour: config.telegram.dailyHour, mute: [...(config.telegram.mute || [])], routes: routes(),
       buttons: !!settings.get('_tgWebhook'), enabled: enabled(), leadAlerts: config.leadAlerts,
     };
   }
@@ -186,7 +244,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
 
   async function handleCallback(q, data) {
     const ok = () => {};
-    if (String(q.message?.chat?.id) !== String(config.telegram.chatId)) {
+    if (!chatAllowed(q.message?.chat?.id)) {
       await call('answerCallbackQuery', { callback_query_id: q.id, text: 'Không có quyền' }).catch(() => {});
       return ok();
     }
@@ -372,6 +430,6 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     return [h];
   }
 
-  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, dailyText, tick, start, flushFlags, flushLeads, flushRules,
+  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, addRoute, setRoute, removeRoute, testRoute, dailyText, tick, start, flushFlags, flushLeads, flushRules,
     dashUrl, setRules: (r) => { rules = r; }, setSales: (s) => { sales = s; } };
 }

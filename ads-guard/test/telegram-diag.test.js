@@ -179,3 +179,54 @@ test('chọn loại thông báo theo dự án: loại tắt thì bỏ qua (khôn
   root.set({ 'telegram.mute': '' });
   assert.equal(tg.muted('fraud'), false);
 });
+
+test('nhiều nhóm cho 1 dự án: thêm nhóm vừa nhắn, mỗi nhóm nhận đúng loại, nút bấm dùng được, tự đổi mã khi thành siêu nhóm', async () => {
+  S = { token: '1:AAA', chat: '-1001', member: 'member', webhook: { url: '' }, updates: [] };
+  sent.length = 0;
+  const { root, tg } = setup();
+  root.set({ 'telegram.botToken': '1:AAA', 'telegram.chatId': '-1001', _tgBotUsername: 'mms_ads_bot', 'telegram.mute': 'leads' });
+  // chưa nhắn trong nhóm mới → chỉ thấy nhóm chính → báo hướng dẫn
+  S.updates = [{ update_id: 1, message: { chat: { id: -1001, type: 'supergroup', title: 'Nhóm Chính' }, text: 'x' } }];
+  await assert.rejects(tg.addRoute(), /nhóm chính.*\/start@mms_ads_bot/);
+  // nhóm sale gõ /start → thêm được, mặc định nhận lead
+  S.updates.push({ update_id: 2, message: { chat: { id: -1002, type: 'supergroup', title: 'Nhóm Sale' }, text: '/start@mms_ads_bot' } });
+  const okChat = new Set(['-1001', '-1002']);
+  const prev = globalThis.fetch;
+  globalThis.fetch = async (url, o) => {
+    const b = JSON.parse(o.body || '{}');
+    if (/sendMessage$/.test(url) && okChat.has(String(b.chat_id))) { sent.push(b); return reply(200, { ok: true, result: {} }); }
+    if (/sendMessage$/.test(url) && String(b.chat_id) === '-5') return reply(400, { ok: false, description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -1005 } });
+    if (/sendMessage$/.test(url) && String(b.chat_id) === '-1005') { sent.push(b); return reply(200, { ok: true, result: {} }); }
+    return prev(url, o);
+  };
+  try {
+    assert.equal(await tg.addRoute(), 'Nhóm Sale');
+    await assert.rejects(tg.addRoute(), /đã có trong danh sách/);
+    assert.deepEqual(tg.status().routes, [{ id: '-1002', title: 'Nhóm Sale', kinds: ['leads'] }]);
+    sent.length = 0;
+    await tg.sendAs('leads')('lead mới');   // nhóm chính tắt lead → chỉ nhóm sale
+    await tg.sendAs('fraud')('click ảo');   // chỉ nhóm chính
+    assert.deepEqual(sent.map((b) => `${b.chat_id}:${b.text}`), ['-1002:lead mới', '-1001:click ảo']);
+    assert.throws(() => tg.setRoute('-1002', ['lạ']), /không hợp lệ/);
+    tg.setRoute('-1002', ['leads', 'fraud']);
+    sent.length = 0;
+    await tg.sendAs('fraud')('ip ảo');
+    assert.deepEqual(sent.map((b) => b.chat_id), ['-1001', '-1002']);
+    // nút bấm trong nhóm phụ được chấp nhận, nhóm lạ thì không
+    const answers = [];
+    globalThis.fetch = ((f) => async (url, o) => { if (/answerCallbackQuery$/.test(url)) { answers.push(JSON.parse(o.body).text); return reply(200, { ok: true, result: true }); } return f(url, o); })(globalThis.fetch);
+    await tg.handleCallback({ id: 'q1', message: { chat: { id: -9999 } } }, 'ap|1.1.1.1');
+    assert.deepEqual(answers, ['Không có quyền']);
+    // nhóm phụ được nâng thành siêu nhóm → tự đổi mã
+    const rs = JSON.parse(root.get('_tgRoutes')); rs[0].id = '-5'; root.set({ _tgRoutes: JSON.stringify(rs) });
+    sent.length = 0;
+    await tg.sendAs('fraud')('ip 2');
+    assert.equal(tg.status().routes[0].id, '-1005');
+    assert.deepEqual(sent.map((b) => String(b.chat_id)), ['-1001', '-1005']);
+    // chọn nhóm phụ làm nhóm chính → bỏ khỏi danh sách để không gửi trùng
+    S.updates.push({ update_id: 3, message: { chat: { id: -1005, type: 'supergroup', title: 'Nhóm Sale' }, text: '/start' } });
+    await tg.detectChat();
+    assert.deepEqual(tg.status().routes, []);
+    tg.removeRoute('-1005');
+  } finally { globalThis.fetch = prev; }
+});
