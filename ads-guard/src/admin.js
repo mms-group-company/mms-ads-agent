@@ -316,6 +316,14 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
         } else if (p === '/api/telegram/detect') {
           await telegram.detectChat();
           await telegram.send('✅ Ads Guard đã kết nối Telegram. Từ giờ cảnh báo click ảo và báo cáo hằng ngày sẽ gửi vào đây.');
+        } else if (p === '/api/telegram/route/add') {
+          await telegram.addRoute();
+        } else if (p === '/api/telegram/route/save') {
+          telegram.setRoute(b.id, b.kinds);
+        } else if (p === '/api/telegram/route/remove') {
+          telegram.removeRoute(b.id);
+        } else if (p === '/api/telegram/route/test') {
+          await telegram.testRoute(b.id);
         } else if (p === '/api/telegram/diagnose') {
           json(res, 200, await telegram.diagnose()); return true;
         } else if (p === '/api/telegram/webhook') {
