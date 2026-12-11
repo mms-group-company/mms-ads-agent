@@ -314,7 +314,7 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     if (c.inboxRemind && hr >= 9 && hr < 20) {
       const I = inbox({ at });
       if (I.old && once(`inbox|${day}`, at)) {
-        await telegram.send(`📥 <b>${I.old} liên hệ gọi / Zalo chưa xử lý quá 24 giờ</b>\nBấm "Thành khách", "Không phải khách" hoặc "Rác" để Google Ads học đúng khách thật.${base ? `\n<a href="${base}/leads#inbox">Mở hộp liên hệ</a>` : ''}`);
+        await telegram.send(`📥 <b>${I.old} liên hệ gọi / Zalo chưa xử lý quá 24 giờ</b>\nBấm "Thành khách", "Không phải khách" hoặc "Rác" để Google Ads học đúng khách thật.${base ? `\n<a href="${base}/leads#inbox">Mở hộp liên hệ</a>` : ''}`, undefined, 'leads');
         sent++;
       }
     }

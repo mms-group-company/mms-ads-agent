@@ -32,7 +32,7 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
     const recipients = to || entry.row.report_emails;
     const out = { email: null, telegram: false };
     if (recipients) out.email = await sendMail(smtp(), { to: recipients, ...mail });
-    if (!to && entry.ws.telegram.enabled()) {
+    if (!to && entry.ws.telegram.enabled() && !entry.ws.telegram.muted?.('reports')) {
       await entry.ws.run(() => entry.ws.telegram.send(`📑 <b>${mail.subject.replace(/[<>&]/g, '')}</b>\n${R.highlights.slice(0, 3).map((h) => '• ' + h.replace(/[<>&]/g, '')).join('\n')}\n<a href="${link(entry.row, base, R.period.p)}">Xem báo cáo</a>`)).catch(() => {});
       out.telegram = true;
     }

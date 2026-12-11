@@ -61,6 +61,7 @@
   .tabs .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   [hidden] { display: none !important; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
+  .tgkinds { display: grid; gap: 4px; margin-top: 2px; } .tgkinds label { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--text); font-size: 14px; } .tgkinds input { width: auto; flex: none; margin: 3px 0 0; }
   select { max-width: 100%; } .tabs .btn { white-space: normal; }
 </style>
 </head>
@@ -316,7 +317,15 @@
         </select>
         <button class="btn primary" id="saveLeadAlerts">Lưu</button>
       </div>
-    </div>
+      <label>Nhóm này nhận những thông báo nào <span class="muted" id="tgKindsFor"></span></label>
+      <div id="tgKinds" class="tgkinds">
+        <label><input type="checkbox" value="fraud"> 🚨 Click ảo &amp; chặn IP</label>
+        <label><input type="checkbox" value="leads"> 🆕 Lead mới, nhắc sale gọi, liên hệ chưa xử lý</label>
+        <label><input type="checkbox" value="reports"> 📊 Báo cáo ngày / tuần, mục tiêu, trợ lý tuần</label>
+        <label><input type="checkbox" value="optimize"> 🎯 Đề xuất tối ưu, bất thường chiến dịch, ngân sách, đối thủ</label>
+        <label><input type="checkbox" value="tracking"> 🌐 Website sập / chậm, mất đo lường chuyển đổi</label>
+      </div>
+      <div class="row" style="margin-top:6px"><button class="btn primary" id="saveTgKinds">Lưu loại thông báo</button></div>
     <div id="tgSetup">
       <ol class="steps">
         <li>Mở Telegram, tìm <a href="https://t.me/BotFather" target="_blank" rel="noopener"><b>@BotFather</b></a> → gửi <code>/newbot</code> → đặt tên (ví dụ <i>MMS Ads Guard</i>) và username kết thúc bằng <code>bot</code> → BotFather gửi lại 1 <b>token</b>.
@@ -523,6 +532,8 @@ function render() {
   if (tg.botUsername) $('#tgBotLink').href = 'https://t.me/' + tg.botUsername;
   $('#tgHour').innerHTML = '<option value="-1">Không gửi báo cáo</option>' + Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === tg.dailyHour ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
   if (tg.dailyHour === -1) $('#tgHour').value = '-1';
+  $('#tgKindsFor').textContent = S.tenant ? (tg.chatInherited ? '(của khách này, trong nhóm chung)' : '(của khách này)') : '';
+  if (!$('#tgKinds').contains(document.activeElement)) document.querySelectorAll('#tgKinds input').forEach((i) => { i.checked = !(tg.mute || []).includes(i.value); });
 
   // Ưu tiên Google Ads API; khách dùng thử (gói tự đăng ký) chỉ dùng Script
   if (S.scriptOnly) {
@@ -685,6 +696,7 @@ const tgDo = (path, body, okMsg) => async (e) => busy(e.target, async () => {
 $('#saveTgToken').onclick = tgDo('/api/telegram/token', () => ({ token: $('#tgToken').value }), 'Đã lưu token. Làm tiếp bước 2.');
 $('#tgDetect').onclick = tgDo('/api/telegram/detect', null, '✓ Đã kết nối — kiểm tra Telegram, sẽ có tin nhắn xác nhận.');
 $('#tgTest').onclick = tgDo('/api/telegram/test', null, '✓ Đã gửi tin thử.');
+$('#saveTgKinds').onclick = tgDo('/api/settings', () => ({ telegramMute: [...document.querySelectorAll('#tgKinds input')].filter((i) => !i.checked).map((i) => i.value) }), '✓ Đã lưu loại thông báo.');
 $('#saveTgHour').onclick = tgDo('/api/settings', () => ({ telegramHour: Number($('#tgHour').value) }), '✓ Đã lưu giờ gửi báo cáo.');
 // 🔍 Kiểm tra kết nối Telegram: từng mục ✅ / ⚠️ / ⛔ + nút sửa
 function tgDiagHtml(r) {

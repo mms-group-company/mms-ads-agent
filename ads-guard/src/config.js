@@ -23,7 +23,7 @@ export function baseConfig() { return {
 
   fraudThreshold: Number(env.FRAUD_THRESHOLD || 60),
   autoApproveScore: 0, blockRanges: true,
-  telegram: { botToken: '', chatId: '', dailyHour: 8 },
+  telegram: { botToken: '', chatId: '', dailyHour: 8, mute: new Set() },
   ai: { apiKey: '' },
   offlineConvName: 'Ads Guard - Chuyển đổi website',
   wonConvName: 'Ads Guard - Chốt đơn',
@@ -114,6 +114,8 @@ const SETTERS = {
   'ai.apiKey': (c, v) => { c.ai.apiKey = v; },
   'telegram.chatId': (c, v) => { c.telegram.chatId = String(v); },
   'telegram.dailyHour': (c, v) => { c.telegram.dailyHour = Number.isFinite(Number(v)) && v !== '' ? Number(v) : 8; },
+  // Loại thông báo tắt ở dự án này (fraud, leads, reports, optimize, tracking)
+  'telegram.mute': (c, v) => { c.telegram.mute = new Set(list(v).filter((k) => TG_KINDS.includes(k))); },
   'offlineConvName': (c, v) => { c.offlineConvName = v; },
   'wonConvName': (c, v) => { c.wonConvName = v || 'Ads Guard - Chốt đơn'; },
   'leadAlerts': (c, v) => { c.leadAlerts = ['all', 'good', 'off'].includes(v) ? v : 'good'; },
@@ -136,13 +138,15 @@ const ENV_DEFAULTS = {
   'ga4PropertyId': env.GA4_PROPERTY_ID || '', 'ga4PropertyName': '', 'gscSiteUrl': env.GSC_SITE_URL || '',
   'allowedOrigins': env.ALLOWED_ORIGINS || '', 'fraudThreshold': env.FRAUD_THRESHOLD || '60',
   'autoApproveScore': env.AUTO_APPROVE_SCORE || '0', 'blockRanges': '1', 'rangeMin': '3', 'fraudRules': '',
-  'telegram.botToken': env.TELEGRAM_BOT_TOKEN || '', 'ai.apiKey': env.ANTHROPIC_API_KEY || '', 'telegram.chatId': env.TELEGRAM_CHAT_ID || '', 'telegram.dailyHour': '8',
+  'telegram.botToken': env.TELEGRAM_BOT_TOKEN || '', 'ai.apiKey': env.ANTHROPIC_API_KEY || '', 'telegram.chatId': env.TELEGRAM_CHAT_ID || '', 'telegram.dailyHour': '8', 'telegram.mute': '',
   'offlineConvName': 'Ads Guard - Chuyển đổi website', 'wonConvName': 'Ads Guard - Chốt đơn',
   'leadAlerts': 'good', 'monitorOn': '1', 'monitorUrls': env.MONITOR_URLS || '',
   'whitelistIps': env.WHITELIST_IPS || '', 'expectedTimezones': env.EXPECTED_TIMEZONES || 'Asia/Ho_Chi_Minh,Asia/Saigon',
 };
 
 // Cài đặt dùng chung cho mọi khách hàng (1 tài khoản Google của agency, 1 bot Telegram)
+export const TG_KINDS = ['fraud', 'leads', 'reports', 'optimize', 'tracking'];
+
 export const SHARED_KEYS = ['google.clientId', 'google.clientSecret', 'google.refreshToken', 'google.email', 'ads.developerToken', 'ads.apiVersion', 'telegram.botToken', 'ai.apiKey'];
 
 export function applySettings(map, target = cur()) {

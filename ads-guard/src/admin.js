@@ -1,6 +1,6 @@
 // Trang quản trị: kết nối Google 1 chạm, tự dò tài khoản, cài đặt tracker & chống click ảo.
 import crypto from 'node:crypto';
-import { config, enabled } from './config.js';
+import { config, enabled, TG_KINDS } from './config.js';
 import * as g from './google.js';
 import { parseCookies, publicBaseUrl, isHttps } from './auth.js';
 import { monitorTargets } from './monitor.js';
@@ -149,6 +149,11 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       const h = Number(body.telegramHour);
       if (!(Number.isInteger(h) && h >= -1 && h <= 23)) throw new Error('Giờ gửi báo cáo không hợp lệ');
       v['telegram.dailyHour'] = String(h);
+    }
+    if ('telegramMute' in body) {
+      const m = Array.isArray(body.telegramMute) ? body.telegramMute.map(String) : [];
+      if (m.some((k) => !TG_KINDS.includes(k))) throw new Error('Loại thông báo không hợp lệ');
+      v['telegram.mute'] = [...new Set(m)].join(',');
     }
     if ('offlineViaScript' in body) v.offlineViaScript = body.offlineViaScript ? '1' : '0';
     if ('offlineConvName' in body) {
