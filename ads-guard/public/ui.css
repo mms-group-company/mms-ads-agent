@@ -6,7 +6,7 @@
    ===================================================================== */
 :root {
   --bg: #f5f6f8; --card: #fff; --text: #17202b; --muted: #5b6676; --line: #e2e6eb; --soft: #f0f3f7;
-  --accent: #2563d9; --accent2: #12a38a; --red: #c93434; --amber: #9a6a00; --green: #1b8a4a; --blue: #2563d9;
+  --accent: #2563d9; --accent2: #12a38a; --red: #c93434; --amber: #8a5d00; --green: #157a3f; --blue: #2563d9;
   --red-bg: #fdeded; --amber-bg: #fff5d9; --green-bg: #e6f5ec; --blue-bg: #e9f0fd;
   --ui-radius: 10px; --ui-radius-lg: 14px;
   --ui-shadow: 0 1px 2px rgba(16, 24, 40, .05);
@@ -101,7 +101,7 @@ body.ag-app header #meName { display: none; }
 .ag-link:hover { background: var(--ui-side-hover); color: #fff; }
 .ag-link[aria-current="page"] { background: var(--ui-side-active); color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
 .ag-link span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ag-badge { flex: none; min-width: 20px; padding: 0 6px; border-radius: 10px; background: #d64545; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.ag-badge { flex: none; min-width: 20px; padding: 0 6px; border-radius: 10px; background: #c53030; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .ag-badge:empty { display: none; }
 .ag-foot { border-top: 1px solid #1f2836; padding: 10px 8px 12px; }
 .ag-user { display: flex; align-items: center; gap: 10px; padding: 6px 10px 8px; }
@@ -132,7 +132,7 @@ body.ag-app > header { top: 0; }
   border: 1px solid #263142; background: transparent; color: var(--ui-side-muted); font: 13px var(--ui-font); cursor: pointer; text-align: left; }
 .ag-find:hover { color: #fff; border-color: #3a4a63 !important; }
 .ag-find span { flex: 1; }
-.ag-find kbd, .ag-pal kbd { font: 11px var(--ui-font); padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; opacity: .7; }
+.ag-find kbd, .ag-pal kbd { font: 11px var(--ui-font); padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; }
 .ag-pal { position: fixed; inset: 0; z-index: 60; background: rgba(10, 14, 20, .45); display: flex; justify-content: center; align-items: flex-start; padding: 10vh 12px 12px; }
 .ag-pal[hidden] { display: none; }
 .ag-pal-box { width: min(600px, 100%); background: var(--card); color: var(--text); border-radius: 14px; box-shadow: var(--ui-shadow-lg); overflow: hidden; font-family: var(--ui-font); }
@@ -299,3 +299,12 @@ button.primary.is-busy::after, button.danger.is-busy::after { border-color: #fff
 .ui-kpi-d.is-up { color: var(--green); font-weight: 600; }
 .ui-kpi-d.is-down { color: var(--red); font-weight: 600; }
 .ui-help { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; border: 1px solid currentColor; font-size: 10px; font-weight: 700; cursor: help; vertical-align: 1px; }
+
+/* ---------- Tương phản (WCAG AA) ---------- */
+a { color: var(--accent); }
+/* Nền tối: màu nhấn sáng để chữ / link đọc rõ trên nền tối → chữ trên nút tô màu nhấn đổi sang tối */
+@media (prefers-color-scheme: dark) {
+  :root { --on-accent: #0b1220; }
+  button.primary, .btn.primary, a.go, button.ok, .btn.ok, .tabs button.active, .tabs .btn.active, .ui-dlg button.danger, #toast.is-bad, #toast.is-ok,
+  .pill.on, .chip.on, button.on, .seg button.active, .ag-sub a[aria-current="page"], button[aria-selected="true"], [role="tab"][aria-selected="true"], button[aria-pressed="true"], .steps-bar button.active, .steps-bar button.active * { color: var(--on-accent) !important; }
+}

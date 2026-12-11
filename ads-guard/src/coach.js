@@ -11,20 +11,24 @@ export function weekOf(ms) {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - dow)).toISOString().slice(0, 10);
 }
 
+// 4 phần: Đo lường · Quảng cáo · Website · Chăm sóc khách.
+// "Quảng cáo" gộp 3 mảng (từ khóa & click ảo · giá thầu & ngân sách · nội dung quảng cáo); điểm của phần = trung bình
+// có trọng số của 3 mảng, mỗi mảng tối thiểu 0 → tổng điểm giữ đúng như cách chấm 6 phần cũ, lịch sử các tuần so được với nhau.
 export const PARTS = [
   { key: 'measure', label: 'Đo lường', weight: 30, why: 'Đo sai thì Google tối ưu sai và mọi con số đều sai' },
-  { key: 'waste', label: 'Từ khóa & click ảo', weight: 20, why: 'Tiền tiêu vào lượt tìm không liên quan / click ảo' },
-  { key: 'bidding', label: 'Giá thầu & ngân sách', weight: 15, why: 'Bị giới hạn giá thầu, ngân sách lệch, chi phí bất thường' },
-  { key: 'ads', label: 'Quảng cáo', weight: 15, why: 'Quảng cáo bị từ chối, link lỗi, điểm chất lượng tụt' },
-  { key: 'landing', label: 'Trang đích', weight: 10, why: 'Website sập / chậm làm mất khách đã trả tiền click' },
+  { key: 'ads', label: 'Quảng cáo', weight: 50, why: 'Tiền tiêu vào từ khóa không liên quan / click ảo, giá thầu & ngân sách lệch, quảng cáo bị từ chối, điểm chất lượng tụt' },
+  { key: 'landing', label: 'Website', weight: 10, why: 'Website sập / chậm, trang đích kém làm mất khách đã trả tiền click' },
   { key: 'sales', label: 'Chăm sóc khách', weight: 10, why: 'Khách không được gọi lại, không biết chiến dịch nào ra đơn' },
 ];
-export const PART_OF = { conv_upload: 'measure', conv_inflated: 'measure', tracking: 'measure', sync: 'measure', setup: 'measure',
+const ADS_AREAS = { waste: 20, bidding: 15, ads: 15 };
+const AREA_OF = { conv_upload: 'measure', conv_inflated: 'measure', tracking: 'measure', sync: 'measure', setup: 'measure',
   waste: 'waste', ip_flags: 'waste', rules: 'waste',
   bid_ceiling: 'bidding', budget: 'bidding', profit_check: 'bidding', anomaly: 'bidding',
   disapproved: 'ads', broken_url: 'ads', qs_drop: 'ads',
   site_down: 'landing', lp_slow: 'landing',
   fresh_leads: 'sales', lead_link: 'sales' };
+// Việc (theo khóa cảnh báo) thuộc phần nào trong 4 phần — trang Việc cần làm lọc theo đây
+export const PART_OF = Object.fromEntries(Object.entries(AREA_OF).map(([k, a]) => [k, a in ADS_AREAS ? 'ads' : a]));
 const PENALTY = { critical: 40, warning: 20, info: 10 };
 
 export function makeCoach({ db, settings, today, telegram = null, dashUrl = () => '', now = () => Date.now() }) {
@@ -40,15 +44,20 @@ export function makeCoach({ db, settings, today, telegram = null, dashUrl = () =
     const items = safe(() => today.list(t), []);
     const parts = PARTS.filter((p) => p.key !== 'sales' || useLeads()).map((p) => ({ ...p, score: 100, minus: [] }));
     const by = Object.fromEntries(parts.map((p) => [p.key, p]));
+    const area = Object.fromEntries(Object.keys(ADS_AREAS).map((k) => [k, 100]));
+    const minus = (a, m, row) => { if (a in area) { area[a] -= m; by.ads.minus.push(row); } else if (by[a]) { by[a].score -= m; by[a].minus.push(row); } };
     for (const x of items) {
-      const p = by[PART_OF[x.key]]; if (!p) continue;
-      const m = PENALTY[x.level] || 10; p.score -= m; p.minus.push({ title: x.title, points: m, href: x.href, cta: x.cta });
+      const a = AREA_OF[x.key]; if (!a) continue;
+      const m = PENALTY[x.level] || 10; minus(a, m, { title: x.title, points: m, href: x.href, cta: x.cta });
     }
     // Tỉ lệ tiền tiêu vào cụm từ 0 chuyển đổi (≥ 10% tổng chi là đáng lo)
     const w = safe(() => db.prepare('SELECT COALESCE(SUM(cost),0) c FROM search_terms WHERE conversions = 0 AND clicks >= 2').get().c, 0);
     const share = cost ? w / cost : 0;
-    if (share >= 0.05) { const m = Math.min(40, Math.round(share * 200)); by.waste.score -= m; by.waste.minus.push({ title: `${Math.round(share * 100)}% chi phí (${money(w)}) vào cụm từ không ra chuyển đổi`, points: m, href: '/#wasteCard', cta: 'Phủ định' }); }
+    if (share >= 0.05) { const m = Math.min(40, Math.round(share * 200)); minus('waste', m, { title: `${Math.round(share * 100)}% chi phí (${money(w)}) vào cụm từ không ra chuyển đổi`, points: m, href: '/#wasteCard', cta: 'Phủ định' }); }
     for (const p of parts) p.score = Math.max(0, p.score);
+    const aw = Object.values(ADS_AREAS).reduce((x, y) => x + y, 0);
+    by.ads.score = Math.round(Object.entries(ADS_AREAS).reduce((x, [k, wt]) => x + Math.max(0, area[k]) * wt, 0) / aw);
+    by.ads.areas = Object.fromEntries(Object.keys(ADS_AREAS).map((k) => [k, Math.max(0, area[k])]));
     // Còn lỗi gấp (đo lường hỏng, web sập, QC bị từ chối…) thì tối đa 59 — số liệu khác không đáng tin tới khi sửa
     const crit = items.filter((x) => x.level === 'critical' && PART_OF[x.key]);
     const wsum = parts.reduce((s, p) => s + p.weight, 0);
@@ -59,7 +68,7 @@ export function makeCoach({ db, settings, today, telegram = null, dashUrl = () =
     const prev = hist.filter((h) => h.week < week).at(-1);
     const worst = [...parts].sort((a, b) => (a.score - b.score) || (b.weight - a.weight))[0];
     return { score, grade: score >= 80 ? 'Tốt' : score >= 60 ? 'Cần cải thiện' : 'Yếu', delta: prev ? score - prev.score : null, prevWeek: prev?.week || null,
-      parts: parts.map(({ key, label, weight, why, score: s, minus }) => ({ key, label, weight, why, score: s, minus })), history: hist,
+      parts: parts.map(({ key, label, weight, why, score: s, minus, areas }) => ({ key, label, weight, why, score: s, minus, ...(areas ? { areas } : {}) })), history: hist,
       capped: crit.length && raw > 59 ? raw : null,
       text: crit.length && raw > 59 ? `Còn ${crit.length} lỗi gấp (${crit[0].title}) — điểm bị giới hạn 59 tới khi sửa, vì số liệu khác không đáng tin.` : worst.score < 100 ? `Kéo điểm xuống nhiều nhất: ${worst.label} (${worst.score}/100) — ${worst.minus[0]?.title || worst.why}.` : 'Không có điểm trừ — giữ nhịp kiểm tra hằng tuần.' };
   }

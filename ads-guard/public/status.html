@@ -83,6 +83,7 @@ function renderList(d) {
   let h = `<section class="card"><h2>Tổng quan</h2><div class="muted small">Kiểm tra lúc ${new Date().toLocaleTimeString('vi-VN')} — mã theo dõi, Google Ads, Telegram, email báo cáo, đồng bộ dữ liệu của từng khách.</div>
     <div class="sum row"><span class="badge b-green">🟢 ${s.ok} ổn</span><span class="badge b-amber">🟡 ${s.warn} cần xem</span><span class="badge b-red">🔴 ${s.bad} có lỗi</span><button class="btn sm" id="reload">↻ Kiểm tra lại</button></div></section>`;
   h += `<section class="card" id="tgMap"><h2>Telegram</h2><div class="muted small">Đang tải…</div></section>`;
+  h += `<section class="card" id="usage" hidden></section>`;
   if (d.agency.length) h += `<section class="card"><h2>Hệ thống chung của agency</h2>${d.agency.map((x) => itemHtml({}, x)).join('')}</section>`;
   const order = { bad: 0, warn: 1, ok: 2 };
   const cl = [...d.clients].sort((a, b) => order[a.level] - order[b.level] || String(a.name).localeCompare(String(b.name), 'vi'));
@@ -96,7 +97,7 @@ function renderList(d) {
   }).join('') || '<div class="muted">Chưa có khách hàng nào.</div>'}</section>`;
   $('#main').innerHTML = h;
   $('#reload').onclick = load;
-  loadTg();
+  loadTg(); loadUsage();
 }
 
 // Telegram: tóm tắt; cài nhóm chung / chat riêng / nhóm từng dự án ở 👔 Điều hành → Telegram Agency
@@ -108,6 +109,22 @@ function renderTg(t) {
       + (shared ? `<b>${shared}</b> dự án chưa có nhóm riêng → gửi vào ${t.dm ? 'chat riêng' : 'nhóm chung'} của Agency.` : 'Mọi dự án đã có nhóm riêng.')}</div>
     <div class="row"><a class="btn sm primary" href="/exec#telegram">Cài ở 👔 Điều hành → Telegram Agency →</a></div>`;
 }
+// Cách mọi người dùng app (kế hoạch UX mục 9) — sự kiện ẩn danh trong 30 ngày, chỉ chủ agency thấy
+function renderUsage(r) {
+  const box = $('#usage'); if (!box) return;
+  const fmt = (m) => m.value == null ? '—' : m.unit === '%' ? Math.round(m.value * 100) + '%' : (Math.round(m.value * 10) / 10) + ' ' + m.unit;
+  const mark = (m) => m.ok == null ? '' : m.ok ? '<span class="badge b-green">Đạt</span>' : '<span class="badge b-amber">Chưa đạt</span>';
+  const tbl = (head, rows) => rows.length ? `<div class="tbl"><table><thead><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<div class="muted small">Chưa có.</div>';
+  box.innerHTML = `<h2>Cách mọi người dùng app (${r.days} ngày)</h2>
+    <div class="muted small">${r.users} người dùng · ${r.events} sự kiện. Chỉ đếm ẩn danh trong từng dự án (không lưu tên, email, IP), tự xoá sau 90 ngày. Dùng để biết trang nào thừa, chỗ nào khó — cần khoảng 30 ngày mới đủ để kết luận.</div>
+    ${tbl(['Chỉ số', 'Hiện tại', 'Mục tiêu', ''], r.metrics.map((m) => `<tr><td>${esc(m.label)}${m.n != null ? ` <span class="muted small">(n=${m.n})</span>` : ''}</td><td><b>${fmt(m)}</b></td><td class="small">${esc(m.target)}</td><td>${mark(m)}</td></tr>`))}
+    <details><summary>Trang ít người mở (${r.unused.length})</summary>${r.unused.length ? `<div class="small">${r.unused.map((p) => `<code>${esc(p)}</code>`).join(' · ')}</div>` : '<div class="muted small">Chưa có.</div>'}</details>
+    <details><summary>Lượt mở từng trang</summary>${tbl(['Trang', 'Lượt mở', 'Người mở', '% người dùng'], r.pages.map((p) => `<tr><td><code>${esc(p.page)}</code></td><td>${p.views}</td><td>${p.users}</td><td>${Math.round(p.share * 100)}%</td></tr>`))}</details>
+    <details><summary>Nút được bấm nhiều nhất</summary>${tbl(['Trang · nút', 'Lần'], r.topActions.map((x) => `<tr><td>${esc(x.action)}</td><td>${x.n}</td></tr>`))}</details>
+    <details${r.errors.length ? ' open' : ''}><summary>Lỗi giao diện (${r.errors.length})</summary>${tbl(['Trang · lỗi', 'Lần'], r.errors.map((x) => `<tr><td>${esc(x.error)}</td><td>${x.n}</td></tr>`))}</details>`;
+  box.hidden = false;
+}
+async function loadUsage() { if (!$('#usage')) return; try { renderUsage(await api('/api/status/usage?days=30')); } catch { /* không phải chủ agency: bỏ qua */ } }
 async function loadTg() {
   try { renderTg(await api('/api/status/tg')); } catch (err) { const b = $('#tgMap'); if (b) b.innerHTML = `<h2>Telegram</h2><div class="warn">${esc(err.message)}</div>`; }
 }

@@ -196,7 +196,7 @@ Mục tiêu: mọi trang trông như **một sản phẩm**. Làm dần theo tra
 
 ## 9. Đo hiệu quả
 
-Hiện chưa đo được người dùng dùng app thế nào. Đề xuất ghi **sự kiện nội bộ ẩn danh**: mở trang, bấm hành động chính, hoàn tất bước kết nối. Lưu ngay trong SQLite của mỗi dự án, không gửi ra ngoài.
+Đã làm ở giai đoạn 5 (`src/usage.js`). Ghi **sự kiện nội bộ ẩn danh**: mở trang, bấm hành động chính, hoàn tất bước kết nối. Lưu ngay trong SQLite của mỗi dự án, không gửi ra ngoài; người dùng chỉ là mã băm, bỏ số điện thoại / email khỏi chữ, tự xoá sau 90 ngày.
 
 | Chỉ số | Cách đo | Mục tiêu |
 |---|---|---|
@@ -231,7 +231,7 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] Trình hướng dẫn **Kết nối** (`/start`, mục 5.3): 6 bước Google → mã theo dõi → Google Ads → GA4 & Search Console (không bắt buộc) → Telegram → chạy thử. Các bước kết nối đã rời Cài đặt; đường dẫn cũ (`/settings#sec-ads`, `#sec-telegram`…) tự chuyển sang. Trang `/connect` cũ đổi tên **Tích hợp nâng cao**.
 - [x] Dải nhắc "Còn N bước" trên mọi trang của khách (ẩn được trong phiên).
 - [x] Chế độ Cơ bản / Chuyên gia (nút ở cuối menu trái; Cơ bản ẩn Ads nâng cao, Số liệu chi tiết, Tích hợp nâng cao, MCC, Bán phần mềm, Mọi dự án).
-- [ ] Còn lại: chia Cài đặt thành các tab (để sang giai đoạn 4).
+- [x] Cài đặt chia tab: Chống click ảo · Theo dõi website · Dữ liệu cá nhân (dự án). Chế độ agency chỉ còn ít mục nên để một trang, không chia tab. `#sec-…` mở đúng tab.
 - **Xong khi**: tài khoản mới đi hết từ đăng ký đến số liệu đầu tiên mà không cần mở Cài đặt (có test Playwright cho cả luồng).
 
 ### Giai đoạn 3 — Một danh sách việc (1–2 tuần)
@@ -239,7 +239,8 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] Gỡ "Gợi ý nhanh", "Cơ hội tuần này", danh sách "Nên sửa gì trước", "Việc tuần này" cũ (`/growth#co-hoi`, `/analytics#y-tuong` tự chuyển sang Việc cần làm). Một điểm sức khỏe duy nhất: điểm ở Chỉ số / Điều hành đổi tên thành "Điểm đạt mục tiêu".
 - [x] Tổng quan rút gọn còn 6 khối: dòng trạng thái dữ liệu · 4 số chính · 5 việc đầu · Chiến dịch · Tiền đang mất (từ khóa lãng phí / IP nghi click ảo / IP đang chặn) · Xem thêm số liệu (thu gọn). Khối "Cảnh báo Google Ads" bỏ vì đã nằm trong Việc cần làm.
 - [x] Cột **Điểm TK** (điểm tài khoản 0–100 của Việc cần làm) cho từng khách ở Điều hành, bấm vào mở Việc cần làm của khách đó.
-- [ ] Còn lại cho sau: 4 thành phần điểm thay cho 6 (gộp Từ khóa, Giá thầu, Quảng cáo); chuyển GA4 / Search Console / click theo giờ từ "Xem thêm số liệu" ở Tổng quan sang Báo cáo.
+- [x] Điểm sức khỏe còn 4 phần: Đo lường · Quảng cáo · Website · Chăm sóc khách. "Quảng cáo" là trung bình có trọng số của 3 mảng cũ (từ khóa & click ảo, giá thầu & ngân sách, nội dung quảng cáo) nên tổng điểm và lịch sử các tuần không đổi.
+- [x] GA4 / Search Console / click theo giờ chuyển từ "Xem thêm số liệu" ở Tổng quan sang **Báo cáo → Số liệu chi tiết → tab GA4 & Search Console** (`public/parts/web.js`).
 - **Xong khi**: cùng một việc không hiện ở 2 nơi; Tổng quan ≤ 6 khối.
 
 ### Giai đoạn 4 — Gộp theo chủ đề (2 tuần)
@@ -248,13 +249,13 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] **Ngân sách một chỗ**: tab Ngân sách ở Tối ưu tự động gồm cả chia ngân sách theo chiến dịch (chuyển từ Kinh doanh); Dựng chiến dịch mới có nút "Đặt làm ngân sách tháng" điền sẵn số.
 - [x] **Chia trang Cơ hội tăng trưởng**: Phễu → Chỉ số, SEO & Đa kênh → Số liệu chi tiết, Trang đích & Hành trình → Website, Chất lượng → Khách liên hệ, Đo lường → Đo lường, Cơ hội → Việc cần làm. Đường dẫn cũ đều tự chuyển. Các khối dùng chung nằm ở `public/parts/` (một bản, gắn vào nhiều trang).
 - [x] **Menu 7 nhóm**: Tổng quan · Khách liên hệ · Báo cáo · Việc cần làm · Website · Chống click ảo · Thiết lập.
-- [ ] Còn lại: chia Cài đặt thành các tab (từ giai đoạn 2).
+- [x] Chia Cài đặt thành các tab (từ giai đoạn 2).
 - **Xong khi**: bảng ở mục 3 không còn dòng nào có hơn 1 nơi "đầy đủ".
 
 ### Giai đoạn 5 — Đo & tinh chỉnh (liên tục)
-- [ ] Ghi sự kiện nội bộ (mục 9), xem báo cáo sau 30 ngày.
-- [ ] `axe-core` trong test, sửa lỗi tiếp cận.
-- [ ] Phỏng vấn 3–5 người dùng mới / sale / agency mỗi quý.
+- [x] Ghi sự kiện nội bộ (mục 9): `src/usage.js`, gửi từ `core.js` (mở trang/tab, nút có `busy()`, hộp xác nhận, lỗi JS) và Việc cần làm (số việc hiện ra, nút xử lý). Báo cáo ở **Kiểm tra kết nối → Cách mọi người dùng app** (chỉ chủ agency). Xem lại sau 30 ngày để quyết trang nào chuyển vào Chuyên gia.
+- [x] `axe-core` trong test (`test/a11y.test.js`, 27 trang, nền sáng và tối, WCAG 2.1 AA). Đã sửa: tương phản màu xanh/vàng, chữ trên nút nhấn ở nền tối, dòng mờ bằng `opacity`, bảng cuộn ngang nhận focus bàn phím.
+- [ ] Phỏng vấn 3–5 người dùng mới / sale / agency mỗi quý — kịch bản và mẫu ghi chép ở `docs/phong-van-nguoi-dung.md` (người thật làm, không tự động được).
 
 ---
 

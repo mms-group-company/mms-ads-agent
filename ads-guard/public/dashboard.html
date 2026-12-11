@@ -163,11 +163,10 @@
     <div id="ipbQueue"></div>
   </section>
   </section>
-  <details class="sect" id="sMore"><summary>Xem thêm số liệu <span class="muted">Biểu đồ chi phí, click theo giờ & thiết bị, website & mã theo dõi, GA4, Search Console, chuyển đổi gần đây, đồng bộ</span></summary><div class="body">
+  <details class="sect" id="sMore"><summary>Xem thêm số liệu <span class="muted">Biểu đồ chi phí, click thật / ảo & thiết bị, website & mã theo dõi, chuyển đổi gần đây, đồng bộ</span></summary><div class="body">
   <section class="card"><div class="card"><h2>Chi phí & click Google Ads</h2><div class="chart"><canvas id="cAds"></canvas></div></div></section>
-  <section class="grid2">
+  <section class="card" style="padding:0;border:0;background:none">
     <div class="card"><h2>Click quảng cáo về web: thật vs nghi ảo</h2><div class="chart"><canvas id="cFraud"></canvas></div></div>
-    <div class="card"><h2>Click quảng cáo theo khung giờ</h2><div class="chart"><canvas id="cHour"></canvas></div></div>
   </section>
   <section class="card" style="padding:0;border:0;background:none"><div class="card"><h2>Click quảng cáo theo thiết bị</h2>
       <div class="tbl"><table><thead><tr><th>Thiết bị</th><th class="num">Click QC</th><th class="num">Nghi ảo</th><th class="num">Tỷ lệ ảo</th><th class="num">Ở lại TB</th></tr></thead><tbody id="devices"></tbody></table></div>
@@ -187,14 +186,9 @@
     <div class="card"><h2>Chuyển đổi website (tracker riêng)</h2>
       <div class="tbl"><table><thead><tr><th>Loại</th><th class="num">Số lượng</th><th class="num">Từ Ads</th><th class="num">Nghi ảo</th><th class="num">Đã đẩy về Ads</th></tr></thead><tbody id="convNames"></tbody></table></div>
     </div>
-    <div class="card"><h2>Google Analytics 4 theo kênh</h2>
-      <div class="tbl"><table><thead><tr><th>Kênh</th><th class="num">Phiên</th><th class="num">Tương tác</th><th class="num">Sự kiện chính</th><th class="num">Doanh thu</th></tr></thead><tbody id="ga4"></tbody></table></div>
-    </div>
-  </section>
-  <section class="grid2">
-    <div class="card"><h2>Search Console — click & hiển thị</h2><div class="chart"><canvas id="cGsc"></canvas></div></div>
-    <div class="card"><h2>Từ khóa tự nhiên hàng đầu (28 ngày)</h2>
-      <div class="tbl"><table><thead><tr><th>Từ khóa</th><th class="num">Click</th><th class="num">Hiển thị</th><th class="num">CTR</th><th class="num">Vị trí</th></tr></thead><tbody id="gscq"></tbody></table></div>
+    <div class="card"><h2>GA4, Search Console & click theo giờ</h2>
+      <p class="muted">Đã chuyển sang <b>Báo cáo → Số liệu chi tiết</b> để xem cùng các bảng phân tích khác.</p>
+      <a class="btn" href="/analytics#web">Mở GA4 &amp; Search Console →</a>
     </div>
   </section>
   <section class="card">
@@ -286,10 +280,6 @@ function render() {
 
   $('#convNames').innerHTML = data.convByName.length ? data.convByName.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${n(c.n)}</td><td class="num">${n(c.from_ads)}</td><td class="num">${n(c.suspicious)}</td><td class="num">${n(c.uploaded)}</td></tr>`).join('')
     : `<tr><td colspan="5" class="empty">Chưa có chuyển đổi.</td></tr>`;
-  $('#ga4').innerHTML = data.ga4Channels.length ? data.ga4Channels.map((c) => `<tr><td>${esc(c.channel)}</td><td class="num">${n(c.sessions)}</td><td class="num">${pct(c.engaged / c.sessions)}</td><td class="num">${n(c.conversions)}</td><td class="num">${money(c.revenue)}</td></tr>`).join('')
-    : `<tr><td colspan="5">${UI.empty({ title: 'Chưa kết nối GA4', text: 'GA4 cho biết khách đến từ kênh nào và làm gì trên web. Không bắt buộc.', href: '/start#sec-gsc', cta: 'Kết nối GA4 →' })}</td></tr>`;
-  $('#gscq').innerHTML = data.gscQueries.length ? data.gscQueries.map((q) => `<tr><td>${esc(q.query)}</td><td class="num">${n(q.clicks)}</td><td class="num">${n(q.impressions)}</td><td class="num">${pct(q.ctr)}</td><td class="num">${n(q.position, 1)}</td></tr>`).join('')
-    : `<tr><td colspan="5">${UI.empty({ title: 'Chưa kết nối Search Console', text: 'Search Console cho biết từ khóa tự nhiên (không trả tiền) đưa khách về web. Không bắt buộc.', href: '/start#sec-gsc', cta: 'Kết nối Search Console →' })}</td></tr>`;
 
   $('#convs').innerHTML = data.recentConversions.length ? data.recentConversions.map((c) => `<tr>
     <td>${dt(c.created_at)}</td><td>${esc(c.name)}</td><td class="num">${c.value ? money(c.value) : '–'}</td>
@@ -406,15 +396,7 @@ function drawCharts() {
     { label: 'Click QC nghi ảo', data: data.siteDaily.map((r) => r.suspicious_ad_sessions), backgroundColor: css('--red'), stack: 's', borderRadius: 3 },
   ] }, options: { ...opts(false), scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } } });
 
-  mk('#cHour', { type: 'bar', data: { labels: data.byHour.map((r) => r.h + 'h'), datasets: [
-    { label: 'Hợp lệ', data: data.byHour.map((r) => r.n - r.bad), backgroundColor: css('--accent2'), stack: 's', borderRadius: 3 },
-    { label: 'Nghi ảo', data: data.byHour.map((r) => r.bad), backgroundColor: css('--red'), stack: 's', borderRadius: 3 },
-  ] }, options: { ...opts(false), scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } } });
 
-  mk('#cGsc', { type: 'line', data: { labels: lab(data.gscDaily), datasets: [
-    { label: 'Click', data: data.gscDaily.map((r) => r.clicks), borderColor: css('--accent'), backgroundColor: css('--accent'), pointRadius: 0, tension: .3, yAxisID: 'y' },
-    { label: 'Hiển thị', data: data.gscDaily.map((r) => r.impressions), borderColor: css('--amber'), backgroundColor: css('--amber'), pointRadius: 0, tension: .3, yAxisID: 'y1' },
-  ] }, options: opts(true) });
 }
 
 // ===== 🚫 IP đang chặn trên Google Ads =====
@@ -616,7 +598,7 @@ async function loadToday() {
 loadToday().catch(() => {}); setInterval(() => loadToday().catch(() => {}), 120_000);
 fetch((window.BASE || '') + '/api/coach/health').then((r) => r.ok ? r.json() : null).then((h) => {
   if (!h || h.score == null) return;
-  const c = h.score >= 80 ? ['#e7f6ee', '#1f9d55'] : h.score >= 60 ? ['#fff6dc', '#b07800'] : ['#fdecec', '#d93a3a'], el = $('#hsChip');
+  const c = h.score >= 80 ? ['var(--green-bg)', 'var(--green)'] : h.score >= 60 ? ['var(--amber-bg)', 'var(--amber)'] : ['var(--red-bg)', 'var(--red)'], el = $('#hsChip');
   el.style.background = c[0]; el.style.color = c[1]; el.href = (window.BASE || '') + '/coach';
   el.textContent = `Sức khỏe tài khoản ${h.score}/100${h.delta ? ` (${h.delta > 0 ? '+' : ''}${h.delta})` : ''} · Việc cần làm →`; el.hidden = false;
 }).catch(() => {});

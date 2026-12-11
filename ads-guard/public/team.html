@@ -180,8 +180,9 @@ function renderMe() {
   $('#meScope').innerHTML = ME.role === 'owner' ? '' : ME.role === 'superadmin' ? 'Thấy tất cả dự án · <a href="/platform">Mọi dự án (toàn hệ thống)</a>' : `Khách hàng được giao: ${ME.clients.map((c) => `<a href="${esc(c.prefix)}/">${esc(c.name)}</a>`).join(', ') || '<i>chưa có — liên hệ chủ agency</i>'}`
     + (ME.saleName ? `<br>Chỉ thấy lead giao cho sale <b>${esc(ME.saleName)}</b>` : '');
   $('#mustBox').hidden = !ME.mustChange;
-  $('#back').hidden = ME.mustChange || (ME.twofa.required && !ME.twofa.on); $('#back').href = ME.home || '/';
-  $('#toClients').hidden = !ME.pages['/clients'];
+  // Menu chung (nav.js) có thể đã bỏ nút #back khỏi đầu trang (thay bằng menu trái) — có thì mới gán
+  const back = $('#back'); if (back) { back.hidden = ME.mustChange || (ME.twofa.required && !ME.twofa.on); back.href = ME.home || '/'; }
+  const toCl = $('#toClients'); if (toCl) toCl.hidden = !ME.pages['/clients'];
   $('#title').textContent = ME.role === 'owner' ? '👥 Nhân viên & phân quyền' : '👤 Tài khoản của tôi';
   $('#meTg').value = ME.tg || '';
   renderTf();

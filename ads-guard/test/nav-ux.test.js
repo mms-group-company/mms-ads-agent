@@ -397,10 +397,15 @@ test('[UI] Giai đoạn 1: hộp xác nhận chung, thông báo lỗi có "Thử
     assert.equal(await page.locator('#tBusy').isDisabled(), false);
     await page.click('#toast .ui-toast-act');
     await page.waitForFunction(() => window.__n === 2);
-    // Trạng thái rỗng: nói vì sao + 1 nút làm tiếp
+    // Trạng thái rỗng: nói vì sao + 1 nút làm tiếp (GA4 / Search Console đã chuyển từ Tổng quan sang Báo cáo)
+    await page.goto(base + pre + '/analytics#web');
+    await page.waitForSelector('#partWeb [data-r=ga4] .ui-empty');
+    assert.equal(await page.locator('#partWeb [data-r=ga4] .ui-empty a').getAttribute('href'), pre + '/start#sec-gsc');
+    assert.equal(await page.locator('#partWeb canvas[data-r=hour]').count(), 1, 'click theo giờ (thật / nghi ảo) ở Báo cáo');
     await page.goto(base + pre + '/');
-    await page.waitForSelector('#ga4 .ui-empty', { state: 'attached' });
-    assert.equal(await page.locator('#ga4 .ui-empty a').getAttribute('href'), '/start#sec-gsc');
+    await page.waitForSelector('#sMore', { state: 'attached' });
+    assert.equal(await page.locator('#ga4, #gscq, #cHour, #cGsc').count(), 0, 'Tổng quan không còn GA4 / Search Console / click theo giờ');
+    assert.equal(await page.locator('#sMore a[href$="/analytics#web"]').count(), 1);
     assert.equal(native, 0, 'không còn hộp thoại của trình duyệt');
     assert.deepEqual(errs, []);
   });

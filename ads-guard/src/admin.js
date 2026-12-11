@@ -194,7 +194,8 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     return { steps, done: req1.filter((x) => x.done).length, total: req1.length, left: req1.filter((x) => !x.done).length };
   }
 
-  return async function handle(req, res, url, pages) {
+  // startProgress dùng thêm cho báo cáo cách dùng app (giai đoạn 5)
+  return Object.assign(async function handle(req, res, url, pages) {
     const p = url.pathname;
 
     // ----- Đăng nhập / tạo tài khoản -----
@@ -365,5 +366,5 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     if (p === '/api/script-key/rotate' && req.method === 'POST') { adsScript.rotateKey(); json(res, 200, state(req)); return true; }
     if (p === '/api/settings/saved' && req.method === 'POST') { syncSoon(); json(res, 200, { ok: true }); return true; }
     return false;
-  };
+  }, { startProgress });
 }
