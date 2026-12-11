@@ -114,6 +114,7 @@ export function makeBenchmark({ clients, canSee = () => true }) {
   // GET /api/clients/benchmark (quyền clients.manage — đã qua gateRoot)
   async function handle(req, res, url) {
     if (url.pathname !== '/api/clients/benchmark' || req.method !== 'GET') return false;
+    if (!req.user) return json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' }), true; // gateRoot bỏ qua người chưa đăng nhập
     const now = Date.now(), list = clients.all().filter((e) => e.ws && canSee(req, e.row.id));
     const data = all(now);
     const byInd = {};

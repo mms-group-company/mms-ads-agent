@@ -220,7 +220,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   }
 
   return Object.assign(http.createServer(async (req, res) => {
-    const raw = new URL(req.url, 'http://x');
+    // Đường dẫn lạ (vd "//[::") qua được bộ đọc HTTP nhưng new URL ném lỗi → trả 400, không để lỗi làm sập cả máy chủ
+    let raw; try { raw = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     securityHeaders(req, res);
     try {
       // ----- Dùng chung: Telegram, báo cáo khách hàng, quản lý agency -----
@@ -498,6 +499,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/subscribe') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.subscribe()); }
       if (url.pathname === '/api/subscribe' || url.pathname.startsWith('/api/subscribe/')) {
         try {
+          // team.check() để trống khi chưa đăng nhập (để phần sau tự chuyển trang) → ở đây phải tự chặn, nếu không
+          // người lạ xem được gói, lịch sử đơn và tạo đơn thanh toán giả
+          if (!req.user) return json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' });
           if (!saas.subOf(ws.id)) return json(res, 404, { error: 'Website này không thuê theo gói' });
           if (req.method === 'GET') return json(res, 200, saas.mine(ws.id));
           if (req.method === 'POST' && url.pathname === '/api/subscribe/order') {
@@ -620,7 +624,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (url.pathname === '/api/convcheck' || url.pathname.startsWith('/api/convcheck/')) {
         const p = url.pathname.slice('/api/convcheck'.length), base = publicBaseUrl(req) + ws.prefix;
         try {
-          if (req.method === 'GET' && p === '') return json(res, 200, { ...ws.convCheck.state(base), verifier: String(rootSettings.get('zalo.verifier') || '').split(',').filter(Boolean) });
+          if (req.method === 'GET' && p === '') {
+            const st = ws.convCheck.state(base); // link webhook Zalo có khoá → chỉ người có quyền Cài đặt thấy
+            if (req.user && !can(req.user, 'settings') && st.zalo) st.zalo = { ...st.zalo, url: st.zalo.url ? '(chỉ người có quyền Cài đặt xem được)' : '' };
+            return json(res, 200, { ...st, verifier: String(rootSettings.get('zalo.verifier') || '').split(',').filter(Boolean) });
+          }
           if (req.method === 'GET' && p === '/unique') return json(res, 200, ws.convCheck.unique(rangeFromQuery(url.searchParams, { def: 30 })));
           if (req.method === 'GET' && p === '/health') return json(res, 200, ws.convCheck.health());
           if (req.method === 'POST' && p === '') {
@@ -1097,10 +1105,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === 'lp') return cvJson(req, res, 200, lpaudit.status());
             if (p === 'ab') return cvJson(req, res, 200, { tests: abtest.list(), dki: cro.dki(), keywords: cro.topKeywords() });
             if (p === 'widget') return cvJson(req, res, 200, { config: cro.widget(), stats: cro.widgetStats(days), work: sales.config().work });
-            if (p === 'calls') return cvJson(req, res, 200, calls.status(days));
+            // Đường dẫn webhook chứa khoá bí mật: ai có nó ghi được cuộc gọi / đơn hàng → chỉ người được sửa mới thấy
+            if (p === 'calls') { const st = calls.status(days); if (req.user && !can(req.user, 'convert.edit')) st.webhookPath = null; return cvJson(req, res, 200, st); }
             if (p === 'maps') return cvJson(req, res, 200, makeMaps(db, ws.settings).report(days));
             if (p === 'audience') return cvJson(req, res, 200, { lists: audience.summary() });
-            if (p === 'revenue') return cvJson(req, res, 200, revenue.status(publicBaseUrl(req) + ws.prefix));
+            if (p === 'revenue') { const st = revenue.status(publicBaseUrl(req) + ws.prefix); if (req.user && !can(req.user, 'convert.edit')) { st.hook = null; st.appsScript = null; } return cvJson(req, res, 200, st); }
             if (p === 'audience.csv') {
               const r = audience.csv(q.get('list') || 'won', { hashed: q.get('hashed') !== '0' });
               res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="khach-${q.get('list') || 'won'}-${new Date().toISOString().slice(0, 10)}.csv"` });
@@ -1215,6 +1224,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // 1 yêu cầu lỗi lọt khỏi try (promise bị từ chối không ai bắt) không được làm sập máy chủ của mọi khách hàng
+  process.on('unhandledRejection', (e) => console.error('[unhandledRejection]', e));
   const db = openDb();
   const server = createServer(db, { autoSync: true });
   server.listen(config.port, () => {

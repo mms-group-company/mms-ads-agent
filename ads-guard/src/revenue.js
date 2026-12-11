@@ -35,9 +35,11 @@ export function parseMoney(v) {
   const k = /^(\d+(?:[.,]\d+)?)\s*(k|nghin|ngan)\b/.exec(s);
   if (k) return Math.round(Number(k[1].replace(',', '.')) * 1e3);
   const neg = /^-/.test(s);
-  // Có phần thập phân kiểu "1500000.50" (CRM) → bỏ phần lẻ; còn lại dấu . , là phân cách hàng nghìn
-  const dec = /^-?\d+[.,]\d{1,2}$/.exec(s.replace(/[^\d.,-]/g, ''));
-  const n = dec ? Math.round(Number(dec[0].replace(',', '.'))) : Number(s.replace(/[^\d]/g, '') || 0);
+  // Có phần thập phân 1–2 chữ số ("1500000.50", "1,500,000.00", "1.500.000,00") → làm tròn phần lẻ;
+  // còn lại dấu . , là phân cách hàng nghìn
+  const raw = s.replace(/[^\d.,-]/g, '');
+  const dec = /^-?([\d.,]*?\d)[.,](\d{1,2})$/.exec(raw);
+  const n = dec ? Math.round(Number(dec[1].replace(/[.,]/g, '') + '.' + dec[2])) : Number(s.replace(/[^\d]/g, '') || 0);
   return neg ? 0 : n;
 }
 
@@ -53,6 +55,9 @@ export function parseDate(v) {
   }
   m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], 12) - 7 * HOUR;
+  // "2026-12-05 23:30" / "2026-12-05T23:30:00" không ghi múi giờ → hiểu là giờ VN (không theo múi giờ máy chủ)
+  m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(s);
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - 7 * HOUR;
   if (/^\d{10,13}$/.test(s)) return parseDate(Number(s));
   const t = Date.parse(s);
   return Number.isFinite(t) ? t : null;

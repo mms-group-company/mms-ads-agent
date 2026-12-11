@@ -5,6 +5,7 @@
 // Nội dung = thân yêu cầu (POST) hoặc phần sau dấu ? (GET). Cùng 1 chữ ký gửi lại lần 2 → từ chối (chống phát lại).
 // Khoá trong đường dẫn webhook vẫn bắt buộc như cũ; chữ ký là lớp thêm cho hệ thống gửi được HMAC (Apps Script, CRM, Zapier…).
 import crypto from 'node:crypto';
+import { safeEqual } from './safeeq.js';
 
 export const HOOKS = ['calls', 'revenue'];
 const SKEW = 300; // giây
@@ -20,7 +21,7 @@ export function verifyHook(settings, name, headers, body, now = Date.now()) {
   if (!Number.isFinite(ts) || Math.abs(now / 1000 - ts) > SKEW) return 'Thiếu hoặc sai X-AG-Timestamp (lệch quá 5 phút)';
   const got = String(headers['x-ag-signature'] || '').replace(/^sha256=/, '').toLowerCase();
   const want = hookSign(secret, ts, body);
-  if (got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) return 'Sai chữ ký X-AG-Signature';
+  if (!safeEqual(got, want)) return 'Sai chữ ký X-AG-Signature';
   for (const [k, exp] of seen) if (exp < now) seen.delete(k);
   const key = `${name}|${got}`;
   if (seen.has(key)) return 'Yêu cầu đã được gửi trước đó (phát lại)';

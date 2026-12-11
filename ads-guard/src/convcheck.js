@@ -7,6 +7,7 @@
 //  C3. Cảnh báo mất đo lường trong ngày: có click quảng cáo mà không có chuyển đổi / website không nhận lượt nào.
 // Không gửi gì ra ngoài ngoài Telegram của chính khách hàng; người gửi Zalo chỉ lưu dạng băm.
 import crypto from 'node:crypto';
+import { safeEqual } from './safeeq.js';
 import { normalizePhone } from './leads.js';
 
 const MIN = 60_000, HOUR = 3600_000, DAY = 86400_000;
@@ -121,7 +122,7 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     if (!secret) return true;
     const mac = crypto.createHash('sha256').update(`${body.app_id || ''}${raw}${body.timestamp || ''}${secret}`).digest('hex');
     const got = String(sig || '').replace(/^mac=/, '');
-    return got.length === mac.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(mac));
+    return safeEqual(got, mac);
   }
   function zaloWebhook(body = {}, { raw = '', signature = '' } = {}, at = now()) {
     if (!verifyZalo(raw || JSON.stringify(body), body, signature)) throw new Error('Sai chữ ký Zalo');
