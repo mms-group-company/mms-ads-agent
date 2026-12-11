@@ -43,7 +43,7 @@ export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
   if (p === '/subscribe' || p === '/api/subscribe' || p.startsWith('/api/subscribe/')) return 'login';
-  const page = { '/coach': 'optimize.view', '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/conversions': 'dashboard.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/analytics': 'dashboard.view', '/protect': 'dashboard.view', '/adsplus': 'optimize.view', '/setup': 'optimize.view', '/campaigns': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
+  const page = { '/coach': 'optimize.view', '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/conversions': 'dashboard.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/analytics': 'dashboard.view', '/protect': 'dashboard.view', '/zalo': 'convert.view', '/adsplus': 'optimize.view', '/setup': 'optimize.view', '/campaigns': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
@@ -86,6 +86,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/hook-signing') return 'settings';
   if (p === '/api/telegram/token' || p === '/api/google/disconnect' || p === '/api/account') return 'system';
   if (p === '/api/telegram/disconnect' && !wsId) return 'system';
+  if (p === '/api/zrot' || p.startsWith('/api/zrot/')) return GET ? 'convert.view' : 'convert.edit';
   if (p.startsWith('/api/zalo')) return 'settings';
   if (p.startsWith('/api/settings') || p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p.startsWith('/api/telegram/') || p === '/api/script-key/rotate') return 'settings';
   return 'system';
@@ -135,7 +136,7 @@ const ACTIONS = [
   [/^\/api\/growth\/add-keyword$/, 'Thêm từ khóa (Cơ hội)'], [/^\/api\/growth\/watch$/, 'Theo dõi giảm thầu từ khóa'], [/^\/api\/growth\/task$/, 'Giao việc từ Cơ hội'], [/^\/api\/growth\//, 'Cập nhật Cơ hội'],
   [/^\/api\/cv\/sales/, 'Cài đặt sale'], [/^\/api\/cv\/values/, 'Giá trị chuyển đổi'], [/^\/api\/cv\/ab/, 'Thử nghiệm A/B'], [/^\/api\/cv\/widget/, 'Nút liên hệ'],
   [/^\/api\/cv\/calls/, 'Theo dõi cuộc gọi'], [/^\/api\/cv\/revenue/, 'Nhập doanh thu'], [/^\/api\/cv\//, 'Cài đặt Chuyển đổi'],
-  [/^\/api\/zalo/, 'Cài đặt Zalo'], [/^\/api\/settings/, 'Sửa cài đặt'], [/^\/api\/telegram\//, 'Cài đặt Telegram'], [/^\/api\/script-key/, 'Đổi khóa Ads Script'], [/^\/api\/ads\//, 'Tạo hành động chuyển đổi'],
+  [/^\/api\/zrot\/config$/, 'Sửa cách chia khách Zalo cho sale'], [/^\/api\/zalo/, 'Cài đặt Zalo'], [/^\/api\/settings/, 'Sửa cài đặt'], [/^\/api\/telegram\//, 'Cài đặt Telegram'], [/^\/api\/script-key/, 'Đổi khóa Ads Script'], [/^\/api\/ads\//, 'Tạo hành động chuyển đổi'],
   [/^\/api\/status\/\d+\/tg-test$/, 'Gửi Telegram thử'], [/^\/api\/status\/\d+\/owner$/, 'Chọn người phụ trách khách'], [/^\/api\/clients\/\d+\/send-report$/, 'Gửi báo cáo cho khách'], [/^\/api\/clients\/\d+$/, 'Sửa khách hàng'], [/^\/api\/clients$/, 'Thêm khách hàng'],
   [/^\/api\/mcc\/\d+\/project$/, 'Tạo dự án từ tài khoản MCC'], [/^\/api\/mcc\/refresh$/, 'Quét tài khoản MCC'], [/^\/api\/agency/, 'Sửa thương hiệu / email'], [/^\/api\/backup\/restore$/, 'KHÔI PHỤC dữ liệu'], [/^\/api\/backup\/run$/, 'Sao lưu'], [/^\/api\/backup/, 'Cài đặt sao lưu'],
   [/^\/api\/portal\/\d+\/approve\/\d+$/, 'Khách duyệt đề xuất'], [/^\/api\/portal\/\d+\/reject\/\d+$/, 'Khách từ chối đề xuất'], [/^\/api\/portal\/\d+\/request$/, 'Khách gửi yêu cầu'],

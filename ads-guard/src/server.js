@@ -61,7 +61,7 @@ const file = (f) => {
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html') };
+const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
 const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas', 'platform']);
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
@@ -328,7 +328,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         // Chèn cấu hình (A/B, tiêu đề theo từ khóa, nút liên hệ, số điện thoại) vào mã theo dõi; trình duyệt giữ 5 phút
         const pg = ws.protect.trackerConfig();
         const priv = ws.privacy.trackerConfig();
-        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), ...(priv ? { priv } : {}), k: ingestOf(ws).current() }).replace(/</g, '\\u003c');
+        const zr = ws.zaloRot.trackerConfig();
+        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), ...(priv ? { priv } : {}), ...(zr ? { zr } : {}), k: ingestOf(ws).current() }).replace(/</g, '\\u003c');
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
         return res.end(String(TRACKER).replace('/*__AG_CFG__*/null', () => cfg));
       }
@@ -345,6 +346,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         res.setHeader('access-control-allow-origin', '*');
         if (overLimit(ws, ip, 'n:')) return json(res, 429, {});
         return json(res, 200, { n: calls.lease(url.searchParams.get('sid'), url.searchParams.get('g')) });
+      }
+      // 💬 Khách bấm nút Zalo → chọn số Zalo của 1 sale theo cách chia đã cài → mở zalo.me (zalorot.js)
+      if (req.method === 'GET' && url.pathname === '/z') {
+        const ip = clientIp(req);
+        res.setHeader('cache-control', 'no-store'); res.setHeader('referrer-policy', 'no-referrer');
+        if (overLimit(ws, ip, 'z:')) return json(res, 429, { error: 'Thử lại sau ít phút' });
+        const r = ws.zaloRot.route(Object.fromEntries(url.searchParams), { ip, userAgent: req.headers['user-agent'] || '' });
+        if (!r) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Chưa cài số Zalo'); }
+        res.writeHead(302, { location: r.url }); return res.end();
       }
       // Zalo OA báo tin nhắn khách gửi tới (khóa bí mật nằm trong đường dẫn) → xác nhận lượt bấm Zalo là liên hệ thật
       const zk = /^\/hook\/zalo\/([\w-]{10,})$/.exec(url.pathname);
@@ -756,6 +766,21 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             const made = phase.items.map((it) => tasks.create(u, { ws_id: ws.id, title: String(it.title).slice(0, 200), detail: `${phase.name}\nNgười làm: ${it.owner}\nĐo bằng: ${it.kpi}`, priority: 'trung bình', link: '/business#ke-hoach', assignee: b.assignee ?? '', due }));
             return json(res, 200, { ok: true, count: made.length, message: `Đã tạo ${made.length} việc` });
           }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      // ----- 💬 Chia khách Zalo cho sale (zalorot.js) -----
+      if (req.method === 'GET' && url.pathname === '/zalo') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.zalo()); }
+      if (url.pathname === '/api/zrot' || url.pathname.startsWith('/api/zrot/')) {
+        const zr = ws.zaloRot, p = url.pathname.slice('/api/zrot'.length);
+        try {
+          if (req.method === 'GET' && p === '') {
+            const r = rangeFromQuery(url.searchParams, { def: 30, maxDays: 400 });
+            return json(res, 200, { cfg: zr.config(), report: zr.report(r), recent: zr.recent(40), range: { from: r.from, to: r.to, days: r.days },
+              link: publicBaseUrl(req) + ws.prefix + '/z', oa: { ready: !!ws.convCheck.zaloKey(), last: Number(ws.settings.get('_zaloHookAt') || 0) } });
+          }
+          if (req.method === 'POST' && p === '/config') return json(res, 200, { ok: true, cfg: zr.save(JSON.parse(await readBody(req, 32_768) || '{}')) });
+          if (req.method === 'POST' && p === '/simulate') { const b = JSON.parse(await readBody(req, 32_768) || '{}'); return json(res, 200, zr.simulate(b.cfg || {}, b.n)); }
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }
       }

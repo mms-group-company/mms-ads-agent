@@ -289,12 +289,23 @@
       var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.closest('[data-ag-w]')) return;
       var h = a.getAttribute('href');
       if (/^tel:/i.test(h)) { conversion('call_click', { meta: { tel: h.slice(4), ck: 1 } }); watchCall(); }
-      else if (/zalo\.me|zalo:\/\//i.test(h)) conversion('zalo_click');
+      else if (/zalo\.me|zalo:\/\//i.test(a.getAttribute('data-ag-zh') || h)) conversion('zalo_click');
       else if (/m\.me\/|messenger\.com/i.test(h)) conversion('messenger_click');
       // Bấm "Chỉ đường" / mở bản đồ (Google Maps, Apple Maps, Waze) — khách sắp tới cửa hàng
       else if (MAPS.test(h)) conversion('directions_click', { meta: { map: (h.match(/^[a-z]+:\/\/([^/?#]+)/i) || [0, h.split(':')[0]])[1] } });
     }, true);
   }
+
+  // ---- Chia khách Zalo cho nhiều sale (CFG.zr): nút / link Zalo đi qua /z của Ads Guard → chọn số Zalo của 1 sale ----
+  // Mặc định chỉ đổi link Zalo dạng số điện thoại (zalo.me/09…); CFG.zr.m = chỉ đổi link có chứa chữ này. Gắn data-ag-nozr để giữ nguyên 1 link.
+  var ZR = CFG.zr;
+  if (ZR) document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.getAttribute('data-ag-nozr') !== null) return;
+    var h = a.getAttribute('data-ag-zh') || a.getAttribute('href') || '';
+    if (ZR.m ? (!/zalo/i.test(h) || h.indexOf(ZR.m) < 0) : !/zalo\.me\/(0|\+?84)\d{9}(\D|$)|^zalo:\/\//i.test(h)) return;
+    a.setAttribute('data-ag-zh', h);
+    a.href = BASE + '/z?sid=' + encodeURIComponent(sid || '') + '&vid=' + encodeURIComponent(vid || '') + '&s=web&p=' + encodeURIComponent(location.pathname);
+  }, true);
 
   // ---- Bỏ dở form: chỉ ghi TÊN ô khách dừng lại và số ô đã điền, không lấy nội dung ----
   var forms = {};

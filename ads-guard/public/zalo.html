@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zalo sale</title>
+<script src="/range.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 3; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 15px; margin: 0 0 10px; } h3 { font-size: 14px; margin: 14px 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); max-width: 100%; }
+  input[type=checkbox], input[type=radio] { padding: 0; }
+  button { cursor: pointer; } button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.sm { padding: 3px 9px; font-size: 13px; } button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; } .tabs button { white-space: nowrap; padding: 7px 12px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; } .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); } .note.ok { background: var(--green-bg); }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 19px; font-weight: 650; overflow-wrap: anywhere; } .kpi .s { font-size: 12px; color: var(--muted); }
+  .heatw { overflow-x: auto; }
+  .heat { display: grid; grid-template-columns: 44px repeat(24, minmax(16px, 1fr)); gap: 2px; font-size: 11px; min-width: 560px; }
+  .heat div { text-align: center; border-radius: 3px; padding: 3px 0; } .heat .h { color: var(--muted); }
+  .bar { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; min-width: 50px; } .bar i { display: block; height: 100%; background: var(--accent); }
+  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+  .modes { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .modes label { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+  .modes label:has(input:checked) { border-color: var(--accent); background: var(--blue-bg); }
+  .modes small { display: block; color: var(--muted); }
+  .line { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 8px; margin-bottom: 8px; }
+  .line.off { opacity: .6; }
+  .line .f { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 90px auto; gap: 8px; align-items: end; }
+  .line label.c { font-size: 12px; color: var(--muted); display: grid; gap: 2px; min-width: 0; }
+  .line label.c input, .line label.c select { width: 100%; }
+  .line .sh { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .line .sh input[type=number] { width: 64px; }
+  .days label { font-size: 12px; margin-right: 4px; white-space: nowrap; }
+  .rt { display: grid; grid-template-columns: 130px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; }
+  code.k { background: var(--soft); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+  .copy { display: flex; gap: 6px; align-items: center; margin: 6px 0; } .copy input { flex: 1; min-width: 0; }
+  .sim { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  @media (max-width: 640px) {
+    .line .f { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .rt { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>💬 Zalo sale</h1>
+  <div class="row"><div id="range"></div></div>
+</header>
+<main>
+  <div id="state"></div>
+  <div class="kpis" id="kpis"></div>
+  <section class="card">
+    <div class="tabs" id="tabs">
+      <button data-t="bao-cao" class="active">📊 Báo cáo</button>
+      <button data-t="cai-dat">⚙️ Số Zalo &amp; cách chia</button>
+      <button data-t="gan">🔗 Gắn lên website</button>
+      <button data-t="oa">🏢 Zalo OA</button>
+    </div>
+    <div id="body" style="margin-top:12px"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const n0 = (v) => v == null ? '–' : nf.format(Math.round(v));
+const money = (v) => v ? nf.format(Math.round(v)) + ' ₫' : '–';
+const pc = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: 0 }) + '%';
+const mins = (m) => m == null ? '–' : m < 60 ? m + ' phút' : m < 1440 ? (m / 60).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' giờ' : Math.round(m / 1440) + ' ngày';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dt = (t) => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const B = () => window.BASE || '';
+const DAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'], ORDER = [1, 2, 3, 4, 5, 6, 0];
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
+async function api(p, body) {
+  const r = await fetch(B() + p, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + B() + '/zalo'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền làm việc này' : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
+
+let D = null, RP = null, TAB = (location.hash || '').slice(1) || 'bao-cao', E = null; // E: bản nháp cài đặt đang sửa
+
+function state() {
+  const c = D.cfg, act = c.lines.filter((l) => l.active);
+  $('#state').innerHTML = !c.lines.length
+    ? `<div class="note warn">Chưa có số Zalo nào. Vào <a href="#cai-dat" data-go="cai-dat">Số Zalo &amp; cách chia</a> để thêm số Zalo công ty cấp cho từng sale.</div>`
+    : !c.on ? `<div class="note warn">Đang <b>tắt</b> chia khách Zalo — nút Zalo trên website vẫn mở số cũ. Link /z dán tay (QR, Facebook) mở số đầu tiên đang bật.</div>`
+    : `<div class="note ok">Đang chia khách Zalo cho <b>${act.length}</b> số · ${esc(c.modes[c.mode])}${c.sticky ? ' · khách cũ → sale cũ' : ''}${c.shift ? ' · theo ca' : ''}.</div>`;
+}
+function kpis() {
+  const r = D.report;
+  const k = (l, v, s = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  $('#kpis').innerHTML = k('Lượt bấm Zalo', n0(r.total), r.sus ? `${n0(r.sus)} nghi click ảo` : '') + k('Thành khách', n0(r.leads), r.total - r.sus ? pc(r.leads / (r.total - r.sus)) + ' lượt bấm thật' : '')
+    + k('Chốt đơn', n0(r.won), money(r.value)) + k('Chưa xử lý', n0(r.waiting), r.waiting ? '<a href="/leads#inbox">Mở hộp liên hệ</a>' : '')
+    + k('Giờ khách nhắn nhiều', r.peak.length ? r.peak.map((p) => p.h + 'h').join(', ') : '–', r.peak.length ? 'nên có sale trực' : '');
+}
+
+// ---------- Báo cáo ----------
+function heatHtml(heat) {
+  const max = Math.max(1, ...heat.flat());
+  let h = '<div class="heat"><div></div>' + Array.from({ length: 24 }, (_, i) => `<div class="h">${i}</div>`).join('');
+  for (const d of ORDER) {
+    h += `<div class="h" style="text-align:left">${DAYS[d]}</div>` + heat[d].map((v, i) => `<div title="${DAYS[d]} ${i}h: ${v} lượt" style="background:${v ? `rgba(47,111,223,${(0.15 + 0.85 * v / max).toFixed(2)})` : 'var(--soft)'};color:${v / max > 0.55 ? '#fff' : 'inherit'}">${v || ''}</div>`).join('');
+  }
+  return h + '</div>';
+}
+function report() {
+  const r = D.report;
+  if (!r.total && !r.lines.length) return '<div class="empty">Chưa có lượt bấm Zalo nào trong khoảng này.</div>';
+  const maxC = Math.max(1, ...r.lines.map((x) => x.clicks));
+  let h = `<h2>Theo sale</h2><div class="tbl"><table><thead><tr><th>Sale</th><th class="num">Lượt bấm</th><th class="num">Thành khách</th><th class="num">Chốt</th><th class="num">Doanh thu</th><th class="num">Chưa xử lý</th><th class="num" title="Trung vị thời gian từ lúc khách bấm Zalo tới lúc sale bấm xử lý">Xử lý sau</th></tr></thead><tbody>`
+    + r.lines.map((x) => `<tr><td><b>${esc(x.line)}</b>${x.removed ? ' <span class="badge b-muted">đã xoá</span>' : !x.active ? ' <span class="badge b-muted">tắt</span>' : ''}
+        <div class="bar" style="margin-top:4px"><i style="width:${Math.round(x.clicks / maxC * 100)}%"></i></div></td>
+      <td class="num">${n0(x.clicks)}<div class="small muted">${pc(x.share)}${x.sus ? ` · <span title="Nghi click ảo">${x.sus} ảo</span>` : ''}</div></td>
+      <td class="num">${n0(x.leads)}<div class="small muted">${pc(x.leadRate)}</div></td>
+      <td class="num">${n0(x.won)}<div class="small muted">${pc(x.winRate)}</div></td>
+      <td class="num">${money(x.value)}</td>
+      <td class="num">${x.waiting ? `<span class="badge b-amber">${x.waiting}</span>` : '0'}</td>
+      <td class="num">${mins(x.respMin)}</td></tr>`).join('') + '</tbody></table></div>';
+  h += `<p class="hint">Thành khách / Chốt: sale bấm "Thành khách" hoặc "Chốt đơn" trong <a href="/leads#inbox">hộp liên hệ chờ xử lý</a> — lead tự giao đúng sale có số Zalo khách đã nhắn.</p>`;
+  h += `<h2 style="margin-top:18px">Giờ &amp; thứ khách bấm Zalo</h2><div class="heatw">${heatHtml(r.heat)}</div>`
+    + (r.peak.length ? `<p class="hint">Cao điểm: ${r.peak.map((p) => `<b>${p.h}h–${p.h + 1}h</b> (${p.n} lượt)`).join(', ')}. Xếp sale trực Zalo vào các khung này; số có ca riêng chỉ nhận khách trong ca.</p>` : '');
+  if (r.campaigns.length) h += `<h2 style="margin-top:18px">Theo chiến dịch</h2><div class="tbl"><table><thead><tr><th>Chiến dịch</th><th class="num">Lượt bấm</th><th class="num">Thành khách</th><th class="num">Chốt</th></tr></thead><tbody>`
+    + r.campaigns.map((c) => `<tr><td>${esc(c.name)}${c.kw.length ? `<div class="small muted">${c.kw.map((k) => esc(k.k) + ' (' + k.n + ')').join(', ')}</div>` : ''}</td><td class="num">${c.clicks}</td><td class="num">${c.leads}</td><td class="num">${c.won}</td></tr>`).join('') + '</tbody></table></div>';
+  if (r.pages.length) h += `<h3>Trang khách bấm Zalo</h3><div class="tbl"><table><tbody>${r.pages.map((p) => `<tr><td style="overflow-wrap:anywhere">${esc(p.p || '/')}</td><td class="num">${p.n}</td></tr>`).join('')}</tbody></table></div>`;
+  if (D.recent.length) h += `<details style="margin-top:14px"><summary><b>Lượt chia gần nhất</b></summary><div class="tbl"><table><thead><tr><th>Lúc</th><th>Sale</th><th>Nguồn</th><th>Kết quả</th></tr></thead><tbody>`
+    + D.recent.map((x) => `<tr><td>${dt(x.at)}</td><td><b>${esc(x.line)}</b><div class="small muted">${esc(x.why)}</div></td>
+      <td>${esc(x.campaign || (x.ads ? 'Google Ads' : x.src === 'web' ? 'Website' : 'Link ' + (x.src || '')))}${x.keyword ? `<div class="small muted">${esc(x.keyword)}</div>` : ''}${x.sus ? ' <span class="badge b-red">nghi ảo</span>' : ''}</td>
+      <td>${x.status === 'won' ? '<span class="badge b-green">Chốt</span>' : x.status ? '<span class="badge b-blue">Thành khách</span>' : x.handled === 'junk' ? '<span class="badge b-red">Rác</span>' : x.handled === 'none' ? '<span class="badge b-muted">Không phải khách</span>' : '<span class="badge b-amber">Chờ xử lý</span>'}</td></tr>`).join('') + '</tbody></table></div></details>';
+  return h;
+}
+
+// ---------- Cài đặt ----------
+const draft = () => JSON.parse(JSON.stringify({ on: D.cfg.on, mode: D.cfg.mode, lines: D.cfg.lines.map(({ url, inShift, ...l }) => l), sticky: D.cfg.sticky, stickyDays: D.cfg.stickyDays, shift: D.cfg.shift, offLine: D.cfg.offLine, routes: D.cfg.routes, match: D.cfg.match }));
+const MODE_HELP = { round: 'Mỗi sale lần lượt nhận 1 khách.', weight: 'Sale tỉ lệ 3 nhận gấp 3 sale tỉ lệ 1 (tính 7 ngày gần nhất).', load: 'Ai nhận ít khách Zalo nhất hôm nay thì nhận tiếp.', random: 'Bốc ngẫu nhiên, sale tỉ lệ cao dễ trúng hơn.', best: 'Sale có tỉ lệ chốt 30 ngày cao nhận nhiều khách hơn (vẫn chia cho người mới).' };
+function lineHtml(l, i) {
+  const s = l.shift;
+  return `<div class="line${l.active ? '' : ' off'}" data-i="${i}">
+    <div class="f"><label class="c">Tên sale<input data-k="name" value="${esc(l.name)}" placeholder="Tên như ở danh sách sale"></label>
+      <label class="c">Số Zalo / link zalo.me<input data-k="zalo" value="${esc(l.zalo)}" placeholder="09xxxxxxxx" inputmode="tel"></label>
+      <label class="c" title="Dùng cho cách chia Theo tỉ lệ / Ngẫu nhiên / Ưu tiên sale chốt tốt">Tỉ lệ<select data-k="weight">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option${n === (l.weight || 1) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <div class="row" style="gap:6px"><label class="small"><input type="checkbox" data-k="active"${l.active ? ' checked' : ''}> Bật</label><button class="sm" data-del="${i}" title="Xoá số này">✕</button></div></div>
+    <div class="sh"><label><input type="checkbox" data-k="hasShift"${s ? ' checked' : ''}> Ca riêng</label>
+      ${s ? `từ <input type="number" min="0" max="23" data-k="start" value="${s.start}"> đến <input type="number" min="1" max="24" data-k="end" value="${s.end}"> giờ
+      <span class="days">${ORDER.map((d) => `<label><input type="checkbox" data-day="${d}"${s.days.includes(d) ? ' checked' : ''}>${DAYS[d]}</label>`).join('')}</span>` : '<span class="small muted">không cài = nhận khách mọi lúc</span>'}</div></div>`;
+}
+function settingsHtml() {
+  const c = E, names = c.lines.map((l) => l.name).filter(Boolean);
+  const opt = (v, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(v)}</option>`;
+  return `<label class="row" style="font-weight:600"><input type="checkbox" id="zOn"${c.on ? ' checked' : ''}> Bật chia khách Zalo cho nhiều sale</label>
+    <p class="hint">Mỗi lượt khách bấm nút Zalo được chuyển tới số Zalo của 1 sale theo cách chia bên dưới, và ghi lại giờ bấm, chiến dịch, từ khóa để báo cáo.</p>
+    <h3>Số Zalo của sale</h3><div id="lines">${c.lines.map(lineHtml).join('') || '<div class="empty">Chưa có số nào.</div>'}</div>
+    <div class="row"><button id="addLine">＋ Thêm số Zalo</button>${D.cfg.fromSales.length ? `<button id="fromSales" title="Lấy tên + số Zalo đã nhập ở Tối ưu chuyển đổi → Đội sale">Lấy từ danh sách sale (${D.cfg.fromSales.length})</button>` : ''}</div>
+    <h3>Cách chia</h3><div class="modes">${Object.entries(D.cfg.modes).map(([k, t]) => `<label><input type="radio" name="mode" value="${k}"${c.mode === k ? ' checked' : ''}><span>${esc(t)}<small>${MODE_HELP[k]}</small></span></label>`).join('')}</div>
+    <h3>Ưu tiên trước khi chia</h3>
+    <label class="row"><input type="checkbox" id="zSticky"${c.sticky ? ' checked' : ''}> Khách cũ quay lại → gặp lại sale cũ trong <input type="number" id="zStickyDays" min="1" max="365" value="${c.stickyDays}" style="width:70px"> ngày</label>
+    <label class="row" style="margin-top:6px"><input type="checkbox" id="zShift"${c.shift ? ' checked' : ''}> <span>Chỉ chia cho số đang trong ca · ngoài ca của tất cả:</span>
+      <select id="zOff"><option value="">chia cho mọi số đang bật</option>${names.map((n) => opt(n, c.offLine)).join('')}</select></label>
+    <div style="margin-top:10px"><b class="small">Quy tắc riêng</b> <span class="small muted">(vd chiến dịch chứa "sỉ" → sale phụ trách khách sỉ)</span>
+      <div id="routes" style="margin-top:6px">${c.routes.map((r, i) => `<div class="rt" data-r="${i}"><select data-k="field">${Object.entries(D.cfg.routeFields).map(([k, t]) => `<option value="${k}"${r.field === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+        <input data-k="contains" value="${esc(r.contains)}" placeholder="có chứa chữ"><select data-k="line">${names.map((n) => opt(n, r.line)).join('')}</select><button class="sm" data-rdel="${i}">✕</button></div>`).join('')}</div>
+      <button class="sm" id="addRoute"${names.length ? '' : ' disabled'}>＋ Thêm quy tắc</button></div>
+    <h3>Nút nào được chia</h3>
+    <label class="row small">Chỉ đổi link Zalo có chứa <input id="zMatch" value="${esc(c.match)}" placeholder="để trống = mọi link zalo.me/<số điện thoại>" style="width:280px"></label>
+    <div class="row" style="margin-top:16px"><button class="primary" id="zSave">Lưu</button><button id="zSim">Thử chia 20 lượt</button><button id="zReset">Huỷ thay đổi</button></div>
+    <div id="simOut"></div>`;
+}
+function readForm() {
+  const c = E;
+  c.on = $('#zOn').checked; c.mode = document.querySelector('input[name=mode]:checked')?.value || 'round';
+  c.sticky = $('#zSticky').checked; c.stickyDays = Number($('#zStickyDays').value) || 30; c.shift = $('#zShift').checked; c.offLine = $('#zOff').value; c.match = $('#zMatch').value.trim();
+  document.querySelectorAll('.line').forEach((el) => {
+    const l = c.lines[+el.dataset.i], v = (k) => el.querySelector(`[data-k="${k}"]`);
+    l.name = v('name').value.trim(); l.zalo = v('zalo').value.trim(); l.weight = Number(v('weight').value); l.active = v('active').checked;
+    if (v('hasShift').checked) {
+      const days = [...el.querySelectorAll('[data-day]')].filter((x) => x.checked).map((x) => +x.dataset.day);
+      l.shift = v('start') ? { start: Number(v('start').value), end: Number(v('end').value), days } : (l.shift || { start: 8, end: 17, days: [1, 2, 3, 4, 5, 6] });
+    } else l.shift = null;
+  });
+  c.routes = [...document.querySelectorAll('.rt')].map((el) => ({ field: el.querySelector('[data-k=field]').value, contains: el.querySelector('[data-k=contains]').value.trim(), line: el.querySelector('[data-k=line]').value }));
+  return c;
+}
+function rerenderSettings() { $('#body').innerHTML = settingsHtml(); }
+
+// ---------- Gắn lên website ----------
+function embed() {
+  const L = D.link;
+  const cp = (v) => `<div class="copy"><input readonly value="${esc(v)}"><button class="sm" data-copy="${esc(v)}">Chép</button></div>`;
+  return `<h2>Tự động (website đã gắn mã theo dõi t.js)</h2>
+    <p>Bật chia Zalo xong là xong: mọi nút / link <code class="k">zalo.me/09…</code> trên website (kể cả nút Zalo nổi của Ads Guard) tự đi qua Ads Guard để chọn sale. Không cần sửa website.</p>
+    <ul class="small muted"><li>Muốn giữ nguyên 1 link (vd Zalo nhóm, Zalo OA): thêm thuộc tính <code class="k">data-ag-nozr</code> vào thẻ &lt;a&gt;.</li>
+      <li>Chỉ muốn chia 1 nút: điền "Chỉ đổi link Zalo có chứa" ở tab Số Zalo &amp; cách chia (vd số hotline Zalo đang đặt trên nút).</li></ul>
+    <h2 style="margin-top:16px">Link chia Zalo dán tay</h2>
+    <p class="small">Dùng cho Facebook, mã QR ở cửa hàng, chữ ký email, landing page không gắn t.js… Mỗi lượt mở link cũng được chia sale và tạo 1 liên hệ Zalo trong hộp chờ xử lý. Thêm <code class="k">?s=</code> để biết khách đến từ đâu:</p>
+    ${cp(L)}${cp(L + '?s=fb')}${cp(L + '?s=qr')}${cp(L + '?s=tiktok')}
+    <p class="hint">Tắt chia thì link vẫn mở số Zalo đầu tiên đang bật — link đã dán không bị hỏng.</p>`;
+}
+
+// ---------- Zalo OA ----------
+function oa() {
+  const o = D.report.oa, on = D.oa.ready && D.oa.last;
+  let h = `<p>Zalo cá nhân của sale <b>không có cách chính thức</b> để phần mềm đọc tin nhắn, nên báo cáo dựa trên lượt khách bấm Zalo + sale bấm xử lý trong hộp liên hệ.
+    Nếu doanh nghiệp dùng <b>Zalo OA</b>, nối webhook để có thêm: giờ khách nhắn thật, tỉ lệ bấm mà không nhắn, thời gian OA trả lời.</p>`;
+  h += on ? `<div class="note ok">Đã nối webhook Zalo OA · lần nhận gần nhất ${dt(D.oa.last)}.</div>`
+    : `<div class="note warn">Chưa nối Zalo OA. Làm theo hướng dẫn ở <a href="/conversions#xac-nhan">Danh sách chuyển đổi → Xác nhận liên hệ</a>. Trong Zalo for Developers bật thêm sự kiện <b>"OA gửi tin nhắn" (oa_send_*)</b> để đo thời gian trả lời.</div>`;
+  if (o && o.messages) {
+    const mx = Math.max(1, ...o.hours);
+    h += `<div class="kpis" style="margin-top:12px">
+      <div class="kpi"><div class="l">Cuộc trò chuyện mới</div><div class="v">${n0(o.chats)}</div><div class="s">${n0(o.messages)} tin khách gửi</div></div>
+      <div class="kpi"><div class="l">Khớp lượt bấm Zalo</div><div class="v">${n0(o.matched)}</div><div class="s">${o.chats ? pc(o.matched / o.chats) : '–'} cuộc trò chuyện</div></div>
+      <div class="kpi"><div class="l">OA trả lời sau</div><div class="v">${mins(o.respMin)}</div><div class="s">${o.answered ? pc(o.within5 / o.answered) + ' trong 5 phút' : 'chưa có tin OA gửi'}</div></div>
+      <div class="kpi"><div class="l">Chưa trả lời</div><div class="v">${n0(o.unanswered)}</div></div></div>
+      <h3>Giờ khách nhắn OA</h3><div class="heatw"><div class="heat" style="grid-template-columns:44px repeat(24,minmax(16px,1fr))"><div></div>${o.hours.map((_, i) => `<div class="h">${i}</div>`).join('')}
+      <div class="h" style="text-align:left">Tin</div>${o.hours.map((v) => `<div title="${v} tin" style="background:${v ? `rgba(47,111,223,${(0.15 + 0.85 * v / mx).toFixed(2)})` : 'var(--soft)'}">${v || ''}</div>`).join('')}</div></div>`;
+  } else if (on) h += '<div class="empty">Chưa có tin nhắn OA trong khoảng này.</div>';
+  return h;
+}
+
+function render() {
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === TAB));
+  if (TAB === 'cai-dat') { if (!E) E = draft(); rerenderSettings(); return; }
+  $('#body').innerHTML = TAB === 'gan' ? embed() : TAB === 'oa' ? oa() : report();
+}
+function go(t) { TAB = t; history.replaceState(null, '', '#' + t); render(); }
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (b) go(b.dataset.t); });
+document.addEventListener('click', (e) => {
+  const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); go(g.dataset.go); return; }
+  const cpy = e.target.closest('[data-copy]');
+  if (cpy) { navigator.clipboard?.writeText(cpy.dataset.copy).then(() => toast('Đã chép'), () => toast('Không chép được, bấm giữ để chép')); return; }
+  if (TAB !== 'cai-dat') return;
+  const t = e.target;
+  if (t.id === 'addLine') { readForm(); E.lines.push({ name: '', zalo: '', active: true, weight: 1, shift: null }); rerenderSettings(); }
+  else if (t.id === 'fromSales') {
+    readForm(); let n = 0;
+    for (const s of D.cfg.fromSales) if (!E.lines.some((l) => l.name === s.name)) { E.lines.push({ name: s.name, zalo: s.zalo, active: s.active, weight: 1, shift: null }); n++; }
+    rerenderSettings(); toast(n ? `Đã thêm ${n} số — bấm Lưu để áp dụng` : 'Các sale đã có trong danh sách');
+  }
+  else if (t.dataset.del !== undefined) { readForm(); E.lines.splice(+t.dataset.del, 1); rerenderSettings(); }
+  else if (t.id === 'addRoute') { readForm(); E.routes.push({ field: 'campaign', contains: '', line: E.lines.find((l) => l.name)?.name || '' }); rerenderSettings(); }
+  else if (t.dataset.rdel !== undefined) { readForm(); E.routes.splice(+t.dataset.rdel, 1); rerenderSettings(); }
+  else if (t.id === 'zReset') { E = draft(); rerenderSettings(); }
+  else if (t.id === 'zSave') busy(t, async () => { const r = await api('/api/zrot/config', readForm()); D.cfg = r.cfg; E = draft(); state(); rerenderSettings(); toast('Đã lưu cách chia Zalo'); });
+  else if (t.id === 'zSim') busy(t, async () => {
+    const r = await api('/api/zrot/simulate', { cfg: readForm(), n: 20 });
+    $('#simOut').innerHTML = `<div class="note" style="margin-top:10px"><b>20 lượt khách mới tiếp theo (chưa lưu, không ghi gì):</b>
+      <div class="sim">${Object.entries(r.count).map(([k, v]) => `<span class="badge b-blue">${esc(k)}: ${v}</span>`).join('')}</div>
+      <div class="small muted" style="margin-top:6px">${r.order.map((x) => esc(x.line)).join(' → ')}</div></div>`;
+  });
+});
+document.addEventListener('change', (e) => {
+  if (TAB !== 'cai-dat') return;
+  if (e.target.dataset.k === 'hasShift' || e.target.dataset.k === 'active') { readForm(); rerenderSettings(); }
+  // Đổi tên sale: chỉ cập nhật các ô chọn tên (vẽ lại cả form sẽ làm mất ô đang gõ)
+  else if (e.target.dataset.k === 'name') {
+    readForm();
+    const names = E.lines.map((l) => l.name).filter(Boolean);
+    const fillSel = (sel, cur, first) => { sel.innerHTML = (first || '') + names.map((n) => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join(''); };
+    fillSel($('#zOff'), E.offLine, '<option value="">chia cho mọi số đang bật</option>');
+    document.querySelectorAll('.rt [data-k=line]').forEach((sel, i) => fillSel(sel, E.routes[i]?.line));
+    $('#addRoute').disabled = !names.length;
+  }
+});
+
+window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t !== TAB && ['bao-cao', 'cai-dat', 'gan', 'oa'].includes(t)) { TAB = t; if (D) render(); } });
+async function load() { D = await api('/api/zrot?' + RP.query()); state(); kpis(); if (TAB !== 'cai-dat' || !E) render(); }
+RP = AGRange.mount($('#range'), { key: 'zalo', preset: 'thisMonth', onChange: () => load().catch((e) => e.message !== 'login' && toast(e.message)) });
+load().catch((e) => e.message !== 'login' && toast(e.message));
+</script>
+</body>
+</html>
