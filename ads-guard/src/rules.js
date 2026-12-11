@@ -115,7 +115,11 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
   const actorOf = (a) => ({ by: a.auto ? 'Tự động (quy tắc)' : a.decided_by || 'Đã duyệt', reason: `${a.rule || ''}: ${String(a.reason || '').slice(0, 300)}`, ref: `rule:${a.id}` });
   // Giữ chỗ 1 lệnh trước khi thực hiện: chỉ 1 nơi (lượt đồng bộ, nút duyệt, Telegram, Script) được chạy lệnh đó.
   // API: giữ 10 phút; Script: giữ 2 giờ (Script chạy mỗi giờ — chưa báo kết quả thì lần sau mới giao lại).
-  const claim = (id, now, lease) => db.prepare("UPDATE rule_actions SET claimed_at = ? WHERE id = ? AND status = 'approved' AND (claimed_at IS NULL OR claimed_at < ?)").run(now, id, now - lease).changes === 1;
+  // Hết hạn giữ chỗ tính theo NƠI ĐANG GIỮ (không theo nơi muốn lấy): Script giữ 2 giờ thì API không được lấy lại sau 10 phút
+  // (trước đây Script chạy chậm / chưa kịp báo kết quả → API chạy lại lệnh: lịch giờ vàng bị xoá-thêm lại, từ khóa thêm trùng).
+  const LEASE = { api: 10 * 60_000, script: 2 * 3600_000 };
+  const claim = (id, now, by) => db.prepare(`UPDATE rule_actions SET claimed_at = ?, claimed_by = ? WHERE id = ? AND status = 'approved'
+    AND (claimed_at IS NULL OR claimed_at < ? - CASE WHEN claimed_by = 'script' THEN ${LEASE.script} ELSE ${LEASE.api} END)`).run(now, by, id, now).changes === 1;
   const getCfg = () => readRules(settings);
   const insert = db.prepare(`INSERT OR IGNORE INTO rule_actions (rule, kind, campaign_id, campaign_name, params, reason, dedupe, status, auto, created_at, decided_at, resume_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
@@ -585,7 +589,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     if (!viaApi()) return;
     const rows = db.prepare("SELECT * FROM rule_actions WHERE status = 'approved' AND kind != 'negative' ORDER BY id LIMIT 20").all();
     for (const a of rows) {
-      if (!claim(a.id, Date.now(), 10 * 60_000)) continue; // nơi khác đang chạy lệnh này
+      if (!claim(a.id, Date.now(), 'api')) continue; // nơi khác đang chạy lệnh này
       try { const r = await withActor(actorOf(a), () => execute(a)); markResult(a.id, r.ok, r.message, Date.now(), r.campaigns); } catch (e) { markResult(a.id, false, e.message); }
     }
   }
@@ -630,13 +634,27 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     return { ok: true, status: 'approved', message: `Đã duyệt. ${waitingNote()}` };
   }
 
+  // Sau khi quy tắc tự tạm dừng, chiến dịch có bị đổi trạng thái bằng tay không (qua app hoặc trên Google Ads)?
+  function changedByHandSince(a) {
+    const since = (a.done_at || a.decided_at || a.created_at) + 60_000; // bỏ qua chính lệnh tạm dừng vừa ghi nhận
+    const inApp = db.prepare("SELECT 1 FROM ads_change_log WHERE campaign_id = ? AND kind = 'status' AND status = 'done' AND created_at > ? AND COALESCE(ref, '') != ?")
+      .get(String(a.campaign_id || ''), since, `rule:${a.id}`);
+    if (inApp) return true;
+    try { // lịch sử thay đổi Google (Script bản 8 / API) — bảng có thể chưa có
+      return !!db.prepare("SELECT 1 FROM ads_changes WHERE campaign_id = ? AND kind = 'status' AND at > ? AND COALESCE(client, '') NOT IN ('GOOGLE_ADS_API', 'GOOGLE_ADS_SCRIPTS')")
+        .get(String(a.campaign_id || ''), since);
+    } catch { return false; }
+  }
+
   // Hết ngày: đề xuất "tạm dừng đến hết ngày" chưa duyệt thì hết hạn; chiến dịch đã tạm dừng thì tự bật lại
+  // (trừ khi có người đổi trạng thái chiến dịch bằng tay sau đó)
   function housekeeping(now) {
     db.prepare("UPDATE rule_actions SET status = 'expired' WHERE status IN ('pending','approved') AND kind = 'pause' AND resume_at IS NOT NULL AND resume_at <= ?").run(now);
     db.prepare("UPDATE rule_actions SET status = 'expired' WHERE status = 'pending' AND created_at < ?").run(now - 7 * DAY);
     const due = db.prepare("SELECT * FROM rule_actions WHERE kind = 'pause' AND status = 'done' AND resume_at IS NOT NULL AND resume_at <= ?").all(now);
     for (const a of due) {
       db.prepare('UPDATE rule_actions SET resume_at = NULL WHERE id = ?').run(a.id);
+      if (changedByHandSince(a)) continue; // có người đổi trạng thái chiến dịch sau lần tự tạm dừng → tôn trọng, không tự bật lại
       insert.run('resume', 'enable', a.campaign_id, a.campaign_name, '{}', `Bật lại sau khi tạm dừng vì tiêu vượt ngân sách hôm ${vnDate(a.created_at).split('-').reverse().join('/')}`,
         `resume|${a.id}`, 'approved', 1, now, now, null);
     }
@@ -734,7 +752,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     const out = [];
     for (const a of db.prepare("SELECT * FROM rule_actions WHERE status = 'approved' AND kind != 'negative' ORDER BY id LIMIT 50").all()) {
       const p = JSON.parse(a.params || '{}');
-      if (!filter({ ...a, params: p }) || !claim(a.id, now, 2 * 3600_000)) continue;
+      if (!filter({ ...a, params: p }) || !claim(a.id, now, 'script')) continue;
       if (LOGGED.includes(a.kind)) {
         db.prepare("UPDATE ads_change_log SET status = 'failed', result = 'Script không báo kết quả — giao lại', done_at = ? WHERE ref = ? AND status = 'pending'").run(now, `rule:${a.id}`);
         clog.begin({ kind: a.kind === 'budget' ? 'budget' : 'status', campaignId: a.campaign_id, campaignName: a.campaign_name, via: 'script',

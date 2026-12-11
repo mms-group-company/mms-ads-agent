@@ -13,6 +13,20 @@ const fails = new Map();
 const WINDOW = 15 * 60_000;
 function fail1(k) { const now = Date.now(); const f = (fails.get(k) || []).filter((t) => now - t < WINDOW); f.push(now); fails.set(k, f); if (fails.size > 5000) fails.clear(); }
 const locked = (k, max = 5) => (fails.get(k) || []).filter((t) => Date.now() - t < WINDOW).length >= max;
+// Khoá theo tên đăng nhập + IP (5 lần), theo IP (20 lần), theo tên đăng nhập trên mọi IP (50 lần — dò mật khẩu từ nhiều máy).
+// Trước đây chỉ cần 5 lần sai từ BẤT KỲ đâu là khoá tên đó → người lạ gửi 5 mật khẩu sai mỗi 15 phút là chủ không vào được mãi.
+// IP đã từng đăng nhập đúng tên đó (30 ngày) không bị khoá chung theo tên.
+const good = new Map(); // tên → Map(ip → lần đúng gần nhất)
+const GOOD_TTL = 30 * 86400_000;
+const goodIp = (name, ip) => { const t = good.get(name)?.get(ip); return !!t && Date.now() - t < GOOD_TTL; };
+function remember(name, ip) {
+  const m = good.get(name) || new Map(); m.delete(ip); m.set(ip, Date.now());
+  while (m.size > 20) m.delete(m.keys().next().value);
+  good.set(name, m); if (good.size > 5000) good.clear();
+}
+const loginLocked = (ip, name) => locked(ip, 20) || locked(`u:${name}|${ip}`) || (!goodIp(name, ip) && locked('u:' + name, 50));
+const loginFail = (ip, name) => { fail1(ip); fail1(`u:${name}|${ip}`); fail1('u:' + name); };
+const loginOk = (ip, name) => { fails.delete(ip); fails.delete(`u:${name}|${ip}`); remember(name, ip); };
 
 export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, telegram, monitor, ws = { id: 0, prefix: '' } }) {
   const redirectUri = (req) => `${publicBaseUrl(req)}/oauth/callback`;
@@ -208,18 +222,18 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
         auth.setAccount(String(b.user).trim(), String(b.password));
         auth.issue(res, req); json(res, 200, { ok: true }); return true;
       }
-      // Sai 5 lần trong 15 phút với 1 tên đăng nhập (hoặc 20 lần từ 1 IP) → khoá 15 phút
+      // Sai nhiều lần trong 15 phút → khoá 15 phút (xem loginLocked)
       const ip = clientIp(req), name = String(b.user || '').trim().toLowerCase();
-      if (locked(ip, 20) || locked('u:' + name)) { json(res, 429, { error: 'Sai mật khẩu quá nhiều lần. Thử lại sau 15 phút.' }); return true; }
+      if (loginLocked(ip, name)) { json(res, 429, { error: 'Sai mật khẩu quá nhiều lần. Thử lại sau 15 phút.' }); return true; }
       const u = auth.login(String(b.user || '').trim(), String(b.password || ''));
       if (!u) {
-        fail1(ip); fail1('u:' + name);
+        loginFail(ip, name);
         await new Promise((r) => setTimeout(r, 800));
         json(res, 401, { error: 'Sai tên đăng nhập hoặc mật khẩu' }); return true;
       }
       // Đã bật đăng nhập 2 lớp → chưa cấp phiên, chờ mã 6 số
       if (u.twofaOn) { json(res, 200, { need2fa: true, ticket: auth.ticket(u) }); return true; }
-      fails.delete(ip); fails.delete('u:' + name);
+      loginOk(ip, name);
       auth.issue(res, req, u); json(res, 200, { ok: true, mustChange: !!u.mustChange, needs2fa: !!u.needs2fa }); return true;
     }
     if (p === '/api/auth/login2' && req.method === 'POST') {
@@ -227,14 +241,14 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       const ip = clientIp(req), u = auth.fromTicket(b.ticket);
       if (!u) { json(res, 401, { error: 'Phiên đăng nhập đã hết hạn, nhập lại mật khẩu', code: 'TICKET' }); return true; }
       const name = String(u.username).toLowerCase();
-      if (locked(ip, 20) || locked('u:' + name)) { json(res, 429, { error: 'Nhập sai quá nhiều lần. Thử lại sau 15 phút.' }); return true; }
+      if (loginLocked(ip, name)) { json(res, 429, { error: 'Nhập sai quá nhiều lần. Thử lại sau 15 phút.' }); return true; }
       const ok = auth.twofaCheck(u.id, String(b.code || ''));
       if (!ok) {
-        fail1(ip); fail1('u:' + name);
+        loginFail(ip, name);
         await new Promise((r) => setTimeout(r, 800));
         json(res, 401, { error: 'Mã không đúng hoặc đã dùng. Nhập mã mới nhất trên ứng dụng (đổi mỗi 30 giây)' }); return true;
       }
-      fails.delete(ip); fails.delete('u:' + name);
+      loginOk(ip, name);
       auth.issue(res, req, u);
       json(res, 200, { ok: true, mustChange: !!u.mustChange, usedRecovery: ok === 'recovery', recoveryLeft: auth.twofaState(u).recoveryLeft }); return true;
     }
