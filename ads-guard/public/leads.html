@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Khách liên hệ</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -28,10 +18,6 @@
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   button.sm { padding: 3px 8px; font-size: 12px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .kpi .label { color: var(--muted); font-size: 12px; }
-  .kpi .val { font-size: 22px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
   .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
   .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
   .pg { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); } .pg[hidden] { display: none; }
@@ -61,7 +47,6 @@
   .grow { flex: 1 1 200px; }
   .addform { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 12px; }
   details summary { cursor: pointer; font-weight: 600; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   /* Trên điện thoại bảng lead thành dạng thẻ — do nav.js + ui.css (ag-stack) lo */
 </style>
 </head>
@@ -83,7 +68,7 @@
   <div id="range"></div>
   </div>
   <div class="pg" id="pg-ds">
-  <section class="kpis" id="kpis"></section>
+  <section class="ui-kpis" id="kpis"></section>
 
   <section class="card" id="inbox" hidden>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Liên hệ chờ xử lý <span id="ibN" class="muted"></span></h2>
@@ -160,14 +145,6 @@ const RANGE = AGRange.mount($('#range'), { includeToday: true, onChange: () => {
 if (QS.get('q')) $('#q').value = QS.get('q'); // vd. ?q=%23123 từ Danh sách chuyển đổi
 if (status) document.querySelectorAll('#statusTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === status));
 
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/leads'; throw new Error('login'); }
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || 'Có lỗi');
-  return j;
-}
 const params = () => new URLSearchParams({ from: RANGE.value().from, to: RANGE.value().to, status, quality: $('#quality').value, q: $('#q').value.trim(), ...(OLD ? { order: 'old' } : $('#sort').value ? { order: $('#sort').value } : {}) });
 
 async function load() {
@@ -188,16 +165,17 @@ function winHtml(l) {
   const tip = (l.win_reasons || []).join('\n') || (data.scoring?.model === 'rule' ? 'Điểm theo quy tắc (chưa đủ khách chốt / không mua để học)' : '');
   return ` <span class="badge ${cls}" title="${esc(tip)}">🎯 ${s}%</span>`;
 }
-function kpi(label, val, sub) { return `<div class="card kpi"><div class="label">${label}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`; }
+// Thẻ số dùng mẫu chung UI.kpi (core.js)
+const kpi = (label, value, sub, tone = '') => UI.kpi({ label, value, sub, tone });
 
 function render() {
   const s = data.stats;
   $('#kpis').innerHTML = [
     kpi('Tổng lead', n(s.total), `${n(s.valid)} hợp lệ`),
-    kpi('Chưa liên hệ', n(s.fresh), s.fresh ? '<b>Gọi ngay khi khách còn nóng</b>' : 'Đã xử lý hết'),
+    kpi('Chưa liên hệ', n(s.fresh), s.fresh ? '<b>Gọi ngay khi khách còn nóng</b>' : 'Đã xử lý hết', s.fresh ? 'warn' : ''),
     kpi('Rác / ảo', n(s.spam), `${n(s.dup)} trùng SĐT`),
     kpi('Chốt đơn', n(s.won), `Tỷ lệ chốt ${pct(s.closeRate)}`),
-    kpi('Doanh thu', money(s.revenue), s.roas ? `ROAS Google Ads ${n(s.roas, 2)} <span title="Chỉ tính doanh thu từ khách đến qua quảng cáo Google (có GCLID) ÷ chi phí quảng cáo">ⓘ</span>` : ''),
+    kpi('Doanh thu', money(s.revenue), s.roas ? `ROAS Google Ads ${n(s.roas, 2)} <span class="ui-help" title="Chỉ tính doanh thu từ khách đến qua quảng cáo Google (có GCLID) ÷ chi phí quảng cáo">?</span>` : ''),
     kpi('Chi phí / lead QC', s.costPerLead ? money(s.costPerLead) : '–', s.costPerWon ? `${money(s.costPerWon)} / đơn chốt` : ''),
   ].join('');
 
@@ -220,7 +198,7 @@ function render() {
       <td class="num" data-l="Giá trị">${l.status === 'won' ? `${money(l.value)} <button class="sm" data-id="${l.id}" data-f="value">Sửa</button>` : '–'}</td>
       <td data-l="Ghi chú"><div class="small">${esc(l.note || '')}</div><button class="sm" data-id="${l.id}" data-f="note">${l.note ? 'Sửa' : '+ Ghi chú'}</button></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="7" class="empty">Chưa có lead nào. Lead được tạo tự động khi khách gửi form trên website (có số điện thoại hoặc email).</td></tr>`;
+  }).join('') : `<tr><td colspan="7">${UI.empty({ title: 'Chưa có khách liên hệ nào', text: 'Khách được ghi tự động khi gửi form trên website (có số điện thoại hoặc email). Cần gắn mã theo dõi lên website.', href: '/start#sec-tracking', cta: 'Kiểm tra mã theo dõi →' })}</td></tr>`;
 
   $('#camps').innerHTML = data.byCampaign.length ? data.byCampaign.map((c) => `<tr>
     <td>${esc(c.campaign)}</td><td>${esc(c.keyword || '–')}</td><td class="num">${n(c.total)}</td><td class="num">${n(c.valid)}</td>
@@ -292,7 +270,7 @@ document.addEventListener('click', async (e) => {
   const tr = b.closest('tr[data-ib]'), id = tr.dataset.ib, act = b.dataset.ia, f = tr.querySelector('.ibf');
   if (act === 'lead' || act === 'won') { f.hidden = false; f.dataset.act = act; f.querySelector('[data-f=value]').hidden = act !== 'won'; f.querySelector('[data-f=name]').focus(); return; }
   const body = act === 'save' ? { action: f.dataset.act, ...Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()])) } : { action: act };
-  if (act === 'junk' && !confirm('Đánh dấu rác / click ảo? Nếu đã đẩy về Google Ads, chuyển đổi sẽ được rút lại.')) return;
+  if (act === 'junk' && !await UI.confirm('Đánh dấu rác / click ảo? Nếu đã đẩy về Google Ads, chuyển đổi sẽ được rút lại.')) return;
   b.disabled = true;
   try { const r = await api('/api/inbox/' + id, body); toast(r.lead_id ? `Đã tạo khách #${r.lead_id}` : act === 'junk' ? 'Đã đánh dấu rác' : 'Đã xử lý'); await loadInbox(); if (r.lead_id) load(); }
   catch (err) { if (err.message !== 'login') toast(err.message); b.disabled = false; }

@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dựng chiến dịch chuẩn chuyên gia</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -74,7 +64,6 @@
   .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
   details summary { cursor: pointer; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
   .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
   .opp + .opp { margin-top: 10px; }
@@ -269,16 +258,7 @@ const money = (v) => v == null ? '–' : nf.format(Math.round(v || 0)) + ' ₫';
 const pct = (v, d = 1) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: d }) + '%';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const B = () => window.BASE || '';
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 8000); }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=' + B() + '/setup'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 403 ? (j.error || 'Tài khoản của bạn không có quyền làm việc này') : (j.error || 'Lỗi ' + r.status));
-  return j;
-}
 document.addEventListener('click', (e) => { const a = e.target.closest('a[data-href]'); if (a) { e.preventDefault(); location.href = B() + a.dataset.href; } });
-const busy = async (btn, fn) => { btn.disabled = true; try { return await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } };
 const ICON = { ok: '✅', warn: '⚠️', bad: '❌', todo: '⏳', wait: '⏳', manual: '📝', info: 'ℹ️' };
 let O = null, PLAN = null, AUD = null, STRUCT = null;
 const loaded = {};
@@ -387,10 +367,10 @@ function showPol(issues) {
     el.querySelector('[data-pol]').innerHTML = out.join(''); });
 }
 $('#buildBtn').onclick = (e) => busy(e.target, async () => { STRUCT = await api('/api/setup/structure', { useIdeas: true }); $('#buildNote').textContent = STRUCT.ideaNote || ''; renderBuild(); });
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   if (e.target.id === 'polAllBtn') busy(e.target, async () => { const b = collect(); const r = await api('/api/setup/policy', { texts: b.groups.flatMap((g) => [...g.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...g.ad.descriptions.map((text) => ({ text, kind: 'description' }))]) });
     showPol(r.issues); toast(r.issues.length ? `${r.issues.filter((x) => x.level === 'bad').length} lỗi, ${r.issues.filter((x) => x.level === 'warn').length} cảnh báo` : 'Không thấy lỗi chính sách'); });
-  if (e.target.id === 'createBtn') { if (!confirm('Tạo chiến dịch mới trên Google Ads ở trạng thái TẠM DỪNG?')) return; busy(e.target, async () => { const r = await api('/api/setup/create', collect()); toast(r.message); loaded.plan = false; loaded.launch = false; }); }
+  if (e.target.id === 'createBtn') { if (!await UI.confirm('Tạo chiến dịch mới trên Google Ads ở trạng thái TẠM DỪNG?')) return; busy(e.target, async () => { const r = await api('/api/setup/create', collect()); toast(r.message); loaded.plan = false; loaded.launch = false; }); }
   if (e.target.id === 'csvBtn') busy(e.target, async () => {
     const r = await fetch('/api/setup/editor.csv', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(collect()) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Lỗi ' + r.status);
@@ -412,11 +392,11 @@ async function loadAssets() {
       <div class="row" style="margin-top:8px"><button class="primary" id="assetBtn" ${camps.length ? '' : 'disabled'}>Thêm tiện ích lên Google Ads</button></div>`
       : '<div class="note">Tài khoản chạy bằng Script: vào Google Ads → Quảng cáo → Thành phần → dấu + → chọn loại tiện ích, dán nội dung ở trên.</div>'}`;
 }
-document.addEventListener('click', (e) => { if (e.target.id !== 'assetBtn') return;
+document.addEventListener('click', async (e) => { if (e.target.id !== 'assetBtn') return;
   const b = { campaigns: [...document.querySelectorAll('[data-camp]:checked')].map((i) => i.dataset.camp), callouts: [...document.querySelectorAll('[data-co]')].map((i) => i.value).filter((x) => x.trim()),
     sitelinks: [...document.querySelectorAll('[data-sl]')].map((el) => ({ text: el.querySelector('[data-t]').value, url: el.querySelector('[data-u]').value, d1: el.querySelector('[data-d1]').value, d2: el.querySelector('[data-d2]').value })).filter((s) => s.text.trim() && s.url.trim()),
     snippet: { header: 'Dịch vụ', values: $('#snip').value.split(',').map((x) => x.trim()).filter(Boolean) }, phone: $('#aPhone').value };
-  if (!confirm(`Thêm tiện ích cho ${b.campaigns.length} chiến dịch trên Google Ads?`)) return;
+  if (!await UI.confirm(`Thêm tiện ích cho ${b.campaigns.length} chiến dịch trên Google Ads?`)) return;
   busy(e.target, async () => { const r = await api('/api/setup/assets', b); toast(r.message); loaded.audit = false; });
 });
 
@@ -435,8 +415,8 @@ function renderAudit() {
 }
 async function loadAudit() { AUD = await api('/api/setup/audit'); renderAudit(); if (AUD.mode === 'api' && !AUD.fresh) $('#auditBtn').click(); }
 $('#auditBtn').onclick = (e) => busy(e.target, async () => { AUD = await api('/api/setup/audit/refresh', {}); renderAudit(); });
-document.addEventListener('click', (e) => {
-  const f = e.target.closest('[data-fix]'); if (f) { if (!confirm(`${FIXN[f.dataset.fix]} cho chiến dịch này trên Google Ads?`)) return; busy(f, async () => { const r = await api('/api/setup/audit/fix', { campaign: f.dataset.c, kind: f.dataset.fix }); AUD = r.audit; renderAudit(); toast(r.message); }); }
+document.addEventListener('click', async (e) => {
+  const f = e.target.closest('[data-fix]'); if (f) { if (!await UI.confirm(`${FIXN[f.dataset.fix]} cho chiến dịch này trên Google Ads?`)) return; busy(f, async () => { const r = await api('/api/setup/audit/fix', { campaign: f.dataset.c, kind: f.dataset.fix }); AUD = r.audit; renderAudit(); toast(r.message); }); }
   const t = e.target.closest('[data-tab]'); if (t) { e.preventDefault(); tab(t.dataset.tab); }
 });
 document.addEventListener('change', (e) => { const t = e.target.closest('[data-tick]'); if (t) api('/api/setup/audit/tick', { key: t.dataset.tick, done: t.checked }).then((a) => { AUD = a; }).catch((er) => toast(er.message)); });
@@ -480,11 +460,11 @@ function renderLaunch() {
     ${R.warnings?.length ? `<p class="hint">Không đọc được: ${esc(R.warnings.join(' · '))}</p>` : ''}
     <div class="row" style="margin-top:12px">${c.status === 'ENABLED' ? '<span class="badge b-green">Đang chạy</span>' : `<button class="ok" id="lcGo" ${R.ready ? '' : 'disabled'}>Bật chiến dịch</button>`}<button id="lcRe">Kiểm tra lại</button></div>`;
 }
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   if (e.target.id === 'lcBtn' || e.target.id === 'lcRe') busy(e.target, async () => { LCH = await api('/api/setup/launch/check?campaign=' + encodeURIComponent($('#lcSel').value)); renderLaunch(); });
-  if (e.target.id === 'lcGo') { if (!confirm(`Bật chiến dịch "${LCH.campaign.name}" trên Google Ads? Quảng cáo sẽ bắt đầu tiêu tiền.`)) return;
+  if (e.target.id === 'lcGo') { if (!await UI.confirm(`Bật chiến dịch "${LCH.campaign.name}" trên Google Ads? Quảng cáo sẽ bắt đầu tiêu tiền.`)) return;
     busy(e.target, async () => { const r = await api('/api/setup/launch', { campaign: LCH.campaign.id }); LCH = r.check; renderLaunch(); toast(r.message); loaded.plan = false; O = await api('/api/setup'); renderProfile(); }); }
-  const f = e.target.closest('[data-lfix]'); if (f) { if (!confirm(`${FIXN[f.dataset.lfix]} cho chiến dịch này trên Google Ads?`)) return;
+  const f = e.target.closest('[data-lfix]'); if (f) { if (!await UI.confirm(`${FIXN[f.dataset.lfix]} cho chiến dịch này trên Google Ads?`)) return;
     busy(f, async () => { const r = await api('/api/setup/audit/fix', { campaign: LCH.campaign.id, kind: f.dataset.lfix }); toast(r.message); $('#lcRe').click(); }); }
 });
 
@@ -541,7 +521,7 @@ $('#tyDays').onchange = () => loadTypes().catch((e) => toast(e.message));
 async function loadPlan() { PLAN = await api('/api/setup/plan'); renderPlan(); }
 document.addEventListener('change', (e) => { const d = e.target.closest('[data-done]'); if (d) api('/api/setup/plan/done', { key: d.dataset.done, done: d.checked }).then((p) => { PLAN = p; renderPlan(); }).catch((er) => toast(er.message)); });
 $('#remind').onchange = (e) => api('/api/setup/plan/remind', { on: e.target.checked }).then((p) => { PLAN = p; toast(p.remind ? 'Đã bật nhắc việc' : 'Đã tắt nhắc việc'); }).catch((er) => toast(er.message));
-$('#planRestart').onclick = (e) => { if (!confirm('Đặt ngày bắt đầu là hôm nay và làm lại lịch 30 ngày?')) return; busy(e.target, async () => { PLAN = await api('/api/setup/plan/restart', {}); renderPlan(); }); };
+$('#planRestart').onclick = async (e) => { if (!await UI.confirm('Đặt ngày bắt đầu là hôm nay và làm lại lịch 30 ngày?')) return; busy(e.target, async () => { PLAN = await api('/api/setup/plan/restart', {}); renderPlan(); }); };
 $('#remindTest').onclick = (e) => busy(e.target, async () => { const r = await api('/api/setup/plan/remind', { test: true }); toast(r.message || (r.ok ? 'Đã gửi' : 'Không gửi')); });
 
 // ---------- Soát chính sách ----------

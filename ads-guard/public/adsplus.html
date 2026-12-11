@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Google Ads nâng cao</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -74,7 +64,6 @@
   .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
   details summary { cursor: pointer; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
   .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
   .opp + .opp { margin-top: 10px; }
@@ -211,15 +200,6 @@ const num = (v) => v == null ? '–' : nf.format(Math.round(v));
 const money = (v) => v == null ? '–' : nf.format(Math.round(v || 0)) + ' ₫';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dt = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '–';
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 7000); }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/adsplus'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 403 ? (j.error || 'Tài khoản của bạn không có quyền làm việc này') : (j.error || 'Lỗi ' + r.status));
-  return j;
-}
-async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
 const COMP = { ctr: 'Tỷ lệ click dự kiến', rel: 'Liên quan quảng cáo', lp: 'Trải nghiệm trang đích' };
 const LV = ['chưa có', 'Dưới TB', 'Trung bình', 'Trên TB'];
 const qsCls = (q) => q == null ? 'b-muted' : q <= 4 ? 'q-lo' : q <= 6 ? 'q-mid' : 'q-hi';
@@ -278,7 +258,7 @@ async function loadAssets() {
       ${g.ads.map((a) => `<details ${g.low ? 'open' : ''}><summary class="small muted">Quảng cáo #${esc(a.ad_id)} — ${a.items.length} câu</summary>${a.items.sort((x, y) => (x.label === 'LOW' ? -1 : 0) - (y.label === 'LOW' ? -1 : 0)).map((i) => `<div class="asset"><span class="badge ${(LBL[i.label] || ['b-muted'])[0]}">${(LBL[i.label] || [0, 'Chưa chấm'])[1]}</span><span class="small muted">${i.field === 'HEADLINE' ? 'Tiêu đề' : 'Mô tả'}</span><span class="t">${esc(i.text)}</span><span class="small muted">${num(i.impressions)} hiển thị</span></div>`).join('')}</details>`).join('')}
     </div>`).join('')}`;
 }
-$('#asOut').addEventListener('click', (e) => { const id = e.target.dataset.rw; if (id) busy(e.target, async () => { if (!confirm('AI sẽ viết 1 bộ tiêu đề / mô tả mới cho nhóm này (tốn 1 lượt gọi AI). Tiếp tục?')) return; const r = await api(`/api/adsplus/assets/${id}/rewrite`, {}); toast(r.message); }); });
+$('#asOut').addEventListener('click', (e) => { const id = e.target.dataset.rw; if (id) busy(e.target, async () => { if (!await UI.confirm('AI sẽ viết 1 bộ tiêu đề / mô tả mới cho nhóm này (tốn 1 lượt gọi AI). Tiếp tục?')) return; const r = await api(`/api/adsplus/assets/${id}/rewrite`, {}); toast(r.message); }); });
 
 async function loadNeg() {
   NEG = await api('/api/adsplus/negatives');
@@ -295,7 +275,7 @@ $('#negAdd').addEventListener('click', (e) => busy(e.target, async () => {
 $('#negAttach').addEventListener('click', (e) => busy(e.target, async () => { const r = await api('/api/adsplus/negatives/attach', {}); toast(r.message); }));
 $('#negOut').addEventListener('click', (e) => { if (e.target.id === 'negDel') busy(e.target, async () => {
   const ids = [...document.querySelectorAll('#negOut input[data-id]:checked')].map((x) => x.dataset.id);
-  if (!ids.length) return toast('Chọn từ cần xoá'); if (!confirm(`Xoá ${ids.length} từ khỏi danh sách phủ định chung?`)) return;
+  if (!ids.length) return toast('Chọn từ cần xoá'); if (!await UI.confirm(`Xoá ${ids.length} từ khỏi danh sách phủ định chung?`)) return;
   const r = await api('/api/adsplus/negatives/remove', { ids }); toast(`Đã xoá ${r.removed} từ`); await loadNeg(); }); });
 
 const COMPV = { LOW: ['b-green', 'Thấp'], MEDIUM: ['b-amber', 'Vừa'], HIGH: ['b-red', 'Cao'] };
@@ -341,7 +321,7 @@ $('#recRefresh').addEventListener('click', (e) => busy(e.target, () => loadRecs(
 $('#recOut').addEventListener('click', (e) => { const a = e.target.dataset.ra, d = e.target.dataset.rd; if (a == null && d == null) return;
   const it = RECS.items[Number(a ?? d)];
   busy(e.target, async () => {
-    if (a != null && !confirm(it.verdict === 'skip' ? `Ads Guard KHÔNG khuyên làm gợi ý này:\n${it.why}\n\nVẫn áp dụng trên Google Ads?` : `Áp dụng "${it.name}" trên Google Ads?`)) return;
+    if (a != null && !await UI.confirm(it.verdict === 'skip' ? `Ads Guard KHÔNG khuyên làm gợi ý này:\n${it.why}\n\nVẫn áp dụng trên Google Ads?` : `Áp dụng "${it.name}" trên Google Ads?`)) return;
     try { const r = await api('/api/adsplus/recs/' + (a != null ? 'apply' : 'dismiss'), { rn: it.rn }); toast(r.message); }
     finally { await loadRecs(false).catch(() => {}); } // lỗi vẫn tải lại để danh sách khớp với Google
   }); });
@@ -373,13 +353,13 @@ function showHint() {
 ['#exType', '#exCamp', '#exStrat'].forEach((s) => $(s).addEventListener('change', showHint));
 $('#exCreate').addEventListener('click', (e) => busy(e.target, async () => {
   const b = { campaign_id: $('#exCamp').value, type: $('#exType').value, strategy: $('#exStrat').value, value: Number($('#exVal').value), url: $('#exUrlV').value.trim(), split: Number($('#exSplit').value) };
-  if (!confirm(`Tạo thử nghiệm trên Google Ads? ${b.split}% lượt hiển thị của chiến dịch sẽ chuyển sang bản thử, tổng ngân sách không đổi.`)) return;
+  if (!await UI.confirm(`Tạo thử nghiệm trên Google Ads? ${b.split}% lượt hiển thị của chiến dịch sẽ chuyển sang bản thử, tổng ngân sách không đổi.`)) return;
   const r = await api('/api/adsplus/experiments', b); toast(r.message); await loadExp();
 }));
 $('#exOut').addEventListener('click', (e) => { const id = e.target.dataset.ex, a = e.target.dataset.a; if (!id) return;
   busy(e.target, async () => {
-    if (a === 'promote' && !confirm('Áp dụng thay đổi của bản thử vào chiến dịch gốc và kết thúc thử nghiệm?')) return;
-    if (a === 'end' && !confirm('Kết thúc thử nghiệm? Chiến dịch gốc nhận lại 100% lượt hiển thị, thay đổi của bản thử KHÔNG được áp dụng.')) return;
+    if (a === 'promote' && !await UI.confirm('Áp dụng thay đổi của bản thử vào chiến dịch gốc và kết thúc thử nghiệm?')) return;
+    if (a === 'end' && !await UI.confirm('Kết thúc thử nghiệm? Chiến dịch gốc nhận lại 100% lượt hiển thị, thay đổi của bản thử KHÔNG được áp dụng.')) return;
     const r = await api(`/api/adsplus/experiments/${id}/${a}`, {}); toast(r.message); await loadExp();
   }); });
 
@@ -394,7 +374,7 @@ function renderData() {
   $('#cmHint').innerHTML = `Đã gửi ${num(S.cmSent)}/${num(S.wonWithContact)} khách chốt đơn có email / SĐT.${L ? ` Google khớp được: ${num(L.search)} người (Tìm kiếm)${L.match ? `, tỷ lệ khớp ${L.match}%` : ''}.` : ''} Google cần ít nhất 1.000 người khớp mới cho dùng danh sách trên Tìm kiếm; tài khoản phải đủ điều kiện Customer Match.`;
 }
 $('#dataSave').addEventListener('click', (e) => busy(e.target, async () => {
-  if (($('#cEcl').checked && !S.cfg.ecl) || ($('#cCm').checked && !S.cfg.cm)) { if (!confirm('Xác nhận: website đã có chính sách bảo mật nói rõ việc chia sẻ email / SĐT (đã mã hoá) với Google cho mục đích quảng cáo, và tài khoản đã đồng ý Điều khoản dữ liệu khách hàng của Google?')) return; }
+  if (($('#cEcl').checked && !S.cfg.ecl) || ($('#cCm').checked && !S.cfg.cm)) { if (!await UI.confirm('Xác nhận: website đã có chính sách bảo mật nói rõ việc chia sẻ email / SĐT (đã mã hoá) với Google cho mục đích quảng cáo, và tài khoản đã đồng ý Điều khoản dữ liệu khách hàng của Google?')) return; }
   const r = await api('/api/adsplus/settings', { ecl: $('#cEcl').checked, cm: $('#cCm').checked, cmExclude: $('#cCmEx').checked }); S = r.status; renderData(); toast('Đã lưu');
 }));
 $('#cmNow').addEventListener('click', (e) => busy(e.target, async () => { const r = await api('/api/adsplus/cm', {}); toast(r.message); await loadStatus(); renderData(); }));

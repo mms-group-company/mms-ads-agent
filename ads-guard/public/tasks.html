@@ -5,12 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Việc cần làm</title>
 <style>
-  :root { --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8; --accent: #2f6fdf;
-    --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831; --accent: #6b9cff;
-      --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -41,7 +35,6 @@
   .info { background: var(--blue-bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
   .msg:empty { display: none; } .msg { margin-top: 10px; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
   .tabs button { font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
   .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -146,14 +139,6 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const toast = (t) => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (el.style.display = 'none'), 2600); };
-async function api(url, body) {
-  const r = await fetch(url, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { location.href = '/login?next=/tasks'; throw new Error('Cần đăng nhập'); }
-  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
-  return j;
-}
 const VN = 7 * 3600e3;
 const ymd = (ms) => new Date(ms + VN).toISOString().slice(0, 10);
 const dm = (ms) => { const d = ymd(ms); return d.slice(8, 10) + '/' + d.slice(5, 7); };
@@ -242,7 +227,7 @@ $('list').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const id = b.dataset.id, a = b.dataset.a;
   try {
-    if (a === 'del') { if (!confirm('Bỏ việc này?')) return; await api(`/api/tasks/${id}/delete`, {}); }
+    if (a === 'del') { if (!await UI.confirm('Bỏ việc này?')) return; await api(`/api/tasks/${id}/delete`, {}); }
     else if (a === 'time') {
       const t = D.items.find((x) => String(x.id) === id);
       const v = prompt('Đã làm bao lâu? (vd: 30 = 30 phút, 1.5h = 1 tiếng rưỡi)', '30'); if (v == null) return;
@@ -269,7 +254,7 @@ async function loadTime() {
     $('timeList').innerHTML = d.rows.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px">${d.rows.slice(0, 30).map((r) => `<tr><td style="padding:4px">${r.date.slice(8)}/${r.date.slice(5, 7)}</td><td style="padding:4px">${esc(r.client)}</td><td style="padding:4px">${esc(r.note || '')}</td><td style="padding:4px;text-align:right;white-space:nowrap">${r.minutes} phút</td><td style="padding:4px"><button class="btn sm" data-tdel="${r.id}">✕</button></td></tr>`).join('')}</table>` : '<div class="muted small">Chưa ghi giờ nào. Bấm ⏱ Ghi giờ ở từng việc.</div>';
   } catch (e) { $('timeCard').hidden = true; }
 }
-$('timeList').addEventListener('click', async (e) => { const b = e.target.closest('[data-tdel]'); if (!b || !confirm('Xoá dòng giờ công này?')) return; try { await api(`/api/time/${b.dataset.tdel}/delete`, {}); loadTime(); } catch (err) { toast(err.message); } });
+$('timeList').addEventListener('click', async (e) => { const b = e.target.closest('[data-tdel]'); if (!b || !await UI.confirm('Xoá dòng giờ công này?')) return; try { await api(`/api/time/${b.dataset.tdel}/delete`, {}); loadTime(); } catch (err) { toast(err.message); } });
 loadTime();
 $('fWs').onchange = load; $('fStatus').onchange = load;
 

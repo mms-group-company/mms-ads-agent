@@ -6,16 +6,6 @@
 <title>Tối ưu tự động</title>
 <script src="/chart.umd.js"></script>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -76,7 +66,6 @@
   .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
   details summary { cursor: pointer; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
   .wbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
   .imp { display: block; font-size: 12px; margin-top: 3px; } .sus { font-size: 12px; color: var(--muted); margin-top: 3px; }
@@ -406,15 +395,6 @@ const money = (v) => nf.format(Math.round(v || 0)) + ' ₫';
 const pct = (x) => (x === null || x === undefined ? '–' : Math.round(x * 100) + '%');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '';
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/optimize'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || j.message || 'Lỗi ' + r.status);
-  return j;
-}
-async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
 
 // Chia lại ngân sách giữa chiến dịch (chuyển từ Lợi nhuận & mục tiêu, public/parts/budget.js)
 const ALLOC = AGParts.mount('alloc', $('#allocPart'));
@@ -578,12 +558,12 @@ function renderComp(d) {
   const chg = (a, b) => (a === null || b === null || b === undefined) ? '' : `<div class="muted small">tuần trước ${pct(b)}</div>`;
   $('#pressure').innerHTML = d.pressure.length ? d.pressure.map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${pct(p.is)}${chg(p.is, p.prevIs)}</td><td class="num">${pct(p.rank)}${chg(p.rank, p.prevRank)}</td>
       <td class="num">${pct(p.budget)}</td><td class="num">${p.cpc ? money(p.cpc) : '–'}${p.cpcOld ? `<div class="muted small">tuần trước ${money(p.cpcOld)}</div>` : ''}</td><td>${sig(p)}</td></tr>`).join('')
-    : '<tr><td colspan="6" class="empty">Chưa có số liệu. Cần chiến dịch Search và Google Ads Script bản 4 trở lên (hoặc Google Ads API).</td></tr>';
+    : '<tr><td colspan="6">' + UI.empty({ title: 'Chưa có số liệu', text: 'Cần chiến dịch Search và Google Ads Script bản 4 trở lên (hoặc Google Ads API).', href: '/start#sec-ads', cta: 'Kết nối Google Ads →' }) + '</td></tr>';
 }
 async function loadComp(scope) { renderComp(await api('/api/competitors' + (scope !== undefined ? '?scope=' + encodeURIComponent(scope) : ''))); }
 $('#scopeSel').onchange = (e) => loadComp(e.target.value);
-$('#periods').onclick = (e) => {
-  const b = e.target.closest('button[data-del]'); if (!b || !confirm('Xóa dữ liệu kỳ này?')) return;
+$('#periods').onclick = async (e) => {
+  const b = e.target.closest('button[data-del]'); if (!b || !await UI.confirm('Xóa dữ liệu kỳ này?')) return;
   const [s, en] = b.dataset.del.split('|');
   busy(b, async () => renderComp(await api('/api/competitors/delete', { period_start: s, period_end: en, scope: $('#scopeSel').value || '' })));
 };
@@ -801,10 +781,10 @@ $('#wSave').onclick = (e) => busy(e.target, async () => {
   toast('Đã lưu');
 });
 $('#wCheck').onclick = (e) => busy(e.target, async () => { const r = await api('/api/opt/watch/check' + watchQs(), {}); renderWatch(r); toast(r.found ? `Phát hiện ${r.found} điểm bất thường hôm qua` : 'Hôm qua không có gì bất thường'); });
-$('#tab-bien-dong').addEventListener('click', (e) => {
+$('#tab-bien-dong').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-revert]'); if (!b) return;
   const g = [...WATCH.changes.items, ...WATCH.changes.notable].find((x) => x.id === b.dataset.revert);
-  if (!confirm(`${g?.revert?.label || 'Hoàn tác'} cho "${g?.campaign || ''}"?`)) return;
+  if (!await UI.confirm(`${g?.revert?.label || 'Hoàn tác'} cho "${g?.campaign || ''}"?`)) return;
   busy(b, async () => { const r = await api(`/api/opt/changes/${b.dataset.revert}/revert` + watchQs(), {}); renderWatch(r); toast(r.message || 'Đã hoàn tác'); });
 });
 
@@ -860,11 +840,11 @@ $('#rsaGen').onclick = (e) => busy(e.target, async () => {
   finally { $('#rsaInfo').textContent = ''; }
 });
 $('#rsaDrafts').addEventListener('input', (e) => { const c = e.target.nextElementSibling; if (c?.classList.contains('cnt')) c.outerHTML = cnt(e.target.value, Number(c.textContent.split('/')[1])); });
-$('#rsaDrafts').onclick = (e) => {
+$('#rsaDrafts').onclick = async (e) => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const card = b.closest('[data-draft]'), id = card.dataset.draft;
-  if (b.dataset.act === 'delete' && !confirm('Xóa bản nháp này?')) return;
-  if (b.dataset.act === 'push' && !confirm('Đẩy mẫu này lên Google Ads? Quảng cáo sẽ được tạo ở trạng thái TẠM DỪNG — bạn xem lại trong Google Ads rồi bật.')) return;
+  if (b.dataset.act === 'delete' && !await UI.confirm('Xóa bản nháp này?')) return;
+  if (b.dataset.act === 'push' && !await UI.confirm('Đẩy mẫu này lên Google Ads? Quảng cáo sẽ được tạo ở trạng thái TẠM DỪNG — bạn xem lại trong Google Ads rồi bật.')) return;
   busy(b, async () => {
     const r = await api(`/api/opt/rsa/${id}/${b.dataset.act}`, b.dataset.act === 'delete' ? {} : collect(card));
     renderRsa(r.status); toast(r.message || (b.dataset.act === 'save' ? 'Đã lưu nháp' : 'Đã xóa'));

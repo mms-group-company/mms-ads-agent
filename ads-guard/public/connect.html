@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tích hợp nâng cao</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -74,7 +64,6 @@
   .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
   details summary { cursor: pointer; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
   .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
   .opp + .opp { margin-top: 10px; }
@@ -189,15 +178,6 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/connect'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền làm việc này' : (j.error || 'Lỗi ' + r.status));
-  return j;
-}
-async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
 let S = null;
 function render() {
   $('#snippet').textContent = `<script src="${S.scriptUrl}" async><\/script>`;
@@ -215,8 +195,8 @@ document.addEventListener('click', async (e) => {
   try { await navigator.clipboard.writeText(t); toast('Đã sao chép'); } catch { prompt('Sao chép:', t); }
 });
 $('#kOn').addEventListener('click', (e) => busy(e.target, async () => { S = await api('/api/open/enable', {}); render(); toast('Đã bật khoá dữ liệu.'); }));
-$('#kRotate').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Đổi khoá? Trợ lý AI và Google Sheets đang dùng đường dẫn cũ sẽ ngừng lấy được số liệu — Bạn phải dán đường dẫn mới.')) return; S = await api('/api/open/rotate', {}); render(); toast('Đã đổi khoá.'); }));
-$('#kOff').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Tắt khoá dữ liệu? Trợ lý AI và Google Sheets sẽ ngừng lấy được số liệu.')) return; S = await api('/api/open/disable', {}); render(); toast('Đã tắt.'); }));
+$('#kRotate').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Đổi khoá? Trợ lý AI và Google Sheets đang dùng đường dẫn cũ sẽ ngừng lấy được số liệu — Bạn phải dán đường dẫn mới.')) return; S = await api('/api/open/rotate', {}); render(); toast('Đã đổi khoá.'); }));
+$('#kOff').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Tắt khoá dữ liệu? Trợ lý AI và Google Sheets sẽ ngừng lấy được số liệu.')) return; S = await api('/api/open/disable', {}); render(); toast('Đã tắt.'); }));
 load().catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>
 </body>

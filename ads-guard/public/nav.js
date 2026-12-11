@@ -431,7 +431,7 @@
   function gloss() {
     var els = doc.querySelectorAll('th, .kpi .l, .kpi .label, .label, dt, h2, h3, .ag-glossable');
     for (var i = 0; i < els.length; i++) {
-      var el = els[i]; if (el.querySelector('.ag-gl') || el.closest('.ag-side, .ag-bottom, nav, #toast')) continue;
+      var el = els[i]; if (el.querySelector('.ag-gl') || el.closest('.ag-side, .ag-bottom, nav, #toast, .ui-dlg')) continue;
       var tx = (el.textContent || '').trim(); if (!tx || tx.length > 70) continue;
       for (var j = 0; j < GL.length; j++) if (GL[j][1].test(tx)) {
         var q = doc.createElement('span'); q.className = 'ag-gl'; q.setAttribute('data-gl', GL[j][0]); q.setAttribute('tabindex', '0'); q.setAttribute('aria-label', 'Giải thích'); q.textContent = '?';
@@ -577,7 +577,7 @@
   });
   setTimeout(buildToc, 1500);
 
-  window.UI = { icon: ico, compact: compact, search: function () { openPal(); } };
+  window.UI = Object.assign(window.UI || {}, { icon: ico, compact: compact, search: function () { openPal(); } });
 
   fetch('/api/me?ws=' + encodeURIComponent(B.replace(/^\/c\//, ''))).then(function (r) { return r.ok ? r.json() : null; }).then(function (me) {
     if (!me) return;

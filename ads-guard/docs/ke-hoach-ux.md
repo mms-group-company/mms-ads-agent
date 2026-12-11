@@ -220,9 +220,11 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] Viên ở thanh menu báo số việc gấp ở mục Tối ưu (không tính khách chờ gọi — đã có số ở Khách liên hệ).
 
 ### Giai đoạn 1 — Nền móng giao diện (1 tuần)
-- [ ] `core.js` (api/toast/busy/định dạng số), hộp xác nhận chung, toast chung.
-- [ ] Màu và chữ chỉ ở `ui.css`. Xoá `:root` riêng theo từng trang khi chạm tới.
-- [ ] Mẫu trạng thái rỗng và thẻ KPI chung.
+- [x] `public/core.js` nạp trong `<head>` mọi trang: `api()`, `toast()`, `busy()`, `UI.confirm()`, `UI.empty()`, `UI.kpi()`, định dạng số. Bỏ 29 bản `api()`, 29 bản `toast()`, 16 bản `busy()` riêng của từng trang. Lỗi khi bấm nút hiện thông báo đỏ có nút "Thử lại"; nút đang chạy có vòng quay.
+- [x] Hộp xác nhận chung thay 62 chỗ `confirm()`: tiêu đề + giải thích, nhãn "Thay đổi trên Google Ads", "Hoàn tác được / Không hoàn tác được", việc nguy hiểm nút đỏ và con trỏ đứng ở Huỷ, Esc để huỷ.
+- [x] Màu chỉ ở `ui.css`: xoá khối `:root` riêng của 31 trang (cả nền tối); trang đứng riêng (đăng nhập, đăng ký, cổng khách, mua gói) cũng nạp `ui.css`. Kiểu thông báo (toast) chỉ còn 1 bản trong `ui.css`.
+- [x] Mẫu trạng thái rỗng (vì sao chưa có + 1 nút làm tiếp) cho 9 chỗ "Chưa kết nối / chưa có dữ liệu" hay gặp nhất; thẻ số chung `UI.kpi` dùng ở Khách liên hệ và Website → Maps.
+- [ ] Còn lại: chuyển dần các thẻ số / bảng rỗng còn lại sang mẫu chung khi sửa tới từng trang; thang cỡ chữ và khoảng cách bằng class tiện ích.
 - **Xong khi**: 0 trang tự khai báo màu, 0 `confirm()`, `api()` chỉ còn 1 bản.
 
 ### Giai đoạn 2 — Kết nối & người mới (1 tuần)

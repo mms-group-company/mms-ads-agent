@@ -6,16 +6,6 @@
 <title>Zalo sale</title>
 <script src="/range.js"></script>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 3; }
@@ -41,7 +31,6 @@
   .muted { color: var(--muted); } .small { font-size: 12px; } .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); } .note.ok { background: var(--green-bg); }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
   .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
   .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 19px; font-weight: 650; overflow-wrap: anywhere; } .kpi .s { font-size: 12px; color: var(--muted); }
@@ -102,15 +91,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const dt = (t) => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const B = () => window.BASE || '';
 const DAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'], ORDER = [1, 2, 3, 4, 5, 6, 0];
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
-async function api(p, body) {
-  const r = await fetch(B() + p, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=' + B() + '/zalo'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền làm việc này' : (j.error || 'Lỗi ' + r.status));
-  return j;
-}
-async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
 
 let D = null, RP = null, TAB = (location.hash || '').slice(1) || 'bao-cao', E = null; // E: bản nháp cài đặt đang sửa
 
@@ -287,10 +267,10 @@ function zns() {
   return h;
 }
 const zBody = () => Object.fromEntries(Object.keys(ZK).map((k) => { const b = document.querySelector(`[data-z=${k}]`); return [k, { on: b.querySelector('.zOn').checked, template: b.querySelector('.zTpl').value, params: b.querySelector('.zPar').value }]; }));
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   const t = e.target.closest('#zSave, #zOff, .zTest'); if (!t) return;
   if (t.id === 'zSave') busy(t, async () => { Z = await api('/api/zalo', { appId: $('#zApp').value, secretKey: $('#zSecret').value, refreshToken: $('#zToken').value, ...zBody() }); render(); toast('Đã lưu cài đặt Zalo OA'); });
-  else if (t.id === 'zOff') { if (confirm('Ngắt kết nối Zalo OA? Sẽ ngừng gửi tin Zalo.')) busy(t, async () => { Z = await api('/api/zalo/disconnect', {}); render(); }); }
+  else if (t.id === 'zOff') { if (await UI.confirm('Ngắt kết nối Zalo OA? Sẽ ngừng gửi tin Zalo.')) busy(t, async () => { Z = await api('/api/zalo/disconnect', {}); render(); }); }
   else { const box = t.closest('[data-z]'); busy(t, async () => { await api('/api/zalo', zBody()); const r = await api('/api/zalo/test', { kind: box.dataset.z, phone: box.querySelector('.zPhone').value }); toast(r.message); }); }
 });
 

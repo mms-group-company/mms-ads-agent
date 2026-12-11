@@ -6,7 +6,7 @@
    ===================================================================== */
 :root {
   --bg: #f5f6f8; --card: #fff; --text: #17202b; --muted: #5b6676; --line: #e2e6eb; --soft: #f0f3f7;
-  --accent: #2563d9; --red: #c93434; --amber: #9a6a00; --green: #1b8a4a; --blue: #2563d9;
+  --accent: #2563d9; --accent2: #12a38a; --red: #c93434; --amber: #9a6a00; --green: #1b8a4a; --blue: #2563d9;
   --red-bg: #fdeded; --amber-bg: #fff5d9; --green-bg: #e6f5ec; --blue-bg: #e9f0fd;
   --ui-radius: 10px; --ui-radius-lg: 14px;
   --ui-shadow: 0 1px 2px rgba(16, 24, 40, .05);
@@ -19,7 +19,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0f1318; --card: #171c23; --text: #e8ebef; --muted: #9aa5b2; --line: #29303a; --soft: #1f252e;
-    --accent: #6f9eff; --red: #ff7070; --amber: #f0b429; --green: #4cd18a; --blue: #6f9eff;
+    --accent: #6f9eff; --accent2: #3cc9ad; --red: #ff7070; --amber: #f0b429; --green: #4cd18a; --blue: #6f9eff;
     --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44;
     --ui-shadow: none; --ui-focus: 0 0 0 3px rgba(111, 158, 255, .45);
     --ui-side-bg: #0b0f14; --ui-side-hover: #161c25; --ui-side-active: #1f2a3d;
@@ -241,3 +241,61 @@ body.ag-app > header { top: 0; }
 .ag-rel a:hover { text-decoration: underline; }
 @media (max-width: 1023px) { .ag-desc { margin: 8px 12px 0; } }
 @media print { .ag-desc, .ag-rel { display: none !important; } }
+
+/* =====================================================================
+   Thành phần dùng chung của core.js (giai đoạn 1)
+   ===================================================================== */
+/* ---------- Thông báo (toast): 1 mẫu, 4 loại ---------- */
+#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 70; display: none; max-width: min(560px, calc(100vw - 24px));
+  background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; box-shadow: var(--ui-shadow-lg); font: 14px/1.45 var(--ui-font); }
+#toast.is-bad { background: var(--red); color: #fff; }
+#toast.is-ok { background: var(--green); color: #fff; }
+#toast.is-warn { background: var(--amber-bg); color: var(--text); border: 1px solid var(--amber); }
+#toast.is-info { background: var(--blue-bg); color: var(--text); border: 1px solid var(--blue); }
+#toast .ui-toast-act { margin-left: 12px; min-height: 26px; padding: 2px 10px; background: transparent; color: inherit; border: 1px solid currentColor; border-radius: 6px; font-weight: 600; cursor: pointer; }
+@media (max-width: 1023px) { body.ag-app #toast { bottom: calc(72px + env(safe-area-inset-bottom)); } }
+
+/* ---------- Nút: Chính · Phụ · Nguy hiểm, vòng quay khi đang chạy ---------- */
+button.danger, .btn.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--line)); }
+.ui-dlg button.danger { background: var(--red); color: #fff; border-color: var(--red); }
+button.is-busy, .btn.is-busy { position: relative; color: transparent !important; pointer-events: none; }
+button.is-busy::after, .btn.is-busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--muted); border-right-color: transparent; animation: ui-spin .7s linear infinite; }
+button.primary.is-busy::after, button.danger.is-busy::after { border-color: #fff; border-right-color: transparent; }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button.is-busy::after, .btn.is-busy::after { animation-duration: 2s; } }
+
+/* ---------- Hộp xác nhận ---------- */
+.ui-dlg { position: fixed; inset: 0; z-index: 80; background: rgba(10, 14, 20, .45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ui-dlg-box { width: min(460px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--card); color: var(--text); border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow-lg); padding: 20px; font: 14px/1.5 var(--ui-font); }
+.ui-dlg-box h3 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+.ui-dlg-body p { margin: 0 0 8px; color: var(--muted); }
+.ui-dlg-body ul { margin: 0 0 8px; padding-left: 18px; color: var(--muted); }
+.ui-dlg-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.ui-dlg-act button { min-width: 88px; }
+.ui-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ui-chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); }
+.ui-chip.is-ads { background: var(--blue-bg); color: var(--blue); }
+.ui-chip.is-ok { background: var(--green-bg); color: var(--green); }
+.ui-chip.is-bad { background: var(--red-bg); color: var(--red); }
+
+/* ---------- Trạng thái rỗng ---------- */
+.empty { color: var(--muted); }
+.ui-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 24px 12px; color: var(--muted); }
+.ui-empty b { color: var(--text); font-weight: 600; }
+.ui-empty p { margin: 0; max-width: 46ch; }
+.ui-empty .btn { margin-top: 6px; text-decoration: none; }
+.ui-empty-ico { font-size: 24px; opacity: .7; }
+
+/* ---------- Thẻ số (KPI) chung ---------- */
+.ui-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.ui-kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--ui-radius); padding: 12px 14px; min-width: 0; }
+.ui-kpi-l { color: var(--muted); font-size: 13px; font-weight: 500; }
+.ui-kpi-v { font-size: 22px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-kpi-s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.ui-kpi.is-bad { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
+.ui-kpi.is-warn { border-color: color-mix(in srgb, var(--amber) 40%, var(--line)); }
+.ui-kpi-d.is-up { color: var(--green); font-weight: 600; }
+.ui-kpi-d.is-down { color: var(--red); font-weight: 600; }
+.ui-help { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; border: 1px solid currentColor; font-size: 10px; font-weight: 700; cursor: help; vertical-align: 1px; }

@@ -57,7 +57,7 @@ const verOf = (f) => { const st = fs.statSync(path.join(ROOT, 'public', f)), k =
 const file = (f) => {
   const b = readPublic(f);
   if (!f.endsWith('.html')) return b;
-  return String(b).replace(/src="\/(range\.js|(?:cro5|parts)\/[a-z0-9-]+\.js)"/g, (m, a) => { try { return `src="/${a}?v=${verOf(a)}"`; } catch { return m; } });
+  return String(b).replace(/src="\/(range\.js|core\.js|(?:cro5|parts)\/[a-z0-9-]+\.js)"/g, (m, a) => { try { return `src="/${a}?v=${verOf(a)}"`; } catch { return m; } });
 };
 // Trang Cơ hội tăng trưởng cũ đã chia về đúng chủ đề (giai đoạn 4): tab cũ → chỗ mới
 const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/analytics#seo', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich', 'chat-luong': '/leads#chat-luong', 'do-luong': '/measure#doi-chieu', 'co-hoi': '/coach' };
@@ -71,7 +71,7 @@ const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SH
 // Khung app dùng chung: ui.css (bộ giao diện) + nav.js (menu). Không có JS vẫn xem được trang như cũ.
 function shell(html, ag) {
   const cfg = JSON.stringify(ag).replace(/</g, '\\u003c');
-  const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script>window.AG=${cfg}</script>`;
+  const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script src="/core.js?v=${verOf('core.js')}"></script><script>window.AG=${cfg}</script>`;
   return String(html).replace('</head>', () => head + '</head>')
     .replace('<body>', () => '<body><div id="agShell">' + (ag.wsName ? `<div class="ag-pre">Khách hàng: <b>${esc(ag.wsName)}</b></div>` : '') + '<span id="agMe"></span></div>')
     .replace('</body>', () => `<script src="/nav.js?v=${verOf('nav.js')}"></script></body>`);
@@ -245,7 +245,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && raw.pathname === '/chart.umd.js') {
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' }); return res.end(CHARTJS);
       }
-      if (req.method === 'GET' && (raw.pathname === '/ui.css' || raw.pathname === '/nav.js')) {
+      if (req.method === 'GET' && (raw.pathname === '/ui.css' || raw.pathname === '/nav.js' || raw.pathname === '/core.js')) {
         const css = raw.pathname === '/ui.css';
         res.writeHead(200, { 'content-type': (css ? 'text/css' : 'application/javascript') + '; charset=utf-8', 'cache-control': raw.searchParams.get('v') ? 'public, max-age=31536000, immutable' : 'no-cache' });
         return res.end(readPublic(raw.pathname.slice(1)));

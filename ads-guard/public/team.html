@@ -5,12 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nhân viên & phân quyền</title>
 <style>
-  :root { --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8; --accent: #2f6fdf;
-    --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831; --accent: #6b9cff;
-      --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -52,7 +46,6 @@
   .steps { margin: 6px 0; padding-left: 20px; } .steps li { margin: 4px 0; }
   .pw { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; padding: 8px 12px; background: var(--soft); border-radius: 8px; user-select: all; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
 </style>
 </head>
 <body>
@@ -175,16 +168,7 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (t) => t ? new Date(t).toLocaleString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '–';
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
 function msg(el, kind, text) { $(el).innerHTML = text ? `<div class="${kind}">${text}</div>` : ''; }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=/team'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'Có lỗi');
-  return j;
-}
-async function busy(b, fn) { b.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { b.disabled = false; } }
 
 let ME = null, D = null, editing = null;
 const roleBadge = (r) => `<span class="badge ${r === 'manager' ? 'b-blue' : ''}">${esc(D?.roles[r]?.label || r)}</span>`;
@@ -260,12 +244,12 @@ function genPw() {
 $('#genPw').onclick = genPw;
 $('#addBtn').onclick = () => openEditor(null);
 $('#cancelEd').onclick = () => { $('#editor').hidden = true; };
-$('#users').onclick = (e) => {
+$('#users').onclick = async (e) => {
   const ed = e.target.closest('[data-edit]'), lk = e.target.closest('[data-lock]');
   if (ed) openEditor(D.users.find((u) => u.id === Number(ed.dataset.edit)));
   if (lk) {
     const u = D.users.find((x) => x.id === Number(lk.dataset.lock));
-    if (u.active && !confirm(`Khoá tài khoản ${u.name}? Người này bị đăng xuất ngay trên mọi thiết bị.`)) return;
+    if (u.active && !await UI.confirm(`Khoá tài khoản ${u.name}? Người này bị đăng xuất ngay trên mọi thiết bị.`)) return;
     busy(lk, async () => { D.users = (await api(`/api/users/${u.id}`, { active: !u.active })).users; renderUsers(); toast(u.active ? 'Đã khoá' : 'Đã mở khoá'); });
   }
 };
@@ -285,9 +269,9 @@ $('#saveUser').onclick = (e) => busy(e.target, async () => {
     $('#fPw').value = '';
   } catch (er) { msg('#edMsg', 'bad', esc(er.message)); }
 });
-$('#delUser').onclick = (e) => {
+$('#delUser').onclick = async (e) => {
   const u = D.users.find((x) => x.id === editing);
-  if (!u || !confirm(`Xoá hẳn tài khoản ${u.name}? (Muốn giữ lịch sử thì chọn Khoá thay vì xoá.)`)) return;
+  if (!u || !await UI.confirm(`Xoá hẳn tài khoản ${u.name}? (Muốn giữ lịch sử thì chọn Khoá thay vì xoá.)`)) return;
   busy(e.target, async () => { D.users = (await api(`/api/users/${u.id}/delete`, {})).users; renderUsers(); $('#editor').hidden = true; toast('Đã xoá'); });
 };
 $('#auUser').onchange = () => loadAudit().catch((e) => toast(e.message));
@@ -343,9 +327,9 @@ $('#tfRolesSave').onclick = (e) => busy(e.target, async () => {
     msg('#tfRolesMsg', 'ok', r.twofaRoles.length ? '✓ Đã lưu. Người chưa cài sẽ được yêu cầu cài ở lần mở trang tới.' : '✓ Đã lưu. Không bắt buộc vai trò nào.');
   } catch (er) { msg('#tfRolesMsg', 'bad', esc(er.message)); }
 });
-$('#tfResetBtn').onclick = (e) => {
+$('#tfResetBtn').onclick = async (e) => {
   const u = D.users.find((x) => x.id === editing);
-  if (!u || !confirm(`Tắt đăng nhập 2 lớp của ${u.name}? Người này bị đăng xuất và phải cài lại bằng điện thoại mới.`)) return;
+  if (!u || !await UI.confirm(`Tắt đăng nhập 2 lớp của ${u.name}? Người này bị đăng xuất và phải cài lại bằng điện thoại mới.`)) return;
   busy(e.target, async () => { D.users = (await api(`/api/users/${u.id}`, { reset2fa: true })).users; renderUsers(); $('#tfReset').hidden = true; toast('Đã đặt lại'); });
 };
 $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };

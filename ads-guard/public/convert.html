@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Website</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -64,7 +54,6 @@
   .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
   details summary { cursor: pointer; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
   select, input { max-width: 100%; min-width: 0; } label.row { flex-wrap: wrap; max-width: 100%; } #lpAi .badge { white-space: normal; } .rule label { flex-wrap: wrap; max-width: 100%; }
   main { grid-template-columns: minmax(0, 1fr); } .tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; } code { overflow-wrap: anywhere; } .tab[hidden] { display: none; }
@@ -86,7 +75,6 @@
     .flabel { width: 90px; } .fnum { width: auto; }
     .fbar { flex-wrap: wrap; }
   }
-  .mkpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; } .mkpis .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; } .mkpis .l { font-size: 12px; color: var(--muted); } .mkpis .v { font-size: 22px; font-weight: 700; }
   .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 
   /* Tab "Rơi khách ở đâu" (chuyển từ Chỉ số chính → Phễu website) */
@@ -375,7 +363,7 @@
     <div class="card">
       <h2>Chuyển đổi từ quảng cáo Google Maps <span class="muted small rlabel"></span></h2>
       <p class="muted small" style="margin-top:-4px">Khách thấy quảng cáo trên Google Maps thường không vào website mà bấm <b>Chỉ đường</b>, <b>Gọi</b> hoặc ghé thẳng cửa hàng — Google ghi thành <b>"Hành động tại địa phương"</b>. Số dưới đây lấy từ Google Ads (tính cả chuyển đổi phụ), cộng với khách vào website từ Maps và lượt bấm "Chỉ đường" trên website.</p>
-      <div class="mkpis" id="mKpi"></div>
+      <div class="ui-kpis" id="mKpi"></div>
     </div>
     <div class="card"><h2>Kiểm tra cài đặt</h2><div id="mChecks"></div></div>
     <div class="card"><h2>Theo chiến dịch <span class="muted small rlabel"></span></h2>
@@ -488,15 +476,6 @@ const BASEP = () => window.BASE || '';
 const RANGED = ['trang-dich', 'phan-tich', 'pheu', 'ban-do', 'nut', 'goi', 'maps'];
 let RANGE = null;
 const rq = () => RANGE.query();
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=' + BASEP() + '/convert'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || j.message || 'Lỗi ' + r.status);
-  return j;
-}
-async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
 document.addEventListener('input', (e) => { if (e.target.classList?.contains('money')) { const n = parseMoney(e.target.value); e.target.value = n ? nf.format(n) : ''; } });
 const badge = (txt, c) => `<span class="badge b-${c}">${esc(txt)}</span>`;
 const empty = (cols, msg) => `<tr><td colspan="${cols}" class="empty">${esc(msg)}</td></tr>`;
@@ -542,7 +521,7 @@ async function loadCro() {
   const pc = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: v < 0.1 ? 1 : 0 }) + '%';
   const money = (v) => v == null ? '–' : Math.round(v).toLocaleString('vi-VN') + ' ₫', nf = (v, k = 0) => v == null ? '–' : v.toLocaleString('vi-VN', { maximumFractionDigits: k });
   $('#croBasis').textContent = d.hasData ? `Tính trên ${d.basis}.` : '';
-  if (!d.hasData) { $('#croSum').innerHTML = '<div class="empty">Chưa có lượt truy cập nào trong khoảng này — cần gắn mã theo dõi lên website.</div>'; $('#croOpps').innerHTML = ''; }
+  if (!d.hasData) { $('#croSum').innerHTML = UI.empty({ title: 'Chưa có lượt truy cập nào trong khoảng này', text: 'Cần gắn mã theo dõi lên website để biết khách rơi ở đâu. Đã gắn rồi thì thử chọn khoảng ngày dài hơn.', href: '/start#sec-tracking', cta: 'Gắn mã theo dõi →' }); $('#croOpps').innerHTML = ''; }
   else {
     // Từng việc nên sửa đã gộp vào Việc cần làm (một danh sách chung) — ở đây chỉ còn tổng
     $('#croSum').innerHTML = d.opportunities.length ? `<div class="lvl ok" style="font-size:14px">Sửa ${d.opportunities.length} chỗ trên website ước tính thêm <b>~${nf(d.totalExtra, 1)} khách / tháng</b>${d.cpl ? ` — tương đương ${money(d.totalExtra * d.cpl)} tiền quảng cáo` : ''}. <a href="${(window.BASE || '')}/coach">Xem từng việc ở Việc cần làm →</a></div>`
@@ -656,7 +635,7 @@ $('#chAdd').onclick = async () => {
   try { const j = await api('/api/kpi/changes', { date: $('#chDate').value, page: $('#chPage').value, note: $('#chNote').value }); $('#chNote').value = ''; renderChanges(j.changes); toast('Đã ghi lại — kết quả hiện sau ít nhất 3 ngày'); }
   catch (er) { if (er.message !== 'login') toast(er.message); }
 };
-document.addEventListener('click', async (e) => { const b = e.target.closest('[data-chdel]'); if (!b || !confirm('Xoá dòng này?')) return;
+document.addEventListener('click', async (e) => { const b = e.target.closest('[data-chdel]'); if (!b || !await UI.confirm('Xoá dòng này?')) return;
   try { const j = await api('/api/kpi/changes/delete', { id: +b.dataset.chdel }); renderChanges(j.changes); } catch (er) { if (er.message !== 'login') toast(er.message); } });
 let SIM = null;
 function sim() {
@@ -783,9 +762,9 @@ function renderAb(tests) {
         ${t.status !== 'stopped' && t.status !== 'done' ? `<button class="sm" data-ab="${t.id}" data-act="stop">Dừng (giữ bản gốc)</button>` : ''}<button class="sm" data-ab="${t.id}" data-act="delete">Xóa</button></div></div>`;
   }).join('');
 }
-$('#abList').onclick = (e) => {
+$('#abList').onclick = async (e) => {
   const b = e.target.closest('button[data-ab]'); if (!b) return;
-  if (b.dataset.act === 'delete' && !confirm('Xóa thử nghiệm này và số liệu của nó?')) return;
+  if (b.dataset.act === 'delete' && !await UI.confirm('Xóa thử nghiệm này và số liệu của nó?')) return;
   busy(b, async () => { const r = await api(`/api/cv/ab/${b.dataset.ab}/${b.dataset.act}`, { variant: Number(b.dataset.v) }); renderAb(r.tests); toast('Đã cập nhật'); });
 };
 $('#abCreate').onclick = (e) => busy(e.target, async () => {
@@ -857,7 +836,7 @@ const MICON = { ok: '✅', warn: '⚠️', bad: '❌', todo: '⏳', info: 'ℹ�
 const n1 = (v) => nf.format(Math.round((v || 0) * 10) / 10);
 loaders.maps = async () => {
   const M = await api('/api/cv/maps?' + rq()), k = M.kinds, w = M.website;
-  const kpi = (l, v, s) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="small muted">${s}</div>` : ''}</div>`;
+  const kpi = (l, v, s) => UI.kpi({ label: l, value: v, sub: s ? UI.esc(s) : '' });
   $('#mKpi').innerHTML = kpi('Hành động trên Maps (Google Ads)', n1(M.total), 'chỉ đường + gọi + ghé + vào web + khác')
     + kpi('📍 Chỉ đường', n1(k.directions)) + kpi('📞 Gọi', n1(k.call)) + kpi('🏪 Ghé cửa hàng', n1(k.store))
     + kpi('🌐 Vào website từ Maps', nf.format(w.sessions), w.fromAds ? `${nf.format(w.fromAds)} lượt từ quảng cáo` : 'gồm cả Hồ sơ doanh nghiệp (miễn phí)')
@@ -874,7 +853,7 @@ $('#saveCalls').onclick = (e) => busy(e.target, async () => {
   toast('Đã lưu — website cập nhật trong tối đa 5 phút');
 });
 $('#cCopy').onclick = () => { navigator.clipboard?.writeText($('#cHook').value); toast('Đã sao chép'); };
-$('#cRotate').onclick = (e) => { if (confirm('Đổi khóa? Địa chỉ cũ sẽ ngừng hoạt động, cần cập nhật lại trong tổng đài.')) busy(e.target, async () => renderCalls(await api('/api/cv/calls/rotate?' + rq(), {}))); };
+$('#cRotate').onclick = async (e) => { if (await UI.confirm('Đổi khóa? Địa chỉ cũ sẽ ngừng hoạt động, cần cập nhật lại trong tổng đài.')) busy(e.target, async () => renderCalls(await api('/api/cv/calls/rotate?' + rq(), {}))); };
 
 // ---------- 22. Remarketing ----------
 loaders.remarketing = async () => {
@@ -916,7 +895,7 @@ $('#rvMakeHook').onclick = (e) => busy(e.target, async () => {
 });
 $('#rvCopyScript').onclick = () => { navigator.clipboard?.writeText($('#rvScript').value); toast('Đã sao chép mã — dán vào Apps Script của Google Sheet'); };
 $('#rvCopyHook').onclick = () => { if ($('#rvHook').value) { navigator.clipboard?.writeText($('#rvHook').value); toast('Đã sao chép'); } };
-$('#rvRotate').onclick = (e) => { if (RV?.hook && confirm('Đổi khóa? Địa chỉ cũ ngừng hoạt động — phải dán lại mã Apps Script / cập nhật phần mềm bán hàng.')) busy(e.target, async () => { const d = await api('/api/cv/revenue/rotate', {}); renderRevenue(d); if (!$('#rvScript').hidden) $('#rvScript').value = d.appsScript; }); };
+$('#rvRotate').onclick = async (e) => { if (RV?.hook && await UI.confirm('Đổi khóa? Địa chỉ cũ ngừng hoạt động — phải dán lại mã Apps Script / cập nhật phần mềm bán hàng.')) busy(e.target, async () => { const d = await api('/api/cv/revenue/rotate', {}); renderRevenue(d); if (!$('#rvScript').hidden) $('#rvScript').value = d.appsScript; }); };
 $('#rvPreview').onclick = (e) => busy(e.target, async () => {
   $('#rvPrev').innerHTML = '<div class="muted small">Đang đọc…</div>';
   try {

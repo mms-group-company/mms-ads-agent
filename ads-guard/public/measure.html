@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Đo lường chuyển đổi</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -74,7 +64,6 @@
   .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
   details summary { cursor: pointer; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
   .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
   .opp + .opp { margin-top: 10px; }
@@ -176,15 +165,6 @@ const num = (v) => v == null ? '–' : nf.format(Math.round(v));
 const pct = (x, d = 0) => (x === null || x === undefined ? '–' : (x * 100).toLocaleString('vi-VN', { maximumFractionDigits: d }) + '%');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const B = () => window.BASE || '';
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=' + B() + '/measure'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 403 ? (j.error || 'Tài khoản của bạn không có quyền làm việc này') : (j.error || 'Lỗi ' + r.status));
-  return j;
-}
-async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
 const ICON = { ok: '✅', warn: '⚠️', bad: '❌', todo: '⏳', wait: '⏳', manual: '📝', info: 'ℹ️' };
 const fixLink = (f) => !f ? '' : f === 'test' ? '<a href="#" data-go-test>Gửi thử ↓</a>' : f.startsWith('/') ? `<a href="${B()}${f}">Sửa ở đây →</a>` : `<span class="small muted">${esc(f)}</span>`;
 
@@ -283,14 +263,14 @@ async function loadDiag(refresh) {
 }
 $('#dgRefresh').addEventListener('click', (e) => busy(e.target, () => loadDiag(true)));
 const fixConv = (id, kind) => api('/api/adsplus/conv-fix', { id, kind });
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   const one = e.target.closest('[data-fix]'), all = e.target.closest('#fixAll');
   if (one) {
-    if (!confirm(`${one.textContent.replace('🛠', '').trim()}: "${one.dataset.name}"?\n\nThay đổi thực hiện ngay trên Google Ads. Google sẽ học lại 1–2 tuần.`)) return;
+    if (!await UI.confirm(`${one.textContent.replace('🛠', '').trim()}: "${one.dataset.name}"?\n\nThay đổi thực hiện ngay trên Google Ads. Google sẽ học lại 1–2 tuần.`)) return;
     busy(one, async () => { const r = await fixConv(one.dataset.fix, one.dataset.kind); toast(r.message); await Promise.all([loadDiag(true), loadMeasure()]); });
   } else if (all) {
     const list = [...document.querySelectorAll('[data-fix]')];
-    if (!confirm(`Sửa ${list.length} hành động chuyển đổi trên Google Ads?\n\n${list.map((b) => '• ' + b.dataset.name + ' → ' + b.textContent.replace('🛠', '').trim()).join('\n')}\n\nGoogle sẽ học lại 1–2 tuần.`)) return;
+    if (!await UI.confirm(`Sửa ${list.length} hành động chuyển đổi trên Google Ads?\n\n${list.map((b) => '• ' + b.dataset.name + ' → ' + b.textContent.replace('🛠', '').trim()).join('\n')}\n\nGoogle sẽ học lại 1–2 tuần.`)) return;
     busy(all, async () => { const out = []; for (const b of list) { try { out.push((await fixConv(b.dataset.fix, b.dataset.kind)).message); } catch (er) { out.push('⚠ ' + er.message); } } toast(out.join(' · ')); await Promise.all([loadDiag(true), loadMeasure()]); });
   }
 });
@@ -304,8 +284,8 @@ function renderKw(K) {
     + `<div class="muted">Đuôi link thêm: <code>${esc(K.params)}</code> — ${K.scoped ? 'chỉ các chiến dịch của dự án này' : 'cấp tài khoản (mọi chiến dịch)'}. Không đổi trang đích, không làm quảng cáo bị xét duyệt lại.</div>`;
 }
 async function loadKw() { try { renderKw(await api('/api/adsplus/kw-tracking')); } catch (e) { $('#kwOut').innerHTML = `<span class="muted">${esc(e.message)}</span>`; } }
-$('#kwOn').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Thêm ag_kw={keyword}&ag_mt={matchtype} vào đuôi link quảng cáo trên Google Ads?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: true }); renderKw(r); toast(r.message); }));
-$('#kwOff').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Gỡ tham số từ khóa khỏi link quảng cáo?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: false }); renderKw(r); toast(r.message); }));
+$('#kwOn').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Thêm ag_kw={keyword}&ag_mt={matchtype} vào đuôi link quảng cáo trên Google Ads?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: true }); renderKw(r); toast(r.message); }));
+$('#kwOff').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Gỡ tham số từ khóa khỏi link quảng cáo?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: false }); renderKw(r); toast(r.message); }));
 
 // ---------- ③ Chất lượng dữ liệu ----------
 const DQ_FMT = { gclid_land: (v) => pct(v, 0), upload: (v) => pct(v, 0), gap: (v) => (Math.round(v * 100) / 100) + '×', schema: (v) => pct(v, 0), sync: (v) => Math.round(v * 10) / 10 + ' giờ' };
