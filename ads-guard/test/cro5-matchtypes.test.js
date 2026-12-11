@@ -1,4 +1,4 @@
-// 🔬 Đợt 5 — 🔤 Kiểu khớp từ khóa theo khách thật: so rộng với cụm từ/chính xác cùng chiến dịch, bỏ thương hiệu
+// 🔬 Đợt 5 — Kiểu khớp từ khóa theo khách thật: so rộng với cụm từ/chính xác cùng chiến dịch, bỏ thương hiệu
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

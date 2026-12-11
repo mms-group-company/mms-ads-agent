@@ -1,7 +1,7 @@
 // 🎛️ Nút liên hệ nào hiệu quả (giao diện, xem hợp đồng ở src/cro5/index.js)
 (function () {
   const DEV = { mobile: 'điện thoại', desktop: 'máy tính' };
-  const HEAD = '<div class="card" style="margin-top:16px"><h2>🎛️ Nút liên hệ nào hiệu quả</h2>'
+  const HEAD = '<div class="card" style="margin-top:16px"><h2>Nút liên hệ nào hiệu quả</h2>'
     + '<p class="muted small" style="margin-top:0">Từng nút gọi / Zalo / form / nút nổi trên từng trang, tách điện thoại và máy tính: bao nhiêu người xem trang thì bấm, bấm rồi có ra khách thật không.</p>';
   const NOTE = 'Zalo/Messenger và nút nổi Form chỉ đếm lượt bấm (chưa nối được với khách); nút gọi cần bật số theo lượt click mới biết ra khách. '
     + 'Máy tính bảng được tính vào máy tính (bản đồ click thì gộp máy tính bảng vào điện thoại). Ô màu đỏ = thấp hơn hẳn các trang khác, không phải do ngẫu nhiên.';
@@ -52,7 +52,7 @@
 
     // Bấm gọi → thành cuộc gọi
     const c = d.calls || {}, by = c.byDev || {};
-    h += '<h3 style="margin-top:14px">☎️ Bấm gọi → thành cuộc gọi</h3>';
+    h += '<h3 style="margin-top:14px">Bấm gọi → thành cuộc gọi</h3>';
     if (c.session) {
       const any = ['mobile', 'desktop'].some((v) => by[v] && by[v].sessions);
       h += any ? '<div class="tbl"><table id="croCallConn"><thead><tr><th>Thiết bị</th><th class="num">Lượt bấm gọi</th><th class="num">Thành cuộc gọi</th><th class="num">Nghe máy</th><th class="num">Gọi nhỡ</th></tr></thead><tbody>'

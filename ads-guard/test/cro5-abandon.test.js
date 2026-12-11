@@ -1,4 +1,4 @@
-// 🔁 Bỏ dở form rồi có quay lại không: nhóm khách theo dõi 7 ngày, xếp nhóm, ô dừng, thiết bị, trình duyệt theo dõi được, KPI, cơ hội, bản tin, giao diện
+// Bỏ dở form rồi có quay lại không: nhóm khách theo dõi 7 ngày, xếp nhóm, ô dừng, thiết bị, trình duyệt theo dõi được, KPI, cơ hội, bản tin, giao diện
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -205,7 +205,7 @@ test('giao diện: vẽ được khi đủ và chưa đủ dữ liệu, không c
     const html = ui.render(x, H, r);
     assert.ok(typeof html === 'string' && html.length > 100);
     assert.ok(!/undefined|NaN|null/.test(html), html);
-    assert.ok(html.startsWith('<div class="card" style="margin-top:16px"><h2>🔁 Bỏ dở form rồi có quay lại không?</h2>'));
+    assert.ok(html.startsWith('<div class="card" style="margin-top:16px"><h2>Bỏ dở form rồi có quay lại không?</h2>'));
     assert.ok(!html.includes('<img'), 'chữ động đã được thoát HTML');
   }
   const full = ui.render(d, H, r);

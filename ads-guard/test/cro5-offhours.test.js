@@ -363,7 +363,7 @@ test('giao diện: vẽ được khi đủ và chưa đủ dữ liệu, không c
     const html = ui.render(x, H, r);
     assert.ok(typeof html === 'string' && html.length > 100);
     assert.ok(!/undefined|NaN/.test(html), html);
-    assert.ok(html.startsWith('<div') && html.includes('<h3>🌙 Khách muốn liên hệ ngoài giờ</h3>'));
+    assert.ok(html.startsWith('<div') && html.includes('<h3>Khách muốn liên hệ ngoài giờ</h3>'));
     assert.ok(!html.includes('<b> ') && !html.includes('giảm thầu <b>'), 'chữ động đã được thoát HTML');
   }
   const full = ui.render(d, H, r);

@@ -169,7 +169,7 @@ test('[UI] Kết nối từng bước: tài khoản mới đi tới số liệu 
     assert.equal(await page.locator('#sec-wz-google').evaluate((s) => s.classList.contains('wz-col')), false);
     assert.equal(await page.locator('#sec-tracking').evaluate((s) => s.classList.contains('wz-col')), true);
     assert.equal(await page.locator('#sec-fraud').isVisible(), false);
-    assert.equal(await page.locator('#sec-zalo').isVisible(), false);
+    assert.equal(await page.locator('#sec-zalo-moved').isVisible(), false);
     // Bấm 1 bước để mở
     await page.locator('#sec-tracking .wz-sum [data-wz]').click();
     assert.equal(await page.locator('#sec-tracking').evaluate((s) => s.classList.contains('wz-col')), false);
@@ -203,6 +203,31 @@ test('[UI] Kết nối từng bước: tài khoản mới đi tới số liệu 
     await page.reload(); await page.waitForSelector('.ag-sub a');
     await page.waitForTimeout(300);
     assert.equal(await page.locator('.ag-start').count(), 0);
+    assert.deepEqual(errs, []);
+  });
+});
+
+test('[UI] Giai đoạn 0: Zalo OA nằm ở Zalo sale, tiêu đề không emoji', async (t) => {
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 860 } });
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(base + pre + '/settings#sec-zalo');
+    await page.waitForURL(/\/zalo#oa$/);
+    await page.waitForSelector('#zApp');
+    assert.equal(await page.locator('[data-z]').count(), 2);
+    assert.equal(await page.locator('#tabs button.active').innerText(), 'Zalo OA');
+    await page.locator('#zApp').fill('1234567890');
+    await page.locator('[data-z=lead] .zOn').check();
+    await page.locator('#zSave').click();
+    await page.waitForSelector('#toast', { state: 'visible' });
+    assert.match(await page.locator('#toast').innerText(), /mẫu|Template/i, 'bật mà chưa có mẫu → báo lỗi rõ');
+    for (const p of ['/', '/settings', '/kpi', '/protect']) {
+      await page.goto(base + pre + p);
+      await page.waitForSelector('header h1');
+      assert.doesNotMatch(await page.locator('header h1').innerText(), /\p{Extended_Pictographic}/u, p);
+    }
     assert.deepEqual(errs, []);
   });
 });

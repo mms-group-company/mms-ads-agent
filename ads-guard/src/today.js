@@ -78,7 +78,7 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
     const syncs = safe(() => db.prepare(`SELECT s.source, s.message, s.at FROM sync_log s JOIN (SELECT source, MAX(id) id FROM sync_log GROUP BY source) m ON m.id = s.id
       WHERE s.ok = 0 AND s.at > ?`).all(now - 3 * 86_400_000), []);
     if (syncs.length) add({ key: 'sync', level: 'warning', perm: 'settings', n: syncs.length, title: `Không lấy được dữ liệu: ${syncs.map((s) => SYNC_NAME[s.source] || s.source).join(', ')}`,
-      detail: String(syncs[0].message || '').slice(0, 200), href: '/settings', cta: 'Mở Cài đặt' });
+      detail: String(syncs[0].message || '').slice(0, 200), href: '/start', cta: 'Mở Kết nối' });
 
     // 11. Chuyển đổi không đẩy được về Google Ads (7 ngày) → Google tối ưu sai vì thiếu số
     const upErr = safe(() => db.prepare("SELECT COUNT(*) n, MAX(upload_error) e FROM conversions WHERE uploaded_to_ads = -1 AND created_at > ?").get(now - 7 * 86_400_000), null);

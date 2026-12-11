@@ -1,4 +1,4 @@
-// 🎛️ Nút liên hệ nào hiệu quả: bấm / 100 lượt xem theo trang × thiết bị, ra khách, rác, bấm gọi → cuộc gọi, kiểm tra link gọi
+// Nút liên hệ nào hiệu quả: bấm / 100 lượt xem theo trang × thiết bị, ra khách, rác, bấm gọi → cuộc gọi, kiểm tra link gọi
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -315,7 +315,7 @@ test('giao diện: vẽ bảng nút liên hệ, lỗi link gọi và trạng th�
   const all = S.kpi().cro(R30());
   const html = ui.render(all.points, H, all);
   ok(html);
-  assert.match(html, /🎛️ Nút liên hệ nào hiệu quả/);
+  assert.match(html, /Nút liên hệ nào hiệu quả/);
   assert.match(html, /id="croPoints"/);
   assert.match(html, /id="croCallConn"/);
   assert.match(html, /id="croPointsNote"/);

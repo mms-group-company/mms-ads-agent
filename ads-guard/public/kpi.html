@@ -160,7 +160,7 @@
 </head>
 <body>
 <header>
-  <h1>📐 Chỉ số chính</h1>
+  <h1>Chỉ số chính</h1>
   <div class="row">
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
     <a href="/growth" style="text-decoration:none"><button>🔎 Cơ hội</button></a>
@@ -194,7 +194,7 @@
       <div id="unusual" style="margin-top:8px"></div>
     </div>
     <div class="card" style="margin-top:16px">
-      <div class="row" style="justify-content:space-between"><h2>📌 Chỉ số ghim</h2><span class="muted small">Bấm ☆ trên thẻ để ghim / bỏ ghim (tối đa 12)</span></div>
+      <div class="row" style="justify-content:space-between"><h2>Chỉ số ghim</h2><span class="muted small">Bấm ☆ trên thẻ để ghim / bỏ ghim (tối đa 12)</span></div>
       <div class="mgrid" id="pinned"></div>
     </div>
     <div class="card" style="margin-top:16px">
@@ -208,12 +208,12 @@
   </section>
 
   <section class="tab card" id="tab-vi-sao" hidden>
-    <h2>🌳 Vì sao kết quả tăng / giảm?</h2>
+    <h2>Vì sao kết quả tăng / giảm?</h2>
     <p class="muted small" style="margin-top:0">So kỳ đang xem với kỳ trước. Mỗi kết quả được tách thành các chỉ số tạo nên nó:
       <b>Khách = Hiển thị × CTR × Tỉ lệ ra khách</b> · <b>Chi phí/khách = Giá click ÷ Tỉ lệ ra khách</b> · <b>Doanh thu = Khách × Tỉ lệ chốt × Giá trị đơn</b>.
       Thanh càng dài = ảnh hưởng càng lớn; xanh = kéo kết quả tốt lên, đỏ = kéo xuống.</p>
     <div id="drivers"></div>
-    <h2 style="margin-top:22px">🔎 Vì sao chi phí mỗi chuyển đổi (CPA) tăng / giảm?</h2>
+    <h2 style="margin-top:22px">Vì sao chi phí mỗi chuyển đổi (CPA) tăng / giảm?</h2>
     <p class="muted small" style="margin-top:0">Tách mức thay đổi CPA theo chiến dịch, thiết bị và cụm từ tìm kiếm. Cột <b>Góp vào CPA</b> cộng lại đúng bằng mức thay đổi:
       số dương (đỏ) = làm CPA tăng, số âm (xanh) = làm CPA giảm. Chuyển đổi lấy theo Google Ads.</p>
     <div id="whyCpa"><div class="empty">Đang tính…</div></div>
@@ -221,22 +221,22 @@
 
   <section class="tab" id="tab-cro" hidden>
     <div class="card">
-      <h2>🔬 Nên sửa gì trước để có thêm khách?</h2>
+      <h2>Nên sửa gì trước để có thêm khách?</h2>
       <p class="muted small" style="margin-top:0">Ước lượng số khách tiềm năng thêm được mỗi tháng nếu sửa từng chỗ (giữ nguyên lượng truy cập và các bước khác). Số càng lớn càng nên làm trước. <span id="croBasis"></span></p>
       <div id="croSum"></div>
       <div id="croOpps"></div>
     </div>
     <div class="grid2" style="margin-top:16px">
-      <div class="card"><h2>📞 Gọi lại nhanh → chốt nhiều hơn</h2>
+      <div class="card"><h2>Gọi lại nhanh → chốt nhiều hơn</h2>
         <p class="muted small" style="margin-top:0">Tỉ lệ chốt theo thời gian sale gọi lại khách để lại thông tin (không tính khách tự gọi điện).</p>
         <div class="tbl"><table id="croSpeed"></table></div><div id="croSpeedNote"></div></div>
-      <div class="card"><h2>📡 Tín hiệu chuyển đổi cho Google <span id="croSigScore"></span></h2>
+      <div class="card"><h2>Tín hiệu chuyển đổi cho Google <span id="croSigScore"></span></h2>
         <p class="muted small" style="margin-top:0">Giá thầu tự động chỉ tốt khi Google được báo đúng ai là khách thật / người mua thật.</p>
         <div id="croSignal"></div></div>
     </div>
     <div id="slot-campaigns"></div>
     <div id="slot-maturity"></div>
-    <div class="card" style="margin-top:16px"><h2>🧮 Mô phỏng: cần cải thiện bao nhiêu để đạt mục tiêu?</h2>
+    <div class="card" style="margin-top:16px"><h2>Mô phỏng: cần cải thiện bao nhiêu để đạt mục tiêu?</h2>
       <p class="muted small" style="margin-top:0">Kéo thanh để xem số khách / tháng và chi phí mỗi khách thay đổi thế nào. Tính theo <span id="simBase"></span> của khoảng đang xem.</p>
       <div class="sim">
         <label>Tỉ lệ ra khách <b id="simCvrV">+0%</b><input type="range" id="simCvr" min="-30" max="100" step="5" value="0"></label>
@@ -244,59 +244,59 @@
         <label>Ngân sách <b id="simBudV">+0%</b><input type="range" id="simBud" min="-50" max="100" step="10" value="0"></label>
       </div>
       <div id="simOut"></div></div>
-    <div class="card" style="margin-top:16px"><h2>📝 Nhật ký sửa trang — sửa xong có hiệu quả không?</h2>
+    <div class="card" style="margin-top:16px"><h2>Nhật ký sửa trang — sửa xong có hiệu quả không?</h2>
       <p class="muted small" style="margin-top:0">Ghi lại mỗi lần sửa trang (đổi tiêu đề, thêm nút Zalo, rút gọn form…). Hệ thống so tỉ lệ ra khách 14 ngày trước với tối đa 14 ngày sau và cho biết khác biệt là thật hay do ngẫu nhiên.</p>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <input type="date" id="chDate" style="width:150px"><input id="chPage" placeholder="Trang, vd /bang-gia (để trống = cả web)" style="flex:1;min-width:180px">
         <input id="chNote" placeholder="Đã sửa gì? vd: đưa nút Zalo lên đầu trang" style="flex:2;min-width:220px"><button class="primary" id="chAdd">+ Ghi lại</button></div>
       <div class="tbl"><table id="croChanges"></table></div></div>
     <div class="grid2" style="margin-top:16px">
-      <div class="card"><h2>🔻 Phễu trên trang</h2><div id="croFunnel"></div></div>
-      <div class="card"><h2>📱 Điện thoại & máy tính</h2><div class="tbl"><table id="croDev"></table></div><div id="croDevNote"></div></div>
+      <div class="card"><h2>Phễu trên trang</h2><div id="croFunnel"></div></div>
+      <div class="card"><h2>Điện thoại & máy tính</h2><div class="tbl"><table id="croDev"></table></div><div id="croDevNote"></div></div>
     </div>
-    <div class="card" style="margin-top:16px"><h2>🧭 Trang đích — trang nào sửa được nhiều khách nhất</h2>
+    <div class="card" style="margin-top:16px"><h2>Trang đích — trang nào sửa được nhiều khách nhất</h2>
       <p class="muted small" style="margin-top:0">"+ Khách" = thêm được bao nhiêu khách/tháng nếu trang đạt tỉ lệ ra khách trung bình. Chi phí ước tính theo số lượt vào từ quảng cáo của trang.</p>
       <div class="tbl"><table id="croPages"></table></div></div>
     <div class="grid2" style="margin-top:16px">
-      <div class="card"><h2>📈 Xu hướng 8 tuần <span id="croTrendDir"></span></h2>
+      <div class="card"><h2>Xu hướng 8 tuần <span id="croTrendDir"></span></h2>
         <p class="muted small" style="margin-top:0">Tỉ lệ ra khách từng tuần (tuần cuối kết thúc ở ngày cuối của khoảng đang xem).</p>
         <div id="croTrendBars" class="hours" style="grid-template-columns:repeat(8,minmax(0,1fr));height:120px"></div><div class="tbl" style="margin-top:8px"><table id="croTrend"></table></div></div>
-      <div class="card"><h2>📱 Trang nào kém riêng trên điện thoại</h2>
+      <div class="card"><h2>Trang nào kém riêng trên điện thoại</h2>
         <p class="muted small" style="margin-top:0">Chỉ trang có từ 30 lượt vào mỗi loại thiết bị. Đỏ = điện thoại ra khách chưa tới một nửa máy tính.</p>
         <div class="tbl"><table id="croDevPages"></table></div></div>
     </div>
-    <div class="card" style="margin-top:16px"><h2>🧪 Thử nghiệm A/B cần chạy bao lâu?</h2>
+    <div class="card" style="margin-top:16px"><h2>Thử nghiệm A/B cần chạy bao lâu?</h2>
       <p class="muted small" style="margin-top:0">Số ngày cần để biết chắc (95%) một phiên bản mới tốt hơn, theo lượng truy cập và tỉ lệ ra khách hiện tại. Trang ít lượt vào thì chỉ nên thử thay đổi lớn (+30–50%), hoặc thử trên cả website.</p>
       <div class="tbl"><table id="croPlan"></table></div></div>
     <div class="grid2" style="margin-top:16px">
-      <div class="card"><h2>☎️ Kênh liên hệ — kênh nào chốt tốt</h2><div class="tbl"><table id="croContact"></table></div><div id="croContactNote"></div><div id="croWidget" class="muted small" style="margin-top:8px"></div></div>
-      <div class="card"><h2>🧭 Hành trình trước khi liên hệ</h2><div id="croJourney"></div></div>
+      <div class="card"><h2>Kênh liên hệ — kênh nào chốt tốt</h2><div class="tbl"><table id="croContact"></table></div><div id="croContactNote"></div><div id="croWidget" class="muted small" style="margin-top:8px"></div></div>
+      <div class="card"><h2>Hành trình trước khi liên hệ</h2><div id="croJourney"></div></div>
     </div>
     <div id="slot-points"></div>
     <div id="slot-abandon"></div>
-    <div class="card" style="margin-top:16px"><h2>📏 Khách đọc tới đâu thì liên hệ?</h2>
+    <div class="card" style="margin-top:16px"><h2>Khách đọc tới đâu thì liên hệ?</h2>
       <p class="muted small" style="margin-top:0">Cột = số lượt vào; số trên cột = tỉ lệ ra khách. Dùng để biết đặt nút gọi / Zalo / form ở đâu trên trang.</p>
       <div class="grid2"><div><div class="small muted">Cuộn tới bao nhiêu % trang</div><div id="croScroll" class="hours depth"></div></div>
         <div><div class="small muted">Ở lại trang bao lâu</div><div id="croTime" class="hours depth"></div></div></div>
       <div id="croDepthNote"></div></div>
     <div class="grid2" style="margin-top:16px">
-      <div class="card"><h2>⚡ Tốc độ tải thật → tỉ lệ ra khách</h2>
+      <div class="card"><h2>Tốc độ tải thật → tỉ lệ ra khách</h2>
         <p class="muted small" style="margin-top:0">Đo trên máy của khách thật: bao lâu thì phần nội dung chính hiện ra (LCP).</p>
         <div class="tbl"><table id="croLoad"></table></div><div id="croLoadDev" class="small muted" style="margin-top:6px"></div><div id="croLoadNote"></div></div>
-      <div class="card"><h2>🚦 Nguồn truy cập & khách quay lại</h2>
+      <div class="card"><h2>Nguồn truy cập & khách quay lại</h2>
         <div class="tbl"><table id="croSrc"></table></div><div class="tbl" style="margin-top:10px"><table id="croVis"></table></div><div id="croSrcNote"></div></div>
     </div>
-    <div class="card" style="margin-top:16px"><h2>🧲 Trang giúp ra khách</h2>
+    <div class="card" style="margin-top:16px"><h2>Trang giúp ra khách</h2>
       <p class="muted small" style="margin-top:0">Khách có xem trang này thì ra khách gấp bao nhiêu lần khách không xem. Trang "gấp nhiều lần" mà ít người ghé → nên dẫn khách tới nhiều hơn. (Đã bỏ trang cảm ơn / hoàn tất.)</p>
       <div class="tbl"><table id="croAssist"></table></div></div>
-    <div class="card" style="margin-top:16px"><h2>🎯 Ý định tìm kiếm × trang đích</h2>
+    <div class="card" style="margin-top:16px"><h2>Ý định tìm kiếm × trang đích</h2>
       <p class="muted small" style="margin-top:0">Cùng một nhóm khách (theo từ khóa họ gõ), vào trang nào thì ra khách tốt hơn. Cần thêm <code>utm_term={keyword}</code> vào mẫu theo dõi của Google Ads.</p>
       <div class="tbl"><table id="croMatch"></table></div></div>
-    <div class="card" style="margin-top:16px"><h2>🔍 Ý định tìm kiếm — khách gõ gì thì ra chuyển đổi</h2>
+    <div class="card" style="margin-top:16px"><h2>Ý định tìm kiếm — khách gõ gì thì ra chuyển đổi</h2>
       <p class="muted small" style="margin-top:0">Gom cụm từ tìm kiếm trên Google Ads theo ý định. Nhập tên thương hiệu ở tab 🎯 Mục tiêu để tách nhóm "tìm đúng tên thương hiệu".</p>
       <div class="tbl"><table id="croIntent"></table></div></div>
     <div id="slot-matchtypes"></div>
-    <div class="card" style="margin-top:16px"><h2>🕘 Giờ & ngày ra khách</h2>
+    <div class="card" style="margin-top:16px"><h2>Giờ & ngày ra khách</h2>
       <p class="muted small" style="margin-top:0">Cột = số lượt vào; số trên cột = tỉ lệ ra khách. Cột cam = nhiều lượt vào nhưng tỉ lệ ra khách thấp hơn hẳn trung bình.</p>
       <div id="croHours" class="hours"></div><div id="croDays" class="hours days" style="margin-top:12px"></div>
       <div id="slot-offhours"></div></div>
@@ -304,7 +304,7 @@
 
   <section class="tab card" id="tab-chia" hidden>
     <div class="row" style="justify-content:space-between">
-      <h2 style="margin:0">🧩 Chỉ số theo từng phần</h2>
+      <h2 style="margin:0">Chỉ số theo từng phần</h2>
       <div class="row" id="dims"><button data-dim="campaign" class="primary">Chiến dịch</button><button data-dim="device">Thiết bị</button><button data-dim="channel">Kênh</button></div>
     </div>
     <p class="muted small" id="bdNote"></p>
@@ -314,7 +314,7 @@
   </section>
 
   <section class="tab card" id="tab-muc-tieu" hidden>
-    <h2>🎯 Mục tiêu & cảnh báo</h2>
+    <h2>Mục tiêu & cảnh báo</h2>
     <div class="note" style="margin-bottom:10px">
       Để trống = dùng <b>mức khuyến nghị</b> (hoặc mục tiêu tháng ở 💼 Kinh doanh cho khách, chi phí/khách, đơn, doanh thu — quy theo số ngày đang xem).
       Chỉ số theo % thì nhập số phần trăm (ví dụ 5 = 5%).
@@ -329,7 +329,7 @@
   </section>
 
   <section class="tab card" id="tab-giai-thich" hidden>
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">📖 Giải thích chỉ số</h2><input id="q" class="text" placeholder="Tìm chỉ số… (ví dụ: CTR, ROAS, chốt)" style="max-width:320px"></div>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Giải thích chỉ số</h2><input id="q" class="text" placeholder="Tìm chỉ số… (ví dụ: CTR, ROAS, chốt)" style="max-width:320px"></div>
     <div id="gloss"></div>
   </section>
 </main>
@@ -349,7 +349,7 @@ async function api(path, body) {
   return j;
 }
 const ST = { ok: ['b-green', 'Đạt'], warn: ['b-amber', 'Gần đạt'], bad: ['b-red', 'Chưa đạt'], none: ['b-muted', ''] };
-const SRC = { user: 'Sếp đặt', goal: 'mục tiêu tháng', default: 'khuyến nghị' };
+const SRC = { user: 'Bạn đặt', goal: 'mục tiêu tháng', default: 'khuyến nghị' };
 let D = null, G = null, RP;
 const opened = new Set();
 
@@ -386,9 +386,9 @@ function renderBoard() {
   $('#ring').style.setProperty('--p', sc ?? 0);
   $('#ring').style.setProperty('--c', sc == null ? 'var(--muted)' : sc >= 80 ? 'var(--green)' : sc >= 60 ? 'var(--amber)' : 'var(--red)');
   $('#gchips').innerHTML = d.groups.map((g) => `<button class="gchip" data-go="${g.id}">${g.icon} ${esc(g.label)}<br><b>${g.score == null ? '–' : g.score + ' điểm'}</b> <span class="muted small">${g.bad ? `· ${g.bad} chưa đạt` : g.warn ? `· ${g.warn} gần đạt` : ''}</span></button>`).join('');
-  $('#attention').innerHTML = d.attention.length ? '<h3>⚠️ Cần chú ý</h3>' + d.attention.map((a) => `<div class="lvl ${a.status}"><b>${esc(a.label)}: ${esc(a.text)}</b> (mục tiêu ${esc(a.targetText)}) — ${esc(a.improve)}</div>`).join('')
+  $('#attention').innerHTML = d.attention.length ? '<h3>Cần chú ý</h3>' + d.attention.map((a) => `<div class="lvl ${a.status}"><b>${esc(a.label)}: ${esc(a.text)}</b> (mục tiêu ${esc(a.targetText)}) — ${esc(a.improve)}</div>`).join('')
     : (d.score != null ? '<div class="lvl ok">Mọi chỉ số có mục tiêu đều đang đạt. 👍</div>' : '');
-  $('#unusual').innerHTML = (d.unusual || []).length ? '<h3>⚡ Biến động bất thường (tuần gần nhất so với 7 tuần trước)</h3>' + d.unusual.map((u) => `<div class="lvl ${u.bad ? 'bad' : 'ok'}"><b>${esc(u.label)}: ${esc(u.last)}</b> — ${esc(u.text)}${u.bad ? '' : ' (tích cực)'}</div>`).join('') : '';
+  $('#unusual').innerHTML = (d.unusual || []).length ? '<h3>Biến động bất thường (tuần gần nhất so với 7 tuần trước)</h3>' + d.unusual.map((u) => `<div class="lvl ${u.bad ? 'bad' : 'ok'}"><b>${esc(u.label)}: ${esc(u.last)}</b> — ${esc(u.text)}${u.bad ? '' : ' (tích cực)'}</div>`).join('') : '';
   const pins = d.items.filter((x) => x.pinned);
   $('#pinned').innerHTML = pins.length ? pins.map(card).join('') : '<div class="empty">Chưa ghim chỉ số nào.</div>';
   $('#groups').innerHTML = d.groups.map((g) => {

@@ -106,7 +106,7 @@
 </head>
 <body>
 <header>
-  <h1>🚀 Google Ads nâng cao</h1>
+  <h1>Google Ads nâng cao</h1>
   <div class="row">
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
     <a href="/optimize" style="text-decoration:none"><button>🎯 Tối ưu</button></a>
@@ -127,7 +127,7 @@
   </div>
 
   <section class="tab card" id="t-qs">
-    <h2>⭐ Điểm chất lượng (Quality Score) từng từ khóa</h2>
+    <h2>Điểm chất lượng (Quality Score) từng từ khóa</h2>
     <div class="note">Google chấm mỗi từ khóa 1–10 điểm từ 3 phần: <b>tỷ lệ click dự kiến</b>, <b>mức liên quan của quảng cáo</b>, <b>trải nghiệm trang đích</b>. Điểm càng thấp → giá mỗi click càng cao và quảng cáo hiển thị càng thấp. Hệ thống lưu điểm mỗi ngày và báo Telegram khi điểm tụt.</div>
     <div id="qsOut"><div class="empty">Đang tải…</div></div>
     <div class="row small" style="margin-top:10px"><label class="switch" style="margin:0"><input type="checkbox" id="cQsAlert"> Báo Telegram khi điểm tụt từ</label>
@@ -135,13 +135,13 @@
   </section>
 
   <section class="tab card" id="t-assets" hidden>
-    <h2>✍️ Hiệu quả từng tiêu đề / mô tả</h2>
-    <div class="note">Google chấm từng câu trong quảng cáo thích ứng: <span class="badge b-green">Tốt nhất</span> <span class="badge b-blue">Tốt</span> <span class="badge b-red">Thấp</span>. Câu <b>Thấp</b> làm quảng cáo kém hấp dẫn → bấm <b>AI viết lại</b>: AI viết bộ mới tránh các câu yếu, giữ tinh thần câu tốt nhất. Bộ mới được tạo ở trạng thái <b>TẠM DỪNG</b> để Sếp xem trước ở Tối ưu → Mẫu quảng cáo AI.</div>
+    <h2>Hiệu quả từng tiêu đề / mô tả</h2>
+    <div class="note">Google chấm từng câu trong quảng cáo thích ứng: <span class="badge b-green">Tốt nhất</span> <span class="badge b-blue">Tốt</span> <span class="badge b-red">Thấp</span>. Câu <b>Thấp</b> làm quảng cáo kém hấp dẫn → bấm <b>AI viết lại</b>: AI viết bộ mới tránh các câu yếu, giữ tinh thần câu tốt nhất. Bộ mới được tạo ở trạng thái <b>TẠM DỪNG</b> để bạn xem trước ở Tối ưu → Mẫu quảng cáo AI.</div>
     <div id="asOut"><div class="empty">Đang tải…</div></div>
   </section>
 
   <section class="tab card" id="t-neg" hidden>
-    <h2>🚫 Danh sách phủ định dùng chung</h2>
+    <h2>Danh sách phủ định dùng chung</h2>
     <div class="note">1 danh sách <b>"Ads Guard - Phủ định chung"</b> trên Google Ads, tự gắn vào mọi chiến dịch Tìm kiếm của dự án. Thêm 1 lần, áp dụng cho tất cả — chiến dịch mới cũng được gắn khi bấm "Gắn lại".</div>
     <h3 style="margin-top:12px">Bộ từ mẫu (người tìm các cụm này hầu như không mua)</h3>
     <div id="negPresets" class="row"></div>
@@ -153,7 +153,7 @@
   </section>
 
   <section class="tab card" id="t-ideas" hidden>
-    <h2>💡 Gợi ý từ khóa (Keyword Planner của Google)</h2>
+    <h2>Gợi ý từ khóa (Keyword Planner của Google)</h2>
     <div class="note">Nhập vài từ khóa và / hoặc link trang web → Google gợi ý từ khóa liên quan kèm <b>lượt tìm mỗi tháng ở Việt Nam</b>, mức cạnh tranh và <b>giá thầu để lên đầu trang</b>. Tích chọn → thêm thẳng vào nhóm quảng cáo.</div>
     <div class="grid2" style="margin-top:10px">
       <div><label class="small muted">Từ khóa gốc (mỗi dòng 1 từ, tối đa 20)</label><textarea id="idKw" rows="3" placeholder="vd: niềng răng&#10;niềng răng trong suốt"></textarea></div>
@@ -163,14 +163,14 @@
   </section>
 
   <section class="tab card" id="t-recs" hidden>
-    <h2>🧠 Gợi ý của Google — đã lọc</h2>
+    <h2>Gợi ý của Google — đã lọc</h2>
     <div class="note">Google hay gợi ý tăng ngân sách, đổi sang đối sánh rộng, bật mạng Hiển thị… — nhiều gợi ý chỉ làm <b>tiêu thêm tiền</b>. Ads Guard xét từng gợi ý theo số liệu thật của dự án (CPA từng chiến dịch, đo chuyển đổi có chuẩn không) rồi chia: <span class="badge b-green">Nên làm</span> <span class="badge b-amber">Cân nhắc</span> <span class="badge b-red">Không nên</span>.</div>
     <div class="row" style="margin-top:8px"><button id="recRefresh">🔄 Tải lại từ Google</button><label class="small"><input type="checkbox" id="recHideSkip"> Ẩn gợi ý "Không nên"</label></div>
     <div id="recOut" style="margin-top:10px"><div class="empty">Đang tải…</div></div>
   </section>
 
   <section class="tab card" id="t-exp" hidden>
-    <h2>🧪 Thử nghiệm chiến dịch (chính chủ Google)</h2>
+    <h2>Thử nghiệm chiến dịch (chính chủ Google)</h2>
     <div class="note">Google tạo bản sao của chiến dịch, chia lượt hiển thị (mặc định 50/50) giữa bản gốc và bản thử. Hai bên chạy cùng lúc nên so sánh công bằng. Hệ thống theo dõi và <b>báo Telegram khi có bên thắng</b> (cần ≥ 14 ngày, ≥ 100 click mỗi bên, độ tin cậy ≥ 95%). Bấm "Áp dụng bản thử" để đưa thay đổi vào chiến dịch gốc.</div>
     <div class="rule" style="margin-top:12px">
       <div class="head"><h3>Tạo thử nghiệm mới</h3></div>
@@ -186,17 +186,17 @@
   </section>
 
   <section class="tab card" id="t-data" hidden>
-    <h2>🔐 Khớp khách hàng bằng email / số điện thoại</h2>
-    <div class="note">Cả 2 tính năng dưới đây gửi email / số điện thoại của khách cho Google <b>sau khi đã mã hoá một chiều SHA-256</b> (Google không đọc được số gốc, chỉ so khớp với tài khoản Google của người đó). Mặc định TẮT. Chỉ bật khi website đã có chính sách bảo mật nói rõ việc này và Sếp đồng ý với <a href="https://support.google.com/adspolicy/answer/7475709" target="_blank" rel="noopener">Điều khoản dữ liệu khách hàng của Google</a>.</div>
+    <h2>Khớp khách hàng bằng email / số điện thoại</h2>
+    <div class="note">Cả 2 tính năng dưới đây gửi email / số điện thoại của khách cho Google <b>sau khi đã mã hoá một chiều SHA-256</b> (Google không đọc được số gốc, chỉ so khớp với tài khoản Google của người đó). Mặc định TẮT. Chỉ bật khi website đã có chính sách bảo mật nói rõ việc này và bạn đồng ý với <a href="https://support.google.com/adspolicy/answer/7475709" target="_blank" rel="noopener">Điều khoản dữ liệu khách hàng của Google</a>.</div>
     <div class="rule" style="margin-top:12px">
-      <div class="head"><h3>📨 Enhanced Conversions for Leads</h3><span id="eclBadge"></span></div>
+      <div class="head"><h3>Enhanced Conversions for Leads</h3><span id="eclBadge"></span></div>
       <label class="switch"><input type="checkbox" id="cEcl"><span>Gửi kèm email / SĐT đã mã hoá khi đẩy chuyển đổi offline và đơn chốt. Google khớp được cả khách <b>không có gclid</b> (vào web từ điện thoại khác, gọi điện…), Smart Bidding học tốt hơn.</span></label>
       <div class="muted small" id="eclHint"></div>
     </div>
     <div class="rule">
-      <div class="head"><h3>👥 Customer Match — danh sách khách đã mua</h3><span id="cmBadge"></span></div>
+      <div class="head"><h3>Customer Match — danh sách khách đã mua</h3><span id="cmBadge"></span></div>
       <label class="switch"><input type="checkbox" id="cCm"><span>Mỗi ngày gửi khách <b>Chốt đơn</b> mới vào danh sách "Ads Guard - Khách đã mua" trên Google Ads.</span></label>
-      <label class="switch"><input type="checkbox" id="cCmEx"><span>Loại trừ danh sách này khỏi các chiến dịch của dự án (không trả tiền quảng cáo tìm khách mới cho người đã mua). Bỏ chọn nếu Sếp muốn bán lại cho khách cũ.</span></label>
+      <label class="switch"><input type="checkbox" id="cCmEx"><span>Loại trừ danh sách này khỏi các chiến dịch của dự án (không trả tiền quảng cáo tìm khách mới cho người đã mua). Bỏ chọn nếu bạn muốn bán lại cho khách cũ.</span></label>
       <div class="muted small" id="cmHint"></div>
       <div class="row" style="margin-top:6px"><button id="cmNow">⬆ Gửi ngay</button></div>
     </div>
@@ -251,7 +251,7 @@ async function loadQs() {
   if (!R.latest) { $('#qsOut').innerHTML = '<div class="empty">Chưa có dữ liệu. Bấm "🔄 Cập nhật từ Google" (cần Google Ads API).</div>'; return; }
   const s = R.summary, max = 10;
   const main = s.main ? `<div class="lvl warn">Phần yếu nhất của tài khoản: <b>${COMP[s.main]}</b> (${s.weak[s.main]} từ khóa dưới trung bình). ${{ ctr: 'Viết tiêu đề chứa đúng từ khóa + ưu đãi rõ ràng (tab Tiêu đề & mô tả).', rel: 'Tách từ khóa thành nhóm nhỏ, mỗi nhóm có quảng cáo nói đúng từ khóa đó.', lp: 'Trang đích chậm hoặc không khớp thứ khách tìm — xem Tối ưu → Chấm trang đích.' }[s.main]}</div>` : '';
-  const drops = R.drops.length ? `<h3 style="margin-top:12px">📉 Tụt điểm so với ${esc(R.drops[0].ref)}</h3><div class="tbl"><table><tr><th>Từ khóa</th><th>Chiến dịch</th><th class="num">Trước</th><th class="num">Nay</th><th>Phần bị tụt</th></tr>${R.drops.map((d) => `<tr><td><b>${esc(d.keyword)}</b></td><td class="small">${esc(d.campaign_name)}</td><td class="num">${d.old_qs}</td><td class="num"><span class="qs ${qsCls(d.qs)}">${d.qs}</span></td><td class="small">${esc(d.why.join('; ') || '–')}</td></tr>`).join('')}</table></div>` : '';
+  const drops = R.drops.length ? `<h3 style="margin-top:12px">Tụt điểm so với ${esc(R.drops[0].ref)}</h3><div class="tbl"><table><tr><th>Từ khóa</th><th>Chiến dịch</th><th class="num">Trước</th><th class="num">Nay</th><th>Phần bị tụt</th></tr>${R.drops.map((d) => `<tr><td><b>${esc(d.keyword)}</b></td><td class="small">${esc(d.campaign_name)}</td><td class="num">${d.old_qs}</td><td class="num"><span class="qs ${qsCls(d.qs)}">${d.qs}</span></td><td class="small">${esc(d.why.join('; ') || '–')}</td></tr>`).join('')}</table></div>` : '';
   const trend = R.trend.length > 1 ? `<div class="muted small" style="margin-top:10px">Điểm trung bình theo ngày (${R.trend.length} lần chụp)</div><div class="spark">${R.trend.map((t) => `<i title="${esc(t.date)}: ${t.avg}" style="height:${Math.max(3, t.avg / max * 50)}px"></i>`).join('')}</div>` : '';
   $('#qsOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Điểm TB (theo lượt hiển thị)</div><div class="v">${s.avg ?? '–'}/10</div></div>
     <div class="kpi"><div class="l">Từ khóa có điểm</div><div class="v">${num(s.rated)}/${num(s.keywords)}</div></div>

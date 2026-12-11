@@ -20,7 +20,7 @@
   const fieldNorm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
     .replace(/[^a-z0-9]/g, '').replace(/^your/, '').replace(/\d+$/, '');
   const fieldLabel = (s) => FIELD_KEY.get(fieldNorm(s)) || String(s ?? '');
-  const HEAD = '<div class="card" style="margin-top:16px"><h2>🔁 Bỏ dở form rồi có quay lại không?</h2>'
+  const HEAD = '<div class="card" style="margin-top:16px"><h2>Bỏ dở form rồi có quay lại không?</h2>'
     + '<p class="muted small" style="margin-top:0">Khách đã bắt đầu điền form rồi bỏ đi: trong 7 ngày sau họ liên hệ bằng cách khác, quay lại liên hệ, hay không thấy quay lại. '
     + 'Tính theo khách (mỗi người 1 lần), khác số "lượt bỏ dở" ở 📈 Chuyển đổi.</p>';
 

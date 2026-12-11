@@ -92,7 +92,7 @@
 </head>
 <body>
 <header>
-  <h1>📈 Chuyển đổi website</h1>
+  <h1>Chuyển đổi website</h1>
   <div class="row">
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
     <a href="/leads" style="text-decoration:none"><button>👥 Lead</button></a>
@@ -239,8 +239,8 @@
         <div>
           <h3>Độ sâu cuộn</h3><div id="hReach"></div>
           <h3 style="margin-top:14px">Bấm nhiều nhất</h3><div id="hTop" class="small"></div>
-          <h3 style="margin-top:14px">⚠️ Bấm nhưng không phải nút <span class="muted small">(khách tưởng là nút)</span></h3><div id="hDead" class="small"></div>
-          <h3 style="margin-top:14px">😤 Bấm liên tục <span class="muted small">(bực bội, không phản hồi)</span></h3><div id="hRage" class="small"></div>
+          <h3 style="margin-top:14px">Bấm nhưng không phải nút <span class="muted small">(khách tưởng là nút)</span></h3><div id="hDead" class="small"></div>
+          <h3 style="margin-top:14px">Bấm liên tục <span class="muted small">(bực bội, không phản hồi)</span></h3><div id="hRage" class="small"></div>
         </div>
       </div>
     </div>
@@ -641,7 +641,7 @@ const ST = { running: ['Đang chạy', 'blue'], paused: ['Tạm dừng', 'muted'
 function renderAb(tests) {
   $('#abList').innerHTML = tests.map((t) => {
     const s = t.stats;
-    return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🧪 ${esc(t.name)}</h2>${badge(...ST[t.status])}</div>
+    return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t.name)}</h2>${badge(...ST[t.status])}</div>
       <p class="muted small">Trang <code>${esc(t.page)}</code> · vị trí <code>${esc(t.selector)}</code> · mục tiêu: ${esc(GOALS[t.goal])} · ${s.days} ngày${t.winner != null ? ` · áp dụng: <b>${t.winner ? 'bản ' + String.fromCharCode(65 + t.winner) : 'bản gốc'}</b>` : ''}</p>
       <div class="tbl"><table><thead><tr><th>Phiên bản</th><th class="num">Khách xem</th><th class="num">Chuyển đổi</th><th class="num">Tỷ lệ</th><th class="num">So với gốc</th><th class="num">Khả năng tốt hơn gốc</th><th></th></tr></thead><tbody>
       ${s.variants.map((v) => `<tr><td>${s.leader === v.i ? '🏆 ' : ''}<b>${v.i ? String.fromCharCode(65 + v.i) : 'Gốc'}</b> <span class="muted">${v.text ? '"' + esc(v.text) + '"' : '(chữ đang có trên web)'}</span></td>

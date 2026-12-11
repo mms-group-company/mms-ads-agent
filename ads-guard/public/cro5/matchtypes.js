@@ -3,7 +3,7 @@
   key: 'matchTypes', slot: 'matchtypes',
   render(d, H) {
     const { esc, pc, money, nf } = H;
-    const head = '<div class="card" style="margin-top:16px"><h2>🔤 Kiểu khớp từ khóa — khớp nào ra khách thật</h2>'
+    const head = '<div class="card" style="margin-top:16px"><h2>Kiểu khớp từ khóa — khớp nào ra khách thật</h2>'
       + '<p class="muted small" style="margin-top:0">Ghép từng click quảng cáo (mã GCLID) với lượt vào web và khách để lại thông tin, chia theo kiểu khớp: chính xác, cụm từ, rộng. Đối sánh rộng được so với cụm từ + chính xác <b>trong cùng chiến dịch</b>.</p>';
     if (!d || !d.ready) {
       return head + `<div class="note warn">${esc((d && d.advice) || 'Chưa có dữ liệu click theo từ khóa — cần Google Ads Script bản mới (gửi click_view).')}</div>`

@@ -5,14 +5,14 @@
     loss: 'Kể cả khi lead đang mở chốt theo tỉ lệ thường gặp và có thêm 1 đơn ngoài dự kiến vẫn dưới hòa vốn.',
     few: 'Chưa đủ chắc để kết luận: chi phí nhỏ, nhiều khách chưa gắn được chiến dịch, hoặc khoảng ngày đã cũ.', noval: 'Chưa có giá trị đơn để quy ra doanh thu.',
     nocov: 'Google không trả mã click của chiến dịch này (hay gặp ở PMax/YouTube/Demand Gen trên iPhone) nên chưa biết khách nào đến từ đây — chưa kết luận lỗ.' };
-  const HEAD = '<div class="card" style="margin-top:16px"><h2>⏳ Doanh thu khi lead chín</h2>'
+  const HEAD = '<div class="card" style="margin-top:16px"><h2>Doanh thu khi lead chín</h2>'
     + '<p class="muted small" style="margin-top:0">Khách để lại thông tin hôm nay có thể vài tuần sau mới chốt, nên ROAS của khách mới luôn thấp. Mục này ước tính doanh thu của khách đến TRONG khoảng đang xem khi họ chốt xong theo chu kỳ chốt thật — để không cắt nhầm chiến dịch đang "chờ chín", và nhận ra chiến dịch lỗ thật.</p>';
   const dm = (s) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '');
 
   function stuckBlock(st, d, H) {
     const { esc, money, nf } = H;
     const num = (v, k = 0) => (v == null || !Number.isFinite(v) ? '–' : nf(v, k));
-    let h = '<h3 style="margin-top:16px">🧊 Lead treo quá chu kỳ chốt</h3>';
+    let h = '<h3 style="margin-top:16px">Lead treo quá chu kỳ chốt</h3>';
     if (!st.n) return h + `<div class="lvl ok">Không có khách "Đã liên hệ" nào bị bỏ quên quá ${num(st.horizon)} ngày.</div>`;
     const tail = d.ready && d.tailP != null && Number.isFinite(d.tailP) ? ` Khách đã quá chu kỳ chỉ còn khoảng ${num(d.tailP * 100, 1)}% khả năng chốt` : '';
     const rem = st.remain != null && Number.isFinite(st.remain) && st.remain >= 1 ? ` (giá trị còn lại dự kiến ≈ ${money(st.remain)})` : '';

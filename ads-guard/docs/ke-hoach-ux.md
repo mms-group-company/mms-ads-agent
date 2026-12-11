@@ -215,9 +215,9 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 
 ### Giai đoạn 0 — Sửa nhanh (1–2 ngày)
 - [x] Sửa mô tả sai của trang Kết nối và Cài đặt (làm trong PR này).
-- [ ] Bỏ emoji ở tiêu đề h1, thống nhất xưng "bạn" ở các nhãn và nút.
-- [ ] Gộp Zalo OA về trang Zalo sale (mục 3-E).
-- [ ] Viên ở thanh menu báo số việc gấp ở mục Tối ưu.
+- [x] Bỏ emoji ở tiêu đề h1/h2/h3 (108 chỗ), thống nhất xưng "bạn" trên giao diện (tin Telegram giữ nguyên).
+- [x] Gộp Zalo OA về trang Zalo sale → tab Zalo OA (mục 3-E); `/settings#sec-zalo` tự chuyển sang.
+- [x] Viên ở thanh menu báo số việc gấp ở mục Tối ưu (không tính khách chờ gọi — đã có số ở Khách liên hệ).
 
 ### Giai đoạn 1 — Nền móng giao diện (1 tuần)
 - [ ] `core.js` (api/toast/busy/định dạng số), hộp xác nhận chung, toast chung.
@@ -229,7 +229,7 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] Trình hướng dẫn **Kết nối** (`/start`, mục 5.3): 6 bước Google → mã theo dõi → Google Ads → GA4 & Search Console (không bắt buộc) → Telegram → chạy thử. Các bước kết nối đã rời Cài đặt; đường dẫn cũ (`/settings#sec-ads`, `#sec-telegram`…) tự chuyển sang. Trang `/connect` cũ đổi tên **Tích hợp nâng cao**.
 - [x] Dải nhắc "Còn N bước" trên mọi trang của khách (ẩn được trong phiên).
 - [x] Chế độ Cơ bản / Chuyên gia (nút ở cuối menu trái; Cơ bản ẩn Ads nâng cao, Số liệu chi tiết, Tích hợp nâng cao, MCC, Bán phần mềm, Mọi dự án).
-- [ ] Còn lại: chia Cài đặt thành các tab (để sang giai đoạn 4 cùng đợt gộp Zalo OA).
+- [ ] Còn lại: chia Cài đặt thành các tab (để sang giai đoạn 4).
 - **Xong khi**: tài khoản mới đi hết từ đăng ký đến số liệu đầu tiên mà không cần mở Cài đặt (có test Playwright cho cả luồng).
 
 ### Giai đoạn 3 — Một danh sách việc (1–2 tuần)

@@ -48,7 +48,7 @@
     { k: 'home', t: 'Tổng quan', i: 'home', m: 1, items: [['/', 'Tổng quan', 'home']] },
     { k: 'lead', t: 'Khách liên hệ', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead'], ['/zalo', 'Zalo sale', 'chat']] },
     { k: 'rep', t: 'Báo cáo', i: 'chart', m: 1, items: [['/kpi', 'Chỉ số chính', 'gauge'], ['/analytics', 'Số liệu chi tiết', 'chart'], ['/conversions', 'Danh sách chuyển đổi', 'list'], ['/business', 'Lợi nhuận & mục tiêu', 'wallet']] },
-    { k: 'opt', t: 'Tối ưu', i: 'target', m: 1, items: [['/coach', 'Việc tuần này', 'target'], ['/growth', 'Cơ hội tăng trưởng', 'bulb'], ['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket']] },
+    { k: 'opt', t: 'Tối ưu', i: 'target', m: 1, badge: 'urgent', items: [['/coach', 'Việc tuần này', 'target'], ['/growth', 'Cơ hội tăng trưởng', 'bulb'], ['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket']] },
     { k: 'conv', t: 'Chuyển đổi website', i: 'funnel', items: [['/convert', 'Chuyển đổi website', 'funnel']] },
     { k: 'camp', t: 'Chiến dịch', i: 'list', items: [['/campaigns', 'Quản lý chiến dịch', 'list'], ['/setup', 'Dựng chiến dịch mới', 'wand']] },
     { k: 'prot', t: 'Chống click ảo', i: 'shield', items: [['/protect', 'Chống click ảo', 'shield']] },
@@ -63,7 +63,7 @@
   var DESC = {
     '/': 'Xem nhanh hôm nay: tiền đã tiêu, khách mới, việc cần duyệt (IP click ảo, từ khóa lãng phí).',
     '/leads': 'Danh sách người đã gọi / nhắn / gửi form. Gọi lại, đánh dấu chốt đơn hay rác.',
-    '/zalo': 'Nhắn tin Zalo với khách và chia khách cho từng sale.',
+    '/zalo': 'Chia khách Zalo cho từng sale, báo cáo Zalo, cài Zalo OA (tin ZNS xác nhận cho khách, báo lead cho sale).',
     '/kpi': 'Các chỉ số quan trọng so với kỳ trước và mục tiêu — kèm lý do vì sao tăng / giảm. Bắt đầu từ đây khi xem báo cáo.',
     '/analytics': 'Bảng số chi tiết để tra cứu: theo ngày, chiến dịch, từ khóa, thiết bị, giờ, trang đích, khu vực. Tải Excel được.',
     '/conversions': 'Từng lượt chuyển đổi (form, gọi, Zalo) — nguồn nào, từ khóa nào, đã gửi về Google Ads chưa.',
@@ -79,7 +79,7 @@
     '/start': 'Kết nối từng bước để có số liệu thật: Google, mã theo dõi website, Google Ads, GA4 & Search Console, Telegram, chạy thử.',
     '/connect': 'Cho người đã kết nối xong: cách gắn mã nhanh (WordPress, Google Tag Manager), khoá dữ liệu, hỏi số liệu bằng trợ lý AI, xuất sang Google Sheets / Looker Studio.',
     '/measure': 'Một chỗ duy nhất để chắc chắn đo chuyển đổi đúng: kiểm tra cài đặt & chạy thử, số Google Ads có khớp khách thật không, Google có nhận đủ không.',
-    '/settings': 'Tuỳ chỉnh sau khi đã kết nối: Zalo OA, mức chặn click ảo, giám sát website, dữ liệu cá nhân, sao lưu.',
+    '/settings': 'Tuỳ chỉnh sau khi đã kết nối: mức chặn click ảo, giám sát website, dữ liệu cá nhân, sao lưu.',
     '/clients': 'Tất cả khách hàng agency đang quản lý — thêm khách mới, mở nhanh từng khách.',
     '/exec': 'Bảng của quản lý agency: khách nào sắp bỏ, lãi lỗ từng khách, hiệu suất nhân viên.',
     '/status': 'Kiểm tra từng khách đã kết nối đủ chưa: mã theo dõi, Google Ads, Telegram, email báo cáo.',
@@ -276,6 +276,15 @@
     // --- Số trên huy hiệu ---
     function setBadge(k, v) { doc.querySelectorAll('[data-badge="' + k + '"]').forEach(function (b) { b.textContent = v && v !== '0' ? v : ''; }); }
     setBadge('tasks', me.tasksOpen ? String(me.tasksOpen) : '');
+    // Việc gấp về tài khoản quảng cáo (không tính khách chờ gọi — đã có số ở Khách liên hệ)
+    if (wsGroups.some(function (x) { return x.k === 'opt'; })) {
+      fetch(wsBase + '/api/today').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        if (!d || !d.items) return;
+        var n = d.items.filter(function (x) { return x.level === 'critical' && x.src !== 'task' && !/^leads\./.test(x.perm || '') && x.key !== 'fresh_leads' && x.key !== 'inbox'; }).length;
+        setBadge('urgent', n ? String(n) : '');
+        doc.querySelectorAll('[data-badge="urgent"]').forEach(function (b) { b.title = n ? n + ' việc gấp' : ''; });
+      }).catch(function () { /* không chặn trang */ });
+    }
     if (badgeSrc) {
       var sync = function () { setBadge('leads', (badgeSrc.textContent || '').replace(/\D/g, '')); };
       sync(); new MutationObserver(sync).observe(badgeSrc, { childList: true, subtree: true, characterData: true });

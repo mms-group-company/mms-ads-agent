@@ -105,7 +105,7 @@
 </head>
 <body>
 <header>
-  <h1>🏪 Bán phần mềm (khách tự đăng ký)</h1>
+  <h1>Bán phần mềm (khách tự đăng ký)</h1>
   <div class="row"><a href="/clients" style="text-decoration:none"><button>← Khách hàng</button></a><a href="/billing" style="text-decoration:none"><button>💵 Phí dịch vụ</button></a></div>
 </header>
 <main>
@@ -162,7 +162,7 @@ function render() {
   $('#vnTmn').value = c.vnpay.tmn; $('#vnSandbox').checked = c.vnpay.sandbox; $('#vnSecret').placeholder = c.vnpay.hasSecret ? '•••••• (đã lưu, nhập để đổi)' : '';
   $('#mmPartner').value = c.momo.partner; $('#mmAccess').value = c.momo.access; $('#mmSandbox').checked = c.momo.sandbox; $('#mmSecret').placeholder = c.momo.hasSecret ? '•••••• (đã lưu, nhập để đổi)' : '';
   $('#vnIpn').textContent = D.ipn?.vnpay || ''; $('#mmIpn').textContent = D.ipn?.momo || '';
-  $('#bankNote').innerHTML = c.bank ? '✅ Dùng tài khoản ngân hàng ở <a href="/billing">Phí dịch vụ → Cài đặt</a>. Khách chuyển khoản xong, Sếp bấm <b>Đã nhận tiền</b> ở bảng Thanh toán.' : 'Chưa có tài khoản nhận tiền — cài ở <a href="/billing">Phí dịch vụ → Cài đặt</a>.';
+  $('#bankNote').innerHTML = c.bank ? '✅ Dùng tài khoản ngân hàng ở <a href="/billing">Phí dịch vụ → Cài đặt</a>. Khách chuyển khoản xong, bạn bấm <b>Đã nhận tiền</b> ở bảng Thanh toán.' : 'Chưa có tài khoản nhận tiền — cài ở <a href="/billing">Phí dịch vụ → Cài đặt</a>.';
   $('#terms').value = c.terms || '';
   $('#subs').innerHTML = D.subs.length ? '<tr><th>Doanh nghiệp</th><th>Liên hệ</th><th>Gói</th><th>Tình trạng</th><th>Đến ngày</th><th>Đăng ký</th><th></th></tr>' + D.subs.map((s) =>
     `<tr><td><b>${esc(s.company)}</b><div class="muted small">${esc(s.website || '')}</div></td><td>${esc(s.contact)}<div class="muted small">${esc(s.phone)} · ${esc(s.email)}</div></td><td>${esc(s.plan)}</td>

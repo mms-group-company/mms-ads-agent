@@ -1,4 +1,4 @@
-// 📡 Google báo vs khách thật theo chiến dịch: học sai / lệch cả tài khoản / lệch click cuối / thiếu mã click / ít dữ liệu
+// Google báo vs khách thật theo chiến dịch: học sai / lệch cả tài khoản / lệch click cuối / thiếu mã click / ít dữ liệu
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

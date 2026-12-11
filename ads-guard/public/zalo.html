@@ -74,7 +74,7 @@
 </head>
 <body>
 <header>
-  <h1>💬 Zalo sale</h1>
+  <h1>Zalo sale</h1>
   <div class="row"><div id="range"></div></div>
 </header>
 <main>
@@ -221,7 +221,7 @@ function embed() {
   const L = D.link;
   const cp = (v) => `<div class="copy"><input readonly value="${esc(v)}"><button class="sm" data-copy="${esc(v)}">Chép</button></div>`;
   const site = localStorage.getItem('ag_zr_site') || D.cfg.site || '';
-  return `<h2>🔍 Kiểm tra website có đang chia không</h2>
+  return `<h2>Kiểm tra website có đang chia không</h2>
     <div class="row"><input id="ckUrl" placeholder="https://tenmien.vn/trang-co-nut-zalo" value="${esc(site)}" style="flex:1;min-width:220px" inputmode="url">
       <button class="primary" id="ckGo">Kiểm tra</button><button id="ztGo" title="Mở website kèm #ag-zalo-test: đánh dấu từng nút Zalo, bấm thử xem sale nào nhận">🧪 Mở chế độ thử</button></div>
     <p class="hint"><b>Kiểm tra</b>: Ads Guard tải trang về, tìm mã theo dõi và từng link Zalo, báo link nào sẽ được chia. <b>Chế độ thử</b>: mở website trong tab mới, nút Zalo được đánh dấu ✅ / ⚠️; bấm nút chỉ hiện sale nhận lượt đó — không mở Zalo, không tính vào báo cáo, không ảnh hưởng khách thật. Tắt bằng nút trong khung thử.${D.cfg.tests ? ` · 24 giờ qua có ${D.cfg.tests} lượt bấm thử.` : ''}</p>
@@ -256,10 +256,48 @@ function oa() {
   return h;
 }
 
+// ---------- Tin ZNS qua Zalo OA (chuyển từ Cài đặt) ----------
+const ZK = { lead: ['Nhắn xác nhận cho khách vừa để lại thông tin', 'customer_name = {ten}\ncompany = {cong_ty}'], sale: ['Báo lead mới cho sale được chia (cần số Zalo của sale ở tab Số Zalo & cách chia)', 'customer_name = {ten}\nphone = {sdt}\nnote = {nhu_cau}'] };
+let Z = null; // null: chưa tải · false: không có quyền Cài đặt
+async function loadZns() { try { Z = await api('/api/zalo'); } catch (e) { Z = false; } if (TAB === 'oa' && D) render(); }
+function zns() {
+  let h = `<h3 id="zns">Nhắn tin ZNS qua Zalo OA</h3>
+    <p class="small muted">Dùng <b>tin ZNS</b> của Zalo OA doanh nghiệp: tin mẫu được Zalo duyệt, gửi thẳng tới số điện thoại (khách không cần quan tâm OA). Phí do Zalo tính theo từng tin (khoảng 200–300 ₫/tin).</p>`;
+  if (Z === null) return h + '<div class="empty">Đang tải…</div>';
+  if (Z === false) return h + '<div class="note">Cần quyền <b>Cài đặt</b> để xem và sửa phần này — nhờ quản lý hoặc chủ tài khoản.</div>';
+  h += `<details><summary class="small">Cách lấy thông tin (làm 1 lần)</summary><ol class="small">
+      <li>Có <b>Zalo OA</b> đã xác thực của doanh nghiệp, nạp tiền ZNS tại <a href="https://account.zalo.cloud" target="_blank" rel="noopener">account.zalo.cloud</a>.</li>
+      <li>Tạo mẫu tin tại <b>ZNS → Quản lý mẫu</b>, ví dụ mẫu xác nhận: <i>"Chào &lt;customer_name&gt;, &lt;company&gt; đã nhận yêu cầu của anh/chị và sẽ gọi lại trong ít phút."</i>. Chờ Zalo duyệt rồi ghi lại <b>Template ID</b> và tên các tham số.</li>
+      <li>Vào <a href="https://developers.zalo.me" target="_blank" rel="noopener">developers.zalo.me</a>, tạo ứng dụng, liên kết OA để lấy <b>App ID</b>, <b>Secret key</b>; mục <i>Official Account → Tạo mã truy cập</i> để lấy <b>Refresh token</b>.</li>
+      <li>Dán vào ô bên dưới (hệ thống tự gia hạn token, không cần làm lại).</li></ol></details>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 12px;margin-top:8px">
+      <label class="small muted" style="display:grid;gap:2px">App ID<input id="zApp" inputmode="numeric" autocomplete="off" value="${esc(Z.appId)}"></label>
+      <label class="small muted" style="display:grid;gap:2px">Secret key ${Z.hasSecret ? '(đã lưu)' : ''}<input id="zSecret" type="password" autocomplete="off" placeholder="Để trống nếu không đổi"></label>
+      <label class="small muted" style="display:grid;gap:2px">Refresh token ${Z.hasToken ? '(đã lưu)' : ''}<input id="zToken" type="password" autocomplete="off" placeholder="Để trống nếu không đổi"></label>
+    </div>`;
+  h += Object.entries(ZK).map(([k, [label, ph]]) => `<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px" data-z="${k}">
+    <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" class="zOn" ${Z[k].on ? 'checked' : ''}> ${label}</label>
+    <div style="display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:8px;margin-top:8px;align-items:start"><input class="zTpl" placeholder="Template ID" inputmode="numeric" value="${esc(Z[k].template)}"><textarea class="zPar" rows="3" placeholder="${esc(ph)}" style="font:inherit;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text)">${esc(Z[k].params)}</textarea></div>
+    <div class="row" style="margin-top:6px"><input class="zPhone" placeholder="Số nhận tin thử" inputmode="tel" style="max-width:200px"><button class="sm zTest" type="button">Gửi tin thử</button>
+    ${Z.stats[k] ? `<span class="muted small">30 ngày: ${Z.stats[k].sent} tin đã gửi${Z.stats[k].failed ? `, <b style="color:var(--red)">${Z.stats[k].failed} lỗi</b>` : ''}</span>` : ''}</div></div>`).join('');
+  h += `<p class="hint">Tham số: mỗi dòng <code class="k">ten_tham_so = nội dung</code>, dùng được: ${Object.entries(Z.vars).map(([k, v]) => `<code class="k" title="${esc(v)}">{${k}}</code>`).join(' ')}. Tên tham số phải đúng như trong mẫu Zalo.</p>
+    <div class="row"><button class="primary" type="button" id="zSave">Lưu</button>${Z.connected ? '<button class="sm" type="button" id="zOff">Ngắt kết nối Zalo</button>' : ''}</div>`;
+  const bad = Z.recent.filter((r) => !r.ok && r.error);
+  if (bad.length) h += `<div class="note warn" style="margin-top:8px">Lỗi gần nhất: ${esc(bad[0].error)}</div>`;
+  return h;
+}
+const zBody = () => Object.fromEntries(Object.keys(ZK).map((k) => { const b = document.querySelector(`[data-z=${k}]`); return [k, { on: b.querySelector('.zOn').checked, template: b.querySelector('.zTpl').value, params: b.querySelector('.zPar').value }]; }));
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('#zSave, #zOff, .zTest'); if (!t) return;
+  if (t.id === 'zSave') busy(t, async () => { Z = await api('/api/zalo', { appId: $('#zApp').value, secretKey: $('#zSecret').value, refreshToken: $('#zToken').value, ...zBody() }); render(); toast('Đã lưu cài đặt Zalo OA'); });
+  else if (t.id === 'zOff') { if (confirm('Ngắt kết nối Zalo OA? Sẽ ngừng gửi tin Zalo.')) busy(t, async () => { Z = await api('/api/zalo/disconnect', {}); render(); }); }
+  else { const box = t.closest('[data-z]'); busy(t, async () => { await api('/api/zalo', zBody()); const r = await api('/api/zalo/test', { kind: box.dataset.z, phone: box.querySelector('.zPhone').value }); toast(r.message); }); }
+});
+
 function render() {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === TAB));
   if (TAB === 'cai-dat') { if (!E) E = draft(); rerenderSettings(); return; }
-  $('#body').innerHTML = TAB === 'gan' ? embed() : TAB === 'oa' ? oa() : report();
+  $('#body').innerHTML = TAB === 'gan' ? embed() : TAB === 'oa' ? oa() + zns() : report();
 }
 function go(t) { TAB = t; history.replaceState(null, '', '#' + t); render(); }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (b) go(b.dataset.t); });
@@ -326,6 +364,7 @@ window.addEventListener('hashchange', () => { const t = location.hash.slice(1); 
 async function load() { D = await api('/api/zrot?' + RP.query()); state(); kpis(); if (TAB !== 'cai-dat' || !E) render(); }
 RP = AGRange.mount($('#range'), { key: 'zalo', preset: 'thisMonth', onChange: () => load().catch((e) => e.message !== 'login' && toast(e.message)) });
 load().catch((e) => e.message !== 'login' && toast(e.message));
+loadZns();
 </script>
 </body>
 </html>

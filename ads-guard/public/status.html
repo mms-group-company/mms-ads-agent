@@ -66,7 +66,7 @@
 </head>
 <body>
 <header>
-  <h1>🩺 Kiểm tra hệ thống</h1>
+  <h1>Kiểm tra hệ thống</h1>
   <div class="row" style="margin:0"><a class="btn sm" href="/clients">← Danh sách khách hàng</a><a class="btn sm" href="/tasks">📋 Việc cần làm</a></div>
 </header>
 <main id="main"><section class="card"><div class="muted">Đang kiểm tra…</div></section></main>
@@ -97,7 +97,7 @@ function renderList(d) {
   const s = d.summary;
   let h = `<section class="card"><h2>Tổng quan</h2><div class="muted small">Kiểm tra lúc ${new Date().toLocaleTimeString('vi-VN')} — mã theo dõi, Google Ads, Telegram, email báo cáo, đồng bộ dữ liệu của từng khách.</div>
     <div class="sum row"><span class="badge b-green">🟢 ${s.ok} ổn</span><span class="badge b-amber">🟡 ${s.warn} cần xem</span><span class="badge b-red">🔴 ${s.bad} có lỗi</span><button class="btn sm" id="reload">↻ Kiểm tra lại</button></div></section>`;
-  h += `<section class="card" id="tgMap"><h2>📨 Telegram</h2><div class="muted small">Đang tải…</div></section>`;
+  h += `<section class="card" id="tgMap"><h2>Telegram</h2><div class="muted small">Đang tải…</div></section>`;
   if (d.agency.length) h += `<section class="card"><h2>Hệ thống chung của agency</h2>${d.agency.map((x) => itemHtml({}, x)).join('')}</section>`;
   const order = { bad: 0, warn: 1, ok: 2 };
   const cl = [...d.clients].sort((a, b) => order[a.level] - order[b.level] || String(a.name).localeCompare(String(b.name), 'vi'));
@@ -118,13 +118,13 @@ function renderList(d) {
 function renderTg(t) {
   const box = $('#tgMap'); if (!box) return;
   const shared = t.projects.filter((p) => p.inherited).length;
-  box.innerHTML = `<h2>📨 Telegram</h2><div class="muted small">${!t.hasToken ? 'Chưa kết nối bot Telegram.'
+  box.innerHTML = `<h2>Telegram</h2><div class="muted small">${!t.hasToken ? 'Chưa kết nối bot Telegram.'
     : `Bot <b>@${esc(t.bot)}</b> · Nhóm chung Agency: <b>${t.agency ? esc(t.agency.title) : 'chưa chọn'}</b> · Chat riêng Agency: <b>${t.dm ? esc(t.dm) : 'chưa kết nối'}</b><br>`
       + (shared ? `<b>${shared}</b> dự án chưa có nhóm riêng → gửi vào ${t.dm ? 'chat riêng' : 'nhóm chung'} của Agency.` : 'Mọi dự án đã có nhóm riêng.')}</div>
     <div class="row"><a class="btn sm primary" href="/exec#telegram">Cài ở 👔 Điều hành → Telegram Agency →</a></div>`;
 }
 async function loadTg() {
-  try { renderTg(await api('/api/status/tg')); } catch (err) { const b = $('#tgMap'); if (b) b.innerHTML = `<h2>📨 Telegram</h2><div class="warn">${esc(err.message)}</div>`; }
+  try { renderTg(await api('/api/status/tg')); } catch (err) { const b = $('#tgMap'); if (b) b.innerHTML = `<h2>Telegram</h2><div class="warn">${esc(err.message)}</div>`; }
 }
 
 // Các bước nhận khách mới

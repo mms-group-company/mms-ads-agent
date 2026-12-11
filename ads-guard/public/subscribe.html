@@ -107,7 +107,7 @@
 </head>
 <body>
 <header>
-  <h1>💳 Gói dịch vụ</h1>
+  <h1>Gói dịch vụ</h1>
   <div class="row"><a href="/" style="text-decoration:none"><button>← Dashboard</button></a></div>
 </header>
 <main>
@@ -146,7 +146,7 @@ function render() {
   const s = D.state;
   $('#state').innerHTML = s.kind === 'trial' ? `<div class="lvl info">🎁 Đang <b>dùng thử</b> — còn <b>${s.daysLeft} ngày</b> (đến ${day(s.until)}). Thanh toán bây giờ, thời gian gói được cộng tiếp sau ngày hết dùng thử.</div>`
     : s.kind === 'paid' ? `<div class="lvl ok">✅ Gói <b>${esc(s.plan.name)}</b> — dùng đến <b>${day(s.until)}</b> (còn ${s.daysLeft} ngày).</div>`
-    : `<div class="lvl bad">⛔ Đã hết hạn từ ${day(s.until)}. Website vẫn thu số liệu nhưng Sếp cần gia hạn để xem và dùng tiếp các chức năng.</div>`;
+    : `<div class="lvl bad">⛔ Đã hết hạn từ ${day(s.until)}. Website vẫn thu số liệu nhưng bạn cần gia hạn để xem và dùng tiếp các chức năng.</div>`;
   if (!pick.plan) pick.plan = s.plan.key;
   if (!pick.method) pick.method = Object.keys(D.methods).find((k) => D.methods[k]) || '';
   $('#plans').innerHTML = D.plans.map((p) => `<div class="plan ${p.key === pick.plan ? 'on' : ''}" data-plan="${esc(p.key)}"><b>${esc(p.name)}</b><span>${money(p.price)}<span class="muted small">/tháng</span></span><span class="muted small">${esc(p.desc)}</span></div>`).join('');

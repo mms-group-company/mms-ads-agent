@@ -1,4 +1,4 @@
-// ⏳ Doanh thu khi lead chín: chu kỳ chốt, ROAS khi chín theo chiến dịch (Chờ chín / Lỗ thật), lead treo quá chu kỳ
+// Doanh thu khi lead chín: chu kỳ chốt, ROAS khi chín theo chiến dịch (Chờ chín / Lỗ thật), lead treo quá chu kỳ
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
