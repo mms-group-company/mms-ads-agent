@@ -26,6 +26,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   const enabled = () => !!(config.telegram.botToken && config.telegram.chatId);
   let rules = null; // quy tắc tự động (gắn sau)
   let sales = null; // đội sale (gắn sau)
+  let contacts = null; // hộp liên hệ bấm gọi / Zalo (convcheck.js, gắn sau)
 
   async function call(method, body, token = config.telegram.botToken, retry = true) {
     let res;
@@ -261,6 +262,19 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       }).catch(() => {});
       return ok();
     }
+    if (act === 'ct' && contacts) {
+      let text;
+      try {
+        const r = contacts.resolve(Number(ip), { action: arg }, who);
+        text = r.handled === 'lead' ? `Đã chuyển thành khách — lead #${r.lead_id}` : r.handled === 'junk' ? 'Đã đánh dấu rác / click ảo' : 'Đã đánh dấu: không phải khách';
+      } catch (e) { text = e.message; }
+      await call('answerCallbackQuery', { callback_query_id: q.id, text: text.slice(0, 190) }).catch(() => {});
+      await call('editMessageText', {
+        chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
+        text: `${q.message.text ? esc(q.message.text) : ''}\n\n${arg === 'lead' ? '✅' : arg === 'junk' ? '🚫' : '➖'} <b>${esc(text)}</b>${who ? ` — ${esc(who)}` : ''}`,
+      }).catch(() => {});
+      return ok();
+    }
     if (act === 'fu' && sales) {
       const text = sales.followupDone(Number(ip), who);
       await call('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});
@@ -354,6 +368,41 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     }
   }
 
+  // ---- Khách bấm gọi / Zalo: báo ngay để sale gọi lại / nhắn hỏi, bấm nút xử lý luôn trong Telegram ----
+  async function flushContacts(at = Date.now()) {
+    if (!contacts) return;
+    const cur = settings.get('_tgContactLast');
+    if (cur == null || config.contactAlerts === 'off') { // lần đầu / đang tắt: bắt đầu từ bây giờ (không báo dồn)
+      const m = String(contacts.maxId());
+      if (m !== cur) settings.set({ _tgContactLast: m });
+      return;
+    }
+    const rows = contacts.fresh(Number(cur), at);
+    if (!rows.length) return;
+    settings.set({ _tgContactLast: String(rows[rows.length - 1].id) });
+    const mode = config.contactAlerts;
+    for (const c of rows) {
+      if (c.handled) continue;
+      if (mode !== 'all' && (c.suspicious || c.filtered)) continue;
+      if (mode === 'ads' && !c.ads) continue;
+      const zalo = c.kind === 'zalo';
+      const where = c.ads ? `Google Ads${c.campaign ? ` · ${esc(c.campaign)}` : ''}${c.keyword ? ` · từ khóa "${esc(c.keyword)}"` : ''}` : c.source ? esc(c.source) : 'Không qua quảng cáo';
+      const lines = [
+        zalo ? '💬 <b>Khách vừa bấm Zalo</b>' : '☎️ <b>Khách vừa bấm gọi</b>',
+        c.sale ? `👤 Vào Zalo của: <b>${esc(c.sale)}</b>${sales?.repTag(c.sale) ? ' ' + esc(sales.repTag(c.sale)) : ''}` : null,
+        `📍 ${where}`,
+        `📄 ${esc(c.page || '/')}${c.device ? ` · ${{ mobile: '📱 điện thoại', tablet: '📱 máy tính bảng', desktop: '💻 máy tính' }[c.device] || esc(c.device)}` : ''} · ${new Date(c.at + 7 * 3600_000).toISOString().slice(11, 16)}`,
+        c.signal ? `✅ ${c.signal}` : null,
+        c.suspicious ? '⚠️ Nghi click ảo' : c.filtered ? `⚠️ ${esc(c.filtered)}` : null,
+        zalo ? 'Kiểm tra Zalo xem khách đã nhắn chưa, trả lời ngay rồi bấm:' : 'Xem cuộc gọi đến / gọi nhỡ, gọi lại ngay rồi bấm:',
+        dashUrl() ? `<a href="${esc(dashUrl())}/leads#inbox">Mở hộp liên hệ</a>` : null,
+      ].filter(Boolean).join('\n');
+      const markup = settings.get('_tgWebhook') ? { reply_markup: { inline_keyboard: [[
+        { text: '✅ Thành khách', callback_data: `${tag}ct|${c.id}|lead` }, { text: '➖ Không phải khách', callback_data: `${tag}ct|${c.id}|none` }, { text: '🚫 Rác', callback_data: `${tag}ct|${c.id}|junk` }]] } } : {};
+      await sendAs('leads')(lines, markup);
+    }
+  }
+
   const once = (key) => {
     if (db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key)) return false;
     db.prepare('INSERT INTO alerts_sent (key, at) VALUES (?,?)').run(key, Date.now());
@@ -417,7 +466,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
 
   async function tick() {
     if (!enabled()) return;
-    try { await flushLeads(); await flushFlags(); await flushRules(); await flushAnomalies(); await maybeDaily(); if (sales) await sales.tick(); }
+    try { await flushLeads(); await flushContacts(); await flushFlags(); await flushRules(); await flushAnomalies(); await maybeDaily(); if (sales) await sales.tick(); }
     catch (e) { console.error('[telegram]', e.message); }
   }
 
@@ -426,10 +475,11 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     // Lúc mới bật Telegram: không gửi dồn các IP cũ
     db.prepare('UPDATE ip_flags SET notified = 1 WHERE notified = 0 AND last_seen < ?').run(Date.now() - 86400_000);
     db.prepare('UPDATE leads SET notified = 1 WHERE notified = 0 AND created_at < ?').run(Date.now() - 6 * 3600_000);
+    if (contacts && settings.get('_tgContactLast') == null) settings.set({ _tgContactLast: String(contacts.maxId()) });
     db.prepare('UPDATE rule_actions SET notified = 1 WHERE notified = 0 AND created_at < ?').run(Date.now() - 86400_000);
     return [h];
   }
 
-  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, addRoute, setRoute, removeRoute, testRoute, dailyText, tick, start, flushFlags, flushLeads, flushRules,
-    dashUrl, setRules: (r) => { rules = r; }, setSales: (s) => { sales = s; } };
+  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, addRoute, setRoute, removeRoute, testRoute, dailyText, tick, start, flushFlags, flushLeads, flushRules, flushContacts,
+    dashUrl, setRules: (r) => { rules = r; }, setSales: (s) => { sales = s; }, setContacts: (c) => { contacts = c; } };
 }

@@ -28,6 +28,7 @@ export function baseConfig() { return {
   offlineConvName: 'Ads Guard - Chuyển đổi website',
   wonConvName: 'Ads Guard - Chốt đơn',
   leadAlerts: 'good',          // all | good (bỏ lead rác) | off
+  contactAlerts: 'good',       // báo bấm gọi / Zalo: good (bỏ click ảo + bấm gọi bị lọc) | ads (chỉ từ Google Ads) | all | off
   monitorOn: true, monitorUrls: [],
   expectedTimezones: list(env.EXPECTED_TIMEZONES || 'Asia/Ho_Chi_Minh,Asia/Saigon'),
   datacenterCidrFile: env.DATACENTER_CIDR_FILE || '',
@@ -119,6 +120,7 @@ const SETTERS = {
   'offlineConvName': (c, v) => { c.offlineConvName = v; },
   'wonConvName': (c, v) => { c.wonConvName = v || 'Ads Guard - Chốt đơn'; },
   'leadAlerts': (c, v) => { c.leadAlerts = ['all', 'good', 'off'].includes(v) ? v : 'good'; },
+  'contactAlerts': (c, v) => { c.contactAlerts = ['all', 'good', 'ads', 'off'].includes(v) ? v : 'good'; },
   'monitorOn': (c, v) => { c.monitorOn = v !== '0' && v !== 'false'; },
   'monitorUrls': (c, v) => { c.monitorUrls = list(v); },
   'whitelistIps': (c, v) => { c.whitelistIps = new Set(list(v)); },
@@ -140,7 +142,7 @@ const ENV_DEFAULTS = {
   'autoApproveScore': env.AUTO_APPROVE_SCORE || '0', 'blockRanges': '1', 'rangeMin': '3', 'fraudRules': '',
   'telegram.botToken': env.TELEGRAM_BOT_TOKEN || '', 'ai.apiKey': env.ANTHROPIC_API_KEY || '', 'telegram.chatId': env.TELEGRAM_CHAT_ID || '', 'telegram.dailyHour': '8', 'telegram.mute': '',
   'offlineConvName': 'Ads Guard - Chuyển đổi website', 'wonConvName': 'Ads Guard - Chốt đơn',
-  'leadAlerts': 'good', 'monitorOn': '1', 'monitorUrls': env.MONITOR_URLS || '',
+  'leadAlerts': 'good', 'contactAlerts': 'good', 'monitorOn': '1', 'monitorUrls': env.MONITOR_URLS || '',
   'whitelistIps': env.WHITELIST_IPS || '', 'expectedTimezones': env.EXPECTED_TIMEZONES || 'Asia/Ho_Chi_Minh,Asia/Saigon',
 };
 

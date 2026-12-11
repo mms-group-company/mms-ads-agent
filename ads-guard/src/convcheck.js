@@ -195,6 +195,27 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     }));
     return { items, total: items.length, old: items.filter((x) => x.old).length, zaloOa: zaloReady() };
   }
+  // Lượt bấm gọi / Zalo mới để báo Telegram ngay (chờ 30 giây để có tín hiệu bấm gọi: có mở trình gọi không)
+  function fresh(afterId, at = now()) {
+    const rows = db.prepare(`SELECT c.*, s.device, s.utm_source s_utm, m.campaign_name, m.keyword FROM conversions c
+      LEFT JOIN sessions s ON s.id = c.session_id LEFT JOIN gclid_map m ON m.gclid = c.gclid
+      WHERE c.id > ? AND c.created_at <= ? AND c.created_at > ?
+        AND (c.name LIKE '%zalo%' OR ((c.name LIKE '%call%' OR c.name LIKE '%phone%' OR c.name LIKE '%tel%') AND c.name NOT LIKE '%callback%'))
+      ORDER BY c.id LIMIT 20`).all(Number(afterId) || 0, at - 30_000, at - 6 * HOUR);
+    const zl = zaloRot ? zaloRot.linesOf(rows.filter((r) => isZalo(r.name)).map((r) => r.id)) : new Map();
+    return rows.map((r) => {
+      const d = decide(db, r, cfg(), at, r.device ?? null);
+      return {
+        id: r.id, at: r.created_at, kind: isZalo(r.name) ? 'zalo' : 'call', ads: clickId(r), sale: zl.get(r.id) || '',
+        campaign: r.campaign_name || r.utm_campaign || '', keyword: r.keyword || '', source: r.utm_source || r.s_utm || '',
+        device: r.device || '', page: r.page_url ? String(r.page_url).replace(/^https?:\/\/[^/]+/, '').split('?')[0] || '/' : '',
+        suspicious: r.suspicious === 1, filtered: d.skip && !isZalo(r.name) ? d.reason.replace(/ — .*$/, '') : '', handled: r.handled || '',
+        signal: isZalo(r.name) ? '' : r.chk_left === 1 ? 'Đã mở trình gọi' : '',
+      };
+    });
+  }
+  const maxId = () => db.prepare('SELECT COALESCE(MAX(id), 0) m FROM conversions').get().m;
+
   // action: lead (thành khách) | won (chốt đơn ngay) | none (không phải khách / không liên lạc được) | junk (rác / click ảo)
   function resolve(id, b = {}, who = '', at = now()) {
     const c = db.prepare('SELECT * FROM conversions WHERE id = ?').get(Number(id));
@@ -344,5 +365,5 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     return cfg();
   }
 
-  return { cfg, decide: (c, at = now(), device) => decide(db, c, cfg(), at, device), callSignal, zaloKey, zaloWebhook, confirm, inbox, resolve, unique, health, tick, stats, state, save };
+  return { cfg, decide: (c, at = now(), device) => decide(db, c, cfg(), at, device), callSignal, zaloKey, zaloWebhook, confirm, inbox, fresh, maxId, resolve, unique, health, tick, stats, state, save };
 }
