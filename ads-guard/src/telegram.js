@@ -177,6 +177,24 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     return me.username;
   }
 
+  // Danh sách nhóm / chat bot đã thấy (để chọn nhóm cho từng dự án mà không phải /start lại) — lưu ở website chính
+  function knownChats() { try { const r = JSON.parse(settings.get('_tgChats') || '[]'); return Array.isArray(r) ? r : []; } catch { return []; } }
+  function rememberChats(list) {
+    const cur = knownChats();
+    let changed = false;
+    for (const c of list) {
+      if (!c?.id) continue;
+      const i = cur.findIndex((x) => String(x.id) === String(c.id));
+      if (i < 0) { cur.unshift({ id: String(c.id), title: c.title || String(c.id) }); changed = true; }
+      else if (c.title && cur[i].title !== c.title) { cur[i].title = c.title; changed = true; }
+    }
+    if (changed) settings.set({ _tgChats: JSON.stringify(cur.slice(0, 50)) });
+  }
+  function forgetChat(id) {
+    const cur = knownChats(), next = cur.filter((x) => String(x.id) !== String(id));
+    if (next.length !== cur.length) settings.set({ _tgChats: JSON.stringify(next) });
+  }
+
   // Tin nhắn mới nhất bot nhận qua webhook (khi nút bấm đang bật, getUpdates không đọc được)
   const lastChat = () => { try { const c = JSON.parse(settings.get('_tgLastChat') || 'null'); return c && Date.now() - c.at < 7 * 86400_000 ? c : null; } catch { return null; } };
   async function findChat() {
@@ -184,7 +202,9 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     await call('deleteWebhook', {});
     // allowed_updates phải ghi rõ: nếu bỏ trống, Telegram dùng lại bộ lọc cũ của webhook (chỉ lượt bấm nút) → không thấy tin nhắn
     const ups = await call('getUpdates', { limit: 100, timeout: 0, allowed_updates: CHAT_UPDATES });
-    const m = ups.map(chatOf).filter(Boolean).reverse()[0];
+    const seen = ups.map(chatOf).filter(Boolean);
+    rememberChats(seen);
+    const m = seen.reverse()[0];
     const chat = m || saved;
     if (!chat) {
       await setupWebhook().catch(() => {}); // bật lại nút bấm; từ giờ webhook cũng ghi nhận tin nhắn mới
@@ -230,7 +250,8 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     const q = u.callback_query;
     if (!q) { // tin nhắn thường: chỉ ghi nhận nhóm gần nhất cho "Lấy Chat tự động" (nhóm đông tin → ghi tối đa 1 lần/phút)
       const c = chatOf(u), old = lastChat();
-      if (c && (!old || old.id !== c.id || c.at - old.at > 60_000)) settings.set({ _tgLastChat: JSON.stringify(c) });
+      if (c && (!old || old.id !== c.id || c.at - old.at > 60_000)) { settings.set({ _tgLastChat: JSON.stringify(c) }); rememberChats([c]); }
+      if (u.my_chat_member && ['left', 'kicked'].includes(u.my_chat_member.new_chat_member?.status)) forgetChat(u.my_chat_member.chat?.id);
       return ok();
     }
     const m = /^(\d+)~(.*)$/s.exec(String(q.data || ''));
@@ -480,6 +501,6 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     return [h];
   }
 
-  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, addRoute, setRoute, removeRoute, testRoute, dailyText, tick, start, flushFlags, flushLeads, flushRules, flushContacts,
+  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, knownChats, rememberChats, addRoute, setRoute, removeRoute, testRoute, dailyText, tick, start, flushFlags, flushLeads, flushRules, flushContacts,
     dashUrl, setRules: (r) => { rules = r; }, setSales: (s) => { sales = s; }, setContacts: (c) => { contacts = c; } };
 }

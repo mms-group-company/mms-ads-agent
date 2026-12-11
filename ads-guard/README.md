@@ -176,6 +176,9 @@ Dành cho trường hợp MMS chạy quảng cáo cho nhiều khách. Mở **�
   tài khoản Ads của khách, và dán **Google Ads Script riêng** vào tài khoản Google Ads của khách (mã script đã chứa đúng địa chỉ của khách).
 - **Xóa / lưu trữ dự án**: nút **🗑 Xóa** cạnh tên khách (chủ tài khoản, gõ đúng tên). Dự án ngừng ngay và vào **🗑 Thùng rác 7 ngày**: bấm **↩ Khôi phục** là chạy lại nguyên vẹn; hết 7 ngày hệ thống tự xóa hẳn (số liệu, lead, IP đã chặn, cài đặt, file CSDL riêng; hóa đơn đã xuất vẫn giữ). Muốn xóa luôn thì bấm **Xóa hẳn ngay** trong thùng rác. Người không phải chủ chỉ **lưu trữ** được (giữ dữ liệu, khôi phục ở mục "Đã lưu trữ"). Website chính không xóa được.
 - **Telegram**: mặc định gửi về nhóm chung, mỗi tin có tên khách ở đầu; có thể bấm "Gửi vào nhóm riêng của khách này".
+  Trang **Kiểm tra hệ thống** có bảng **📨 Nhóm Telegram theo dự án**: thấy ngay dự án nào đang gửi chung, chọn nhóm riêng cho từng dự án
+  trong danh sách các nhóm bot đã vào (thêm bot vào nhóm + gõ `/start@tên_bot` là nhóm hiện trong danh sách); hệ thống gửi tin xác nhận vào nhóm,
+  gửi không được thì giữ nguyên nhóm cũ.
   Mỗi dự án chọn **nhóm chính nhận những loại thông báo nào** (Cài đặt → Telegram): 🚨 click ảo & chặn IP, 🆕 lead & nhắc sale gọi,
   📊 báo cáo ngày/tuần, 🎯 đề xuất tối ưu & bất thường, 🌐 website & đo lường. Loại bị tắt thì bỏ qua, bật lại không bị dồn tin cũ.
   Tin thử, tin kiểm tra hệ thống luôn được gửi.
