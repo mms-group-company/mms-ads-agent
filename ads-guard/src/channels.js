@@ -285,12 +285,12 @@ export function makeChannels({ db, settings, fetchImpl = (...a) => fetch(...a), 
       items.push({ key: 'consent', label: 'Consent Mode v2 (đồng ý cookie)', status: site.error ? 'unknown' : site.consentV2 ? 'ok' : site.gtm && !site.consentDefault ? 'unknown' : 'warn',
         detail: site.consentV2 ? 'Có khai báo mặc định đủ 4 loại (gồm ad_user_data, ad_personalization)' : site.consentDefault ? 'Có Consent Mode nhưng thiếu ad_user_data / ad_personalization (bản 2)' : site.gtm ? 'Dùng Tag Manager — cần kiểm tra bên trong GTM (không đọc được từ ngoài)' : 'Chưa thấy Consent Mode',
         fix: site.consentV2 ? [] : ['Bắt buộc nếu có khách châu Âu; ở Việt Nam nên có để Google lập mô hình chuyển đổi bị mất.', 'Dùng công cụ đồng ý cookie có hỗ trợ Consent Mode v2 (CookieYes, Cookiebot…) hoặc thêm gtag("consent","default",{…}) trước thẻ Google.'] });
-      items.push({ key: 'ours', label: 'Mã theo dõi Ads Guard trên trang chủ', status: site.error ? 'unknown' : site.ours ? 'ok' : 'warn', detail: site.ours ? 'Có' : 'Không thấy /t.js ở trang chủ (có thể chỉ gắn ở trang đích)', fix: site.ours ? [] : ['Cài đặt → Mã theo dõi → dán vào mọi trang.'] });
+      items.push({ key: 'ours', label: 'Mã theo dõi Ads Guard trên trang chủ', status: site.error ? 'unknown' : site.ours ? 'ok' : 'warn', detail: site.ours ? 'Có' : 'Không thấy /t.js ở trang chủ (có thể chỉ gắn ở trang đích)', fix: site.ours ? [] : ['Kết nối → Mã theo dõi → dán vào mọi trang.'] });
     }
     // 4. Nhập chuyển đổi ngoại tuyến
     items.push({ key: 'offline', label: 'Gửi lead đã lọc / đơn chốt về Google Ads', status: !enabled.offlineConversions ? 'warn' : (up.err || 0) > (up.ok || 0) ? 'bad' : 'ok',
       detail: !enabled.offlineConversions ? 'Chưa bật — Google đang tối ưu theo cả lead rác' : `${up.ok || 0} đã gửi, ${up.err || 0} lỗi (30 ngày)`,
-      fix: enabled.offlineConversions ? ((up.err || 0) ? ['Cài đặt → Google Ads → xem lỗi gửi chuyển đổi.'] : []) : ['Cài đặt → Google Ads → bật "Đẩy chuyển đổi website về Google Ads" (và đơn chốt kèm doanh thu).'] });
+      fix: enabled.offlineConversions ? ((up.err || 0) ? ['Kết nối → Google Ads → xem lỗi gửi chuyển đổi.'] : []) : ['Kết nối → Google Ads → bật "Đẩy chuyển đổi website về Google Ads" (và đơn chốt kèm doanh thu).'] });
     const score = Math.round(100 * items.filter((i) => i.status === 'ok').length / Math.max(1, items.filter((i) => i.status !== 'unknown').length));
     return { items, score, scannedAt: site?.at || null, adsAt: ads?.at || null };
   }

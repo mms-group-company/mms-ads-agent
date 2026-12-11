@@ -116,6 +116,9 @@ body.ag-app > header { top: 0; }
 /* Thông báo đầu trang (dùng thử, chỉ xem) */
 .ag-note { font: 13px/1.4 var(--ui-font); padding: 8px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ag-note a { color: inherit; font-weight: 600; }
+.ag-note > button { margin-left: auto; background: none; border: 0; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.ag-mode { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; background: none; border: 0; border-radius: 6px; color: #9aa5b2; font: 12px/1.4 var(--ui-font); text-align: left; cursor: pointer; }
+.ag-mode:hover { background: #1f2836; color: #e8ebef; } .ag-mode b { color: #e8ebef; font-weight: 600; }
 .ag-note.warn { background: #fff4d6; color: #6b4a00; }
 .ag-note.info { background: #e6f5ec; color: #14552f; }
 .ag-note.ro { background: #fdf3d8; color: #6b4a00; }

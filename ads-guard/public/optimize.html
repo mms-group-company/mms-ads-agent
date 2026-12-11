@@ -485,7 +485,7 @@ function renderRules(d) {
   const need7 = !d.viaApi && (d.scriptVersion || 0) < 7;
   document.querySelectorAll('.needs7').forEach((el, i) => {
     const kind = ['keywords', 'placements', 'geo'][i];
-    el.innerHTML = need7 ? '<b style="color:var(--amber)">Cần dán lại Google Ads Script bản 7 (Cài đặt → Google Ads Script) hoặc dùng Google Ads API.</b>'
+    el.innerHTML = need7 ? '<b style="color:var(--amber)">Cần dán lại Google Ads Script bản 7 (Kết nối → Google Ads Script) hoặc dùng Google Ads API.</b>'
       : inv[kind] ? `Dữ liệu cập nhật ${when(inv[kind])}.` : '<span style="color:var(--amber)">Chưa có dữ liệu — Script/API sẽ gửi trong lần chạy tới.</span>';
   });
   const f = d.fraud;
@@ -726,7 +726,7 @@ function renderHealth(d) {
   loaded.health = true;
   const c = d.counts;
   $('#healthBadge').innerHTML = c.disapproved + c.broken ? `<span class="badge b-red">${c.disapproved + c.broken}</span>` : '';
-  $('#hNote').innerHTML = !d.viaApi && d.scriptVersion < 7 ? '<b style="color:var(--amber)">Cần dán lại Google Ads Script bản 7 (Cài đặt → Google Ads Script) hoặc dùng Google Ads API để lấy trạng thái quảng cáo.</b>'
+  $('#hNote').innerHTML = !d.viaApi && d.scriptVersion < 7 ? '<b style="color:var(--amber)">Cần dán lại Google Ads Script bản 7 (Kết nối → Google Ads Script) hoặc dùng Google Ads API để lấy trạng thái quảng cáo.</b>'
     : d.updatedAt ? `Trạng thái quảng cáo cập nhật ${when(d.updatedAt)} (mỗi giờ). Có quảng cáo bị từ chối hoặc link hỏng → báo Telegram ngay.` : 'Chưa nhận được dữ liệu — Script/API sẽ gửi trong lần chạy tới.';
   const k = (l, v, color) => `<div class="kpi"><div class="l">${l}</div><div class="v" style="color:var(--${v ? color : 'green'})">${v}</div></div>`;
   $('#hKpis').innerHTML = k('Quảng cáo bị từ chối', c.disapproved, 'red') + k('Quảng cáo bị hạn chế', c.limited, 'amber') + k('Link hỏng', c.broken, 'red') + `<div class="kpi"><div class="l">Link đang theo dõi</div><div class="v">${c.urls}</div></div>`;
@@ -779,7 +779,7 @@ function renderWatch(d) {
   $('#wCamp').innerHTML = '<option value="">Tất cả chiến dịch</option>' + ch.campaigns.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
   $('#wCamp').value = cur;
   const need = !d.viaApi && (d.scriptVersion || 0) < 8;
-  $('#wNote').innerHTML = need ? '<b style="color:var(--amber)">Cần dán lại Google Ads Script bản 8 (Cài đặt → Google Ads Script) hoặc dùng Google Ads API để lấy lịch sử thay đổi.</b>'
+  $('#wNote').innerHTML = need ? '<b style="color:var(--amber)">Cần dán lại Google Ads Script bản 8 (Kết nối → Google Ads Script) hoặc dùng Google Ads API để lấy lịch sử thay đổi.</b>'
     : ch.lastAt ? `Cập nhật ${when(ch.lastAt)} · ${nf.format(ch.total)} thay đổi đã lưu.` : 'Chưa có dữ liệu — Script/API sẽ gửi trong lần chạy tới.';
   $('#wChanges').innerHTML = ch.items.length ? ch.items.map((g) => `<tr><td class="small">${when(g.at)}</td><td class="small">${whoHtml(g)}</td>
       <td>${esc(g.campaign)}${g.ad_group ? `<div class="muted small">› ${esc(g.ad_group)}</div>` : ''}</td><td>${chgText(g)}</td><td>${impHtml(g.impact)}</td>

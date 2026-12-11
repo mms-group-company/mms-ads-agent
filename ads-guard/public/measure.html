@@ -242,7 +242,7 @@ function sources(s) {
   const miss = [];
   if (!s.ga4) miss.push('<b>Google Analytics 4</b>');
   if (!s.ads) miss.push('<b>Google Ads</b> (API hoặc Google Ads Script)');
-  $('#srcNote').innerHTML = miss.length ? `<div class="note">Chưa kết nối: ${miss.join(', ')}. Vào <a href="/connect">Kết nối</a> để so sánh đủ các nguồn — các phần còn lại vẫn chạy bằng dữ liệu website.</div>` : '';
+  $('#srcNote').innerHTML = miss.length ? `<div class="note">Chưa kết nối: ${miss.join(', ')}. Vào <a href="/start">Kết nối</a> để so sánh đủ các nguồn — các phần còn lại vẫn chạy bằng dữ liệu website.</div>` : '';
 }
 async function loadMeasure() {
   const d = await api('/api/growth/measure?' + q());
@@ -251,7 +251,7 @@ async function loadMeasure() {
     + `<div class="kpi"><div class="l">Đã gửi về Google Ads</div><div class="v">${num(d.uploaded)}</div><div class="small muted">${d.uploadErrors ? `<span class="down">${d.uploadErrors} lỗi</span>` : 'Không lỗi'}</div></div>`;
   $('#msIssues').innerHTML = d.issues.length ? d.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${i.fix ? `<div class="small">👉 ${esc(i.fix)}</div>` : ''}</div>`).join('') : '<div class="lvl ok">Số liệu các nguồn khớp nhau.</div>';
   const c = d.conv;
-  $('#convBox').innerHTML = !c.ready ? `<div class="note">${c.can ? 'Đang chờ lần đồng bộ tiếp theo để lấy danh sách hành động chuyển đổi.' : 'Cần kết nối Google Ads API ở <a href="/connect">Kết nối</a>, <b>hoặc dán lại Google Ads Script bản mới nhất</b> (Cài đặt → Google Ads Script) để hệ thống đọc cài đặt chuyển đổi.'}</div>`
+  $('#convBox').innerHTML = !c.ready ? `<div class="note">${c.can ? 'Đang chờ lần đồng bộ tiếp theo để lấy danh sách hành động chuyển đổi.' : 'Cần kết nối Google Ads API ở <a href="/start">Kết nối</a>, <b>hoặc dán lại Google Ads Script bản mới nhất</b> (Kết nối → Google Ads Script) để hệ thống đọc cài đặt chuyển đổi.'}</div>`
     : c.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${(i.fix || []).length ? `<ol class="fix">${i.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}</div>`).join('')
       + `<div class="tbl" style="margin-top:10px"><table><tr><th>Hành động chuyển đổi</th><th>Loại</th><th>Mục tiêu</th><th>Đếm</th><th class="num">Thời gian tính</th><th class="num">Chuyển đổi 30 ngày</th><th>Trạng thái</th></tr>
       ${c.actions.map((a) => `<tr><td class="wrap"><b>${esc(a.name)}</b><div class="small muted">${esc(a.type)}</div></td><td>${esc(a.category)}</td><td>${a.primary ? '<span class="badge b-blue">Chính</span>' : '<span class="badge b-muted">Phụ</span>'}</td><td>${esc(a.counting)}</td><td class="num">${a.lookback ? a.lookback + ' ngày' : '–'}</td><td class="num">${num(a.allConv)}</td><td>${a.status === 'ENABLED' ? 'Đang bật' : esc(a.status)}</td></tr>`).join('')}</table></div>`;

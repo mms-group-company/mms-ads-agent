@@ -177,6 +177,23 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
   }
 
   // Trả true nếu đã xử lý request
+  // Tiến độ "Kết nối — bắt đầu từ đây": 6 bước để có số liệu thật (dùng cho trang /start và dải nhắc trên mọi trang)
+  function startProgress(req) {
+    const scriptOnly = config.ads.mode === 'script' || req.user?.role === 'subscriber';
+    const tg = telegram.status();
+    let test = null; try { test = JSON.parse(settings.get('setup.test') || 'null'); } catch { test = null; }
+    const steps = [
+      !scriptOnly && { key: 'google', label: 'Đăng nhập Google', done: !!config.google.refreshToken, agency: true },
+      { key: 'tracking', label: 'Gắn mã theo dõi lên website', done: trackingStatus().length > 0 },
+      { key: 'ads', label: 'Kết nối Google Ads', done: !!(config.ads.developerToken && config.ads.customerId) || adsScript.status().connected },
+      !scriptOnly && { key: 'analytics', label: 'GA4 & Search Console', done: !!(config.ga4PropertyId || config.gscSiteUrl), optional: true },
+      { key: 'telegram', label: 'Nhận cảnh báo qua Telegram', done: !!(tg.hasToken && tg.chatId) },
+      { key: 'test', label: 'Chạy thử toàn bộ luồng', done: !!test?.passedAt },
+    ].filter(Boolean);
+    const req1 = steps.filter((x) => !x.optional);
+    return { steps, done: req1.filter((x) => x.done).length, total: req1.length, left: req1.filter((x) => !x.done).length };
+  }
+
   return async function handle(req, res, url, pages) {
     const p = url.pathname;
 
@@ -224,7 +241,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
 
     // ----- Mọi thứ phía dưới cần đăng nhập -----
     const isApi = p.startsWith('/api/');
-    const adminPaths = ['/', '/dashboard', '/settings', '/leads', '/optimize', '/convert', '/oauth/start', '/oauth/callback', '/chart.umd.js'];
+    const adminPaths = ['/', '/dashboard', '/settings', '/start', '/leads', '/optimize', '/convert', '/oauth/start', '/oauth/callback', '/chart.umd.js'];
     if (!isApi && !adminPaths.includes(p)) return false;
     if (!auth.isAuthed(req)) {
       if (isApi) json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' });
@@ -234,7 +251,8 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     // Chống CSRF: POST phải đến từ chính trang quản trị
     if (req.method === 'POST' && req.headers.origin && req.headers.origin !== publicBaseUrl(req)) { json(res, 403, { error: 'origin' }); return true; }
 
-    if (p === '/settings') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(pages.settings()); return true; }
+    if (p === '/settings' || p === '/start') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(pages.settings()); return true; }
+    if (p === '/api/start' && req.method === 'GET') { json(res, 200, startProgress(req)); return true; }
     if (p === '/api/settings' && req.method === 'GET') { json(res, 200, state(req)); return true; }
     if (p === '/api/settings' && req.method === 'POST') {
       try {

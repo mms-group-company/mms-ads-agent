@@ -145,7 +145,7 @@ function mms_ag_settings_page() {
       <input type="url" id="mms_ag_url" name="mms_ag_url" class="regular-text" style="width:100%;max-width:640px" value="<?php echo esc_attr(mms_ag_url()); ?>"></p>
       <?php submit_button('Lưu'); ?>
     </form>
-    <p>Kiểm tra: mở Ads Guard → Cài đặt → mục "Gắn mã theo dõi" sẽ báo website đã gửi dữ liệu.</p>
+    <p>Kiểm tra: mở Ads Guard → Kết nối → bước "Gắn mã theo dõi" sẽ báo website đã gửi dữ liệu.</p>
   </div>
 <?php }
 `;

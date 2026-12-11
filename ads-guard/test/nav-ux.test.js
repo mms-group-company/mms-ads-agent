@@ -82,7 +82,7 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     // Đo lường chuyển đổi gộp về 1 trang (Kết nối & cài đặt); đường dẫn cũ tự chuyển sang
     await page.goto(base + pre + '/measure');
     await page.waitForSelector('#trk .chk');
-    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Kết nối', 'Đo lường chuyển đổi', 'Cài đặt']);
+    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Kết nối', 'Đo lường chuyển đổi', 'Cài đặt', 'Tích hợp nâng cao']);
     assert.deepEqual((await page.locator('#tabs button').allInnerTexts()).map((s) => s.split('\n')[0].trim()), ['① Cài đặt & chạy thử', '② Số có khớp không', '③ Chất lượng dữ liệu']);
     for (const old of ['/adsplus#diag', '/growth#do-luong']) {
       await page.goto(base + pre + old);
@@ -140,6 +140,69 @@ test('[UI] Khách liên hệ: mặc định "30 ngày qua" tính cả hôm nay �
     await page.waitForSelector('text=Khách Hôm Nay');
     const today = new Date(Date.now() + 7 * H).toISOString().slice(0, 10).split('-').reverse().join('/');
     assert.match(await page.locator('#range .agr-btn').innerText(), new RegExp(`30 ngày qua \\(gồm hôm nay\\)[\\s\\S]*– ${today}`));
+    assert.deepEqual(errs, []);
+  });
+});
+
+test('[UI] Kết nối từng bước: tài khoản mới đi tới số liệu đầu tiên không cần mở Cài đặt', async (t) => {
+  const B2 = server.clients.create({ name: 'Shop Mới', website: 'moi.vn' }), p2 = `/c/${B2.slug}`;
+  const st0 = await (await req(owner, p2 + '/api/start')).json();
+  assert.deepEqual(st0.steps.map((x) => x.key), ['google', 'tracking', 'ads', 'analytics', 'telegram', 'test']);
+  assert.equal(st0.steps.find((x) => x.key === 'analytics').optional, true);
+  assert.equal(st0.left, st0.total); assert.equal(st0.total, 5);
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 860 } });
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    // Mọi trang của khách: dải nhắc "Còn N bước" dẫn về Kết nối
+    await page.goto(base + p2 + '/');
+    await page.waitForSelector('.ag-start');
+    assert.match(await page.locator('.ag-start').innerText(), /Còn 5 bước/);
+    await page.locator('.ag-start a').click();
+    await page.waitForURL(new RegExp(p2 + '/start$'));
+    await page.waitForSelector('#progress .wz a');
+    assert.equal(await page.locator('.ag-start').count(), 0, 'không nhắc trên chính trang Kết nối');
+    assert.match(await page.locator('header h1').innerText(), /^Kết nối/);
+    assert.equal((await page.locator('#progress .wz a').allInnerTexts()).length, 6);
+    // Bước Google không làm ở đây → mở sẵn bước 1, các bước khác thu gọn; phần không phải kết nối bị ẩn
+    assert.equal(await page.locator('#sec-wz-google').evaluate((s) => s.classList.contains('wz-col')), false);
+    assert.equal(await page.locator('#sec-tracking').evaluate((s) => s.classList.contains('wz-col')), true);
+    assert.equal(await page.locator('#sec-fraud').isVisible(), false);
+    assert.equal(await page.locator('#sec-zalo').isVisible(), false);
+    // Bấm 1 bước để mở
+    await page.locator('#sec-tracking .wz-sum [data-wz]').click();
+    assert.equal(await page.locator('#sec-tracking').evaluate((s) => s.classList.contains('wz-col')), false);
+    // Website gửi dữ liệu → bước 2 tự thành ✓ và "sang bước tiếp" mở Google Ads
+    B2.db.prepare("INSERT INTO sessions (id, landing_url, started_at, last_seen_at) VALUES ('s1', 'https://moi.vn/', ?, ?)").run(Date.now(), Date.now());
+    await page.locator('#sec-tracking [data-wznext]').click();
+    await page.waitForSelector('#progress .wz a.done');
+    assert.equal(await page.locator('#sec-ads').evaluate((s) => s.classList.contains('wz-col')), false);
+    assert.match(await page.locator('#progTitle').innerText(), /Còn 4 bước/);
+    // Đường dẫn cũ vào phần kết nối trong Cài đặt → sang Kết nối; Cài đặt chỉ còn tuỳ chỉnh
+    await page.goto(base + p2 + '/settings#sec-ads');
+    await page.waitForURL(new RegExp(p2 + '/start#sec-ads$'));
+    await page.waitForSelector('#sec-ads:not(.wz-col)');
+    await page.goto(base + p2 + '/settings');
+    await page.waitForSelector('#toStart');
+    assert.match(await page.locator('#toStart').innerText(), /Còn 4 bước/);
+    assert.equal(await page.locator('#sec-ads').isVisible(), false);
+    assert.equal(await page.locator('#sec-fraud').isVisible(), true);
+    // Chế độ Cơ bản ẩn trang chuyên sâu khỏi menu
+    await page.goto(base + p2 + '/coach');
+    await page.waitForSelector('.ag-sub a');
+    assert.ok((await page.locator('.ag-sub a').allInnerTexts()).some((s) => s.includes('Ads nâng cao')));
+    await page.locator('#agMode').click();
+    await page.waitForLoadState('load'); await page.waitForSelector('.ag-sub a');
+    assert.ok(!(await page.locator('.ag-sub a').allInnerTexts()).some((s) => s.includes('Ads nâng cao')));
+    assert.match(await page.locator('#agMode').innerText(), /Cơ bản/);
+    await page.locator('#agMode').click(); await page.waitForLoadState('load');
+    // Ẩn dải nhắc trong phiên
+    await page.waitForSelector('.ag-start button');
+    await page.locator('.ag-start button').click();
+    await page.reload(); await page.waitForSelector('.ag-sub a');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.ag-start').count(), 0);
     assert.deepEqual(errs, []);
   });
 });

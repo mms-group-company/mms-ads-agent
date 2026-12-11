@@ -63,7 +63,7 @@ function compute(ctx, R) {
   // a. Chi phí & số Google báo theo chiến dịch
   const base = db.prepare('SELECT campaign_id id, MAX(campaign_name) name, MAX(channel) ch, SUM(cost) cost, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(conversions),0) g FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_id HAVING SUM(cost) > 0').all(R.from, R.to);
   const empty = { ready: false, matched: 0, adLeads: 0, unmatched: 0, matchRate: null, rows: [], byType: [], total: null, best: null, avgCpl: null, misledCost: 0, hidden };
-  if (!base.length) return { ...empty, note: 'Chưa có chi phí Google Ads trong khoảng này — cần Google Ads Script hoặc kết nối Google Ads API (Cài đặt → Google Ads).' };
+  if (!base.length) return { ...empty, note: 'Chưa có chi phí Google Ads trong khoảng này — cần Google Ads Script hoặc kết nối Google Ads API (Kết nối → Google Ads).' };
   // trạng thái & tên ở NGÀY MỚI NHẤT (MAX(status) sai: 'PAUSED' > 'ENABLED' theo chữ cái)
   const last = new Map(db.prepare('SELECT a.campaign_id id, a.status, a.campaign_name name, a.date d FROM ads_daily a JOIN (SELECT campaign_id, MAX(date) d FROM ads_daily GROUP BY campaign_id) b ON b.campaign_id = a.campaign_id AND b.d = a.date').all().map((x) => [String(x.id), x]));
   // Script / API bỏ qua chiến dịch đã xoá → dòng cuối vẫn ghi 'ENABLED'. Đang chạy = ENABLED và có số liệu trong 7 ngày trước ngày mới nhất của cả tài khoản
@@ -226,14 +226,14 @@ function fixOf(r, best, anyMap = true) {
         ? 'Chiến dịch đã ngừng chạy (mấy ngày gần đây không có số liệu, có thể đã bị xoá) — nếu chạy lại, hãy đổi mục tiêu chuyển đổi sang khách thật trước.'
         : 'Chiến dịch đang tạm dừng — nếu bật lại, hãy đổi mục tiêu chuyển đổi sang khách thật trước.';
       return r.sent ? goal + move
-        : `Bước 1: bật gửi chuyển đổi về Google (Cài đặt → Google Ads) và chờ ≥ 2 tuần để Google nhận đủ số. Bước 2: ${goal}${move} — đừng đổi trước bước 1, chiến dịch sẽ về 0 chuyển đổi và giá thầu tự động bị sập.`;
+        : `Bước 1: bật gửi chuyển đổi về Google (Kết nối → Google Ads) và chờ ≥ 2 tuần để Google nhận đủ số. Bước 2: ${goal}${move} — đừng đổi trước bước 1, chiến dịch sẽ về 0 chuyển đổi và giá thầu tự động bị sập.`;
     case 'acct': return 'Lệch giống cả tài khoản (Google đếm trùng / đếm cả hành động phụ) — sửa cài đặt chuyển đổi ở 🔎 Cơ hội → Đo lường, không cần sửa riêng chiến dịch này.';
     case 'junk': return 'Nhiều lead rác nhưng Google không đếm số rác này nên không học sai — vấn đề nằm ở nguồn traffic: loại vị trí đặt quảng cáo kém, xem chất lượng lead theo từ khóa (🔎 Cơ hội → Chất lượng lead).';
-    case 'under': return r.sent ? 'Google đã nhận chuyển đổi; chênh lệch thường do Google chia công cho chiến dịch khác — không cần sửa.' : 'Bật gửi chuyển đổi offline (Cài đặt → Google Ads) để Google thấy đủ khách thật của chiến dịch này.';
+    case 'under': return r.sent ? 'Google đã nhận chuyển đổi; chênh lệch thường do Google chia công cho chiến dịch khác — không cần sửa.' : 'Bật gửi chuyển đổi offline (Kết nối → Google Ads) để Google thấy đủ khách thật của chiến dịch này.';
     case 'nocov': return anyMap
       ? 'Google không trả mã click của chiến dịch này (hay gặp ở PMax/YouTube/Demand Gen trên iPhone) — thêm utm_campaign={campaignid} vào mẫu theo dõi cấp tài khoản.'
       // cả tài khoản không có mã click nào → Script bản cũ hoặc bước lấy mã click (click_view) đang lỗi, không phải do chiến dịch
-      : `Ads Guard chưa nhận được mã click nào từ Google Ads — nếu nối bằng Google Ads Script: dán Script bản mới (có click_view) ở Cài đặt → Google Ads, rồi xem Script có chạy lỗi không (Google Ads → Công cụ → Hành động hàng loạt → Tập lệnh); nếu nối bằng Google Ads API: kiểm tra mục Google Ads ở Cài đặt còn báo kết nối tốt.${r.utmN ? '' : ' Cách khác: thêm utm_campaign={campaignid} vào mẫu theo dõi cấp tài khoản.'}`;
+      : `Ads Guard chưa nhận được mã click nào từ Google Ads — nếu nối bằng Google Ads Script: dán Script bản mới (có click_view) ở Kết nối → Google Ads, rồi xem Script có chạy lỗi không (Google Ads → Công cụ → Hành động hàng loạt → Tập lệnh); nếu nối bằng Google Ads API: kiểm tra mục Google Ads ở Cài đặt còn báo kết nối tốt.${r.utmN ? '' : ' Cách khác: thêm utm_campaign={campaignid} vào mẫu theo dõi cấp tài khoản.'}`;
     default: return '';
   }
 }

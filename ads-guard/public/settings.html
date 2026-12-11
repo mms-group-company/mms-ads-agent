@@ -57,6 +57,16 @@
   details summary { cursor: pointer; color: var(--muted); font-size: 14px; margin-top: 12px; }
   input[type=range] { padding: 0; }
   .muted { color: var(--muted); font-size: 13px; }
+  /* Trình hướng dẫn Kết nối (/start) */
+  .wz { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 8px; }
+  .wz a { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--text); background: var(--card); font-size: 13px; }
+  .wz a b { font-size: 12px; color: var(--muted); font-weight: 600; } .wz a.done { border-color: var(--green); background: var(--green-bg); } .wz a.done b { color: var(--green); }
+  .wz a.cur { border-color: var(--accent); box-shadow: 0 0 0 2px var(--blue-bg); } .wz a .o { color: var(--muted); font-size: 11px; }
+  .wzbar { height: 6px; background: var(--soft); border-radius: 99px; overflow: hidden; margin-top: 10px; } .wzbar i { display: block; height: 100%; background: var(--green); border-radius: 99px; }
+  section.wz-col > :not(h2):not(.wz-sum) { display: none !important; }
+  .wz-sum { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+  section.wz-col .wz-sum { margin-top: 4px; } section:not(.wz-col) > .wz-sum { display: none; }
+  .wz-next { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
   .tabs .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   [hidden] { display: none !important; }
@@ -73,11 +83,17 @@
   <nav><a class="btn sm" href="/" id="navBack">← Dashboard</a><button class="btn sm" id="logout">Đăng xuất</button></nav>
 </header>
 <main>
-  <section class="card">
-    <h2>Tiến độ cài đặt</h2>
-    <p class="desc">Làm lần lượt từ trên xuống. Mỗi bước xong sẽ có dấu ✓.</p>
+  <section class="card" id="sec-progress">
+    <h2 id="progTitle">Tiến độ cài đặt</h2>
+    <p class="desc" id="progDesc">Làm lần lượt từ trên xuống. Mỗi bước xong sẽ có dấu ✓.</p>
     <div class="progress" id="progress"></div>
     <div class="msg" id="topMsg"></div>
+  </section>
+
+  <section class="card" id="sec-wz-google" hidden>
+    <h2><span class="num">1</span> Đăng nhập Google</h2>
+    <p class="desc">Một lần đăng nhập dùng chung cho Google Ads, Analytics, Search Console của <b>mọi dự án</b>. Chủ tài khoản làm ở <b>Điều hành → Kết nối chung</b>.</p>
+    <div id="wzGoogle"></div>
   </section>
 
   <!-- 1. GOOGLE -->
@@ -274,6 +290,12 @@
   </section>
 
   <!-- 6. FRAUD -->
+  <section class="card" id="sec-wz-test" hidden>
+    <h2><span class="num">6</span> Chạy thử toàn bộ luồng</h2>
+    <p class="desc">Bước cuối trước khi bật quảng cáo: mở link thử trên điện thoại, gửi form hoặc bấm gọi / Zalo. Hệ thống tự kiểm tra: ghi nhận lượt vào → nhận khách → báo Telegram → gửi chuyển đổi về Google Ads.</p>
+    <a class="btn primary" href="/measure#cai-dat">Chạy thử ở trang Đo lường chuyển đổi →</a>
+  </section>
+
   <section class="card" id="sec-fraud">
     <h2><span class="num">6</span> Chống click ảo</h2>
     <p class="desc">IP có điểm từ ngưỡng trở lên sẽ vào danh sách <b>Chờ duyệt</b> trên dashboard. Sếp bấm duyệt thì IP mới bị chặn trên Google Ads. Chỉnh <b>chi tiết từng loại điểm</b> và xem trước số IP bị chặn ở trang <a href="/protect#sScore">Chống click ảo</a>.</p>
@@ -459,6 +481,14 @@ let S = null, adsTab = null;
 // Cài đặt của từng dự án (kể cả dự án gốc) không hiện các mục này.
 const AGENCY_SECS = ['sec-google', 'sec-account', 'sec-backup'];
 const AGENCY = new URLSearchParams(location.search).has('agency') && !window.BASE;
+// Cùng 1 trang, 2 chế độ: /start = "Kết nối" (trình hướng dẫn từng bước), /settings = các tuỳ chỉnh còn lại.
+const PAGE = location.pathname.slice((window.BASE || '').length) || '/';
+const MODE = AGENCY ? 'agency' : PAGE === '/start' ? 'start' : 'settings';
+const WZ = { google: ['sec-wz-google'], tracking: ['sec-tracking'], ads: ['sec-ads'], analytics: ['sec-ga4', 'sec-gsc'], telegram: ['sec-telegram'], test: ['sec-wz-test'] };
+const WZ_SECS = Object.values(WZ).flat();
+// Đường dẫn cũ tới phần kết nối trong Cài đặt → sang trang Kết nối
+if (MODE === 'settings' && /^#(sec-(tracking|ga4|gsc|ads|telegram)|ads)$/.test(location.hash)) location.replace((window.BASE || '') + '/start' + (location.hash === '#ads' ? '#sec-ads' : location.hash));
+let START = null, wzOpen = null;
 function setAdsTab(t) {
   adsTab = t;
   document.querySelectorAll('[data-adstab]').forEach((b) => b.classList.toggle('active', b.dataset.adstab === t));
@@ -507,6 +537,7 @@ function render() {
   // tiến độ
   $('#progress').innerHTML = S.checklist.map((c, i) => `<a class="pill ${c.done ? 'done' : ''}" href="${c.key === 'google' ? '/exec#ket-noi' : '#sec-' + c.key}">${c.done ? '✓' : i + 1 + '.'} ${esc(c.label)}</a>`).join('');
   S.checklist.forEach((c) => { const n = document.querySelector(`[data-step="${c.key}"]`); if (n) { n.classList.toggle('done', c.done); n.textContent = c.done ? '✓' : n.dataset.n || n.textContent; } });
+  applyMode(); refreshStart();
 
   // google
   const hasClient = !!(S.google.clientId && S.google.hasSecret);
@@ -839,6 +870,69 @@ $('#saveAcc').onclick = (e) => busy(e.target, async () => {
 });
 $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
 
+// ---------- Kết nối (/start) và Cài đặt (/settings) ----------
+function applyMode() {
+  if (MODE === 'agency') { ['sec-wz-google', 'sec-wz-test'].forEach((id) => { $('#' + id).hidden = true; }); return; }
+  const P = START;
+  if (MODE === 'settings') {
+    WZ_SECS.forEach((id) => { $('#' + id).hidden = true; });
+    document.querySelectorAll('main > section h2 > .num').forEach((n) => { n.hidden = true; }); // số bước chỉ có ý nghĩa ở trang Kết nối
+    $('#topMsg').innerHTML = '';
+    $('#progTitle').textContent = 'Kết nối';
+    $('#progDesc').innerHTML = 'Google Ads, mã theo dõi website, GA4, Search Console và Telegram nằm ở trang <b>Kết nối</b>. Trang này chỉ còn các tuỳ chỉnh.';
+    $('#progress').innerHTML = `<a class="btn ${P && P.left ? 'primary' : ''}" id="toStart" href="/start">${P ? (P.left ? `Còn ${P.left} bước — tiếp tục kết nối →` : `Đã kết nối đủ ${P.total}/${P.total} bước — xem / sửa →`) : 'Mở trang Kết nối →'}</a>`;
+    return;
+  }
+  // MODE === 'start'
+  const name = S.tenant ? S.tenant.name : S.project || '';
+  document.title = 'Kết nối' + (name ? ' — ' + name : '');
+  $('header h1').textContent = 'Kết nối' + (name ? ' — ' + name : '');
+  document.querySelectorAll('main > section').forEach((sec) => { if (sec.id !== 'sec-progress' && !WZ_SECS.includes(sec.id)) sec.hidden = true; });
+  if (!P) return;
+  if (P.steps.some((x) => x.key === 'google')) $('#topMsg').innerHTML = ''; // đã có bước Đăng nhập Google riêng
+  const steps = P.steps, cur = steps.find((x) => !x.done && !x.optional) || steps.find((x) => !x.done);
+  if (wzOpen === null) { const h = location.hash.slice(1); wzOpen = Object.keys(WZ).find((k) => WZ[k].includes(h)) || cur?.key || ''; }
+  $('#progTitle').textContent = P.left ? `Còn ${P.left} bước để có số liệu thật` : '✓ Đã kết nối xong';
+  $('#progDesc').innerHTML = P.left ? 'Làm lần lượt từng bước, mỗi bước vài phút. Bước xong tự thu gọn — bấm vào bước bất kỳ để mở lại.'
+    : 'Số liệu đã về đủ. Có thể mở lại bất kỳ bước nào để sửa. Tiếp theo: xem <a href="/">Tổng quan</a> hoặc <a href="/coach">Việc tuần này</a>.';
+  $('#progress').innerHTML = `<div class="wz" style="width:100%">${steps.map((x, i) => `<a href="#${WZ[x.key][0]}" data-wz="${x.key}" class="${x.done ? 'done' : ''} ${x.key === wzOpen ? 'cur' : ''}"><b>${x.done ? '✓ Xong' : 'Bước ' + (i + 1)}</b>${esc(x.label)}${x.optional ? '<span class="o">Không bắt buộc</span>' : ''}</a>`).join('')}</div>
+    <div class="wzbar" style="width:100%"><i style="width:${P.total ? Math.round(P.done / P.total * 100) : 0}%"></i></div>`;
+  WZ_SECS.forEach((id) => { if (!steps.some((x) => WZ[x.key].includes(id))) $('#' + id).hidden = true; });
+  steps.forEach((x, i) => WZ[x.key].forEach((id) => {
+    const sec = $('#' + id); if (!sec) return; sec.hidden = false;
+    // Đánh số lại tiêu đề theo thứ tự hướng dẫn
+    const n = sec.querySelector('h2 .num'); if (n) { n.dataset.n = String(i + 1); n.textContent = x.done ? '✓' : String(i + 1); n.classList.toggle('done', x.done); }
+    let sum = sec.querySelector(':scope > .wz-sum');
+    if (!sum) { sum = document.createElement('div'); sum.className = 'wz-sum'; sec.querySelector('h2').after(sum); }
+    sum.innerHTML = `${x.done ? '<span style="color:var(--green)">✓ Đã xong</span>' : x.optional ? 'Không bắt buộc — thêm số liệu GA4 và từ khóa tự nhiên' : 'Chưa xong'} <button class="btn sm" type="button" data-wz="${x.key}">${x.done ? 'Xem / sửa' : 'Làm bước này'}</button>`;
+    sec.classList.toggle('wz-col', x.key !== wzOpen);
+    let nx = sec.querySelector(':scope > .wz-next');
+    if (id === WZ[x.key].at(-1)) {
+      const next = steps.slice(i + 1).find((y) => !y.done) || null;
+      if (!nx) { nx = document.createElement('div'); nx.className = 'wz-next'; sec.append(nx); }
+      nx.innerHTML = `<button class="btn primary" type="button" data-wznext="${x.key}">${next ? 'Xong bước này, sang bước tiếp →' : 'Kiểm tra lại tiến độ'}</button><span class="muted">${next ? 'Tiếp theo: ' + esc(next.label) : ''}</span>`;
+    } else if (nx) nx.remove();
+  }));
+  const g = steps.find((x) => x.key === 'google');
+  if (g) $('#wzGoogle').innerHTML = g.done ? `<div class="ok">✓ Đã đăng nhập Google${S.google.email ? ' bằng <b>' + esc(S.google.email) + '</b>' : ''}</div>`
+    : S.me?.owner ? '<a class="btn primary" href="/exec#ket-noi">Mở Kết nối chung để đăng nhập Google →</a>' : '<div class="warn">Nhờ chủ tài khoản đăng nhập Google ở Điều hành → Kết nối chung (làm 1 lần cho mọi dự án).</div>';
+}
+async function refreshStart() { if (MODE === 'agency') return; try { START = await api('/api/start'); } catch (e) { return; } applyMode(); }
+document.addEventListener('click', async (e) => {
+  const open = e.target.closest('[data-wz]'), next = e.target.closest('[data-wznext]');
+  if (!open && !next) return;
+  e.preventDefault();
+  if (next) {
+    await refreshStart();
+    const st = START.steps, k = next.dataset.wznext, me = st.find((x) => x.key === k), i = st.indexOf(me);
+    if (me && !me.done && !me.optional) toast('Bước này chưa xong — làm theo hướng dẫn trong bước, hoặc bấm bước khác ở trên.');
+    const nx = st.slice(i + 1).find((y) => !y.done) || st.find((y) => !y.done);
+    wzOpen = me && !me.done && !me.optional ? k : nx ? nx.key : '';
+  } else wzOpen = open.dataset.wz;
+  applyMode();
+  const sec = wzOpen && $('#' + WZ[wzOpen][0]); if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
 // ---------- Khởi động ----------
 (async () => {
   document.querySelectorAll('[data-step]').forEach((n) => n.dataset.n = n.textContent);
@@ -849,7 +943,7 @@ $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: '
     if (q.get('missing')) msg(AGENCY ? '#gMsg' : '#topMsg', 'warn', 'Sếp chưa tick đủ quyền khi đăng nhập Google (' + q.get('missing') + '). Bấm "Đăng nhập lại" và tick tất cả các ô.');
   }
   if (q.get('err')) { msg('#gMsg', 'bad', q.get('err')); $('#sec-google').scrollIntoView(); }
-  if (q.size) history.replaceState(null, '', (window.BASE || '') + '/settings' + (AGENCY ? '?agency=1' : ''));
+  if (q.size) history.replaceState(null, '', (window.BASE || '') + (MODE === 'start' ? '/start' : '/settings') + (AGENCY ? '?agency=1' : '') + location.hash);
   loaders.ga4(); loaders.gsc(); loaders.ads(); loadBackup();
   if (S.tracking.sites.length) $('#checkTracking').click();
 })();

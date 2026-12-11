@@ -79,7 +79,7 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
   const state = () => getJ('_adsplusState', {});
   const setState = (patch) => setJ('_adsplusState', { ...state(), ...patch });
   const on = () => enabled.ads && config.ads.mode !== 'script';
-  const need = () => { if (!on()) throw new Error('Tính năng này cần kết nối Google Ads API (Cài đặt → Google Ads, Cách 1).'); };
+  const need = () => { if (!on()) throw new Error('Tính năng này cần kết nối Google Ads API (Kết nối → Google Ads, Cách 1).'); };
 
   function save(b = {}) {
     const c = cfg();
@@ -298,7 +298,7 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
       text: `Google Ads báo ${adsConv} chuyển đổi nhưng website chỉ ghi nhận ${leads} khách thật trong ${days} ngày (gấp ${Math.round(ratio * 10) / 10} lần). Smart Bidding đang học từ số liệu bị thổi phồng.`,
       fix: 'Xem các mục bên dưới; sau khi sửa, Google cần 1–2 tuần để học lại.' });
     if (!leads && adsConv >= 5) issues.unshift({ level: 'amber', action: null, conv: adsConv, text: `Google Ads báo ${adsConv} chuyển đổi nhưng chưa có lead nào về Ads Guard trong ${days} ngày.`,
-      fix: 'Kiểm tra mã theo dõi t.js đã gắn vào form / nút gọi trên website chưa (Cài đặt → Mã theo dõi).' });
+      fix: 'Kiểm tra mã theo dõi t.js đã gắn vào form / nút gọi trên website chưa (Kết nối → Mã theo dõi).' });
     if (leads >= 5 && (L.gclid || 0) / leads < 0.3 && !config.ads.ecl) issues.push({ level: 'amber', action: null, conv: null,
       text: `Chỉ ${L.gclid || 0}/${leads} lead có mã click Google (gclid) → phần lớn chuyển đổi offline không gửi được về Google.`,
       fix: 'Bật "Enhanced Conversions for Leads" bên dưới để Google khớp bằng email / SĐT đã mã hoá; kiểm tra tự gắn thẻ (auto-tagging) đang bật.' });
