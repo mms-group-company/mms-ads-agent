@@ -225,7 +225,8 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] Màu chỉ ở `ui.css`: xoá khối `:root` riêng của 31 trang (cả nền tối); trang đứng riêng (đăng nhập, đăng ký, cổng khách, mua gói) cũng nạp `ui.css`. Kiểu thông báo (toast) chỉ còn 1 bản trong `ui.css`.
 - [x] Mẫu trạng thái rỗng (vì sao chưa có + 1 nút làm tiếp) cho 9 chỗ "Chưa kết nối / chưa có dữ liệu" hay gặp nhất; thẻ số chung `UI.kpi` dùng ở Khách liên hệ và Website → Maps.
 - [x] Thang cỡ chữ (`--fs-*`, `.t-xs … .t-xl`) và khoảng cách 4 · 8 · 12 · 16 · 24px (`--sp-*`, `.mt-* .mb-* .my-* .gap-*`) trong `ui.css`; thay 411 chỗ `style="margin…/font-size…"` rải rác. `.muted`, `.small`, `.empty` (và `td.empty` căn giữa) chỉ còn 1 bản trong `ui.css`, bỏ bản lặp ở 23 trang.
-- [ ] Còn lại: chuyển dần các thẻ số / bảng rỗng còn lại sang `UI.kpi` / `UI.empty` khi sửa tới từng trang (đa số chỉ là "Chưa có", không có bước làm tiếp nên giữ chữ ngắn).
+- [x] Thẻ số kiểu cũ (`.kpis > .kpi > .l .v`): 1 bản trong `ui.css` (viết bằng `:where()` để trang cần kiểu riêng vẫn viết đè được), bỏ 16 bản chép ở từng trang. Đã so kiểu hiển thị của 1.345 thẻ trên 124 màn hình trước/sau: giống hệt. Test chặn chép lại.
+- [x] Trạng thái rỗng vì thiếu kết nối / mã theo dõi chuyển sang `UI.empty` có nút làm tiếp: Ngân sách (→ Kết nối Google Ads), Tăng trưởng theo trang / từ khoá và Hành trình khách (→ Kiểm tra mã theo dõi). Các chỗ "Chưa có…" còn lại không có bước làm tiếp nên giữ chữ ngắn.
 - **Xong khi**: 0 trang tự khai báo màu, 0 `confirm()`, `api()` chỉ còn 1 bản.
 
 ### Giai đoạn 2 — Kết nối & người mới (1 tuần)
@@ -269,7 +270,7 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] 6b. Chạm ≥ 44px cho nút, ô nhập, ô chọn, nút ⓘ / ghim trên màn hình < 1024px.
 - [x] 6b. Nhãn ô nhập viết thẳng trong HTML từng trang (khoảng 150 ô); bỏ phần `nav.js` tự đoán nhãn (hay đoán sai). `test/a11y.test.js` bấm qua mọi tab của mọi trang, không còn ô nào thiếu nhãn.
 - [x] 6b. Test cỡ iPhone 13 (`test/mobile.test.js`): 7 trang chính không tràn ngang, không nút < 44px, ô chọn tab và nút chuyển biểu đồ hoạt động.
-- [ ] 6b. "1 nút chính mỗi màn hình": đã rà 7 trang chính trên điện thoại, không trang nào có 2 nút chính trong màn hình đầu — mới kiểm tay, chưa có test tự động.
+- [x] 6b. Mỗi khung (thẻ, mục, hộp thoại) chỉ 1 nút chính — "nút chính" đo bằng màu nền nhấn thật, không theo tên class. Nút lặp ở từng dòng (Thành khách, ✓ Xong, Giao việc, Mở dashboard) thành nút thường; danh sách Việc cần làm chỉ tô màu nút của việc đầu tiên; khung có 2 nút chính giữ nút của việc chính. `test/mobile.test.js` quét 27 trang × mọi tab.
 
 ## 11. Rủi ro & cách giảm
 

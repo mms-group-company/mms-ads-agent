@@ -891,7 +891,7 @@ function applyMode() {
   }));
   const g = steps.find((x) => x.key === 'google');
   if (g) $('#wzGoogle').innerHTML = g.done ? `<div class="ok">✓ Đã đăng nhập Google${S.google.email ? ' bằng <b>' + esc(S.google.email) + '</b>' : ''}</div>`
-    : S.me?.owner ? '<a class="btn primary" href="/exec#ket-noi">Mở Kết nối chung để đăng nhập Google →</a>' : '<div class="warn">Nhờ chủ tài khoản đăng nhập Google ở Điều hành → Kết nối chung (làm 1 lần cho mọi dự án).</div>';
+    : S.me?.owner ? '<a class="btn" href="/exec#ket-noi">Mở Kết nối chung để đăng nhập Google →</a>' : '<div class="warn">Nhờ chủ tài khoản đăng nhập Google ở Điều hành → Kết nối chung (làm 1 lần cho mọi dự án).</div>';
 }
 async function refreshStart() { if (MODE === 'agency') return; try { START = await api('/api/start'); } catch (e) { return; } applyMode(); }
 document.addEventListener('click', async (e) => {

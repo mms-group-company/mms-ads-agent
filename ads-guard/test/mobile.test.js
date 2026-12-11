@@ -1,5 +1,6 @@
 // Giai đoạn 6b (kế hoạch UX mục 7): dùng trên điện thoại — không tràn ngang, nút đủ to để chạm (≥44px),
-// thanh tab dài thành ô chọn, biểu đồ nhiều chỉ số chỉ hiện 1 chỉ số kèm nút chuyển.
+// thanh tab dài thành ô chọn, biểu đồ nhiều chỉ số chỉ hiện 1 chỉ số kèm nút chuyển,
+// mỗi khung chỉ 1 nút chính (nút tô màu nhấn).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 process.env.ENV_FILE = '/nonexistent';
@@ -19,6 +20,13 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   const r = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: 'admin', password: 'matkhau-test-1' }) });
   cookie = r.headers.get('set-cookie').split(';')[0];
+  // Danh sách nhiều dòng (khách liên hệ, việc) để bắt lỗi "mỗi dòng 1 nút chính"
+  const post = (path, body) => fetch(base + path, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const A = server.clients.create({ name: 'Khách A', website: 'a.vn' });
+  for (let i = 0; i < 4; i++) {
+    { const r = await post('/api/leads', { name: 'Khách ' + i, phone: '091234567' + i, source: 'call' }); assert.equal(r.status, 200, await r.text()); }
+    { const r = await post('/api/tasks', { ws_id: A.id, title: 'Việc thử ' + i }); assert.equal(r.status, 200, await r.text()); }
+  }
 });
 after(() => server?.close());
 
@@ -81,5 +89,51 @@ test('[UI] Giai đoạn 6b: các trang chính dùng được trên điện tho�
     assert.deepEqual(await shown(), [false, true], 'bấm nút → chuyển sang chỉ số thứ hai');
     assert.equal(await sw.locator('button').nth(1).getAttribute('aria-pressed'), 'true');
     assert.deepEqual(errs, []);
+  });
+});
+
+// Nút chính = nút tô nền màu nhấn (đo bằng màu thật, không theo tên class). Mỗi khung (thẻ, mục, hộp thoại) tối đa 1 nút.
+// Không tính tab, menu, nút bật/tắt (aria-pressed / aria-selected).
+function primaries() {
+  const probe = document.createElement('i'); probe.style.background = 'var(--accent)'; document.body.append(probe);
+  const acc = getComputedStyle(probe).backgroundColor; probe.remove();
+  const skip = '.tabs, [role=tablist], .ag-side, .ag-sub, .ag-top, .ag-mtop, .ag-bottom, .ui-chartsw, .seg, .steps-bar, #toast';
+  const g = new Map();
+  for (const e of document.querySelectorAll('button, a.btn, a.go, a[role=button]')) {
+    const b = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    if (!b.width || !b.height || cs.visibility === 'hidden' || e.closest(skip) || e.matches('[aria-pressed], [aria-selected]')) continue;
+    if (cs.backgroundColor !== acc) continue;
+    const c = e.closest('dialog, .ui-dlg, details, .card, section, header') || document.body;
+    if (!g.has(c)) g.set(c, []);
+    g.get(c).push(e.textContent.trim().slice(0, 30));
+  }
+  return [...g].filter(([, v]) => v.length > 1).map(([c, v]) => `${c.id || c.className || c.tagName}: ${v.join(' · ')}`);
+}
+
+const ALL = ['/', '/leads', '/coach', '/kpi', '/analytics', '/convert', '/optimize', '/protect', '/settings', '/start', '/setup', '/measure',
+  '/business', '/zalo', '/conversions', '/campaigns', '/adsplus', '/connect', '/clients', '/team', '/tasks', '/exec', '/status', '/billing', '/audits', '/mcc', '/saas'];
+
+test('[UI] Giai đoạn 6b: mỗi khung chỉ 1 nút chính, trên mọi trang và mọi tab', async (t) => {
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 900 } });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const bad = [];
+    for (const p of ALL) {
+      await page.goto(base + p, { waitUntil: 'networkidle' });
+      await page.waitForTimeout(300);
+      const n = await page.locator('.tabs button, [role=tablist] [role=tab]').count();
+      for (let i = -1; i < n; i++) {
+        if (i >= 0) {
+          await page.evaluate((k) => document.querySelectorAll('.tabs button, [role=tablist] [role=tab]')[k].click(), i);
+          await page.waitForTimeout(150);
+        }
+        for (const x of await page.evaluate(primaries)) bad.push(`${p}${i < 0 ? '' : ' (tab ' + (i + 1) + ')'} — ${x}`);
+      }
+    }
+    assert.deepEqual([...new Set(bad)], [], 'khung có hơn 1 nút chính');
+    // Có danh sách nhiều dòng thật để test không qua "nhờ trống"
+    await page.goto(base + '/tasks', { waitUntil: 'networkidle' });
+    assert.ok(await page.locator('[data-a="done"]').count() >= 4, 'có đủ dòng việc để kiểm tra');
   });
 });

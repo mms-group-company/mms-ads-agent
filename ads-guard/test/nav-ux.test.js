@@ -352,6 +352,8 @@ test('Giai đoạn 1: màu chỉ ở ui.css, không còn confirm() của trình 
     assert.doesNotMatch(s, /:root\s*\{/, `${f}: màu khai báo riêng — chỉ để trong ui.css`);
     assert.doesNotMatch(s, /(?<![\w.])confirm\(/, `${f}: dùng UI.confirm thay cho confirm()`);
     assert.doesNotMatch(s, /function (api|toast|busy)\(|const (api|toast|busy) = /, `${f}: api/toast/busy đã có trong core.js`);
+    // Thẻ số kiểu cũ (.kpi nền nhạt) có 1 bản trong ui.css; trang chỉ được viết đè khi cần kiểu khác
+    assert.doesNotMatch(s, /\.kpi \{ background: var\(--soft\); border-radius: 8px; padding: 10px 12px; min-width: 0; \}/, `${f}: thẻ số .kpi đã có trong ui.css`);
   }
   // Trang có khung app nạp core.js trước mã của trang; trang đứng riêng (đăng nhập…) tự gắn
   const html = await (await req(owner, pre + '/leads')).text();
