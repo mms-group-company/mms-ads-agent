@@ -189,17 +189,9 @@
 
   <section class="tab card" id="t-tracking" hidden>
     <h2>Kiểm tra đo lường trước khi chi tiền</h2>
-    <p class="hint">Đo sai thì Google học sai và mọi tối ưu sau đều sai. Sửa hết mục đỏ trước khi bật quảng cáo.</p>
-    <div id="trk"></div>
-    <div class="note" style="margin-top:12px">
-      <b>🚦 Chạy thử toàn bộ luồng (làm trước khi nhận khách / bật quảng cáo)</b>: bấm nút, mở <b>link thử</b> trên điện thoại (có mã <code>?ag_test=…</code> để không lẫn với khách thật), <b>gửi form</b> với tên + SĐT. Trang này tự kiểm từng bước: lượt vào → chuyển đổi → không bị chặn nhầm → thành khách → báo Telegram → giao sale → sẵn sàng đẩy về Google Ads.
-      <div class="row" style="margin-top:8px"><button class="primary" id="testBtn">Bắt đầu chạy thử</button><a id="testLink" target="_blank" rel="noopener" hidden>Mở link thử ↗</a><span id="testState" class="small"></span></div>
-      <div id="golive" style="margin-top:8px"></div>
-      <div class="row" style="margin-top:6px"><button class="small" id="testClean" hidden>Dọn dữ liệu thử (khách thử → rác, không đẩy Google Ads)</button></div>
-    </div>
-    <h2 style="margin-top:22px">Chất lượng dữ liệu đo lường <span class="small muted">30 ngày</span></h2>
-    <p class="hint">Mất mã click, đẩy chuyển đổi lỗi, đồng bộ chậm, chuyển đổi trùng, chênh lệch Google Ads ↔ website ↔ GA4, sự kiện bị từ chối và vì sao.</p>
-    <div id="dq"><p class="muted small">Đang tải…</p></div>
+    <p class="hint">Đo sai thì Google học sai và mọi tối ưu sau đều sai. Sửa hết mục đỏ và chạy thử toàn bộ luồng trước khi bật quảng cáo.</p>
+    <div id="trk"><p class="muted small">Đang tải…</p></div>
+    <div class="row" style="margin-top:12px"><a id="trkGo" href="/measure#cai-dat" style="text-decoration:none"><button class="primary">Mở trang Đo lường chuyển đổi →</button></a><span class="hint">Kiểm tra, sửa từng mục, chạy thử, đối chiếu số Google Ads với khách thật — tất cả ở 1 chỗ.</span></div>
   </section>
 
   <section class="tab card" id="t-landing" hidden>
@@ -288,7 +280,6 @@ async function api(path, body) {
 document.addEventListener('click', (e) => { const a = e.target.closest('a[data-href]'); if (a) { e.preventDefault(); location.href = B() + a.dataset.href; } });
 const busy = async (btn, fn) => { btn.disabled = true; try { return await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } };
 const ICON = { ok: '✅', warn: '⚠️', bad: '❌', todo: '⏳', wait: '⏳', manual: '📝', info: 'ℹ️' };
-const fixLink = (f) => !f ? '' : f === 'test' ? '<a href="#" data-go-test>Gửi thử ↓</a>' : f.startsWith('/') ? `<a href="${B()}${f}">Sửa ở đây →</a>` : `<span class="small muted">${esc(f)}</span>`;
 let O = null, PLAN = null, AUD = null, STRUCT = null;
 const loaded = {};
 
@@ -335,42 +326,13 @@ $('#pf').addEventListener('submit', (e) => { e.preventDefault(); const f = e.tar
 
 document.addEventListener('click', (e) => { if (e.target.id === 'hUse') { $('#hFrom').value = O.leadHours.from; $('#hTo').value = O.leadHours.to; toast('Đã chọn khung giờ — bấm "Lưu & tính lại"'); } });
 
-// ---------- 2. Đo lường ----------
+// ---------- 2. Đo lường (chi tiết ở trang Đo lường chuyển đổi) ----------
 async function loadTracking() {
   const T = await api('/api/setup/tracking');
-  renderTracking(T);
-  loadQuality().catch((e) => { $('#dq').innerHTML = `<p class="muted small">${esc(e.message)}</p>`; });
+  const todo = T.items.filter((x) => x.status !== 'ok');
+  $('#trk').innerHTML = `<div class="lvl ${T.bad ? 'bad' : T.warn ? 'warn' : 'ok'}">${T.bad ? `${T.bad} lỗi cần sửa` : T.warn ? `${T.warn} cảnh báo` : 'Đo lường ổn'} · ${T.ok}/${T.items.length} mục đạt${T.golive?.passed ? ' · đã chạy thử đạt' : ' · chưa chạy thử toàn bộ luồng'}</div>`
+    + todo.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || '•'}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div></div>`).join('');
 }
-const DQ_FMT = { gclid_land: (v) => pct(v, 0), upload: (v) => pct(v, 0), gap: (v) => (Math.round(v * 100) / 100) + '×', schema: (v) => pct(v, 0), sync: (v) => Math.round(v * 10) / 10 + ' giờ' };
-async function loadQuality() {
-  const Q = await api('/api/setup/quality');
-  const val = (x) => x.value == null ? '' : `<b>${esc(DQ_FMT[x.key] ? DQ_FMT[x.key](x.value) : String(x.value))}</b>`;
-  $('#dq').innerHTML = Q.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || (x.status === 'off' ? '⚪' : '•')}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div><div style="text-align:right">${val(x)}</div></div>`).join('')
-    + (Q.flagged.length ? `<p class="small muted" style="margin-top:8px">Ghi chú khi nhận chuyển đổi: ${Q.flagged.map((r) => `${esc(r.label)}: ${r.n}`).join(' · ')}</p>` : '');
-}
-function renderGolive(G) {
-  if (!G) { $('#golive').innerHTML = ''; $('#testClean').hidden = true; return; }
-  $('#golive').innerHTML = `${G.code ? `<div class="small muted">Mã thử: <b>${esc(G.code)}</b></div>` : ''}` + G.steps.map((s) => `<div class="chk"><div class="ic">${ICON[s.status] || '•'}</div><div><div class="t">${esc(s.label)}</div><div class="d">${esc(s.detail)}</div></div></div>`).join('')
-    + (G.passed ? `<div class="lvl ok" style="margin-top:6px">✅ Đạt — luồng đo lường & chăm sóc khách sẵn sàng${G.cleaned ? ' · đã dọn dữ liệu thử' : ''}</div>` : G.done ? '<div class="lvl bad" style="margin-top:6px">Chưa đạt — sửa các mục đỏ rồi chạy thử lại</div>' : '');
-  $('#testClean').hidden = !G.done || G.cleaned;
-}
-// Nút "sửa ngay" (bật giá trị chuyển đổi, ECL, đơn chốt, lọc liên hệ thật, đổi chuyển đổi chính) — POST /api/setup/enable
-const actBtns = (x) => (x.acts || []).map((a, i) => `<button class="small" data-act="${esc(x.key)}|${i}" style="margin:0 0 4px 6px">${esc(a.label)}</button>`).join('');
-function renderTracking(T) {
-  window._trk = T;
-  $('#trk').innerHTML = T.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || '•'}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div><div style="text-align:right">${actBtns(x)}${fixLink(x.fix)}</div></div>`).join('');
-  const t = T.items.find((x) => x.key === 'test');
-  renderGolive(T.golive);
-  if (t) { $('#testState').textContent = (ICON[t.status] || '') + ' ' + t.detail; if (t.status === 'wait' || (T.golive && !T.golive.done)) setTimeout(() => api('/api/setup/tracking').then(renderTracking).catch(() => {}), 8000); }
-}
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-act]'); if (!b || !window._trk) return;
-  const [key, i] = b.dataset.act.split('|'), a = window._trk.items.find((x) => x.key === key)?.acts?.[+i]; if (!a) return;
-  busy(b, async () => { renderTracking(await api('/api/setup/enable', { what: a.what, id: a.id, kind: a.kind })); toast('Đã bật / sửa: ' + a.label); });
-});
-$('#testClean').onclick = (e) => busy(e.target, async () => { const r = await api('/api/setup/test/clean', {}); toast(`Đã dọn: ${r.leads} khách thử, ${r.conversions} chuyển đổi thử`); await loadTracking(); });
-$('#testBtn').onclick = (e) => busy(e.target, async () => { const r = await api('/api/setup/test', {}); if (r.url) { $('#testLink').href = r.url; $('#testLink').hidden = false; } await loadTracking(); });
-document.addEventListener('click', (e) => { if (e.target.closest('[data-go-test]')) { e.preventDefault(); $('#testBtn').scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
 
 // ---------- 3. Dựng chiến dịch ----------
 const MATCH = { EXACT: '[Chính xác]', PHRASE: '"Cụm từ"', BROAD: 'Rộng' };

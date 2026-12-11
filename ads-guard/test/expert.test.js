@@ -25,7 +25,7 @@ test('Bắt đúng các lỗi chuyên gia trên tài khoản kiểu thật', () 
   const T = makeToday({ db: seed(), setup });
   const L = T.list(NOW), k = (key) => L.find((x) => x.key === key);
   assert.equal(k('conv_upload').level, 'critical'); assert.match(k('conv_upload').detail, /Data Manager/); assert.equal(k('conv_upload').href, '/connect');
-  const inf = k('conv_inflated'); assert.equal(inf.level, 'critical'); assert.match(inf.title, /420 chuyển đổi.*50 liên hệ/); assert.match(inf.detail, /900\.000 ₫/); assert.match(inf.detail, /Hành động phụ/); assert.equal(inf.href, "/adsplus#diag");
+  const inf = k('conv_inflated'); assert.equal(inf.level, 'critical'); assert.match(inf.title, /420 chuyển đổi.*50 liên hệ/); assert.match(inf.detail, /900\.000 ₫/); assert.match(inf.detail, /Hành động phụ/); assert.equal(inf.href, "/measure#doi-chieu");
   assert.match(k('profit_check').title, /15\.000 ₫.*60 lần/);
   assert.match(k('bid_ceiling').detail, /Curoa/);
   assert.match(k('lead_link').title, /50 liên hệ.*0 khách/);

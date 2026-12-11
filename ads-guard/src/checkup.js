@@ -55,10 +55,10 @@ export function makeCheckup({ rootDb, rootSettings, clients, auth, backup, billi
       const who = tasks?.config().assign?.[ws.id];
       items.push({ key: 'owner', label: 'Người phụ trách', status: who != null ? 'ok' : 'todo', detail: who != null ? auth.getUser(Number(who))?.name || '' : 'Chưa chọn', setup: true, optional: true });
       items.push({ key: 'zalo', label: 'Zalo OA (không bắt buộc)', status: ws.zalo.connected() ? 'ok' : 'off', detail: ws.zalo.connected() ? 'Đã kết nối' : 'Chưa dùng', fix: { text: 'Cài Zalo', href: set('sec-zalo') }, optional: true });
-      // 8. Đã chạy thử toàn bộ luồng (website → chuyển đổi → khách → Telegram → sale) — xem Thiết lập → Đo lường
+      // 8. Đã chạy thử toàn bộ luồng (website → chuyển đổi → khách → Telegram → sale) — xem Kết nối & cài đặt → Đo lường chuyển đổi
       let gl = null; try { gl = JSON.parse(ws.settings.get('setup.test') || 'null'); } catch { gl = null; }
       items.push({ key: 'golive', label: 'Chạy thử toàn bộ luồng (go-live)', status: gl?.passedAt ? 'ok' : 'todo', setup: true,
-        detail: gl?.passedAt ? `Đạt ${ago(gl.passedAt, now)}${gl.cleaned ? ' · đã dọn dữ liệu thử' : ''}` : gl?.at ? 'Đã bắt đầu nhưng chưa đạt hết các bước' : 'Chưa chạy thử', fix: { text: 'Chạy thử', href: `${ws.prefix}/setup#tracking` } });
+        detail: gl?.passedAt ? `Đạt ${ago(gl.passedAt, now)}${gl.cleaned ? ' · đã dọn dữ liệu thử' : ''}` : gl?.at ? 'Đã bắt đầu nhưng chưa đạt hết các bước' : 'Chưa chạy thử', fix: { text: 'Chạy thử', href: `${ws.prefix}/measure#cai-dat` } });
       const live = items.filter((x) => !x.setup && !x.optional);
       const level = live.some((x) => x.status === 'bad') ? 'bad' : live.some((x) => x.status === 'warn' || x.status === 'todo') ? 'warn' : 'ok';
       const required = items.filter((x) => !x.optional), done = required.filter((x) => x.status === 'ok').length;

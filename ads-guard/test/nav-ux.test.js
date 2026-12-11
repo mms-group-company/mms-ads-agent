@@ -79,6 +79,21 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.goto(base + pre + '/optimize#ngan-sach');
     await page.waitForSelector('#tab-ngan-sach .ag-rel a');
     assert.match(await page.locator('#tab-ngan-sach .ag-rel').innerText(), /Nên dồn tiền vào chiến dịch nào/);
+    // Đo lường chuyển đổi gộp về 1 trang (Kết nối & cài đặt); đường dẫn cũ tự chuyển sang
+    await page.goto(base + pre + '/measure');
+    await page.waitForSelector('#trk .chk');
+    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Kết nối', 'Đo lường chuyển đổi', 'Cài đặt']);
+    assert.deepEqual((await page.locator('#tabs button').allInnerTexts()).map((s) => s.split('\n')[0].trim()), ['① Cài đặt & chạy thử', '② Số có khớp không', '③ Chất lượng dữ liệu']);
+    for (const old of ['/adsplus#diag', '/growth#do-luong']) {
+      await page.goto(base + pre + old);
+      await page.waitForURL(/\/measure#doi-chieu$/);
+      await page.waitForSelector('#tab-doi-chieu:not([hidden]) #srcBox .kpi');
+    }
+    await page.goto(base + pre + '/setup#tracking');
+    await page.waitForSelector('#trk .lvl');
+    assert.match(await page.locator('#trkGo').getAttribute('href'), /\/measure#cai-dat$/);
+    await page.goto(base + pre + '/optimize');
+    await page.waitForSelector('.ag-sub a');
     await page.click('.ag-sub a:has-text("Ads nâng cao")');
     await page.waitForURL(/\/adsplus$/);
 

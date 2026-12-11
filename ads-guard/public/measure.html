@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đo lường chuyển đổi</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
+    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
+    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
+      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
+      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .tab { min-width: 0; } select, input { max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=number] { width: 110px; }
+  input.money { width: 150px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ok { background: var(--green); color: #fff; border-color: var(--green); }
+  button.sm { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
+  .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
+  .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
+  .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .prop + .prop { margin-top: 8px; }
+  .rules { display: grid; gap: 12px; }
+  .rule { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .rule .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .rule label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+  .chart { position: relative; height: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  .items { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .items li { margin: 2px 0; }
+  .ed { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; } .ed > * { min-width: 0; } .ed .line { display: flex; gap: 6px; align-items: center; }
+  .ed .line input { flex: 1 1 auto; min-width: 0; } .cnt { font-size: 12px; color: var(--muted); width: 44px; text-align: right; flex: none; } .cnt.bad { color: var(--red); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .big { font-size: 26px; font-weight: 700; } textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+  input.text { width: 100%; max-width: 520px; }
+  ol.steps { margin: 6px 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  .act { border-left: 3px solid var(--line); padding: 8px 0 8px 12px; margin: 10px 0; }
+  .act.cao { border-color: var(--red); } .act[class*="trung"] { border-color: var(--amber); } .act.thấp { border-color: var(--green); }
+  .act p { margin: 3px 0; }
+  .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
+  details summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
+  @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
+  .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
+  .opp + .opp { margin-top: 10px; }
+  .opp.k-measure, .opp.k-conv { border-left-color: var(--red); } .opp.k-overlap { border-left-color: var(--green); } .opp.k-gap { border-left-color: var(--blue); }
+  .opp.k-landing, .opp.k-device { border-left-color: var(--amber); } .opp.k-seo { border-left-color: #8a5cf6; }
+  .opp.done { opacity: .55; }
+  .opp .t { font-weight: 650; } .opp .imp2 { font-size: 13px; color: var(--green); font-weight: 600; }
+  .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .lvl.bad { background: var(--red-bg); color: var(--red); } .lvl.warn { background: var(--amber-bg); color: var(--amber); } .lvl.ok { background: var(--green-bg); color: var(--green); } .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  .fun { display: grid; gap: 8px; }
+  .fstep { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .fbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  .fbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  .fside { font-size: 12px; color: var(--muted); text-align: right; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  @media (max-width: 640px) { .fstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } .fside { text-align: left; } }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+  .hint { font-size: 12px; color: var(--muted); }
+  .chk { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: start; }
+  .chk .ic { font-size: 18px; line-height: 1.2; } .chk .t { font-weight: 600; } .chk .d { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  @media (max-width: 640px) { .chk { grid-template-columns: 22px minmax(0, 1fr); } .chk > :last-child { grid-column: 2; } }
+  td.wrap { overflow-wrap: anywhere; min-width: 140px; }
+  .tabs button .s { display: block; font-size: 11px; font-weight: 400; opacity: .8; }
+  h3 { font-size: 14px; margin: 16px 0 6px; }
+  .part + .part { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <h1>📏 Đo lường chuyển đổi</h1>
+</header>
+<main>
+  <div class="note">Đo sai thì Google học sai và mọi tối ưu sau đều sai. Làm theo thứ tự: <b>① cài đúng & chạy thử</b> trước khi bật quảng cáo → <b>② số có khớp không</b> xem hằng tuần → <b>③ chất lượng dữ liệu</b> khi số liệu lạ.</div>
+  <div id="srcNote"></div>
+  <div class="tabs" id="tabs">
+    <button data-t="cai-dat" class="active">① Cài đặt & chạy thử<span class="s" id="s-cai-dat"></span></button>
+    <button data-t="doi-chieu">② Số có khớp không</button>
+    <button data-t="chat-luong">③ Chất lượng dữ liệu</button>
+  </div>
+
+  <section class="tab card" id="tab-cai-dat">
+    <div class="part">
+      <h2>Kiểm tra cài đặt đo lường</h2>
+      <p class="hint">Sửa hết mục ❌ trước khi bật quảng cáo. Nút bên phải mỗi dòng sửa ngay hoặc dẫn tới chỗ cần sửa.</p>
+      <div id="trk"><p class="muted small">Đang tải…</p></div>
+      <div class="note" style="margin-top:12px">
+        <b>🚦 Chạy thử toàn bộ luồng (làm trước khi nhận khách / bật quảng cáo)</b>: bấm nút, mở <b>link thử</b> trên điện thoại (có mã <code>?ag_test=…</code> để không lẫn với khách thật), <b>gửi form</b> hoặc bấm nút gọi / Zalo. Hệ thống tự kiểm tra từng bước: ghi nhận lượt vào, nhận khách, báo Telegram, gửi chuyển đổi về Google Ads.
+        <div class="row" style="margin-top:8px"><button class="primary" id="testBtn">Bắt đầu chạy thử</button><a id="testLink" target="_blank" rel="noopener" hidden>Mở link thử ↗</a><span id="testState" class="small"></span></div>
+        <div id="golive" style="margin-top:8px"></div>
+        <div class="row" style="margin-top:6px"><button class="small" id="testClean" hidden>Dọn dữ liệu thử (khách thử → rác, không đẩy Google Ads)</button></div>
+      </div>
+    </div>
+    <div class="part">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kiểm tra kỹ thuật trên website & Google Ads <span id="trScore"></span></h2><button class="sm" id="trForce">↻ Quét lại website</button></div>
+      <p class="hint">Tự động gắn thẻ, chuyển đổi nâng cao cho khách tiềm năng, thẻ Google, Consent Mode v2, gửi lead đã lọc về Google Ads. Thông tin trong Google Ads lấy qua API hoặc Google Ads Script bản mới nhất.</p>
+      <div id="trBox"><p class="muted small">Đang tải…</p></div>
+    </div>
+  </section>
+
+  <section class="tab card" id="tab-doi-chieu" hidden>
+    <div class="part">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Số chuyển đổi ở từng nơi</h2><div id="range"></div></div>
+      <p class="hint">Google Ads · GA4 · website · khách thật nên gần bằng nhau. Lệch nhiều = đo trùng, đếm sai hoặc mất mã click.</p>
+      <div id="srcBox" class="src"></div>
+      <div id="msIssues" style="margin-top:10px"></div>
+    </div>
+    <div class="part">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Google có nhận đủ chuyển đổi Ads Guard gửi lên không?</h2><button class="sm" id="dgRefresh">🔄 Hỏi lại Google</button></div>
+      <div id="dgOut" style="margin-top:10px"><div class="empty">Đang tải…</div></div>
+    </div>
+    <div class="part">
+      <h2>Hành động chuyển đổi trong Google Ads</h2>
+      <p class="hint">Chỉ nên để <b>khách liên hệ thật</b> làm chuyển đổi "Chính" — Google dùng nó để tối ưu giá thầu.</p>
+      <div id="convBox"><p class="muted small">Đang tải…</p></div>
+    </div>
+    <div class="part">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">🔑 Biết khách đến từ từ khóa nào</h2><span id="kwBadge"></span></div>
+      <div class="small">Hệ thống ghép mã click Google (gclid) của từng khách với từ khóa đã khớp; khách gửi form vài ngày sau khi bấm quảng cáo cũng được tra lại (tối đa 90 ngày). Gắn thêm từ khóa vào đuôi link quảng cáo để vẫn biết từ khóa khi mã click bị mất (form chuyển trang, trình duyệt chặn cookie…).</div>
+      <div id="kwOut" class="small" style="margin-top:6px"><span class="muted">Đang tải…</span></div>
+      <div class="row" style="margin-top:6px"><button class="primary" id="kwOn">🔑 Gắn từ khóa vào link quảng cáo</button><button class="sm" id="kwOff" hidden>Gỡ</button></div>
+    </div>
+  </section>
+
+  <section class="tab card" id="tab-chat-luong" hidden>
+    <h2>Chất lượng dữ liệu đo lường <span class="small muted">30 ngày</span></h2>
+    <p class="hint">Mất mã click, gửi chuyển đổi lỗi, đồng bộ chậm, chuyển đổi trùng, chênh lệch Google Ads ↔ website ↔ GA4, sự kiện bị từ chối và vì sao.</p>
+    <div id="dq"><p class="muted small">Đang tải…</p></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="/range.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = new Intl.NumberFormat('vi-VN');
+const num = (v) => v == null ? '–' : nf.format(Math.round(v));
+const pct = (x, d = 0) => (x === null || x === undefined ? '–' : (x * 100).toLocaleString('vi-VN', { maximumFractionDigits: d }) + '%');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const B = () => window.BASE || '';
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login?next=' + B() + '/measure'; throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403 ? (j.error || 'Tài khoản của bạn không có quyền làm việc này') : (j.error || 'Lỗi ' + r.status));
+  return j;
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
+const ICON = { ok: '✅', warn: '⚠️', bad: '❌', todo: '⏳', wait: '⏳', manual: '📝', info: 'ℹ️' };
+const fixLink = (f) => !f ? '' : f === 'test' ? '<a href="#" data-go-test>Gửi thử ↓</a>' : f.startsWith('/') ? `<a href="${B()}${f}">Sửa ở đây →</a>` : `<span class="small muted">${esc(f)}</span>`;
+
+let RP;
+const q = () => RP.query();
+const loaded = {};
+const LOAD = { 'cai-dat': () => Promise.all([loadSetup(), loadTech()]), 'doi-chieu': () => Promise.all([loadMeasure(), loadDiag(false), loadKw()]), 'chat-luong': loadQuality };
+function showTab(t) {
+  if (!LOAD[t]) t = 'cai-dat';
+  document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+  if (!loaded[t]) { loaded[t] = true; LOAD[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+}
+$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
+
+// ---------- ① Cài đặt & chạy thử ----------
+async function loadSetup() { renderTracking(await api('/api/setup/tracking')); }
+function renderGolive(G) {
+  if (!G) { $('#golive').innerHTML = ''; $('#testClean').hidden = true; return; }
+  $('#golive').innerHTML = `${G.code ? `<div class="small muted">Mã thử: <b>${esc(G.code)}</b></div>` : ''}` + G.steps.map((s) => `<div class="chk"><div class="ic">${ICON[s.status] || '•'}</div><div><div class="t">${esc(s.label)}</div><div class="d">${esc(s.detail)}</div></div></div>`).join('')
+    + (G.passed ? `<div class="lvl ok" style="margin-top:6px">✅ Đạt — luồng đo lường & chăm sóc khách sẵn sàng${G.cleaned ? ' · đã dọn dữ liệu thử' : ''}</div>` : G.done ? '<div class="lvl bad" style="margin-top:6px">Chưa đạt — sửa các mục đỏ rồi chạy thử lại</div>' : '');
+  $('#testClean').hidden = !G.done || G.cleaned;
+}
+// Nút "sửa ngay" (bật giá trị chuyển đổi, ECL, đơn chốt, lọc liên hệ thật, đổi chuyển đổi chính) — POST /api/setup/enable
+const actBtns = (x) => (x.acts || []).map((a, i) => `<button class="small" data-act="${esc(x.key)}|${i}" style="margin:0 0 4px 6px">${esc(a.label)}</button>`).join('');
+let TRK = null;
+function renderTracking(T) {
+  TRK = T;
+  $('#trk').innerHTML = T.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || '•'}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div><div style="text-align:right">${actBtns(x)}${fixLink(x.fix)}</div></div>`).join('');
+  $('#s-cai-dat').textContent = T.bad ? `${T.bad} lỗi cần sửa` : T.warn ? `${T.warn} cảnh báo` : 'ổn';
+  const t = T.items.find((x) => x.key === 'test');
+  renderGolive(T.golive);
+  if (t) { $('#testState').textContent = (ICON[t.status] || '') + ' ' + t.detail; if (t.status === 'wait' || (T.golive && !T.golive.done)) setTimeout(() => api('/api/setup/tracking').then(renderTracking).catch(() => {}), 8000); }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b || !TRK) return;
+  const [key, i] = b.dataset.act.split('|'), a = TRK.items.find((x) => x.key === key)?.acts?.[+i]; if (!a) return;
+  busy(b, async () => { renderTracking(await api('/api/setup/enable', { what: a.what, id: a.id, kind: a.kind })); toast('Đã bật / sửa: ' + a.label); });
+});
+$('#testClean').onclick = (e) => busy(e.target, async () => { const r = await api('/api/setup/test/clean', {}); toast(`Đã dọn: ${r.leads} khách thử, ${r.conversions} chuyển đổi thử`); await loadSetup(); });
+$('#testBtn').onclick = (e) => busy(e.target, async () => { const r = await api('/api/setup/test', {}); if (r.url) { $('#testLink').href = r.url; $('#testLink').hidden = false; } await loadSetup(); });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-go-test]')) { e.preventDefault(); $('#testBtn').scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
+
+const TST = { ok: ['ok', '✓'], warn: ['warn', '!'], bad: ['bad', '✗'], unknown: ['info', '?'] };
+async function loadTech(force) {
+  const d = await api('/api/growth/tracking?' + q() + (force ? '&force=1' : ''));
+  $('#trScore').innerHTML = `<span class="badge ${d.score >= 80 ? 'b-green' : d.score >= 50 ? 'b-amber' : 'b-red'}">${d.score}/100</span>`;
+  $('#trBox').innerHTML = d.items.map((it) => `<div class="lvl ${TST[it.status][0]}"><b>${TST[it.status][1]} ${esc(it.label)}</b> — ${esc(it.detail)}${it.fix?.length ? `<ol class="fix">${it.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}</div>`).join('')
+    + `<div class="small muted">${d.scannedAt ? 'Quét website lúc ' + new Date(d.scannedAt).toLocaleString('vi-VN') : ''}${d.adsAt ? ' · Cài đặt Google Ads cập nhật ' + new Date(d.adsAt).toLocaleString('vi-VN') : ''}</div>`;
+}
+$('#trForce').onclick = (e) => busy(e.target, () => loadTech(true));
+
+// ---------- ② Số có khớp không ----------
+function sources(s) {
+  const miss = [];
+  if (!s.ga4) miss.push('<b>Google Analytics 4</b>');
+  if (!s.ads) miss.push('<b>Google Ads</b> (API hoặc Google Ads Script)');
+  $('#srcNote').innerHTML = miss.length ? `<div class="note">Chưa kết nối: ${miss.join(', ')}. Vào <a href="/connect">Kết nối</a> để so sánh đủ các nguồn — các phần còn lại vẫn chạy bằng dữ liệu website.</div>` : '';
+}
+async function loadMeasure() {
+  const d = await api('/api/growth/measure?' + q());
+  sources(d.connected);
+  $('#srcBox').innerHTML = d.sources.map((s) => `<div class="kpi"><div class="l">${esc(s.label)}</div><div class="v">${s.value == null ? '–' : num(s.value)}</div><div class="small muted">${esc(s.note)}</div></div>`).join('')
+    + `<div class="kpi"><div class="l">Đã gửi về Google Ads</div><div class="v">${num(d.uploaded)}</div><div class="small muted">${d.uploadErrors ? `<span class="down">${d.uploadErrors} lỗi</span>` : 'Không lỗi'}</div></div>`;
+  $('#msIssues').innerHTML = d.issues.length ? d.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${i.fix ? `<div class="small">👉 ${esc(i.fix)}</div>` : ''}</div>`).join('') : '<div class="lvl ok">Số liệu các nguồn khớp nhau.</div>';
+  const c = d.conv;
+  $('#convBox').innerHTML = !c.ready ? `<div class="note">${c.can ? 'Đang chờ lần đồng bộ tiếp theo để lấy danh sách hành động chuyển đổi.' : 'Cần kết nối Google Ads API ở <a href="/connect">Kết nối</a>, <b>hoặc dán lại Google Ads Script bản mới nhất</b> (Cài đặt → Google Ads Script) để hệ thống đọc cài đặt chuyển đổi.'}</div>`
+    : c.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${(i.fix || []).length ? `<ol class="fix">${i.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}</div>`).join('')
+      + `<div class="tbl" style="margin-top:10px"><table><tr><th>Hành động chuyển đổi</th><th>Loại</th><th>Mục tiêu</th><th>Đếm</th><th class="num">Thời gian tính</th><th class="num">Chuyển đổi 30 ngày</th><th>Trạng thái</th></tr>
+      ${c.actions.map((a) => `<tr><td class="wrap"><b>${esc(a.name)}</b><div class="small muted">${esc(a.type)}</div></td><td>${esc(a.category)}</td><td>${a.primary ? '<span class="badge b-blue">Chính</span>' : '<span class="badge b-muted">Phụ</span>'}</td><td>${esc(a.counting)}</td><td class="num">${a.lookback ? a.lookback + ' ngày' : '–'}</td><td class="num">${num(a.allConv)}</td><td>${a.status === 'ENABLED' ? 'Đang bật' : esc(a.status)}</td></tr>`).join('')}</table></div>`;
+}
+
+async function loadDiag(refresh) {
+  const R = await api('/api/adsplus/diagnostics' + (refresh ? '?refresh=1' : ''));
+  const lv = { red: 'bad', amber: 'warn' };
+  const FIXL = { secondary: 'Đổi thành Hành động phụ', once: 'Đổi sang đếm Một lần' };
+  const fixes = R.issues.filter((i) => i.fixId);
+  const issues = R.issues.length ? (fixes.length > 1 ? `<div class="row" style="margin-bottom:8px"><button class="primary" id="fixAll">🛠 Sửa tất cả ${fixes.length} mục bằng 1 nút</button><span class="small muted">Google Ads sẽ học lại 1–2 tuần sau khi đổi.</span></div>` : '')
+    + R.issues.map((i) => `<div class="lvl ${lv[i.level] || 'info'}"><b>${esc(i.text)}</b><div>👉 ${esc(i.fix)}</div>${i.fixId ? `<div style="margin-top:6px"><button class="sm primary" data-fix="${esc(i.fixId)}" data-kind="${i.fixKind}" data-name="${esc(i.action || '')}">🛠 ${FIXL[i.fixKind]}</button></div>` : ''}</div>`).join('') : '<div class="lvl ok">✅ Chưa thấy vấn đề đo lường nào.</div>';
+  const g = R.google;
+  const st = { EXCELLENT: ['b-green', 'Rất tốt'], GOOD: ['b-green', 'Tốt'], NEEDS_ATTENTION: ['b-amber', 'Cần xem'], NO_RECENT_UPLOAD: ['b-muted', 'Chưa gửi gần đây'] };
+  const gHtml = R.googleError ? `<div class="lvl warn">Không hỏi được Google: ${esc(R.googleError)}</div>` : !g ? '<div class="muted small">Cần Google Ads API để xem phía Google.</div>'
+    : !g.actions.length && !g.clients.length ? '<div class="empty">Google chưa ghi nhận lần gửi chuyển đổi offline nào trong 90 ngày.</div>'
+    : `<div class="tbl"><table><tr><th>Hành động chuyển đổi</th><th>Tình trạng</th><th class="num">Đã gửi</th><th class="num">Google nhận</th><th>Lỗi Google báo</th></tr>${g.actions.map((a) => `<tr><td>${esc(a.name)}</td><td>${st[a.status] ? `<span class="badge ${st[a.status][0]}">${st[a.status][1]}</span>` : esc(a.status)}</td>
+      <td class="num">${num(a.total)}</td><td class="num">${num(a.ok)}${a.total ? ` <span class="muted small">(${Math.round(a.ok / a.total * 100)}%)</span>` : ''}</td><td class="small">${a.alerts.map((x) => `${esc(x.error)} (${Math.round(x.pct * 100)}%)`).join('<br>') || '–'}</td></tr>`).join('')}</table></div>`;
+  const u = R.upload;
+  $('#dgOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Chuyển đổi Google Ads báo (${R.days} ngày)</div><div class="v">${num(R.ads.conv)}</div></div>
+    <div class="kpi"><div class="l">Khách thật về website</div><div class="v">${num(R.leads.n)}</div></div><div class="kpi"><div class="l">Tỷ lệ Ads / thật</div><div class="v ${R.ratio > 2 ? 'down' : ''}">${R.ratio == null ? '–' : R.ratio + '×'}</div></div>
+    <div class="kpi"><div class="l">Lead có gclid</div><div class="v">${num(R.leads.gclid)}/${num(R.leads.n)}</div></div></div>
+    <h3>Cần sửa</h3>${issues}
+    <h3>Ads Guard đã gửi lên Google (${R.days} ngày)</h3>
+    <div class="kpis"><div class="kpi"><div class="l">Gửi thành công</div><div class="v up">${num(u.sent)}</div></div><div class="kpi"><div class="l">Lỗi</div><div class="v ${u.failed ? 'down' : ''}">${num(u.failed)}</div></div>
+      <div class="kpi"><div class="l">Bỏ qua (rác / không đủ dữ liệu)</div><div class="v">${num(u.skipped)}</div></div><div class="kpi"><div class="l">Đang chờ</div><div class="v">${num(u.waiting)}</div></div></div>
+    ${u.errors.length || u.wonErrors.length ? `<div class="small"><b>Lỗi hay gặp:</b><ul class="items">${[...u.errors, ...u.wonErrors].map((e) => `<li>${esc(e.e)} — ${num(e.n)} lần</li>`).join('')}</ul></div>` : ''}
+    <h3>Google nhận thế nào</h3>${gHtml}`;
+}
+$('#dgRefresh').addEventListener('click', (e) => busy(e.target, () => loadDiag(true)));
+const fixConv = (id, kind) => api('/api/adsplus/conv-fix', { id, kind });
+document.addEventListener('click', (e) => {
+  const one = e.target.closest('[data-fix]'), all = e.target.closest('#fixAll');
+  if (one) {
+    if (!confirm(`${one.textContent.replace('🛠', '').trim()}: "${one.dataset.name}"?\n\nThay đổi thực hiện ngay trên Google Ads. Google sẽ học lại 1–2 tuần.`)) return;
+    busy(one, async () => { const r = await fixConv(one.dataset.fix, one.dataset.kind); toast(r.message); await Promise.all([loadDiag(true), loadMeasure()]); });
+  } else if (all) {
+    const list = [...document.querySelectorAll('[data-fix]')];
+    if (!confirm(`Sửa ${list.length} hành động chuyển đổi trên Google Ads?\n\n${list.map((b) => '• ' + b.dataset.name + ' → ' + b.textContent.replace('🛠', '').trim()).join('\n')}\n\nGoogle sẽ học lại 1–2 tuần.`)) return;
+    busy(all, async () => { const out = []; for (const b of list) { try { out.push((await fixConv(b.dataset.fix, b.dataset.kind)).message); } catch (er) { out.push('⚠ ' + er.message); } } toast(out.join(' · ')); await Promise.all([loadDiag(true), loadMeasure()]); });
+  }
+});
+
+function renderKw(K) {
+  const b = K.backfill || {};
+  $('#kwBadge').innerHTML = K.on ? '<span class="badge b-green">Đã gắn</span>' : K.count ? `<span class="badge b-amber">${K.count}/${K.campaigns.length} chiến dịch</span>` : '<span class="badge b-muted">Chưa gắn</span>';
+  $('#kwOn').hidden = K.on; $('#kwOff').hidden = !K.count && !K.customerOn;
+  $('#kwOut').innerHTML = `90 ngày: <b>${num(b.leads)}</b> khách · <b>${num(b.withGclid)}</b> có mã click Google · <b>${num(b.mapped)}</b> đã biết từ khóa qua mã click · <b>${num(b.fromLink)}</b> biết từ khóa qua link.`
+    + (b.pendingDays ? ` Còn ${num(b.pendingDays)} ngày đang chờ tra lại (mỗi giờ 10 ngày).` : '')
+    + `<div class="muted">Đuôi link thêm: <code>${esc(K.params)}</code> — ${K.scoped ? 'chỉ các chiến dịch của dự án này' : 'cấp tài khoản (mọi chiến dịch)'}. Không đổi trang đích, không làm quảng cáo bị xét duyệt lại.</div>`;
+}
+async function loadKw() { try { renderKw(await api('/api/adsplus/kw-tracking')); } catch (e) { $('#kwOut').innerHTML = `<span class="muted">${esc(e.message)}</span>`; } }
+$('#kwOn').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Thêm ag_kw={keyword}&ag_mt={matchtype} vào đuôi link quảng cáo trên Google Ads?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: true }); renderKw(r); toast(r.message); }));
+$('#kwOff').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Gỡ tham số từ khóa khỏi link quảng cáo?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: false }); renderKw(r); toast(r.message); }));
+
+// ---------- ③ Chất lượng dữ liệu ----------
+const DQ_FMT = { gclid_land: (v) => pct(v, 0), upload: (v) => pct(v, 0), gap: (v) => (Math.round(v * 100) / 100) + '×', schema: (v) => pct(v, 0), sync: (v) => Math.round(v * 10) / 10 + ' giờ' };
+async function loadQuality() {
+  const Q = await api('/api/setup/quality');
+  const val = (x) => x.value == null ? '' : `<b>${esc(DQ_FMT[x.key] ? DQ_FMT[x.key](x.value) : String(x.value))}</b>`;
+  $('#dq').innerHTML = Q.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || (x.status === 'off' ? '⚪' : '•')}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div><div style="text-align:right">${val(x)}</div></div>`).join('')
+    + (Q.flagged.length ? `<p class="small muted" style="margin-top:8px">Ghi chú khi nhận chuyển đổi: ${Q.flagged.map((r) => `${esc(r.label)}: ${r.n}`).join(' · ')}</p>` : '');
+}
+
+RP = AGRange.mount($('#range'), { onChange: () => { if (loaded['doi-chieu']) loadMeasure().catch((e) => toast(e.message)); } });
+showTab(location.hash.slice(1));
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+</script>
+</body>
+</html>
