@@ -129,7 +129,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     }
     if ('fraudThreshold' in body) {
       const t = Number(body.fraudThreshold);
-      if (!(t >= 30 && t <= 100)) throw new Error('Ngưỡng phải từ 30 đến 100');
+      if (!(t >= 20 && t <= 100)) throw new Error('Ngưỡng phải từ 20 đến 100');
       v.fraudThreshold = String(Math.round(t));
     }
     if ('whitelistIps' in body) {
@@ -140,8 +140,8 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     }
     if ('autoApprove' in body) {
       const a = Number(body.autoApprove);
-      if (!(a === 0 || (a >= 70 && a <= 100))) throw new Error('Mức tự chặn phải là Tắt hoặc từ 70 đến 100');
-      if (a && a < config.fraudThreshold) throw new Error('Mức tự chặn phải cao hơn ngưỡng nghi ngờ');
+      if (!(a === 0 || (a >= 50 && a <= 100))) throw new Error('Mức tự chặn phải là Tắt hoặc từ 50 đến 100');
+      if (a && a < Number(v.fraudThreshold || config.fraudThreshold)) throw new Error('Mức tự chặn phải cao hơn hoặc bằng ngưỡng nghi ngờ');
       v.autoApproveScore = String(a);
     }
     if ('blockRanges' in body) v.blockRanges = body.blockRanges ? '1' : '0';

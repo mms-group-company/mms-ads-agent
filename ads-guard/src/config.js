@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import path from 'node:path';
+import { parseFraudRules } from './fraudrules.js';
 
 try { process.loadEnvFile(process.env.ENV_FILE || '.env'); } catch { /* không có .env thì dùng biến môi trường */ }
 
@@ -107,6 +108,8 @@ const SETTERS = {
   'fraudThreshold': (c, v) => { c.fraudThreshold = Number(v) || 60; },
   'autoApproveScore': (c, v) => { c.autoApproveScore = Number(v) || 0; },
   'blockRanges': (c, v) => { c.blockRanges = v !== '0' && v !== 'false'; },
+  'rangeMin': (c, v) => { const n = Number(v); c.rangeMin = Number.isInteger(n) && n >= 2 && n <= 20 ? n : 3; },
+  'fraudRules': (c, v) => { c.fraudRules = parseFraudRules(v); },
   'telegram.botToken': (c, v) => { c.telegram.botToken = v; },
   'ai.apiKey': (c, v) => { c.ai.apiKey = v; },
   'telegram.chatId': (c, v) => { c.telegram.chatId = String(v); },
@@ -132,7 +135,7 @@ const ENV_DEFAULTS = {
   'ads.campaigns': '', 'ads.ipScope': 'own', 'ads.mode': '', 'ads.ecl': '0',
   'ga4PropertyId': env.GA4_PROPERTY_ID || '', 'ga4PropertyName': '', 'gscSiteUrl': env.GSC_SITE_URL || '',
   'allowedOrigins': env.ALLOWED_ORIGINS || '', 'fraudThreshold': env.FRAUD_THRESHOLD || '60',
-  'autoApproveScore': env.AUTO_APPROVE_SCORE || '0', 'blockRanges': '1',
+  'autoApproveScore': env.AUTO_APPROVE_SCORE || '0', 'blockRanges': '1', 'rangeMin': '3', 'fraudRules': '',
   'telegram.botToken': env.TELEGRAM_BOT_TOKEN || '', 'ai.apiKey': env.ANTHROPIC_API_KEY || '', 'telegram.chatId': env.TELEGRAM_CHAT_ID || '', 'telegram.dailyHour': '8',
   'offlineConvName': 'Ads Guard - Chuyển đổi website', 'wonConvName': 'Ads Guard - Chốt đơn',
   'leadAlerts': 'good', 'monitorOn': '1', 'monitorUrls': env.MONITOR_URLS || '',

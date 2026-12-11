@@ -269,9 +269,9 @@
   <!-- 6. FRAUD -->
   <section class="card" id="sec-fraud">
     <h2><span class="num">6</span> Chống click ảo</h2>
-    <p class="desc">IP có điểm từ ngưỡng trở lên sẽ vào danh sách <b>Chờ duyệt</b> trên dashboard. Sếp bấm duyệt thì IP mới bị chặn trên Google Ads.</p>
+    <p class="desc">IP có điểm từ ngưỡng trở lên sẽ vào danh sách <b>Chờ duyệt</b> trên dashboard. Sếp bấm duyệt thì IP mới bị chặn trên Google Ads. Chỉnh <b>chi tiết từng loại điểm</b> và xem trước số IP bị chặn ở trang <a href="/protect#sScore">Chống click ảo</a>.</p>
     <label>Ngưỡng nghi ngờ: <b id="thrVal"></b> điểm <span class="muted">(thấp = bắt nhiều hơn nhưng dễ nhầm; khuyến nghị 60)</span></label>
-    <input type="range" id="thr" min="40" max="90" step="5">
+    <input type="range" id="thr" min="20" max="100" step="1">
     <label>Tự động chặn khi điểm từ <span class="muted">(không cần Sếp duyệt — chỉ dành cho ca chắc chắn)</span></label>
     <select id="autoApprove">
       <option value="0">Tắt — luôn chờ Sếp duyệt</option>
@@ -531,7 +531,10 @@ function render() {
   $('#thr').value = S.fraud.threshold; $('#thrVal').textContent = S.fraud.threshold;
   if (document.activeElement !== $('#whitelist')) $('#whitelist').value = S.fraud.whitelist;
   $('#tz').value = S.fraud.timezones;
-  $('#autoApprove').value = String(S.fraud.autoApprove || 0);
+  // Mức tự chặn chỉnh ở trang Chống click ảo có thể là số bất kỳ → thêm vào danh sách để Lưu ở đây không làm mất
+  const av = String(S.fraud.autoApprove || 0);
+  if (![...$('#autoApprove').options].some((o) => o.value === av)) $('#autoApprove').insertAdjacentHTML('beforeend', `<option value="${av}">${av} điểm</option>`);
+  $('#autoApprove').value = av;
   $('#blockRanges').checked = S.fraud.blockRanges;
   $('#addMyIp').textContent = `+ Thêm IP hiện tại của tôi (${S.myIp})`;
   $('#accUser').value = S.account.user;
