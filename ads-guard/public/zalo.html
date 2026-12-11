@@ -184,7 +184,7 @@ function settingsHtml() {
   return `<label class="row" style="font-weight:600"><input type="checkbox" id="zOn"${c.on ? ' checked' : ''}> Bật chia khách Zalo cho nhiều sale</label>
     <p class="hint">Mỗi lượt khách bấm nút Zalo được chuyển tới số Zalo của 1 sale theo cách chia bên dưới, và ghi lại giờ bấm, chiến dịch, từ khóa để báo cáo.</p>
     <h3>Số Zalo của sale</h3><div id="lines">${c.lines.map(lineHtml).join('') || '<div class="empty">Chưa có số nào.</div>'}</div>
-    <div class="row"><button id="addLine">＋ Thêm số Zalo</button>${D.cfg.fromSales.length ? `<button id="fromSales" title="Lấy tên + số Zalo đã nhập ở Chuyển đổi website → Đội sale">Lấy từ danh sách sale (${D.cfg.fromSales.length})</button>` : ''}</div>
+    <div class="row"><button id="addLine">＋ Thêm số Zalo</button>${D.cfg.fromSales.length ? `<button id="fromSales" title="Lấy tên + số Zalo đã nhập ở Khách liên hệ → Gọi khách → Cài đặt đội sale">Lấy từ danh sách sale (${D.cfg.fromSales.length})</button>` : ''}</div>
     <h3>Cách chia</h3><div class="modes">${Object.entries(D.cfg.modes).map(([k, t]) => `<label><input type="radio" name="mode" value="${k}"${c.mode === k ? ' checked' : ''}><span>${esc(t)}<small>${MODE_HELP[k]}</small></span></label>`).join('')}</div>
     <h3>Ưu tiên trước khi chia</h3>
     <label class="row"><input type="checkbox" id="zSticky"${c.sticky ? ' checked' : ''}> Khách cũ quay lại → gặp lại sale cũ trong <input type="number" id="zStickyDays" min="1" max="365" value="${c.stickyDays}" style="width:70px"> ngày</label>

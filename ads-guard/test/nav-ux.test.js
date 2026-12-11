@@ -292,3 +292,52 @@ test('[UI] Tổng quan ≤ 6 khối; liên kết tới IP chờ duyệt / sức 
     assert.deepEqual(errs, []);
   });
 });
+
+test('[UI] Giai đoạn 4: mỗi chủ đề một chỗ — Cơ hội tăng trưởng chia về đúng trang, Gọi khách & Chất lượng ở Khách liên hệ, ngân sách một chỗ', async (t) => {
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 860 } });
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    // Khách liên hệ: 3 tab, Gọi khách (từ Chuyển đổi website) và Chất lượng (từ Cơ hội tăng trưởng)
+    await page.goto(base + pre + '/leads#goi-khach');
+    await page.waitForSelector('#salesPart h2');
+    assert.deepEqual((await page.locator('#pageTabs button:visible').allInnerTexts()).map((s) => s.trim()), ['Danh sách', 'Gọi khách', 'Chất lượng']);
+    assert.equal(await page.locator('#pg-ds').isVisible(), false, 'chỉ hiện tab đang chọn');
+    assert.match(await page.locator('#salesPart').innerText(), /Lead đang chờ gọi/);
+    await page.click('#pageTabs [data-p="chat-luong"]');
+    await page.waitForSelector('#qualityPart [data-r=kpi] .p-kpi');
+    assert.match(await page.locator('#qualityPart h2').innerText(), /Từ khóa nào ra khách thật/);
+    await page.click('#pageTabs [data-p="ds"]');
+    assert.equal(await page.locator('#pg-ds').isVisible(), true);
+    // Đường dẫn cũ tự chuyển tới chỗ mới
+    for (const [old, now, sel] of [['/convert#sale', /\/leads#goi-khach$/, '#salesPart h2'], ['/growth#chat-luong', /\/leads#chat-luong$/, '#qualityPart h2'],
+      ['/growth#seo', /\/analytics#seo$/, '#partSeo h2'], ['/growth#da-kenh', /\/analytics#da-kenh$/, '#partCh h2'], ['/growth#pheu', /\/kpi#pheu$/, '#funPart h2'],
+      ['/growth#trang-dich', /\/convert#trang-dich$/, '#lpPart h2'], ['/growth', /\/coach$/, '#list'], ['/business#ngan-sach', /\/optimize#ngan-sach$/, '#allocPart h2'], ['/kpi#cro', /\/convert#phan-tich$/, '#croFunnel']]) {
+      await page.goto(base + pre + old);
+      await page.waitForURL(now);
+      await page.waitForSelector(sel, { state: 'visible' });
+    }
+    // Website: tab đầu là Trang đích (số liệu đọc trang + hành trình + AI chấm điểm), không còn tab Sale
+    await page.goto(base + pre + '/convert');
+    await page.waitForSelector('#jPart h2');
+    assert.equal(await page.locator('#tabs [data-t="sale"]').count(), 0);
+    assert.equal((await page.locator('#tabs button.active').innerText()).trim(), 'Trang đích');
+    assert.equal((await page.locator('h1').first().innerText()).trim(), 'Website');
+    // Chỉ số chính: không còn phần tối ưu website
+    await page.goto(base + pre + '/kpi');
+    await page.waitForSelector('#tabs button');
+    assert.equal(await page.locator('#tabs [data-t="cro"]').count(), 0);
+    // Ngân sách: Dựng chiến dịch → điền sẵn ngân sách tháng ở Tối ưu → Ngân sách
+    await page.goto(base + pre + '/optimize?monthly=12000000#ngan-sach');
+    await page.waitForSelector('#allocPart h2');
+    await page.waitForFunction(() => document.querySelector('#pMonthly').value.replace(/\D/g, '') === '12000000');
+    assert.equal(await page.locator('#tabs [data-t="ngan-sach"]').innerText().then((s) => s.trim().startsWith('Ngân sách')), true);
+    // Tìm nhanh bằng tên cũ vẫn ra chỗ mới
+    await page.keyboard.press('Control+k');
+    await page.fill('.ag-pal input', 'gọi khách đúng hạn');
+    await page.waitForSelector('.ag-pal li');
+    assert.match(await page.locator('.ag-pal li').first().innerText(), /Gọi khách đúng hạn/);
+    assert.deepEqual(errs, []);
+  });
+});
