@@ -113,6 +113,16 @@ export function makeCheckup({ rootDb, rootSettings, clients, auth, backup, billi
         tasks.saveConfig({ assign });
         return json(res, 200, { ok: true }), true;
       }
+      // Nhóm Telegram theo dự án: xem dự án nào đang gửi chung, chuyển sang nhóm riêng bằng 1 lần chọn
+      if (p === '/api/status/tg' && req.method === 'GET') return json(res, 200, tgMap(list)), true;
+      const mc = /^\/api\/status\/(\d+)\/tg-chat$/.exec(p);
+      if (mc && req.method === 'POST') {
+        const e = list.find((x) => x.row.id === Number(mc[1]));
+        if (!e) throw new Error('Không tìm thấy khách hàng');
+        const b = await readBody(req);
+        const r = await assignChat(e, String(b.chatId || ''), list);
+        return json(res, 200, { ok: true, message: r, ...tgMap(list) }), true;
+      }
       const m = /^\/api\/status\/(\d+)\/tg-test$/.exec(p);
       if (m && req.method === 'POST') {
         const e = list.find((x) => x.row.id === Number(m[1]));
@@ -123,6 +133,43 @@ export function makeCheckup({ rootDb, rootSettings, clients, auth, backup, billi
       }
     } catch (e) { return json(res, 400, { error: e.message }), true; }
     return json(res, 404, { error: 'not found' }), true;
+  }
+
+  function tgStatus(e) { return e.ws.run(() => e.ws.telegram.status()); }
+  function tgMap(list) {
+    const root = list.find((e) => !e.row.slug);
+    const chats = new Map();
+    const add = (id, title) => { if (id && !chats.has(String(id))) chats.set(String(id), { id: String(id), title: title || String(id) }); };
+    const projects = list.map((e) => {
+      const s = tgStatus(e);
+      if (!s.chatInherited) add(s.chatId, s.chatTitle);
+      for (const g of s.routes || []) add(g.id, g.title);
+      return { id: e.row.id, name: e.row.name, root: !e.row.slug, chatId: s.chatInherited ? '' : String(s.chatId || ''), title: s.chatTitle || '', inherited: !!s.chatInherited, extra: (s.routes || []).length, settings: `${e.ws.prefix}/settings#sec-telegram` };
+    });
+    for (const c of (root || list[0])?.ws.telegram.knownChats() || []) add(c.id, c.title);
+    const rs = root ? tgStatus(root) : null;
+    return { bot: rs?.botUsername || '', hasToken: !!rs?.hasToken, common: rs ? { id: String(rs.chatId || ''), title: rs.chatTitle || '' } : null, chats: [...chats.values()], projects };
+  }
+  async function assignChat(e, chatId, list) {
+    const ws = e.ws, s = tgStatus(e);
+    if (!s.hasToken) throw new Error('Chưa kết nối bot Telegram — vào Cài đặt → Telegram của website chính');
+    if (!chatId) {
+      if (!e.row.slug) throw new Error('Website chính chính là nhóm chung — chọn 1 nhóm cụ thể');
+      ws.settings.set({ 'telegram.chatId': null, _tgChatTitle: null });
+      return `${e.row.name}: dùng lại nhóm chung`;
+    }
+    const chat = tgMap(list).chats.find((c) => c.id === chatId);
+    if (!chat) throw new Error('Không thấy nhóm này — thêm bot vào nhóm và gõ /start@tên_bot trong nhóm trước');
+    const prev = s.chatInherited ? null : { id: String(s.chatId || ''), title: s.chatTitle || '' };
+    ws.settings.set({ 'telegram.chatId': chat.id, _tgChatTitle: chat.title });
+    try {
+      await ws.run(() => ws.telegram.send(`✅ Nhóm này sẽ nhận thông báo của <b>${String(e.row.name).replace(/[<>&]/g, '')}</b>.`));
+    } catch (err) {
+      ws.settings.set(prev ? { 'telegram.chatId': prev.id, _tgChatTitle: prev.title } : { 'telegram.chatId': null, _tgChatTitle: null });
+      throw new Error(`Không gửi được vào "${chat.title}": ${err.message}`);
+    }
+    ws.telegram.removeRoute(chat.id);
+    return `${e.row.name} → "${chat.title}" (đã gửi tin xác nhận vào nhóm)`;
   }
 
   return { handle, checkClient, agencyChecks };

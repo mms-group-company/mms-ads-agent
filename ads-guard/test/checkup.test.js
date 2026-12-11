@@ -84,3 +84,44 @@ test('thêm khách → sang các bước nhận khách, kiểm tra từng mục,
   assert.equal((await getJ(`/api/status?c=${e2.id}`, hung)).code, 404);
   assert.equal((await post(`/api/status/${c.id}/owner`, { user: '' }, hung)).code, 400);
 });
+
+test('📨 Nhóm Telegram theo dự án: thấy dự án gửi chung, chọn nhóm riêng (có tin xác nhận), gửi lỗi thì giữ nguyên, quay lại nhóm chung', async () => {
+  const owner = (await post('/api/auth/login', { user: 'admin', password: 'matkhau-test-1' })).cookie;
+  const c = await post('/api/clients', { name: 'Nha khoa Sao Mai' }, owner);
+  const all = server.clients.all(), root = all.find((x) => !x.row.slug), e = all.find((x) => x.row.id === c.id);
+  const real = globalThis.fetch, sent = [];
+  globalThis.fetch = async (url, o) => {
+    if (!String(url).includes('api.telegram.org')) return real(url, o);
+    const b = JSON.parse(o.body || '{}');
+    if (/sendMessage$/.test(url) && String(b.chat_id) === '-300') return new Response(JSON.stringify({ ok: false, description: 'Forbidden: bot was kicked from the group chat' }), { status: 403 });
+    if (/sendMessage$/.test(url)) sent.push(b);
+    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+  };
+  try {
+    root.ws.settings.set({ 'telegram.botToken': '1:AAA', 'telegram.chatId': '-100', _tgChatTitle: 'Nhóm Agency', _tgBotUsername: 'mms_bot' });
+    root.ws.telegram.rememberChats([{ id: -200, title: 'Nha khoa Sao Mai - Ads' }, { id: -300, title: 'Nhóm cũ' }]);
+    let t = await getJ('/api/status/tg', owner);
+    assert.equal(t.code, 200); assert.equal(t.bot, 'mms_bot');
+    let p = t.projects.find((x) => x.id === c.id);
+    assert.equal(p.inherited, true);
+    assert.deepEqual(t.chats.map((x) => x.id).sort(), ['-100', '-200', '-300']);
+
+    const r = await post(`/api/status/${c.id}/tg-chat`, { chatId: '-200' }, owner);
+    assert.equal(r.code, 200); assert.match(r.message, /Nha khoa Sao Mai → "Nha khoa Sao Mai - Ads"/);
+    assert.equal(String(sent.at(-1).chat_id), '-200'); assert.match(sent.at(-1).text, /Nhóm này sẽ nhận thông báo của <b>Nha khoa Sao Mai<\/b>/);
+    p = r.projects.find((x) => x.id === c.id);
+    assert.equal(p.inherited, false); assert.equal(p.chatId, '-200');
+    assert.equal(e.ws.run(() => e.ws.telegram.status().chatId), '-200');
+
+    const bad = await post(`/api/status/${c.id}/tg-chat`, { chatId: '-300' }, owner);
+    assert.equal(bad.code, 400); assert.match(bad.error, /Không gửi được vào "Nhóm cũ"/);
+    assert.equal(e.ws.run(() => e.ws.telegram.status().chatId), '-200', 'gửi lỗi → giữ nhóm cũ');
+    assert.equal((await post(`/api/status/${c.id}/tg-chat`, { chatId: '-999' }, owner)).code, 400);
+    assert.match((await post(`/api/status/${root.row.id}/tg-chat`, { chatId: '' }, owner)).error, /Website chính/);
+
+    const back = await post(`/api/status/${c.id}/tg-chat`, { chatId: '' }, owner);
+    assert.equal(back.code, 200);
+    assert.equal(back.projects.find((x) => x.id === c.id).inherited, true);
+    assert.equal(e.ws.run(() => e.ws.telegram.status().chatId), '-100');
+  } finally { globalThis.fetch = real; }
+});
