@@ -74,7 +74,7 @@ export function makeCheckup({ rootDb, rootSettings, clients, auth, backup, billi
     if (backup) {
       const b = backup.status();
       out.push({ key: 'backup', label: 'Sao lưu Google Drive', status: !b.on ? 'todo' : b.lastOk === false ? 'bad' : b.lastAt && now - b.lastAt < 2 * DAY ? 'ok' : 'warn',
-        detail: !b.on ? 'Chưa bật' : b.lastOk === false ? `Lần gần nhất lỗi: ${b.lastError}` : `Lần gần nhất ${ago(b.lastAt, now)}`, fix: { text: 'Cài sao lưu', href: '/settings#sec-backup' } });
+        detail: !b.on ? 'Chưa bật' : b.lastOk === false ? `Lần gần nhất lỗi: ${b.lastError}` : `Lần gần nhất ${ago(b.lastAt, now)}`, fix: { text: 'Cài sao lưu', href: '/settings?agency=1#sec-backup' } });
     }
     const tgg = rootSettings.get('_tgAgencyChat'), tgd = rootSettings.get('_tgDmId'), tgt = rootSettings.get('telegram.botToken');
     out.push({ key: 'tg', label: 'Telegram Agency', status: tgt && (tgg || tgd) ? 'ok' : 'todo',

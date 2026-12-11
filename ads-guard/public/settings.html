@@ -70,7 +70,7 @@
 <body>
 <header>
   <h1>⚙️ Cài đặt</h1>
-  <nav><a class="btn sm" href="/">← Dashboard</a><button class="btn sm" id="logout">Đăng xuất</button></nav>
+  <nav><a class="btn sm" href="/" id="navBack">← Dashboard</a><button class="btn sm" id="logout">Đăng xuất</button></nav>
 </header>
 <main>
   <section class="card">
@@ -83,7 +83,7 @@
   <!-- 1. GOOGLE -->
   <section class="card" id="sec-google">
     <h2><span class="num" data-step="google">1</span> Đăng nhập Google</h2>
-    <p class="desc">Một lần đăng nhập dùng chung cho Google Ads, Analytics và Search Console.</p>
+    <p class="desc">Một lần đăng nhập dùng chung cho Google Ads, Analytics, Search Console và sao lưu Drive của <b>mọi dự án</b>.</p>
 
     <div id="gConnected" hidden>
       <div class="ok">✓ Đã kết nối bằng <b id="gEmail"></b></div>
@@ -134,6 +134,17 @@
       <input name="clientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off">
       <div class="row"><button class="btn primary" data-save-client>Lưu</button></div>
     </template>
+    <div id="devBox" class="needs-google" style="margin-top:14px">
+        <label>Developer token Google Ads (dùng chung mọi dự án) <span id="devTokenState" class="muted"></span></label>
+        <div class="row" style="margin-top:0"><input id="devToken" type="password" placeholder="Dán developer token" autocomplete="off"><button class="btn primary" id="saveDevToken">Lưu</button></div>
+        <details><summary>Lấy Developer token ở đâu?</summary>
+          <ol class="steps" style="margin-top:8px">
+            <li>Chưa có tài khoản MCC? Tạo miễn phí tại <a href="https://ads.google.com/home/tools/manager-accounts/" target="_blank" rel="noopener">đây</a> rồi liên kết tài khoản quảng cáo vào.</li>
+            <li>Trong MCC mở <a href="https://ads.google.com/aw/apicenter" target="_blank" rel="noopener">Trung tâm API</a>, điền form → nhận token.</li>
+            <li>Bấm <b>Apply for Basic Access</b> (mô tả: "Công cụ nội bộ theo dõi hiệu suất và loại trừ IP click ảo cho tài khoản công ty"). Google duyệt vài ngày; trong lúc chờ dùng Cách 1.</li>
+          </ol>
+        </details>
+    </div>
     <div class="msg" id="gMsg"></div>
   </section>
 
@@ -233,15 +244,7 @@
 
     <div id="adsApiPane" hidden>
       <div class="needs-google">
-        <label>Developer token <span id="devTokenState" class="muted"></span></label>
-        <div class="row" style="margin-top:0"><input id="devToken" type="password" placeholder="Dán developer token" autocomplete="off"><button class="btn primary" id="saveDevToken">Lưu</button></div>
-        <details><summary>Lấy Developer token ở đâu?</summary>
-          <ol class="steps" style="margin-top:8px">
-            <li>Chưa có tài khoản MCC? Tạo miễn phí tại <a href="https://ads.google.com/home/tools/manager-accounts/" target="_blank" rel="noopener">đây</a> rồi liên kết tài khoản quảng cáo vào.</li>
-            <li>Trong MCC mở <a href="https://ads.google.com/aw/apicenter" target="_blank" rel="noopener">Trung tâm API</a>, điền form → nhận token.</li>
-            <li>Bấm <b>Apply for Basic Access</b> (mô tả: "Công cụ nội bộ theo dõi hiệu suất và loại trừ IP click ảo cho tài khoản công ty"). Google duyệt vài ngày; trong lúc chờ dùng Cách 1.</li>
-          </ol>
-        </details>
+        <p class="muted" id="devTokenInfo" style="margin:0 0 6px"></p>
         <div id="adsAccountBox" hidden>
           <label>Tài khoản quảng cáo</label>
           <div class="row" style="margin-top:0"><select id="adsSelect"><option>Đang tải…</option></select><button class="btn primary" id="saveAds">Lưu</button><button class="btn sm" data-reload="ads">↻</button></div>
@@ -452,6 +455,10 @@ const $ = (s) => document.querySelector(s);
 const TG_KIND_LIST = [['fraud', '🚨 Click ảo'], ['leads', '🆕 Lead'], ['reports', '📊 Báo cáo'], ['optimize', '🎯 Tối ưu'], ['tracking', '🌐 Website & đo lường']];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let S = null, adsTab = null;
+// ?agency=1 (website gốc, chủ agency): trang "Kết nối chung của Agency" — đăng nhập Google, developer token, tài khoản quản trị, sao lưu.
+// Cài đặt của từng dự án (kể cả dự án gốc) không hiện các mục này.
+const AGENCY_SECS = ['sec-google', 'sec-account', 'sec-backup'];
+const AGENCY = new URLSearchParams(location.search).has('agency') && !window.BASE;
 function setAdsTab(t) {
   adsTab = t;
   document.querySelectorAll('[data-adstab]').forEach((b) => b.classList.toggle('active', b.dataset.adstab === t));
@@ -486,14 +493,19 @@ function render() {
     $('#sec-google').hidden = true; $('#sec-account').hidden = true; $('#sec-backup').hidden = true;
     document.querySelectorAll('.owner-only').forEach((el) => el.hidden = true);
   }
-  if (S.tenant) {
-    $('#sec-google').hidden = true; $('#sec-account').hidden = true; $('#sec-backup').hidden = true;
-    document.title = 'Cài đặt — ' + S.tenant.name;
-    $('header h1').textContent = '⚙️ Cài đặt — ' + S.tenant.name;
-    if (!S.google.connected) msg('#topMsg', 'warn', 'Chưa đăng nhập Google: vào Cài đặt của website chính để đăng nhập 1 lần, dùng chung cho mọi khách hàng.');
+  if (AGENCY && !S.tenant) {
+    document.querySelectorAll('main > section').forEach((s) => { if (!AGENCY_SECS.includes(s.id)) s.hidden = true; });
+    document.title = 'Kết nối chung của Agency';
+    $('header h1').textContent = '🔑 Kết nối chung của Agency';
+    $('#navBack').textContent = '← Điều hành'; $('#navBack').href = '/exec#ket-noi';
+  } else {
+    AGENCY_SECS.forEach((id) => { $('#' + id).hidden = true; });
+    if (S.tenant) { document.title = 'Cài đặt — ' + S.tenant.name; $('header h1').textContent = '⚙️ Cài đặt — ' + S.tenant.name; }
+    else if (S.project) { document.title = 'Cài đặt — ' + S.project; $('header h1').textContent = '⚙️ Cài đặt — ' + S.project; }
+    if (!S.google.connected) msg('#topMsg', 'warn', 'Chưa đăng nhập Google: chủ agency đăng nhập 1 lần ở 👔 Điều hành → 🔑 Kết nối chung, dùng chung cho mọi dự án.');
   }
   // tiến độ
-  $('#progress').innerHTML = S.checklist.map((c, i) => `<a class="pill ${c.done ? 'done' : ''}" href="#sec-${c.key}">${c.done ? '✓' : i + 1 + '.'} ${esc(c.label)}</a>`).join('');
+  $('#progress').innerHTML = S.checklist.map((c, i) => `<a class="pill ${c.done ? 'done' : ''}" href="${c.key === 'google' ? '/exec#ket-noi' : '#sec-' + c.key}">${c.done ? '✓' : i + 1 + '.'} ${esc(c.label)}</a>`).join('');
   S.checklist.forEach((c) => { const n = document.querySelector(`[data-step="${c.key}"]`); if (n) { n.classList.toggle('done', c.done); n.textContent = c.done ? '✓' : n.dataset.n || n.textContent; } });
 
   // google
@@ -517,6 +529,8 @@ function render() {
 
   // ads
   $('#devTokenState').textContent = S.ads.hasDevToken ? `(đã lưu ${S.ads.devTokenMasked})` : '';
+  $('#devTokenInfo').innerHTML = S.ads.hasDevToken ? `Developer token: đã lưu (${esc(S.ads.devTokenMasked)}) — dùng chung mọi dự án, đổi ở <a href="/exec#ket-noi">👔 Điều hành → 🔑 Kết nối chung</a>.`
+    : 'Chưa có developer token — chủ agency nhập 1 lần ở <a href="/exec#ket-noi">👔 Điều hành → 🔑 Kết nối chung</a>.';
   $('#adsAccountBox').hidden = !S.ads.hasDevToken;
   $('#convBox').hidden = !(S.ads.hasDevToken && S.ads.customerId);
 
@@ -673,8 +687,8 @@ $('#saveGsc').onclick = (e) => busy(e.target, async () => {
   msg('#gscMsg', 'ok', `✓ Đã lưu ${v}. Search Console có độ trễ 2–3 ngày.`);
 });
 $('#saveDevToken').onclick = (e) => busy(e.target, async () => {
-  const v = $('#devToken').value.trim(); if (!v) return msg('#adsMsg', 'warn', 'Hãy dán developer token');
-  S = await api('/api/settings', { developerToken: v }); $('#devToken').value = ''; render(); loaders.ads();
+  const v = $('#devToken').value.trim(); if (!v) return msg('#gMsg', 'warn', 'Hãy dán developer token');
+  S = await api('/api/settings', { developerToken: v }); $('#devToken').value = ''; render(); msg('#gMsg', 'ok', '✓ Đã lưu developer token — dùng chung cho mọi dự án.');
 });
 $('#saveAds').onclick = (e) => busy(e.target, async () => {
   const o = $('#adsSelect').selectedOptions[0]; if (!o?.value) return msg('#adsMsg', 'warn', 'Hãy chọn 1 tài khoản');
@@ -831,11 +845,11 @@ $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: '
   S = await api('/api/settings'); render();
   const q = new URLSearchParams(location.search);
   if (q.get('connected')) {
-    msg('#gMsg', 'ok', `✓ Đã kết nối Google (${S.google.email}). Giờ chọn GA4, Search Console và Google Ads ở các bước dưới.`);
-    if (q.get('missing')) msg('#topMsg', 'warn', 'Sếp chưa tick đủ quyền khi đăng nhập Google (' + q.get('missing') + '). Bấm "Đăng nhập lại" và tick tất cả các ô.');
+    msg('#gMsg', 'ok', `✓ Đã kết nối Google (${S.google.email}). Giờ chọn GA4, Search Console, Google Ads trong Cài đặt của từng dự án.`);
+    if (q.get('missing')) msg(AGENCY ? '#gMsg' : '#topMsg', 'warn', 'Sếp chưa tick đủ quyền khi đăng nhập Google (' + q.get('missing') + '). Bấm "Đăng nhập lại" và tick tất cả các ô.');
   }
   if (q.get('err')) { msg('#gMsg', 'bad', q.get('err')); $('#sec-google').scrollIntoView(); }
-  if (q.size) history.replaceState(null, '', (window.BASE || '') + '/settings');
+  if (q.size) history.replaceState(null, '', (window.BASE || '') + '/settings' + (AGENCY ? '?agency=1' : ''));
   loaders.ga4(); loaders.gsc(); loaders.ads(); loadBackup();
   if (S.tracking.sites.length) $('#checkTracking').click();
 })();

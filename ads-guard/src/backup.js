@@ -152,7 +152,7 @@ export function makeBackup({ rootDb, rootSettings, clients, auth = null, send = 
       const first = state().failDay !== day;
       save({ lastAt: t0, lastOk: false, lastError: e.message, lastTrigger: trigger, failDay: day });
       if (send && first && trigger === 'auto') {
-        await Promise.resolve(send(`💾 <b>Sao lưu dữ liệu lên Google Drive THẤT BẠI</b>\n${String(e.message).replace(/[<>&]/g, '')}\nVào Cài đặt → Sao lưu dữ liệu để xem và bấm "Sao lưu ngay".`)).catch(() => {});
+        await Promise.resolve(send(`💾 <b>Sao lưu dữ liệu lên Google Drive THẤT BẠI</b>\n${String(e.message).replace(/[<>&]/g, '')}\nVào 👔 Điều hành → 🔑 Kết nối chung → Sao lưu để xem và bấm "Sao lưu ngay".`)).catch(() => {});
       }
       throw e;
     }

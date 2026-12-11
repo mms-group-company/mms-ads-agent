@@ -169,8 +169,9 @@ Dành cho trường hợp MMS chạy quảng cáo cho nhiều khách. Mở **�
 - **Thêm khách hàng** (tên + website). Mỗi khách có **dashboard, mã theo dõi, Google Ads Script, cài đặt chống click ảo,
   lead, giám sát website và cơ sở dữ liệu riêng** (`data/clients/<mã-khách>.db`) — số liệu không lẫn giữa các khách.
   Đường dẫn của khách: `/c/<mã-khách>/` (dashboard), `/c/<mã-khách>/settings`, `/c/<mã-khách>/leads`.
-- **Dùng chung**: đăng nhập Google (OAuth), developer token, bot Telegram, tài khoản quản trị. Chỉ cần đăng nhập Google
-  1 lần ở website chính; tài khoản Google đó phải có quyền xem GA4 / Search Console / Google Ads của khách (khách thêm
+- **Dùng chung** — cài ở **👔 Điều hành → 🔑 Kết nối chung** (trang `/settings?agency=1`, chủ agency): đăng nhập Google (OAuth),
+  developer token, tài khoản quản trị, sao lưu Google Drive; bot Telegram ở **💬 Telegram Agency**. Cài đặt của từng dự án (kể cả
+  dự án gốc) không còn các mục này. Chỉ cần đăng nhập Google 1 lần; tài khoản Google đó phải có quyền xem GA4 / Search Console / Google Ads của khách (khách thêm
   email của MMS vào tài khoản của họ, hoặc liên kết tài khoản Ads vào MCC của MMS).
 - Trong **Cài đặt của từng khách**: gắn **mã theo dõi riêng** của khách lên website khách, chọn GA4 / Search Console /
   tài khoản Ads của khách, và dán **Google Ads Script riêng** vào tài khoản Google Ads của khách (mã script đã chứa đúng địa chỉ của khách).

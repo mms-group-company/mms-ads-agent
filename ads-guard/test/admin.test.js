@@ -95,7 +95,7 @@ test('đăng nhập Google: chuyển hướng, callback, lưu refresh token', as
   const bad = await req('/oauth/callback?code=c&state=wrong', { headers: { cookie: `${cookie}; ag_oauth=${state}` }, withCookie: false });
   assert.match(decodeURIComponent(bad.r.headers.get('location')), /hết hạn/);
   const cb = await req(`/oauth/callback?code=c&state=${state}`, { headers: { cookie: `${cookie}; ag_oauth=${state}` }, withCookie: false });
-  assert.equal(cb.r.headers.get('location'), '/settings?connected=1');
+  assert.equal(cb.r.headers.get('location'), '/settings?agency=1&connected=1'); // về trang Kết nối chung của Agency
   const { j } = await req('/api/settings');
   assert.equal(j.google.connected, true);
   assert.equal(j.google.email, 'sep@mmsgroup.vn');

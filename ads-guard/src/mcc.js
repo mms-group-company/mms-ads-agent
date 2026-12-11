@@ -65,7 +65,7 @@ export function makeMcc({ rootDb, rootSettings, clients, root, auth, api = g, no
   async function refresh() {
     if (running) return running;
     running = (async () => {
-      if (!ready()) throw new Error('Cần đăng nhập Google + Developer token ở Cài đặt của website chính trước.');
+      if (!ready()) throw new Error('Cần đăng nhập Google + Developer token ở 👔 Điều hành → 🔑 Kết nối chung trước.');
       const accs = await root.run(() => api.listMccClients());
       const st = rootDb.prepare('INSERT OR REPLACE INTO mcc_accounts VALUES (?,?,?,?,?,?,?,?,?,?)');
       const fresh = [];

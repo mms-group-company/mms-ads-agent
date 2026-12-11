@@ -129,6 +129,7 @@
     <button data-t="bai-hoc">📚 Bài học ngành</button>
     <button data-t="ban-tin">📨 Bản tin thứ Hai</button>
     <button data-t="telegram">💬 Telegram Agency</button>
+    <button data-t="ket-noi">🔑 Kết nối chung</button>
   </div>
 
   <section class="tab card" id="tab-chi-so" hidden>
@@ -193,6 +194,12 @@
     <h3>Xem trước</h3>
     <div class="note" id="dgPreview" style="white-space:normal"></div>
   </section>
+  <section class="tab card" id="tab-ket-noi" hidden>
+    <h2>🔑 Kết nối chung của Agency</h2>
+    <div class="note">Cài 1 lần, dùng chung cho <b>mọi dự án</b>: đăng nhập Google (Google Ads, Analytics, Search Console, Drive), developer token Google Ads,
+      tài khoản quản trị, sao lưu dữ liệu. Cài đặt của từng dự án chỉ còn phần riêng của dự án (mã theo dõi, chọn GA4 / Search Console / tài khoản Ads, Telegram…).</div>
+    <div id="knBox" style="margin-top:8px">Đang tải…</div>
+  </section>
   <section class="tab card" id="tab-telegram" hidden>
     <h2>💬 Telegram Agency</h2>
     <div class="note">Quy tắc: <b>có nhóm thì gửi vào nhóm, chưa có nhóm thì bot nhắn chat riêng.</b><br>
@@ -246,7 +253,7 @@ function showTab(t) {
   if (!document.getElementById('tab-' + t)) t = 'tong-quan';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
-  if (!loaded[t]) { loaded[t] = true; ({ 'tong-quan': loadOverview, 'sap-bo': loadRisk, 'du-lieu': loadData, 'lai-lo': loadPnl, 'nhan-vien': loadStaff, 'chi-so': loadKpi, 'bai-hoc': loadLearn, 'ban-tin': loadDigest, telegram: loadTgA })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ 'tong-quan': loadOverview, 'sap-bo': loadRisk, 'du-lieu': loadData, 'lai-lo': loadPnl, 'nhan-vien': loadStaff, 'chi-so': loadKpi, 'bai-hoc': loadLearn, 'ban-tin': loadDigest, telegram: loadTgA, 'ket-noi': loadKn })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
@@ -364,6 +371,18 @@ async function loadLearn() {
 }
 
 // ---------- 77. Bản tin ----------
+// ---------- 🔑 Kết nối chung: tóm tắt + mở trang cài đặt chung (/settings?agency=1) ----------
+async function loadKn() {
+  const [s, b] = await Promise.all([api('/api/settings'), api('/api/backup').catch(() => null)]);
+  const row = (ok, name, text) => `<div class="tgp"><div class="tgp-n"><span class="badge ${ok ? 'b-green' : 'b-amber'}">${ok ? '✓' : '!'}</span> <b>${name}</b> <span class="muted small">${text}</span></div></div>`;
+  const when = (t) => t ? new Date(t).toLocaleString('vi-VN', { hour12: false }) : '';
+  $('#knBox').innerHTML = row(s.google.connected, 'Đăng nhập Google', s.google.connected ? esc(s.google.email || '') : 'Chưa đăng nhập')
+    + row(s.ads.hasDevToken, 'Developer token Google Ads', s.ads.hasDevToken ? 'Đã lưu ' + esc(s.ads.devTokenMasked || '') : 'Chưa có — chỉ cần khi kết nối Ads bằng API (Google Ads Script không cần)')
+    + (b ? row(b.on && b.lastOk !== false, 'Sao lưu Google Drive', !b.on ? 'Chưa bật' : b.lastOk === false ? 'Lần gần nhất lỗi: ' + esc(b.lastError || '') : b.lastAt ? 'Lần gần nhất ' + when(b.lastAt) : 'Đã bật, chưa chạy lần nào') : '')
+    + row(true, 'Tài khoản quản trị', 'Đổi tên đăng nhập / mật khẩu')
+    + `<div class="row" style="margin-top:10px"><a class="btnl primary" href="/settings?agency=1">Mở cài đặt kết nối chung →</a></div>`;
+}
+
 // ---------- 💬 Telegram Agency: bot, nhóm chung, chat riêng, nhóm từng dự án ----------
 let TGA = null, tgaPoll = 0;
 async function loadTgA() { renderTgA(await api('/api/status/tg')); }
