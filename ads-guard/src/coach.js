@@ -19,7 +19,7 @@ export const PARTS = [
   { key: 'landing', label: 'Trang đích', weight: 10, why: 'Website sập / chậm làm mất khách đã trả tiền click' },
   { key: 'sales', label: 'Chăm sóc khách', weight: 10, why: 'Khách không được gọi lại, không biết chiến dịch nào ra đơn' },
 ];
-const PART_OF = { conv_upload: 'measure', conv_inflated: 'measure', tracking: 'measure', sync: 'measure', setup: 'measure',
+export const PART_OF = { conv_upload: 'measure', conv_inflated: 'measure', tracking: 'measure', sync: 'measure', setup: 'measure',
   waste: 'waste', ip_flags: 'waste', rules: 'waste',
   bid_ceiling: 'bidding', budget: 'bidding', profit_check: 'bidding', anomaly: 'bidding',
   disapproved: 'ads', broken_url: 'ads', qs_drop: 'ads',

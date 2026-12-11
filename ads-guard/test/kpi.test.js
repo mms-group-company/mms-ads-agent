@@ -323,5 +323,5 @@ test('🔬 API tối ưu chuyển đổi + nút từ trang Chuyển đổi', asy
   assert.equal(j.funnel.length, 4);
   assert.ok(Array.isArray(j.opportunities));
   assert.match(await (await call(owner, '/convert')).text(), /href="\/kpi#cro"/);
-  assert.match(await (await call(owner, '/kpi')).text(), /Nên sửa gì trước/);
+  assert.match(await (await call(owner, '/kpi')).text(), /Phễu website/);
 });

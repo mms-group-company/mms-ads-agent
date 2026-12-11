@@ -68,7 +68,7 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     const side = await page.locator('.ag-scroll .ag-link').allInnerTexts();
     assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Chuyển đổi website', 'Chiến dịch', 'Chống click ảo', 'Kết nối & cài đặt']);
     assert.equal((await page.locator('.ag-scroll [aria-current="page"]').innerText()).trim(), 'Tối ưu');
-    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc tuần này', 'Cơ hội tăng trưởng', 'Tối ưu tự động', 'Ads nâng cao']);
+    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc cần làm', 'Cơ hội tăng trưởng', 'Tối ưu tự động', 'Ads nâng cao']);
     assert.equal(await page.locator('.ag-sub a[aria-current="page"]').innerText(), 'Tối ưu tự động');
     // Người mới: dòng "Trang này để…" dưới tiêu đề, ẩn được và nhớ lại; tab trùng chủ đề có liên kết sang trang kia
     assert.match(await page.locator('.ag-desc').innerText(), /Trang này để:/);
@@ -97,16 +97,29 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.click('.ag-sub a:has-text("Ads nâng cao")');
     await page.waitForURL(/\/adsplus$/);
 
-    // Tổng quan: hộp việc có bộ lọc, bấm "Được giao" chỉ còn việc được giao
+    // Tổng quan: tối đa 5 việc + liên kết sang trang Việc cần làm (danh sách đầy đủ)
     await req(owner, '/api/tasks', { ws_id: A.id, title: 'Gọi lại khách cũ' });
     await req(owner, '/api/tasks', { ws_id: A.id, title: 'Kiểm tra trang đích' });
     await page.goto(base + pre + '/');
     await page.waitForSelector('#today .todo li');
-    await page.click('#todayF [data-f="task"]');
-    const li = await page.locator('#today .todo li').allInnerTexts();
-    assert.equal(li.length, 2); assert.ok(li.every((x) => /Được giao/.test(x)));
-    await page.locator('#today [data-task]').first().click();
-    await page.waitForFunction(() => document.querySelectorAll('#today .todo li').length === 1);
+    assert.ok((await page.locator('#today .todo li').count()) <= 5);
+    assert.match(await page.locator('#todayAll').getAttribute('href'), /\/coach$/);
+    // Việc cần làm: 1 danh sách, lọc Gấp, việc được giao bấm Xong, hoãn 7 ngày rồi hiện lại
+    await page.goto(base + pre + '/coach');
+    await page.waitForSelector('#list .it');
+    const tasksN = () => page.locator('#list .it:has-text("Việc được giao")').count();
+    assert.equal(await tasksN(), 2);
+    await page.click('#flt [data-f="critical"]');
+    assert.ok((await page.locator('#list .it').allInnerTexts()).every((x) => /^Gấp/.test(x.trim())), 'lọc Gấp');
+    await page.click('#flt [data-f="all"]');
+    await page.locator('#list .it:has-text("Gọi lại khách cũ") [data-a="done"]').click();
+    await page.waitForFunction(() => ![...document.querySelectorAll('#list .it')].some((x) => /Gọi lại khách cũ/.test(x.textContent)));
+    const first = (await page.locator('#list .it:not(:has-text("Việc được giao")) .t').first().innerText()).trim();
+    await page.locator('#list .it:not(:has-text("Việc được giao")) [data-a="snooze"]').first().click();
+    await page.waitForSelector('#unhide');
+    assert.ok(!(await page.locator('#list .it .t').allInnerTexts()).some((t) => t.trim() === first), 'đã hoãn');
+    await page.click('#unhide');
+    await page.waitForFunction((t) => [...document.querySelectorAll('#list .it .t')].some((x) => x.textContent.trim() === t), first);
 
     // Tab dài có ô "Đi tới phần…"
     await page.goto(base + pre + '/kpi#cro');
@@ -230,4 +243,29 @@ test('[UI] Giai đoạn 0: Zalo OA nằm ở Zalo sale, tiêu đề không emoji
     }
     assert.deepEqual(errs, []);
   });
+});
+
+test('Việc cần làm (/api/actions): 1 danh sách mọi nguồn, lọc quyền, hoãn / bỏ qua, không trùng', async () => {
+  const D = await (await req(owner, pre + '/api/actions')).json();
+  assert.ok(D.health && 'score' in D.health, 'kèm điểm sức khỏe');
+  assert.equal(D.wsId, A.id);
+  assert.ok(D.items.length && D.items.every((x) => x.id && x.srcLabel && ['critical', 'warning', 'info'].includes(x.level)));
+  assert.equal(new Set(D.items.map((x) => x.id)).size, D.items.length, 'không trùng khoá');
+  assert.equal(new Set(D.items.map((x) => x.title.toLowerCase())).size, D.items.length, 'không trùng tiêu đề');
+  const L = { critical: 0, warning: 1, info: 2 };
+  assert.deepEqual(D.items.map((x) => L[x.level]), D.items.map((x) => L[x.level]).sort(), 'gấp lên trước');
+  const x = D.items.find((i) => i.src !== 'task');
+  assert.equal((await req(sale, pre + '/api/actions/hide', { id: x.id, days: 7 })).status, 403, 'sale không hoãn việc chung');
+  assert.equal((await req(owner, pre + '/api/actions/hide', { id: x.id, days: 3 })).status, 400);
+  assert.equal((await req(owner, pre + '/api/actions/hide', { id: x.id, days: 30 })).status, 200);
+  const D2 = await (await req(owner, pre + '/api/actions')).json();
+  assert.ok(!D2.items.some((i) => i.id === x.id)); assert.equal(D2.hidden, 1);
+  assert.equal((await req(owner, pre + '/api/actions/unhide-all', {})).status, 200);
+  assert.ok((await (await req(owner, pre + '/api/actions')).json()).items.some((i) => i.id === x.id));
+  // Sale: chỉ việc thuộc quyền (khách liên hệ), không có việc tối ưu Ads
+  const S = await (await req(sale, pre + '/api/actions')).json();
+  assert.ok(S.items.every((i) => !['optimize.view', 'dashboard.view'].includes(i.perm)));
+  // Bản nhanh cho Tổng quan giữ dạng cũ
+  const T = await (await req(owner, pre + '/api/today')).json();
+  assert.ok(T.items.every((i) => i.src !== 'opp' && i.src !== 'idea' && i.src !== 'cro'), 'Tổng quan không gọi nguồn chậm');
 });

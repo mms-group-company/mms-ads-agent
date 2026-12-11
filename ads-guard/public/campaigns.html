@@ -193,7 +193,7 @@ async function load() {
       <td class="num">${money(c.cpa)}${chg(c.cpa, c.prev?.cpa, true)}</td><td class="num lc">${nf.format(c.leads_valid)}</td><td class="num lc">${money(c.cost_per_lead)}</td><td class="num lc">${nf.format(c.won)}</td>
       <td class="num">${pct(c.search_is)}${c.budget_lost > 0.1 ? `<div class="small" style="color:var(--amber)">mất ${pct(c.budget_lost)} do NS</div>` : ''}</td></tr>`).join('') : '<tr><td colspan="10" class="empty">Chưa có dữ liệu chiến dịch — kết nối Google Ads ở trang Kết nối.</td></tr>';
   const t = L.targets;
-  const leadNote = L.useLeads ? '' : ` Số liệu lead đang tạm không dùng (bật lại ở <a href="${B()}/coach">Việc tuần này</a> khi đã cập nhật đủ).`;
+  const leadNote = L.useLeads ? '' : ` Số liệu lead đang tạm không dùng (bật lại ở <a href="${B()}/coach">Việc cần làm</a> khi đã cập nhật đủ).`;
   $('#tgt').innerHTML = t.max_cpa ? `Đánh giá theo CPA tối đa chịu được <b>${money(t.max_cpa)}</b> (mục tiêu ${money(t.target_cpa)}) — sửa ở <a href="${B()}/setup#budget">Dựng chiến dịch → Hồ sơ</a>.`
     : `Đánh giá so với CPA trung bình tài khoản ${money(t.account_cpa_30d)}. Nhập lợi nhuận mỗi đơn ở <a href="${B()}/setup#budget">Dựng chiến dịch → Hồ sơ</a> để đánh giá chính xác hơn.`;
   $('#tgt').innerHTML += leadNote;

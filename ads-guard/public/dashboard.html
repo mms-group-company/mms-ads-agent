@@ -117,7 +117,6 @@
   </div>
 </header>
 <main>
-  <section class="card setup" id="setupBanner" hidden></section>
   <section class="card" id="todayCard" aria-labelledby="todayH">
     <div class="today-h"><h2 id="todayH">Việc cần làm</h2><span class="muted" id="todayCount"></span><div class="tchips" id="todayF" role="tablist" aria-label="Lọc việc"></div><a id="hsChip" href="/coach" hidden style="margin-left:auto;text-decoration:none;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px"></a></div>
     <div id="today"><div class="empty">Đang tải…</div></div>
@@ -187,7 +186,7 @@
 
   <details class="sect" id="sWeb"><summary>Website & tracking <span class="muted" id="sWebSum"></span></summary><div class="body">
   <section class="card" id="healthCard">
-    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Sức khỏe website & tracking</h2><button id="checkNow">Kiểm tra ngay</button></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Website & mã theo dõi</h2><button id="checkNow">Kiểm tra ngay</button></div>
     <div id="healthIssues"></div>
     <div class="tbl"><table><thead><tr><th>Trang theo dõi</th><th>Trạng thái</th><th class="num">Hoạt động 24h</th><th class="num">Tốc độ TB</th><th>Kiểm tra lúc</th></tr></thead><tbody id="healthSites"></tbody></table></div>
     <h2 style="margin-top:18px">Đối chiếu chuyển đổi: Google Ads ↔ GA4 ↔ website</h2>
@@ -590,28 +589,22 @@ $('#syncBtn').addEventListener('click', async () => {
   $('#syncBtn').disabled = false; $('#syncInfo').textContent = ''; toast(j.message || j.error || 'Đồng bộ xong'); load();
 });
 load(); setInterval(load, 60_000);
-// ----- Việc cần làm (gộp: việc hệ thống phát hiện + liên hệ chờ xử lý + việc được giao + việc định kỳ trong tuần) -----
-const LV = { critical: 'Gấp', warning: 'Nên làm', info: 'Gợi ý' };
+// ----- Việc cần làm: Tổng quan chỉ hiện 5 việc đầu; danh sách đầy đủ (lọc, hoãn, giao việc) ở trang Việc cần làm -----
+const LV = { critical: 'Gấp', warning: 'Nên làm', info: 'Cơ hội' };
 const SRC = { task: 'Được giao', week: 'Việc tuần' };
-let setupItem = null, todayItems = null, todayAll = false, todayF = 'all';
-const TF = [['all', 'Tất cả'], ['critical', 'Gấp'], ['task', 'Được giao'], ['week', 'Việc tuần']];
+let todayItems = null;
 function renderToday() {
   if (!todayItems) return;
-  const all = todayItems.filter((x) => x.level === 'critical').concat(setupItem ? [setupItem] : [], todayItems.filter((x) => x.level !== 'critical'));
-  const urgent = all.filter((x) => x.level === 'critical').length;
-  const cnt = { all: all.length, critical: urgent, task: all.filter((x) => x.src === 'task').length, week: all.filter((x) => x.src === 'week').length };
+  const all = todayItems, urgent = all.filter((x) => x.level === 'critical').length;
   $('#todayCount').textContent = all.length ? `${all.length} việc${urgent ? ` · ${urgent} gấp` : ''}` : '';
-  $('#todayF').innerHTML = all.length > 3 ? TF.filter(([k]) => k === 'all' || cnt[k]).map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === todayF}">${l} ${cnt[k]}</button>`).join('') : '';
-  const items = todayF === 'all' ? all : todayF === 'critical' ? all.filter((x) => x.level === 'critical') : all.filter((x) => x.src === todayF);
+  $('#todayF').innerHTML = '';
   if (!all.length) { $('#today').innerHTML = '<div class="all-ok">✓ Mọi thứ đang ổn. Hôm nay không có việc gấp.</div>'; return; }
-  const max = todayAll || todayF !== 'all' ? items.length : innerWidth < 600 ? 3 : 5;
-  $('#today').innerHTML = '<ul class="todo">' + items.slice(0, max).map((x) => `<li class="${x.level}">
+  const max = innerWidth < 600 ? 3 : 5, base = window.BASE || '';
+  $('#today').innerHTML = '<ul class="todo">' + all.slice(0, max).map((x) => `<li class="${x.level}">
       <div><span class="tag">${SRC[x.src] || LV[x.level]}</span><b>${esc(x.title)}</b>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
       <div class="acts">${x.src === 'week' ? `<button type="button" class="dn" data-wk="${esc(x.wk)}">✓ Đã làm</button>` : x.src === 'task' && x.canDone ? `<button type="button" class="dn" data-task="${x.id}">✓ Xong</button>` : ''}<a class="go" href="${esc(x.href)}">${esc(x.cta)} →</a></div></li>`).join('') + '</ul>'
-    + (items.length > max ? `<div class="todo-more"><button id="todayAll">Xem thêm ${items.length - max} việc</button></div>` : '');
-  const more = $('#todayAll'); if (more) more.onclick = () => { todayAll = true; renderToday(); };
+    + `<div class="todo-more"><a href="${base}/coach" id="todayAll">${all.length > max ? `Xem tất cả ${all.length} việc` : 'Mở Việc cần làm'} (lọc, hoãn, giao việc) →</a></div>`;
 }
-$('#todayF').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; todayF = b.dataset.f; renderToday(); };
 $('#today').onclick = async (e) => {
   const b = e.target.closest('[data-wk],[data-task]'); if (!b) return;
   b.disabled = true;
@@ -631,15 +624,8 @@ fetch((window.BASE || '') + '/api/coach/health').then((r) => r.ok ? r.json() : n
   if (!h || h.score == null) return;
   const c = h.score >= 80 ? ['#e7f6ee', '#1f9d55'] : h.score >= 60 ? ['#fff6dc', '#b07800'] : ['#fdecec', '#d93a3a'], el = $('#hsChip');
   el.style.background = c[0]; el.style.color = c[1]; el.href = (window.BASE || '') + '/coach';
-  el.textContent = `Sức khỏe tài khoản ${h.score}/100${h.delta ? ` (${h.delta > 0 ? '+' : ''}${h.delta})` : ''} · Việc tuần này →`; el.hidden = false;
+  el.textContent = `Sức khỏe tài khoản ${h.score}/100${h.delta ? ` (${h.delta > 0 ? '+' : ''}${h.delta})` : ''} · Việc cần làm →`; el.hidden = false;
 }).catch(() => {});
-fetch('/api/settings').then((r) => r.ok ? r.json() : null).then((s) => {
-  if (!s) return;
-  const left = s.checklist.filter((c) => !c.done);
-  if (!left.length) return;
-  setupItem = { level: 'warning', title: `Hoàn tất cài đặt (${s.checklist.length - left.length}/${s.checklist.length})`, detail: 'Còn: ' + left.map((c) => c.label).join(' · '), href: '/settings', cta: 'Mở Cài đặt' };
-  renderToday();
-});
 // Nhóm thu gọn: nhớ trạng thái mở / đóng
 document.querySelectorAll('details.sect, details.more-kpis').forEach((d) => {
   const k = 'dash.' + d.id; let v = null; try { v = localStorage.getItem(k); } catch { /* */ }

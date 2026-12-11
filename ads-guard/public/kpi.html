@@ -172,7 +172,7 @@
     <div class="tabs" id="tabs">
       <button data-t="bang" class="active">📊 Bảng chỉ số</button>
       <button data-t="vi-sao">🌳 Vì sao tăng / giảm</button>
-      <button data-t="cro">🔬 Nên sửa gì trước</button>
+      <button data-t="cro">🔬 Phễu website</button>
       <button data-t="chia">🧩 Theo chiến dịch / thiết bị / kênh</button>
       <button data-t="muc-tieu">🎯 Mục tiêu & cảnh báo</button>
       <button data-t="giai-thich">📖 Giải thích chỉ số</button>
@@ -185,7 +185,7 @@
       <div class="score">
         <div class="ring" id="ring"><span id="scoreV">–</span></div>
         <div style="flex:1 1 220px;min-width:0">
-          <h2 style="margin-bottom:4px">Điểm sức khỏe marketing</h2>
+          <h2 style="margin-bottom:4px">Điểm đạt mục tiêu</h2>
           <div class="muted small" id="scoreNote">Tỉ lệ chỉ số đạt mục tiêu (đạt = 1, gần đạt = ½). Chỉ tính chỉ số có mục tiêu và có dữ liệu.</div>
         </div>
         <div class="gchips" id="gchips"></div>
@@ -221,8 +221,8 @@
 
   <section class="tab" id="tab-cro" hidden>
     <div class="card">
-      <h2>Nên sửa gì trước để có thêm khách?</h2>
-      <p class="muted small" style="margin-top:0">Ước lượng số khách tiềm năng thêm được mỗi tháng nếu sửa từng chỗ (giữ nguyên lượng truy cập và các bước khác). Số càng lớn càng nên làm trước. <span id="croBasis"></span></p>
+      <h2>Website đang làm rơi khách ở đâu?</h2>
+      <p class="muted small" style="margin-top:0">Phễu từ lượt vào trang đến khách tiềm năng, theo thiết bị và từng trang. <span id="croBasis"></span></p>
       <div id="croSum"></div>
       <div id="croOpps"></div>
     </div>
@@ -445,10 +445,10 @@ async function loadCro() {
   $('#croBasis').textContent = d.hasData ? `Tính trên ${d.basis}.` : '';
   if (!d.hasData) { $('#croSum').innerHTML = '<div class="empty">Chưa có lượt truy cập nào trong khoảng này — cần gắn mã theo dõi lên website.</div>'; $('#croOpps').innerHTML = ''; }
   else {
-    $('#croSum').innerHTML = d.opportunities.length ? `<div class="lvl ok" style="font-size:14px">Làm hết các việc dưới đây ước tính thêm <b>~${nf(d.totalExtra, 1)} khách / tháng</b>${d.cpl ? ` — tương đương ${money(d.totalExtra * d.cpl)} tiền quảng cáo (theo ${money(d.cpl)}/khách hiện tại)` : ''}.</div>`
+    // Từng việc nên sửa đã gộp vào Việc cần làm (một danh sách chung) — ở đây chỉ còn tổng
+    $('#croSum').innerHTML = d.opportunities.length ? `<div class="lvl ok" style="font-size:14px">Sửa ${d.opportunities.length} chỗ trên website ước tính thêm <b>~${nf(d.totalExtra, 1)} khách / tháng</b>${d.cpl ? ` — tương đương ${money(d.totalExtra * d.cpl)} tiền quảng cáo` : ''}. <a href="${(window.BASE || '')}/coach">Xem từng việc ở Việc cần làm →</a></div>`
       : '<div class="lvl ok">Chưa thấy điểm rơi lớn. Tiếp tục thử nghiệm A/B để nâng tỉ lệ chuyển đổi.</div>';
-    $('#croOpps').innerHTML = d.opportunities.map((o) => `<div class="opp2"><div><div class="t">${esc(o.title)}</div><div class="small">${esc(o.detail)}</div></div>
-      <div class="x">+${nf(o.extra, 1)}<small>khách / tháng${o.value ? `<br>≈ ${money(o.value)}` : ''}</small></div><div class="h">💡 ${esc(o.how)} ${o.link ? `<a href="${esc(o.link)}">Mở →</a>` : ''}</div></div>`).join('');
+    $('#croOpps').innerHTML = '';
   }
   $('#croFunnel').innerHTML = d.funnel.map((s, i) => { const w = d.funnel[0].n ? Math.max(2, s.n / d.funnel[0].n * 100) : 0, leak = d.leak && d.leak.key === s.key;
     return `<div style="margin:8px 0"><div class="row" style="justify-content:space-between;gap:6px"><span class="small">${esc(s.name)} ${leak ? '<span class="badge b-red">rơi nhiều nhất</span>' : ''}</span><b>${nf(s.n)}</b></div>

@@ -233,8 +233,8 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - **Xong khi**: tài khoản mới đi hết từ đăng ký đến số liệu đầu tiên mà không cần mở Cài đặt (có test Playwright cho cả luồng).
 
 ### Giai đoạn 3 — Một danh sách việc (1–2 tuần)
-- [ ] API `/api/actions` gom mọi nguồn việc. Trang **Việc cần làm** mới, điểm sức khỏe thống nhất.
-- [ ] Gỡ "Gợi ý nhanh", "Cơ hội tuần này", "Nên sửa gì trước", "Việc tuần này" cũ (đường dẫn cũ tự chuyển).
+- [x] API `/api/actions` (`src/todo.js`) gom 6 nguồn: cảnh báo, việc được giao, kiểm tra định kỳ, cơ hội tăng trưởng, gợi ý từ số liệu, chỗ nên sửa trên website. Mỗi việc có khoá ổn định, gộp việc trùng chủ đề, lọc theo quyền. Trang **Việc cần làm** (`/coach`): điểm sức khỏe ở trên (bấm từng phần để lọc), lọc Gấp / Của tôi / Tiền nhiều nhất, 4 hành động Làm ngay · Giao việc · Hoãn 7 ngày · Bỏ qua.
+- [x] Gỡ "Gợi ý nhanh", "Cơ hội tuần này", danh sách "Nên sửa gì trước", "Việc tuần này" cũ (`/growth#co-hoi`, `/analytics#y-tuong` tự chuyển sang Việc cần làm). Một điểm sức khỏe duy nhất: điểm ở Chỉ số / Điều hành đổi tên thành "Điểm đạt mục tiêu".
 - [ ] Tổng quan rút gọn còn 6 khối.
 - **Xong khi**: cùng một việc không hiện ở 2 nơi; Tổng quan ≤ 6 khối.
 

@@ -42,7 +42,7 @@ const pageOf = (ws) => ({
   // href: mở từ trang Điều hành; path: đường dẫn trong khách (trang Việc cần làm tự thêm /c/<khách>) — trang cấp agency không có path
   connect: { page: 'connect', text: 'Mở trang Kết nối', href: `${ws.prefix}/connect`, path: '/connect' },
   status: { page: 'status', text: 'Mở Kiểm tra hệ thống', href: '/status', path: null },
-  coach: { page: 'coach', text: 'Mở Trợ lý tuần (bật dữ liệu lead)', href: `${ws.prefix}/coach`, path: '/coach' },
+  coach: { page: 'coach', text: 'Mở Việc cần làm (bật dữ liệu lead)', href: `${ws.prefix}/coach`, path: '/coach' },
   conversions: { page: 'conversions', text: 'Mở trang Chuyển đổi', href: `${ws.prefix}/conversions`, path: '/conversions' },
 });
 

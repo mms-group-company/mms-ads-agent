@@ -112,8 +112,7 @@
   <div class="row"><span class="muted small">Khoảng thời gian:</span><div id="range"></div></div>
   <div id="srcNote"></div>
   <div class="tabs" id="tabs">
-    <button data-t="co-hoi" class="active">💡 Cơ hội tuần này <span id="oppBadge"></span></button>
-    <button data-t="pheu">🔻 Phễu Ads → chốt đơn</button>
+    <button data-t="pheu" class="active">🔻 Phễu Ads → chốt đơn</button>
     <button data-t="seo">🔍 Quảng cáo × SEO</button>
     <button data-t="trang-dich">📄 Khách có đọc trang?</button>
     <button data-t="hanh-trinh">🧭 Hành trình khách</button>
@@ -121,14 +120,7 @@
     <button data-t="chat-luong">⭐ Từ khóa ra khách thật</button>
   </div>
 
-  <section class="tab card" id="tab-co-hoi">
-    <h2>Việc nên làm, xếp theo tiền tiết kiệm được / khách có thể thêm</h2>
-    <p class="muted small">Ghép số liệu Google Ads, Search Console, GA4 và dữ liệu website. <b>Làm ngay</b> = hệ thống tự làm (hoặc bắt đầu đo trước/sau); <b>Giao việc</b> = tạo việc cho nhân viên; <b>Bỏ qua</b> = ẩn 30 ngày. Thứ Hai 9h hệ thống gửi 5 việc lớn nhất qua Telegram.</p>
-    <div id="oppSum" class="kpis"></div>
-    <div id="oppList"></div>
-  </section>
-
-  <section class="tab card" id="tab-pheu" hidden>
+  <section class="tab card" id="tab-pheu">
     <h2>Phễu một màn hình: Hiển thị → Click → Vào trang → Khách tiềm năng → Chốt đơn</h2>
     <div class="row small muted" style="margin-bottom:8px">Thanh xanh = từ quảng cáo · cột phải = chi phí mỗi bước và so với kỳ trước · dòng "Tự nhiên" = từ Google không trả tiền (Search Console)</div>
     <div id="funnel" class="fun"></div>
@@ -240,10 +232,11 @@ const q = () => RP.query();
 const loaded = {};
 function showTab(t) {
   if (t === 'do-luong') { location.replace((window.BASE || '') + '/measure#doi-chieu'); return; } // phần Đo lường đã gộp sang trang Đo lường chuyển đổi
-  if (!document.getElementById('tab-' + t)) t = 'co-hoi';
+  if (t === 'co-hoi') { location.replace((window.BASE || '') + '/coach'); return; } // Cơ hội tuần này đã gộp vào Việc cần làm
+  if (!document.getElementById('tab-' + t)) t = 'pheu';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
-  if (!loaded[t]) { loaded[t] = true; ({ 'co-hoi': loadOpp, pheu: loadFunnel, seo: loadSeo, 'trang-dich': loadLanding, 'hanh-trinh': loadJourney, 'da-kenh': loadChannels, 'chat-luong': loadQuality })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ pheu: loadFunnel, seo: loadSeo, 'trang-dich': loadLanding, 'hanh-trinh': loadJourney, 'da-kenh': loadChannels, 'chat-luong': loadQuality })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
@@ -254,40 +247,6 @@ function sources(s) {
   if (!s.ads) miss.push('<b>Google Ads</b> (API hoặc Google Ads Script)');
   $('#srcNote').innerHTML = miss.length ? `<div class="note">Chưa kết nối: ${miss.join(', ')}. Vào <a href="/start">Kết nối</a> để kết nối — các phần còn lại vẫn chạy bằng dữ liệu website.</div>` : '';
 }
-
-// ---------- 66. Cơ hội ----------
-const ACT = { watch: ['ok', 'Làm ngay: hạ thầu & đo'], add_kw: ['ok', 'Làm ngay: thêm từ khóa'], task: ['', 'Giao việc'], dismiss: ['sm', 'Bỏ qua'] };
-let OPP = [];
-async function loadOpp() {
-  const d = await api('/api/growth/opportunities?' + q());
-  sources(d.connected); OPP = d.items;
-  const open = d.items.filter((x) => x.state !== 'done');
-  $('#oppBadge').innerHTML = open.length ? `<span class="badge b-amber">${open.length}</span>` : '';
-  $('#oppSum').innerHTML = `<div class="kpi"><div class="l">Việc cần xem</div><div class="v">${open.length}</div></div>
-    <div class="kpi"><div class="l">Có thể tiết kiệm / tháng</div><div class="v">${money(d.total)}</div></div>
-    <div class="kpi"><div class="l">Lỗi đo lường</div><div class="v">${d.counts.measure}</div></div>
-    <div class="kpi"><div class="l">Đang đo giảm thầu</div><div class="v">${d.watch.length}</div></div>`;
-  $('#oppList').innerHTML = d.items.length ? d.items.map((x, i) => `<div class="opp k-${esc(x.kind)} ${x.state === 'done' ? 'done' : ''}">
-      <div class="row" style="justify-content:space-between"><span class="t">${esc(x.title)}</span>${x.state ? `<span class="badge ${x.state === 'done' ? 'b-green' : 'b-blue'}">${x.state === 'done' ? 'Đã làm' : 'Đang xử lý'}</span>` : ''}</div>
-      <div class="small">${esc(x.detail)}</div>
-      ${x.impact ? `<div class="imp2">${esc(x.impact)}</div>` : ''}
-      <div class="row">${x.state === 'done' ? '' : x.actions.map((a) => `<button class="${ACT[a][0]} ${a === 'dismiss' ? '' : 'sm'}" data-i="${i}" data-a="${a}">${ACT[a][1]}</button>`).join('')}
-        <a href="#${({ seo: 'seo', landing: 'trang-dich', measure: 'do-luong', funnel: 'pheu', quality: 'chat-luong', channels: 'da-kenh' })[x.tab] || 'co-hoi'}" class="small" data-go="${x.tab}">Xem chi tiết →</a></div>
-    </div>`).join('') : '<div class="empty">Chưa thấy cơ hội nào trong khoảng thời gian này. Cần thêm dữ liệu (kết nối Search Console, Google Ads) hoặc chọn khoảng dài hơn.</div>';
-}
-$('#oppList').onclick = (e) => {
-  const go = e.target.closest('[data-go]');
-  if (go) { e.preventDefault(); const t = go.getAttribute('href').slice(1); history.replaceState(null, '', '#' + t); return showTab(t); }
-  const b = e.target.closest('button[data-a]'); if (!b) return;
-  const x = OPP[b.dataset.i], a = b.dataset.a;
-  busy(b, async () => {
-    if (a === 'watch') { await api('/api/growth/watch', { query: x.query }); toast('Đã ghi mốc 14 ngày trước. Hãy hạ giá thầu từ khóa này trong Google Ads — sau 10–14 ngày hệ thống báo kết quả.'); }
-    if (a === 'add_kw') { const r = await api('/api/growth/add-keyword', { query: x.query, ad_group_id: x.adGroup.id, match: 'PHRASE' }); toast(r.message || 'Đã thêm'); }
-    if (a === 'task') { const r = await api('/api/growth/task', { key: x.key, title: x.title, detail: `${x.detail}\n${x.impact || ''}`, tab: ({ seo: 'seo', landing: 'trang-dich', measure: 'do-luong', funnel: 'pheu', quality: 'chat-luong', channels: 'da-kenh' })[x.tab] || 'co-hoi', priority: x.kind === 'measure' || x.kind === 'conv' ? 'cao' : 'trung bình' }); toast('Đã tạo việc' + (r.task?.assigneeName ? ' — giao cho ' + r.task.assigneeName : '')); }
-    if (a === 'dismiss') { await api('/api/growth/state', { key: x.key, status: 'dismissed' }); toast('Đã ẩn 30 ngày'); }
-    loaded.seo = false; await loadOpp();
-  });
-};
 
 // ---------- 67/68. Phễu ----------
 async function loadFunnel() {
@@ -433,9 +392,9 @@ function renderQuality() {
 }
 $('#qOnly').onchange = () => QD && renderQuality();
 
-RP = AGRange.mount($('#range'), { compare: true, onChange: () => { for (const k in loaded) loaded[k] = false; showTab(location.hash.slice(1) || 'co-hoi'); } });
-showTab(location.hash.slice(1) || 'co-hoi');
-window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'co-hoi'));
+RP = AGRange.mount($('#range'), { compare: true, onChange: () => { for (const k in loaded) loaded[k] = false; showTab(location.hash.slice(1) || 'pheu'); } });
+showTab(location.hash.slice(1) || 'pheu');
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'pheu'));
 </script>
 </body>
 </html>

@@ -879,7 +879,7 @@ function applyMode() {
   if (wzOpen === null) { const h = location.hash.slice(1); wzOpen = Object.keys(WZ).find((k) => WZ[k].includes(h)) || cur?.key || ''; }
   $('#progTitle').textContent = P.left ? `Còn ${P.left} bước để có số liệu thật` : '✓ Đã kết nối xong';
   $('#progDesc').innerHTML = P.left ? 'Làm lần lượt từng bước, mỗi bước vài phút. Bước xong tự thu gọn — bấm vào bước bất kỳ để mở lại.'
-    : 'Số liệu đã về đủ. Có thể mở lại bất kỳ bước nào để sửa. Tiếp theo: xem <a href="/">Tổng quan</a> hoặc <a href="/coach">Việc tuần này</a>.';
+    : 'Số liệu đã về đủ. Có thể mở lại bất kỳ bước nào để sửa. Tiếp theo: xem <a href="/">Tổng quan</a> hoặc <a href="/coach">Việc cần làm</a>.';
   $('#progress').innerHTML = `<div class="wz" style="width:100%">${steps.map((x, i) => `<a href="#${WZ[x.key][0]}" data-wz="${x.key}" class="${x.done ? 'done' : ''} ${x.key === wzOpen ? 'cur' : ''}"><b>${x.done ? '✓ Xong' : 'Bước ' + (i + 1)}</b>${esc(x.label)}${x.optional ? '<span class="o">Không bắt buộc</span>' : ''}</a>`).join('')}</div>
     <div class="wzbar" style="width:100%"><i style="width:${P.total ? Math.round(P.done / P.total * 100) : 0}%"></i></div>`;
   WZ_SECS.forEach((id) => { if (!steps.some((x) => WZ[x.key].includes(id))) $('#' + id).hidden = true; });

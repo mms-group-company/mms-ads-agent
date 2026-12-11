@@ -14,6 +14,7 @@ import { makeMaps } from './maps.js';
 import { makeCampaignTypes } from './campaigntypes.js';
 import { makePlatform } from './platform.js';
 import { makeAnalytics } from './analytics.js';
+import { makeTodo } from './todo.js';
 import { summary } from './api.js';
 import { onAdsVersionDetected } from './google.js';
 import { runSync } from './sync.js';
@@ -493,28 +494,24 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         if (cr) { const p = summary(db, cr); out.compare = { range: p.range, kpi: p.kpi, leadStats: leads.stats(cr) }; }
         return json(res, 200, out);
       }
-      // Việc cần làm hôm nay: chỉ hiện việc mà người đang xem có quyền làm
-      if (req.method === 'GET' && url.pathname === '/api/today') {
-        const items = ws.today.list().filter((x) => !req.user || can(req.user, x.perm));
-        // Gộp 1 chỗ: + việc được giao cho khách này (trang Việc cần làm) + việc định kỳ trong tuần (Trợ lý tuần) chưa làm
+      // Việc cần làm: 1 danh sách gom mọi nguồn (src/todo.js), lọc theo quyền người xem
+      if (url.pathname === '/api/today' || url.pathname === '/api/actions' || url.pathname.startsWith('/api/actions/')) {
+        const td = ws._todo || (ws._todo = makeTodo({ ws, tasks, can }));
         try {
-          if (req.user && ws.id) {
-            const now = Date.now();
-            for (const t of tasks.list(req.user, { scope: 'all', ws: ws.id, status: 'open' }).slice(0, 10)) {
-              items.push({ key: 'task', src: 'task', id: t.id, level: t.overdue ? 'critical' : 'warning', title: t.title,
-                detail: `${t.assigneeName ? 'Giao cho ' + t.assigneeName : 'Chưa giao'} · hạn ${new Date(t.due_at + 7 * 3600_000).toISOString().slice(5, 10).split('-').reverse().join('/')}${t.overdue ? ' (quá hạn)' : ''}`,
-                href: t.link || '/tasks', cta: t.link ? 'Làm' : 'Mở việc', canDone: can(req.user, 'tasks.manage') || t.assignee === req.user.id, at: now });
-            }
+          if (req.method === 'GET' && url.pathname === '/api/today') {
+            // Bản nhanh cho Tổng quan & số trên menu (giữ dạng cũ: việc được giao có id = mã việc)
+            const d = td.list(req.user, { full: false });
+            return json(res, 200, { items: d.items.map((x) => ({ ...x, aid: x.id, id: x.src === 'task' ? x.taskId : x.id })), counts: d.counts });
           }
-        } catch { /* bỏ qua */ }
-        try {
-          if (!req.user || can(req.user, 'optimize.view')) {
-            const R = ws.coach.routine(), dup = new Set(['critical', 'waste', 'rules', 'ads', 'fraud']);
-            for (const x of R.items) if (!x.auto && !x.done && !dup.has(x.key)) items.push({ key: 'week_' + x.key, src: 'week', wk: x.key, level: 'info', title: x.title, detail: x.detail, href: x.href, cta: x.cta || 'Xem' });
+          if (req.method === 'GET' && url.pathname === '/api/actions') {
+            const d = td.list(req.user, { full: true });
+            return json(res, 200, { ...d, health: ws.coach.health() });
           }
-        } catch { /* bỏ qua */ }
-        const L = { critical: 0, warning: 1, info: 2 };
-        return json(res, 200, { items: items.sort((a, b) => L[a.level] - L[b.level]) });
+          const b = JSON.parse(await readBody(req, 4096) || '{}');
+          if (req.method === 'POST' && url.pathname === '/api/actions/hide') return json(res, 200, td.hide(b.id, b.days));
+          if (req.method === 'POST' && url.pathname === '/api/actions/unhide-all') return json(res, 200, td.unhideAll());
+        } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 404, { error: 'Không có' });
       }
       // ----- Khách hàng tiềm năng -----
       if (req.method === 'GET' && url.pathname === '/leads') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.leads()); }
