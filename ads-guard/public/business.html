@@ -170,12 +170,12 @@
     <h2>Sổ thí nghiệm — mỗi thay đổi lớn đều được đo trước / sau</h2>
     <details id="xNew"><summary><b>+ Ghi thí nghiệm mới</b></summary>
       <div class="ed" style="margin-top:10px;max-width:720px">
-        <input id="xTitle" placeholder="Tên: vd. Đổi sang đặt giá thầu Tối đa hóa chuyển đổi">
-        <textarea id="xHyp" rows="2" placeholder="Giả thuyết: vd. Chi phí mỗi khách giảm 15% sau 2 tuần"></textarea>
+        <input id="xTitle" aria-label="Tên thí nghiệm" placeholder="Tên: vd. Đổi sang đặt giá thầu Tối đa hóa chuyển đổi">
+        <textarea id="xHyp" aria-label="Giả thuyết của thí nghiệm" rows="2" placeholder="Giả thuyết: vd. Chi phí mỗi khách giảm 15% sau 2 tuần"></textarea>
         <div class="row">
-          <select id="xKind"><option value="change">Thay đổi (so trước / sau)</option><option value="holdout">Tạm tắt quảng cáo để đo hiệu quả thật</option></select>
-          <select id="xCamp"><option value="">Toàn tài khoản</option></select>
-          <select id="xMetric"></select>
+          <select id="xKind" aria-label="Loại thí nghiệm"><option value="change">Thay đổi (so trước / sau)</option><option value="holdout">Tạm tắt quảng cáo để đo hiệu quả thật</option></select>
+          <select id="xCamp" aria-label="Chiến dịch áp dụng"><option value="">Toàn tài khoản</option></select>
+          <select id="xMetric" aria-label="Chỉ số theo dõi"></select>
           <label>Từ <input type="date" id="xStart"></label><label>Đến <input type="date" id="xEnd"></label>
           <button class="primary" id="xAdd">Lưu</button>
         </div>

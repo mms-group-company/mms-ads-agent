@@ -179,8 +179,8 @@
     <div class="card mt-4"><h2>Nhật ký sửa trang — sửa xong có hiệu quả không?</h2>
       <p class="muted small" style="margin-top:0">Ghi lại mỗi lần sửa trang (đổi tiêu đề, thêm nút Zalo, rút gọn form…). Hệ thống so tỉ lệ ra khách 14 ngày trước với tối đa 14 ngày sau và cho biết khác biệt là thật hay do ngẫu nhiên.</p>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <input type="date" id="chDate" style="width:150px"><input id="chPage" placeholder="Trang, vd /bang-gia (để trống = cả web)" style="flex:1;min-width:180px">
-        <input id="chNote" placeholder="Đã sửa gì? vd: đưa nút Zalo lên đầu trang" style="flex:2;min-width:220px"><button class="primary" id="chAdd">+ Ghi lại</button></div>
+        <input type="date" id="chDate" aria-label="Ngày sửa trang" style="width:150px"><input id="chPage" aria-label="Trang đã sửa" placeholder="Trang, vd /bang-gia (để trống = cả web)" style="flex:1;min-width:180px">
+        <input id="chNote" aria-label="Đã sửa gì" placeholder="Đã sửa gì? vd: đưa nút Zalo lên đầu trang" style="flex:2;min-width:220px"><button class="primary" id="chAdd">+ Ghi lại</button></div>
       <div class="tbl"><table id="croChanges"></table></div></div>
     <div class="grid2 mt-4">
       <div class="card"><h2>Phễu trên trang</h2><div id="croFunnel"></div></div>
@@ -240,7 +240,7 @@
     <div class="card">
       <div class="row" style="justify-content:space-between">
         <h2 style="margin:0">Phễu chuyển đổi</h2>
-        <div class="row"><select id="fDim"></select></div>
+        <div class="row"><select id="fDim" aria-label="Chia phễu theo"></select></div>
       </div>
       <div class="mt-3" id="funnelBars"></div>
       <div class="mt-3" id="funnelInsights"></div>
@@ -257,8 +257,8 @@
   <!-- ===== 15. Bản đồ click ===== -->
   <section id="tab-ban-do" class="tab" hidden>
     <div class="card">
-      <div class="row"><select id="hPage" style="max-width:100%"></select>
-        <select id="hDev"><option value="mobile">📱 Điện thoại</option><option value="desktop">💻 Máy tính</option></select></div>
+      <div class="row"><select id="hPage" aria-label="Trang xem độ sâu cuộn" style="max-width:100%"></select>
+        <select id="hDev" aria-label="Thiết bị"><option value="mobile">📱 Điện thoại</option><option value="desktop">💻 Máy tính</option></select></div>
       <p class="muted small" id="hInfo"></p>
       <div class="hm-grid">
         <div><div id="hView" class="hm-view"></div><p class="muted small">Trang được hiển thị tĩnh (không chạy mã của trang). Nếu trang chặn hiển thị trong khung, xem danh sách bên cạnh.</p></div>
@@ -288,7 +288,7 @@
       </ul>
       <p class="muted small" style="margin-top:0">Sau đó gửi Telegram 3–5 việc cần sửa. Chưa có API key thì vẫn chấm theo luật, có key thì AI viết đề xuất cụ thể (~2.000–5.000 ₫/trang).</p>
       <label><input type="checkbox" id="lpWeekly"> Chấm điểm mỗi thứ Ba</label>
-      <div class="row mt-2"><input id="lpUrl" placeholder="https://… (để trống = 3 trang nhiều click nhất)" style="flex:1;min-width:220px"><button class="primary" id="lpRun">Chấm điểm ngay</button></div>
+      <div class="row mt-2"><input id="lpUrl" aria-label="Trang đích cần AI chấm điểm" placeholder="https://… (để trống = 3 trang nhiều click nhất)" style="flex:1;min-width:220px"><button class="primary" id="lpRun">Chấm điểm ngay</button></div>
       <p class="muted small" id="lpCand"></p>
     </div>
     <div id="lpList"></div>
@@ -344,7 +344,7 @@
           <label><input type="checkbox" id="wOffCall"> Ẩn nút gọi ngoài giờ làm việc</label><br>
           <label>Zalo (SĐT hoặc link zalo.me) <input id="wZalo" style="width:220px"></label><br>
           <label>Form (link trang hoặc vị trí #id) <input id="wForm" style="width:220px"></label><label>Chữ trên nút <input id="wFormLabel" style="width:140px"></label><br>
-          <label><input type="checkbox" id="wCbOn"> Ngoài giờ: hiện nút</label><input id="wCbLabel" style="width:280px">
+          <label><input type="checkbox" id="wCbOn"> Ngoài giờ: hiện nút</label><input id="wCbLabel" aria-label="Chữ trên nút ngoài giờ" style="width:280px">
         </div>
       </div>
       <h3 class="mt-3">Xem trước</h3>
@@ -385,7 +385,7 @@
         <label>Tính là lead khi nói chuyện ≥ <input type="number" id="cMinTalk" min="0" max="600" style="width:80px"> giây</label>
       </div>
       <p class="small" style="margin:10px 0 4px">Địa chỉ webhook cho tổng đài (POST JSON / form, hoặc GET):</p>
-      <div class="row"><input id="cHook" readonly style="flex:1;min-width:240px"><button id="cCopy">Sao chép</button><button id="cRotate">Đổi khóa</button></div>
+      <div class="row"><input id="cHook" aria-label="Địa chỉ nhận cuộc gọi (webhook)" readonly style="flex:1;min-width:240px"><button id="cCopy">Sao chép</button><button id="cRotate">Đổi khóa</button></div>
       <p class="muted small">Hệ thống tự đọc các trường phổ biến: caller/from, called/to/hotline, duration/billsec, status, call_id, recording_url, start_time.</p>
       <div class="row mt-3"><button class="primary" id="saveCalls">Lưu</button></div>
     </div>
@@ -429,11 +429,11 @@
           <li>Xong. Từ giờ mỗi giờ Sheet tự gửi về; số liệu hiện ở bảng trên sau vài giây.</li>
         </ol>
         <div class="row"><button class="primary" id="rvMakeHook">Tạo mã</button><button id="rvCopyScript" hidden>Sao chép mã</button></div>
-        <textarea class="code" id="rvScript" readonly hidden></textarea>
+        <textarea class="code" id="rvScript" aria-label="Mã Apps Script nhập doanh thu" readonly hidden></textarea>
       </details>
       <details class="way"><summary>Cách 2: Dán link Google Sheet — hệ thống tự đọc mỗi giờ</summary>
         <p class="small">Google Sheet → <b>Chia sẻ</b> → Quyền truy cập chung: <b>Bất kỳ ai có đường liên kết</b> → <b>Người xem</b> → Sao chép đường liên kết, dán vào đây. <span class="muted">(Ai có link đều xem được Sheet — nếu Sheet có thông tin nhạy cảm, dùng Cách 1.)</span></p>
-        <div class="row"><input id="rvUrl" placeholder="https://docs.google.com/spreadsheets/d/…" style="flex:1;min-width:240px"><button id="rvPreview">Đọc thử</button></div>
+        <div class="row"><input id="rvUrl" aria-label="Link Google Sheets doanh thu" placeholder="https://docs.google.com/spreadsheets/d/…" style="flex:1;min-width:240px"><button id="rvPreview">Đọc thử</button></div>
         <label class="row small mt-2"><input type="checkbox" id="rvAuto"> Tự đọc lại mỗi giờ</label>
         <div class="mt-3" id="rvPrev"></div>
         <div class="row mt-3"><button class="primary" id="rvSave">Lưu</button><button id="rvSync">Đồng bộ ngay</button></div>
@@ -441,7 +441,7 @@
       <details class="way"><summary>Cách 3: Phần mềm quản lý khách hàng / bán hàng gửi webhook (Zapier, Make, CRM…)</summary>
         <p class="small">Cài phần mềm gửi <b>POST JSON</b> tới địa chỉ dưới đây mỗi khi có đơn (1 đơn, danh sách đơn, hoặc <code>{"orders":[…]}</code>). Ví dụ:</p>
         <pre class="note small" style="white-space:pre-wrap;margin:0">{"order_id": "DH1023", "phone": "0912345678", "value": 15000000, "status": "Hoàn thành", "date": "2026-12-05"}</pre>
-        <div class="row mt-2"><input id="rvHook" readonly style="flex:1;min-width:240px" placeholder="Bấm Tạo mã ở Cách 1 để có địa chỉ"><button id="rvCopyHook">Sao chép</button><button id="rvRotate">Đổi khóa</button></div>
+        <div class="row mt-2"><input id="rvHook" aria-label="Địa chỉ nhận doanh thu (webhook)" readonly style="flex:1;min-width:240px" placeholder="Bấm Tạo mã ở Cách 1 để có địa chỉ"><button id="rvCopyHook">Sao chép</button><button id="rvRotate">Đổi khóa</button></div>
         <p class="muted small">Gửi lại cùng <code>order_id</code> = cập nhật đơn đó (ví dụ đổi trạng thái sang "Đã huỷ").</p>
       </details>
       <details class="way" id="rvMapBox"><summary>Tự chọn cột (khi hệ thống nhận sai)</summary>

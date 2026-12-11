@@ -309,7 +309,7 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'selWaste') { D.terms.forEach((t, i) => { if (!t.conv && t.cost > 0 && (!t.neg || t.neg.status === 'push_failed')) SEL.add(i); }); render(); }
 });
 const VIEW = {
-  'tong-quan': () => `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Theo ngày</h2><select id="metric">${[['cost', 'Chi phí & chuyển đổi'], ['clicks', 'Hiển thị & click'], ['cpa', 'CPA & CPC'], ['ctr', 'CTR & tỷ lệ chuyển đổi']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+  'tong-quan': () => `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Theo ngày</h2><select id="metric" aria-label="Chỉ số hiển thị trên biểu đồ theo ngày">${[['cost', 'Chi phí & chuyển đổi'], ['clicks', 'Hiển thị & click'], ['cpa', 'CPA & CPC'], ['ctr', 'CTR & tỷ lệ chuyển đổi']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div class="chartbox"><canvas id="ch"></canvas></div>${table('daily', D.daily, ['date', 'Ngày', (v) => `<span style="white-space:nowrap">${v.slice(8)}/${v.slice(5, 7)}</span>`], STD, { def: 'date' })}`,
   'chien-dich': () => table('camp', D.campaigns, ['name', 'Chiến dịch', (v, r) => `${name(v)}<div class="sub">${esc(r.channel || '')}</div>`], [...STD, ['roas', 'ROAS', (v) => v == null ? '–' : v.toFixed(2), 'g']]),
   'tu-khoa': () => `<p class="hint">Hiển thị / click / chi phí / chuyển đổi Google: 30 ngày gần nhất${D.keywordsAsOf ? ' (cập nhật ' + D.keywordsAsOf.split('-').reverse().join('/') + ')' : ' — chưa có (cần đồng bộ Điểm chất lượng ở Ads nâng cao)'}. Lượt vào web, chuyển đổi web, khách: theo khoảng đang chọn, tính theo từ khóa khách đã bấm (gclid).</p>`

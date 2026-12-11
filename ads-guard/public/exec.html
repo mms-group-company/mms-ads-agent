@@ -146,7 +146,7 @@
   </section>
 
   <section class="tab card" id="tab-lai-lo" hidden>
-    <div class="row" style="justify-content:space-between"><h2>Lãi lỗ theo khách (phí dịch vụ − giờ công)</h2><input type="month" id="pnlMonth"></div>
+    <div class="row" style="justify-content:space-between"><h2>Lãi lỗ theo khách (phí dịch vụ − giờ công)</h2><input type="month" id="pnlMonth" aria-label="Tháng xem lãi lỗ"></div>
     <div id="pnlNotes"></div>
     <div id="pnlKpi" class="kpis"></div>
     <div class="tbl" id="pnlTbl"></div>
@@ -373,9 +373,9 @@ function renderTgA(t) {
   const none = t.dm ? `Chưa có nhóm riêng → chat riêng Agency (${esc(t.dm)})` : t.agency ? `Chưa có nhóm riêng → nhóm chung (${esc(t.agency.title)})` : 'Chưa có nhóm riêng (chưa có nơi nhận)';
   const bot = t.hasToken
     ? `<div class="row"><span class="badge b-green">✓ Bot @${esc(t.bot)}</span>${t.buttons ? '' : '<span class="muted small">Nút bấm trong Telegram cần địa chỉ https</span>'}<button class="sm" data-a="token-show" ${dis}>Đổi bot</button><button class="sm" data-a="token-off" ${dis}>Ngắt bot</button></div>
-       <div class="row mt-2" id="tgaTok" hidden><input id="tgaToken" type="password" placeholder="Token mới từ @BotFather" autocomplete="off"><button class="primary sm" data-a="token">Lưu token</button></div>`
+       <div class="row mt-2" id="tgaTok" hidden><input id="tgaToken" aria-label="Token bot Telegram mới" type="password" placeholder="Token mới từ @BotFather" autocomplete="off"><button class="primary sm" data-a="token">Lưu token</button></div>`
     : `<p class="muted">Mở Telegram, tìm <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> → gửi <code>/newbot</code> → đặt tên và username kết thúc bằng <code>bot</code> → dán token BotFather gửi lại vào đây.</p>
-       <div class="row"><input id="tgaToken" type="password" placeholder="Dán token, dạng 123456789:AAE…" autocomplete="off" ${dis}><button class="primary" data-a="token" ${dis}>Lưu token</button></div>`;
+       <div class="row"><input id="tgaToken" aria-label="Token bot Telegram" type="password" placeholder="Dán token, dạng 123456789:AAE…" autocomplete="off" ${dis}><button class="primary" data-a="token" ${dis}>Lưu token</button></div>`;
   const dm = t.dm
     ? `<div class="row"><span class="badge b-green">✓ Đang nhận: ${esc(t.dm)}</span><button class="sm" data-a="dm-test" ${dis}>Gửi thử</button><button class="sm" data-a="dm-remove" ${dis}>Ngắt chat riêng</button></div>`
     : t.dmLink ? `<div class="row"><a class="btnl primary" data-a="dm-open" href="${esc(t.dmLink)}" target="_blank" rel="noopener">Mở @${esc(t.bot)} và bấm Start →</a><button class="sm" data-a="dm-check">↻ Đã bấm Start</button></div>`

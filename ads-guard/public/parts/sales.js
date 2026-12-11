@@ -51,7 +51,7 @@
           <label>Báo quản lý sau <input type="number" data-r="sEsc" min="2" max="1440" style="width:80px"> phút</label>
           <label>Cam kết gọi (SLA) trong <input type="number" data-r="sSla" min="1" max="1440" style="width:70px"> phút</label>
           <label>Quản lý (Telegram) <input data-r="sManager" placeholder="@quanly" style="width:140px"></label><br>
-          <label>Giờ làm việc từ <input type="number" data-r="sStart" min="0" max="23" style="width:70px"> h đến <input type="number" data-r="sEnd" min="1" max="24" style="width:70px"> h</label>
+          <label>Giờ làm việc từ <input type="number" data-r="sStart" min="0" max="23" style="width:70px"> h đến <input type="number" data-r="sEnd" aria-label="Giờ làm việc đến" min="1" max="24" style="width:70px"> h</label>
           <span data-r="sDays"></span>
           <p class="muted small mt-1 mb-0">Giờ làm việc cũng dùng cho Nút liên hệ nổi trên website (ngoài giờ hiện "Để lại SĐT, sáng mai gọi lại").</p>
         </div>

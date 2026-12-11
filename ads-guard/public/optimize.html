@@ -102,7 +102,7 @@
     <div class="card mt-4" id="nlCard">
       <h2>Viết quy tắc bằng lời</h2>
       <p class="muted small" style="margin-top:-4px">Gõ điều bạn muốn, AI đổi thành cài đặt quy tắc bên dưới. <b>Chưa có gì thay đổi</b> cho tới khi bạn xem bảng "trước → sau" và bấm <b>Áp dụng</b>. Cần API key Claude trong tab Trợ lý AI.</p>
-      <textarea id="nlText" rows="2" placeholder="Ví dụ: Chiến dịch nào CPA trên 300k trong 7 ngày thì tự tạm dừng. Không bao giờ tự động đụng chiến dịch Thương hiệu."></textarea>
+      <textarea id="nlText" aria-label="Mô tả quy tắc bằng lời" rows="2" placeholder="Ví dụ: Chiến dịch nào CPA trên 300k trong 7 ngày thì tự tạm dừng. Không bao giờ tự động đụng chiến dịch Thương hiệu."></textarea>
       <div class="row mt-2"><button class="primary" id="nlGo">✨ Soạn quy tắc</button></div>
       <div class="mt-3" id="nlOut"></div>
     </div>
@@ -112,20 +112,20 @@
       <p class="muted small" style="margin-top:-4px">Hệ thống kiểm tra mỗi 10 phút. <b>Đề xuất</b>: gửi Telegram kèm nút Áp dụng / Bỏ qua. <b>Tự động</b>: làm luôn rồi báo Telegram.</p>
       <div class="rules">
         <div class="rule">
-          <div class="head"><h3>1. CPA cao → tạm dừng chiến dịch</h3><select data-r="cpa.mode"></select></div>
+          <div class="head"><h3>1. CPA cao → tạm dừng chiến dịch</h3><select data-r="cpa.mode" aria-label="Chế độ quy tắc 1"></select></div>
           <label>Xét trong <input type="number" data-r="cpa.days" min="3" max="30"> ngày gần nhất</label>
           <label>CPA tối đa <input class="money" type="text" inputmode="numeric" data-r="cpa.maxCpa" placeholder="Tự tính"> ₫</label>
           <label>Nếu để trống: <input type="number" step="0.1" data-r="cpa.factor" min="1.2" max="10" style="width:80px">× CPA trung bình tài khoản</label>
           <p class="muted small mt-2 mb-0">Đề xuất dừng khi CPA vượt ngưỡng, hoặc tiêu ≥ 1,5× ngưỡng mà 0 chuyển đổi. Không dừng chiến dịch có lead thật trên web mà Google Ads báo 0 (thường do lỗi tracking).</p>
         </div>
         <div class="rule">
-          <div class="head"><h3>2. Tiêu vượt ngân sách ngày → tạm dừng đến hết ngày</h3><select data-r="overspend.mode"></select></div>
+          <div class="head"><h3>2. Tiêu vượt ngân sách ngày → tạm dừng đến hết ngày</h3><select data-r="overspend.mode" aria-label="Chế độ quy tắc 2"></select></div>
           <label>Khi chi phí hôm nay vượt <input type="number" data-r="overspend.pct" min="105" max="300"> % ngân sách ngày</label>
           <label>Trần chi tiêu cả tài khoản/ngày <input class="money" type="text" inputmode="numeric" data-r="overspend.accountCap" placeholder="Không giới hạn"> ₫</label>
           <p class="muted small mt-2 mb-0">Chiến dịch bị dừng sẽ <b>tự bật lại lúc 0h05 sáng hôm sau</b>. Số liệu chi phí cập nhật mỗi giờ nên có thể trễ tối đa ~1 giờ.</p>
         </div>
         <div class="rule">
-          <div class="head"><h3>3. Khung giờ / thiết bị nhiều click ảo → giảm giá thầu</h3><select data-r="fraud.mode"></select></div>
+          <div class="head"><h3>3. Khung giờ / thiết bị nhiều click ảo → giảm giá thầu</h3><select data-r="fraud.mode" aria-label="Chế độ quy tắc 3"></select></div>
           <label>Tỷ lệ click ảo ≥ <input type="number" data-r="fraud.rate" min="15" max="90"> %</label>
           <label>tối thiểu <input type="number" data-r="fraud.minClicks" min="5" max="1000"> click</label>
           <label>trong <input type="number" data-r="fraud.days" min="7" max="60"> ngày</label>
@@ -134,7 +134,7 @@
           <p class="note warn small mt-2 mb-0">Lưu ý: chiến dịch dùng giá thầu tự động (Tối đa hóa chuyển đổi, CPA/ROAS mục tiêu) thì Google <b>bỏ qua</b> điều chỉnh giá thầu theo giờ/thiết bị (chỉ áp dụng mức −100%). Chiến dịch đã có lịch quảng cáo riêng sẽ được bỏ qua để không làm hỏng lịch của bạn.</p>
         </div>
         <div class="rule">
-          <div class="head"><h3>4. Chiến dịch lãi nhưng hết ngân sách → tăng ngân sách</h3><select data-r="scale.mode"></select></div>
+          <div class="head"><h3>4. Chiến dịch lãi nhưng hết ngân sách → tăng ngân sách</h3><select data-r="scale.mode" aria-label="Chế độ quy tắc 4"></select></div>
           <label>Xét <input type="number" data-r="scale.days" min="7" max="90"> ngày</label>
           <label>ROAS thật (doanh thu chốt / chi phí) ≥ <input type="number" step="0.5" data-r="scale.minRoas" min="1" max="50" style="width:80px"></label>
           <label>Tăng mỗi lần <input type="number" data-r="scale.step" min="5" max="50"> %</label>
@@ -142,7 +142,7 @@
           <p class="muted small mt-2 mb-0">Chỉ đề xuất khi chiến dịch <b>đang bị giới hạn ngân sách</b> (mất ≥10% hiển thị do ngân sách, hoặc tiêu hết ngân sách ≥3/7 ngày). Chưa có doanh thu đơn chốt thì dùng CPA thấp hơn 30% so với trung bình. Tối đa 1 lần/tuần mỗi chiến dịch. Không đụng ngân sách dùng chung.</p>
         </div>
         <div class="rule">
-          <div class="head"><h3>5. Giờ vàng ra lead → tăng giá thầu</h3><select data-r="golden.mode"></select></div>
+          <div class="head"><h3>5. Giờ vàng ra lead → tăng giá thầu</h3><select data-r="golden.mode" aria-label="Chế độ quy tắc 5"></select></div>
           <label>Xét <input type="number" data-r="golden.days" min="14" max="90"> ngày</label>
           <label>Tỷ lệ ra lead ≥ <input type="number" data-r="golden.lift" min="120" max="500"> % trung bình</label>
           <label>tối thiểu <input type="number" data-r="golden.minLeads" min="3" max="1000"> lead/giờ</label>
@@ -150,34 +150,34 @@
           <p class="muted small mt-2 mb-0">Gộp chung 1 lịch với quy tắc 3: giờ vàng tăng giá thầu, giờ nhiều click ảo giảm giá thầu, các giờ khác giữ nguyên. Lịch được cập nhật tối đa 1 lần/tuần khi giờ vàng thay đổi; chỉ thay lịch do Ads Guard đặt, không đụng lịch bạn tự đặt. Cần Google Ads Script bản 5 hoặc Google Ads API.</p>
         </div>
         <div class="rule">
-          <div class="head"><h3>6. Cụm từ đang ra đơn nhưng chưa là từ khóa → thêm từ khóa</h3><select data-r="harvest.mode"></select></div>
+          <div class="head"><h3>6. Cụm từ đang ra đơn nhưng chưa là từ khóa → thêm từ khóa</h3><select data-r="harvest.mode" aria-label="Chế độ quy tắc 6"></select></div>
           <label>Xét <input type="number" data-r="harvest.days" min="7" max="90"> ngày</label>
           <label>Ra ≥ <input type="number" step="0.5" data-r="harvest.minConv" min="1" max="100" style="width:80px"> chuyển đổi</label>
           <label>Kiểu khớp <select data-r="harvest.match"><option value="PHRASE">Khớp cụm từ</option><option value="EXACT">Khớp chính xác</option></select></label>
           <p class="muted small mt-2 mb-0">Cụm từ khách gõ tìm đã ra chuyển đổi (CPA không quá 1,5× trung bình) nhưng chưa có trong danh sách từ khóa → đề xuất thêm vào đúng nhóm quảng cáo đã ra đơn. Không đề xuất cụm từ có số điện thoại / email, cụm từ đã là từ khóa phủ định. <span class="needs7"></span></p>
         </div>
         <div class="rule">
-          <div class="head"><h3>7. Vị trí đặt quảng cáo rác (Display, Video, Performance Max) → loại trừ</h3><select data-r="placement.mode"></select></div>
+          <div class="head"><h3>7. Vị trí đặt quảng cáo rác (Display, Video, Performance Max) → loại trừ</h3><select data-r="placement.mode" aria-label="Chế độ quy tắc 7"></select></div>
           <label>Tốn ≥ <input class="money" type="text" inputmode="numeric" data-r="placement.minCost"> ₫ mà 0 chuyển đổi (30 ngày)</label>
-          <label>Ứng dụng có tỷ lệ click ≥ <input type="number" data-r="placement.ctr" min="2" max="50" style="width:70px"> % và ≥ <input type="number" data-r="placement.minClicks" min="5" max="10000" style="width:80px"> click</label>
+          <label>Ứng dụng có tỷ lệ click ≥ <input type="number" data-r="placement.ctr" min="2" max="50" style="width:70px"> % và ≥ <input type="number" data-r="placement.minClicks" aria-label="Số click tối thiểu" min="5" max="10000" style="width:80px"> click</label>
           <p class="muted small mt-2 mb-0">Ứng dụng trò chơi / tiện ích (đèn pin, dọn rác, hình nền…) và trang web lạ hay bị bấm nhầm. Loại trừ ở <b>cấp tài khoản</b> nên áp dụng cho mọi chiến dịch Display, Video và Performance Max. Vị trí đã đề xuất 1 lần sẽ không đề xuất lại. <span class="needs7"></span></p>
           <details class="small mt-2"><summary>Xem trước vị trí rác hiện có</summary><div class="mt-2" id="plPreview"></div></details>
         </div>
         <div class="rule">
-          <div class="head"><h3>8. Vùng ngoài khu vực bán hàng → loại trừ khỏi chiến dịch</h3><select data-r="geo.mode"></select></div>
+          <div class="head"><h3>8. Vùng ngoài khu vực bán hàng → loại trừ khỏi chiến dịch</h3><select data-r="geo.mode" aria-label="Chế độ quy tắc 8"></select></div>
           <label style="display:flex;flex-wrap:wrap">Khu vực bán hàng <input class="text" type="text" data-r="geo.area" placeholder="Ví dụ: Hồ Chí Minh, Bình Dương, Đồng Nai — để trống = cả Việt Nam"></label>
           <label>Chỉ đề xuất vùng tốn ≥ <input class="money" type="text" inputmode="numeric" data-r="geo.minCost"> ₫ (30 ngày)</label>
           <p class="muted small mt-2 mb-0">Tính theo nơi người xem <b>đang ở</b>. Để trống khu vực: chỉ chặn click từ nước ngoài. Không bao giờ loại trừ cả nước Việt Nam; nếu phần lớn chi phí của chiến dịch nằm "ngoài vùng" thì không đề xuất (nhiều khả năng nhập sai khu vực). <span class="needs7"></span></p>
           <details class="small mt-2"><summary>Xem trước vùng ngoài khu vực</summary><div class="mt-2" id="geoPreview"></div></details>
         </div>
         <div class="rule">
-          <div class="head"><h3>9. Cụm từ tìm kiếm lãng phí → thêm từ khóa phủ định</h3><select data-r="waste.mode"></select></div>
+          <div class="head"><h3>9. Cụm từ tìm kiếm lãng phí → thêm từ khóa phủ định</h3><select data-r="waste.mode" aria-label="Chế độ quy tắc 9"></select></div>
           <label>Cụm từ tốn ≥ <input class="money" type="text" inputmode="numeric" data-r="waste.minCost"> ₫ (và ≥ 1,5 lần chi phí/chuyển đổi trung bình) mà 0 chuyển đổi trong 30 ngày</label>
           <label>Tối đa <input type="number" data-r="waste.maxItems" min="1" max="50" style="width:70px"> cụm từ mỗi lần</label>
           <p class="muted small mt-2 mb-0">Cụm từ chứa chữ thường không có ý định mua (miễn phí, tuyển dụng, là gì…) cũng được đề xuất dù tốn ít. Thêm phủ định <b>khớp chính xác</b> vào đúng chiến dịch — không chặn nhầm từ khóa khác.</p>
         </div>
         <div class="rule">
-          <div class="head"><h3>10. Tăng ngân sách xong mà kết quả xấu đi → trả về ngân sách cũ</h3><select data-r="rollback.mode"></select></div>
+          <div class="head"><h3>10. Tăng ngân sách xong mà kết quả xấu đi → trả về ngân sách cũ</h3><select data-r="rollback.mode" aria-label="Chế độ quy tắc 10"></select></div>
           <label>Theo dõi <input type="number" data-r="rollback.days" min="2" max="14" style="width:70px"> ngày sau khi tăng</label>
           <label>Hoàn tác khi CPA tăng hơn <input type="number" data-r="rollback.worse" min="10" max="200" style="width:70px"> % so với 7 ngày trước đó (và ROAS không tăng)</label>
           <p class="muted small mt-2 mb-0">Không đụng tới nếu ngân sách đã được đổi tay sau đó. Mỗi lần tăng chỉ xét 1 lần; kết quả đánh giá ghi ở Lịch sử.</p>
@@ -201,9 +201,9 @@
       <h2>Mô phỏng trước khi thay đổi</h2>
       <p class="muted small" style="margin-top:0">Ước tính chi phí, chuyển đổi, doanh thu và lãi gộp thay đổi thế nào nếu tạm dừng hoặc đổi ngân sách 1 chiến dịch (dựa trên 14 ngày gần nhất; lãi gộp dùng biên lãi ở trang Kinh doanh).</p>
       <div class="row">
-        <select id="simCamp"></select>
-        <select id="simKind"><option value="budget">Đổi ngân sách ngày thành</option><option value="pause">Tạm dừng</option></select>
-        <input class="money" type="text" inputmode="numeric" id="simAmount" placeholder="Ngân sách mới"> 
+        <select id="simCamp" aria-label="Chiến dịch mô phỏng"></select>
+        <select id="simKind" aria-label="Thay đổi cần mô phỏng"><option value="budget">Đổi ngân sách ngày thành</option><option value="pause">Tạm dừng</option></select>
+        <input class="money" type="text" inputmode="numeric" id="simAmount" aria-label="Ngân sách mới" placeholder="Ngân sách mới"> 
         <button id="simGo">Mô phỏng</button>
       </div>
       <div id="rsOut" class="small mt-2"></div>
@@ -242,7 +242,7 @@
       <p class="muted small" style="margin-top:-4px" id="simBase"></p>
       <div class="row">
         <label class="row" style="gap:6px">Thay đổi mỗi tháng <input class="money" type="text" inputmode="numeric" id="simExtra" value="5.000.000"> ₫</label>
-        <select id="simSign"><option value="1">Tăng thêm</option><option value="-1">Cắt bớt</option></select>
+        <select id="simSign" aria-label="Tăng hay giảm"><option value="1">Tăng thêm</option><option value="-1">Cắt bớt</option></select>
         <button class="primary" id="simRun">Tính</button>
         <span class="row small" id="simQuick"></span>
       </div>
@@ -293,9 +293,9 @@
     </div>
     <div class="card mt-4">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Nhật ký thay đổi Google Ads</h2>
-        <span class="row"><select id="wCamp"><option value="">Tất cả chiến dịch</option></select>
-        <select id="wWho"><option value="">Mọi người / công cụ</option><option value="people">Người sửa trực tiếp</option><option value="google">Google tự áp dụng</option><option value="tools">Script / API / quy tắc</option></select>
-        <select id="wDays"><option value="7">7 ngày</option><option value="14">14 ngày</option><option value="28" selected>28 ngày</option></select></span></div>
+        <span class="row"><select id="wCamp" aria-label="Lọc nhật ký theo chiến dịch"><option value="">Tất cả chiến dịch</option></select>
+        <select id="wWho" aria-label="Lọc nhật ký theo người / công cụ"><option value="">Mọi người / công cụ</option><option value="people">Người sửa trực tiếp</option><option value="google">Google tự áp dụng</option><option value="tools">Script / API / quy tắc</option></select>
+        <select id="wDays" aria-label="Khoảng ngày của nhật ký"><option value="7">7 ngày</option><option value="14">14 ngày</option><option value="28" selected>28 ngày</option></select></span></div>
       <p class="muted small mt-2 mb-0" id="wNote"></p>
       <div class="tbl"><table class="chg"><thead><tr><th>Thời gian</th><th>Ai thay đổi</th><th>Chiến dịch › Nhóm</th><th>Thay đổi</th><th>Tác động</th><th></th></tr></thead><tbody id="wChanges"></tbody></table></div>
       <p class="muted small">Google chỉ lưu lịch sử thay đổi 30 ngày; Ads Guard giữ lại lâu hơn kể từ khi bắt đầu thu thập. "Google tự áp dụng" = đề xuất Google tự bật (nên xem kỹ, có thể tắt trong Google Ads → Đề xuất → Tự động áp dụng).</p>
@@ -314,7 +314,7 @@
       <div class="row mt-2">
         <label class="row" style="gap:6px;flex:1 1 100%;min-width:0;flex-wrap:nowrap">Trang đích <input type="url" id="rsaUrl" placeholder="https://…" style="flex:1;min-width:0"></label>
       </div>
-      <div class="mt-2"><textarea id="rsaNote" rows="2" placeholder="Ghi chú cho AI (không bắt buộc): ưu đãi đang chạy, điểm mạnh, điều không được nói…" maxlength="500"></textarea></div>
+      <div class="mt-2"><textarea id="rsaNote" aria-label="Ghi chú cho AI viết quảng cáo" rows="2" placeholder="Ghi chú cho AI (không bắt buộc): ưu đãi đang chạy, điểm mạnh, điều không được nói…" maxlength="500"></textarea></div>
       <div class="row mt-2"><button class="primary" id="rsaGen">✨ AI viết mẫu</button><span class="muted small" id="rsaInfo"></span></div>
       <div id="rsaKw" class="small muted mt-2"></div>
     </div>
@@ -327,7 +327,7 @@
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:flex-start">
         <div><h2 style="margin:0">Đối thủ cùng đấu giá <span class="muted small" id="compPeriod"></span></h2></div>
-        <select id="scopeSel" hidden></select>
+        <select id="scopeSel" aria-label="Phạm vi đối thủ" hidden></select>
       </div>
       <div class="tbl mt-2"><table><thead><tr><th>Tên miền</th><th class="num">Tỷ lệ hiển thị</th><th class="num">So với kỳ trước</th><th class="num">Trùng với bạn</th><th class="num">Hiển thị trên bạn</th><th class="num">Ở đầu trang</th><th class="num">Bạn xếp trên họ</th></tr></thead><tbody id="compRows"></tbody></table></div>
       <p class="muted small">"Trùng với bạn": % số lần quảng cáo của bạn hiển thị mà họ cũng hiển thị. "Hiển thị trên bạn": khi cùng hiển thị, % số lần họ đứng trên.</p>
@@ -343,7 +343,7 @@
         <li>Bấm biểu tượng <b>Tải xuống</b> → chọn <b>.csv</b> → tải file đó lên đây.</li>
       </ol>
       <div class="row mt-2">
-        <input type="file" id="aiFile" accept=".csv,.tsv,text/csv">
+        <input type="file" id="aiFile" aria-label="File báo cáo phiên đấu giá" accept=".csv,.tsv,text/csv">
         <label class="small muted">Từ <input type="date" id="aiFrom"></label>
         <label class="small muted">đến <input type="date" id="aiTo"></label>
         <button class="primary" id="upload">Tải lên</button>
@@ -370,7 +370,7 @@
           <li>Vào <b>Billing</b> nạp tiền (tối thiểu 5 USD — dùng được nhiều tháng).</li>
           <li>Dán key vào ô dưới (key chỉ lưu trên hệ thống, không hiển thị lại).</li>
         </ol>
-        <div class="row"><input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off" style="flex:1 1 260px"><button class="primary" id="aiSaveKey">Lưu key</button></div>
+        <div class="row"><input type="password" id="aiKey" aria-label="API key Claude" placeholder="sk-ant-…" autocomplete="off" style="flex:1 1 260px"><button class="primary" id="aiSaveKey">Lưu key</button></div>
       </div>
       <div class="row mt-3">
         <label class="row" style="gap:6px"><input type="checkbox" id="aiWeekly"> Gửi phân tích mỗi sáng thứ Hai</label>
@@ -794,7 +794,7 @@ const cnt = (v, max) => { const n = [...String(v || '')].length; return `<span c
 const DSTATUS = { draft: ['Bản nháp', 'b-muted'], queued: ['Đã gửi, chờ tạo', 'b-blue'], done: ['Đã tạo (tạm dừng)', 'b-green'], failed: ['Lỗi', 'b-red'] };
 function draftHtml(d) {
   const L = RSA.limits, edit = d.status === 'draft' || d.status === 'failed';
-  const line = (v, max, cls, i) => `<div class="line"><input class="${cls}" value="${esc(v)}" data-i="${i}" ${edit ? '' : 'disabled'}>${cnt(v, max)}</div>`;
+  const line = (v, max, cls, i) => `<div class="line"><input class="${cls}" aria-label="${cls === 'h' ? 'Tiêu đề' : 'Mô tả'} ${i + 1}" value="${esc(v)}" data-i="${i}" ${edit ? '' : 'disabled'}>${cnt(v, max)}</div>`;
   const hs = [...d.headlines]; while (edit && hs.length < L.maxH) hs.push('');
   const ds = [...d.descriptions]; while (edit && ds.length < L.maxD) ds.push('');
   return `<div class="card mt-4" data-draft="${d.id}">
@@ -805,8 +805,8 @@ function draftHtml(d) {
     ${d.action?.result ? `<p class="small" style="margin:0 0 6px;color:var(--${d.status === 'failed' ? 'red' : 'muted'})">${esc(d.action.result)}</p>` : ''}
     <div class="grid2"><div class="ed"><b class="small">Tiêu đề (${L.minH}–${L.maxH}, tối đa ${L.headline} ký tự)</b>${hs.map((h, i) => line(h, L.headline, 'h', i)).join('')}</div>
       <div class="ed"><b class="small">Mô tả (${L.minD}–${L.maxD}, tối đa ${L.description} ký tự)</b>${ds.map((x, i) => line(x, L.description, 'd', i)).join('')}
-        <b class="small mt-2">Link trang đích</b><div class="line"><input class="u" value="${esc(d.final_url)}" ${edit ? '' : 'disabled'}></div>
-        <b class="small">Đường dẫn hiển thị</b><div class="line"><input class="p1" value="${esc(d.path1 || '')}" placeholder="dich-vu" ${edit ? '' : 'disabled'}>${cnt(d.path1, L.path)}<input class="p2" value="${esc(d.path2 || '')}" ${edit ? '' : 'disabled'}>${cnt(d.path2, L.path)}</div>
+        <b class="small mt-2">Link trang đích</b><div class="line"><input class="u" aria-label="Link trang đích" value="${esc(d.final_url)}" ${edit ? '' : 'disabled'}></div>
+        <b class="small">Đường dẫn hiển thị</b><div class="line"><input class="p1" aria-label="Đường dẫn hiển thị 1" value="${esc(d.path1 || '')}" placeholder="dich-vu" ${edit ? '' : 'disabled'}>${cnt(d.path1, L.path)}<input class="p2" aria-label="Đường dẫn hiển thị 2" value="${esc(d.path2 || '')}" ${edit ? '' : 'disabled'}>${cnt(d.path2, L.path)}</div>
         <div class="small muted mt-2">Xem trước: <b style="color:var(--accent)">${esc(d.headlines.slice(0, 3).join(' | '))}</b><br>${esc(d.descriptions[0] || '')}</div>
       </div></div>
     ${edit ? `<div class="row mt-3"><button class="ok" data-act="push">🚀 Đẩy lên Google Ads (tạm dừng)</button><button data-act="save">Lưu nháp</button><button data-act="delete">Xóa</button></div>` : ''}

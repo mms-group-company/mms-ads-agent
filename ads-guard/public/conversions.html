@@ -116,7 +116,7 @@
 
   <section class="card">
     <div class="row">
-      <input id="q" type="search" name="ag-conv-search" style="flex:1 1 220px" placeholder="Tìm trang, IP, chiến dịch, từ khóa, mã lead #…" autocomplete="off" data-lpignore="true" data-1p-ignore>
+      <input id="q" aria-label="Tìm chuyển đổi theo trang, IP, chiến dịch, từ khóa, mã lead" type="search" name="ag-conv-search" style="flex:1 1 220px" placeholder="Tìm trang, IP, chiến dịch, từ khóa, mã lead #…" autocomplete="off" data-lpignore="true" data-1p-ignore>
       <select id="sort" title="Sắp xếp"><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="value">Giá trị cao nhất</option></select>
     </div>
     <details id="fBox" open><summary>Bộ lọc <span id="fCount" class="badge b-blue" hidden></span></summary>
@@ -159,11 +159,11 @@
     <p class="small muted">Nếu nút Zalo trên website mở <b>Zalo OA</b> (trang doanh nghiệp), nối webhook để Ads Guard biết khách có thật sự nhắn tin: tin nhắn tới OA trong 15 phút sau lượt bấm → "Đã nhắn Zalo OA". Nút Zalo mở số cá nhân thì sale xác nhận ở hộp "Liên hệ chờ xử lý" (trang Khách tiềm năng).</p>
     <ol class="small" style="margin:6px 0 10px 18px;padding:0">
       <li>Zalo for Developers → ứng dụng của OA → <b>Xác thực tên miền</b>: chọn cách "file HTML", chép mã (phần sau <code>zalo_verifier</code>) vào ô dưới, bấm Lưu, rồi bấm Xác thực bên Zalo.
-        <div class="row mt-1"><input id="ccVerifier" placeholder="Mã xác thực tên miền" style="width:260px"><button id="ccVerifierSave">Lưu</button><span id="ccVerifierList" class="muted"></span></div></li>
+        <div class="row mt-1"><input id="ccVerifier" aria-label="Mã xác thực tên miền Zalo" placeholder="Mã xác thực tên miền" style="width:260px"><button id="ccVerifierSave">Lưu</button><span id="ccVerifierList" class="muted"></span></div></li>
       <li>Webhook → dán đường dẫn này, bật sự kiện <b>"Người dùng gửi tin nhắn"</b>:
         <div class="row mt-1"><code id="ccUrl" style="overflow-wrap:anywhere">—</code><button id="ccKey">Tạo đường dẫn</button></div></li>
       <li>(Nên làm) Chép <b>OA Secret Key</b> của webhook vào đây để Ads Guard kiểm tra chữ ký của Zalo:
-        <div class="row mt-1"><input id="ccSecret" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="OA Secret Key" style="width:260px;-webkit-text-security:disc"><button id="ccSecretSave">Lưu</button><span id="ccSigned" class="muted"></span></div></li>
+        <div class="row mt-1"><input id="ccSecret" aria-label="OA Secret Key" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="OA Secret Key" style="width:260px;-webkit-text-security:disc"><button id="ccSecretSave">Lưu</button><span id="ccSigned" class="muted"></span></div></li>
     </ol>
     <div id="ccZalo" class="small"></div>
     <label class="mt-2"><input type="checkbox" id="ccZaloOnly"><span><b>Chỉ đẩy lượt bấm Zalo đã nhắn tin tới OA</b><br><span class="small muted">Lượt bấm không có tin nhắn trong 60 phút sẽ không đẩy (sale vẫn xác nhận tay được). Chỉ bật khi nút Zalo trên website mở Zalo OA.</span></span></label>
