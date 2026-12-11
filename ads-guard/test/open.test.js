@@ -33,8 +33,9 @@ before(async () => {
   const now = Date.now(), ins = db.prepare('INSERT INTO ads_daily (date, campaign_id, campaign_name, channel, status, impressions, clicks, cost, conversions, conv_value, invalid_clicks, budget) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
   const dev = db.prepare('INSERT INTO ads_device_daily (date, campaign_id, campaign_name, device, impressions, clicks, cost, conversions) VALUES (?,?,?,?,?,?,?,?)');
   const term = db.prepare('INSERT INTO search_terms_daily (date, term, campaign_id, campaign_name, ad_group_id, ad_group_name, impressions, clicks, cost, conversions) VALUES (?,?,?,?,?,?,?,?,?,?)');
-  for (let i = 1; i <= 14; i++) {
-    const d = vn(now - i * DAY), cur = i <= 7;
+  // "7 ngày gần nhất" = hôm nay + 6 ngày trước (giờ VN) → kỳ này i = 0..6, kỳ trước i = 7..13
+  for (let i = 0; i <= 13; i++) {
+    const d = vn(now - i * DAY), cur = i <= 6;
     ins.run(d, '1', 'Search A', 'SEARCH', 'ENABLED', 1000, 100, 1_000_000, 10, 0, 1, 2e6);
     ins.run(d, '2', 'Search B', 'SEARCH', 'ENABLED', 1000, 100, cur ? 2_000_000 : 1_000_000, cur ? 5 : 10, 0, 0, 2e6);
     dev.run(d, '2', 'Search B', 'MOBILE', 500, 50, cur ? 1_500_000 : 500_000, cur ? 0 : 5);

@@ -11,6 +11,11 @@
   var script = document.currentScript || document.querySelector('script[src*="/t.js"]');
   if (!script) return;
   var BASE = script.src.replace(/\/t\.js.*$/, ''), ENDPOINT = BASE + '/collect';
+  // Gắn trùng (thẻ trong theme + GTM, 2 plugin…) → mỗi bản tự bắt click/form riêng → 1 lần bấm thành 2 chuyển đổi
+  // "cùng phiên, cách 0 giây", lượt xem trang đếm gấp đôi. Chỉ chạy bản đầu tiên cho mỗi địa chỉ hệ thống.
+  var LOADED = window.__agLoaded = window.__agLoaded || {};
+  if (LOADED[BASE]) return;
+  LOADED[BASE] = 1;
   var CFG = /*__AG_CFG__*/null || {}; // cấu hình do máy chủ chèn: A/B, tiêu đề theo từ khóa, nút liên hệ, số điện thoại
   var AUTO = script.getAttribute('data-auto') !== '0';
   var IDLE = 30 * 60 * 1000;

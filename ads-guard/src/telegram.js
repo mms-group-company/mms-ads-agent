@@ -1,5 +1,6 @@
 // Cảnh báo & báo cáo qua Telegram, duyệt chặn IP bằng nút bấm ngay trong Telegram.
 import crypto from 'node:crypto';
+import { safeEqual } from './safeeq.js';
 import { config, TG_KINDS } from './config.js';
 import { anomalies } from './api.js';
 import { wastedTerms } from './terms.js';
@@ -341,7 +342,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     const ok = () => { res.writeHead(200); res.end('ok'); };
     const secret = settings.get('_tgSecret');
     const got = String(req.headers['x-telegram-bot-api-secret-token'] || '');
-    if (!secret || got.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(secret))) { res.writeHead(403); return res.end(); }
+    if (!secret || !safeEqual(got, secret)) { res.writeHead(403); return res.end(); }
     let body = ''; for await (const c of req) { body += c; if (body.length > 100_000) break; }
     let u; try { u = JSON.parse(body); } catch { return ok(); }
     const q = u.callback_query;

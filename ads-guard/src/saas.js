@@ -3,6 +3,7 @@
 // Hết hạn dùng thử / hết hạn gói: mã theo dõi vẫn thu số liệu, nhưng khách chỉ vào được trang Gia hạn.
 // Khoá bí mật VNPay / MoMo chỉ lưu trên máy chủ (Cài đặt → Bán phần mềm), không bao giờ trả về trình duyệt.
 import crypto from 'node:crypto';
+import { safeEqual } from './safeeq.js';
 import { BANKS, vietqrPayload, plain } from './vietqr.js';
 import { qrSvg } from './qr.js';
 
@@ -33,7 +34,7 @@ export function vnpayVerify(query, secret) {
   const p = {};
   for (const [k, v] of Object.entries(query)) if (k.startsWith('vnp_') && k !== 'vnp_SecureHash' && k !== 'vnp_SecureHashType') p[k] = v;
   const want = hmac('sha512', secret, vnpaySignData(p)), got = String(query.vnp_SecureHash || '').toLowerCase();
-  return want.length === got.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(got));
+  return safeEqual(want, got);
 }
 
 // ---------- MoMo (chữ ký HMAC-SHA256, thứ tự trường cố định theo tài liệu MoMo) ----------
@@ -206,7 +207,7 @@ export function makeSaas({ rootDb, rootSettings, clients, auth, notify = () => {
     const o = rootDb.prepare('SELECT * FROM saas_orders WHERE ref = ?').get(String(b.orderId || ''));
     if (!o || !secret) return { ok: false, clientId: o?.client_id, message: 'Không tìm thấy đơn hàng.' };
     const want = momoResultSig(b, c.momo.access, secret), got = String(b.signature || '');
-    if (want.length !== got.length || !crypto.timingSafeEqual(Buffer.from(want), Buffer.from(got))) return { ok: false, clientId: o.client_id, message: 'Chữ ký không hợp lệ.' };
+    if (!safeEqual(want, got)) return { ok: false, clientId: o.client_id, message: 'Chữ ký không hợp lệ.' };
     if (Number(b.resultCode) === 0) {
       const r = markPaid(o.ref, { amount: Number(b.amount), txn: b.transId, note: 'MoMo' });
       return { ok: r === 'ok' || r === 'done', clientId: o.client_id, message: r === 'amount' ? 'Số tiền không khớp.' : 'Thanh toán thành công.' };

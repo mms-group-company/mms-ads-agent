@@ -17,10 +17,14 @@ export function normPhone(p) {
   const raw = String(p ?? '').trim();
   let d = raw.replace(/[^\d]/g, '');
   if (!d) return '';
-  if (raw.startsWith('+')) return d.length >= 8 && d.length <= 15 ? `+${d}` : '';
-  if (d.startsWith('00')) d = d.slice(2);
+  if (raw.startsWith('+')) {
+    if (d.startsWith('840') && d.length >= 12) d = `84${d.slice(3)}`; // "+84 0912 345 678" → +84912345678
+    return d.length >= 8 && d.length <= 15 ? `+${d}` : '';
+  }
+  if (d.startsWith('840') && d.length >= 12) d = `84${d.slice(3)}`;
+  else if (d.startsWith('00')) d = d.slice(2);
   else if (d.startsWith('0')) d = `84${d.slice(1)}`;
-  else if (!d.startsWith('84') && d.length === 9) d = `84${d}`;
+  else if (d.length === 9) d = `84${d}`; // mất số 0 đầu (kể cả 084…: "849123456")
   return d.length >= 10 && d.length <= 15 ? `+${d}` : '';
 }
 

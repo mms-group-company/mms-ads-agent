@@ -62,7 +62,8 @@ export function makeCollector(db, hooks = {}) {
       const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
       insertSession.run({
         id: sid, visitor_id: str(ev.vid, 64), ip, user_agent: str(userAgent, 400), fingerprint: str(ev.fingerprint, 64),
-        gclid: str(ev.type === 'conv' ? null : ev.gclid, 200), gbraid: str(ev.gbraid, 200), wbraid: str(ev.wbraid, 200),
+        // Phiên mở bằng 1 chuyển đổi: không lấy mã click gửi kèm (gclid / gbraid / wbraid như nhau) — tránh mã bịa thành "đã thấy"
+        gclid: str(ev.type === 'conv' ? null : ev.gclid, 200), gbraid: str(ev.type === 'conv' ? null : ev.gbraid, 200), wbraid: str(ev.type === 'conv' ? null : ev.wbraid, 200),
         utm_source: str(utm.utm_source, 100), utm_medium: str(utm.utm_medium, 100), utm_campaign: str(utm.utm_campaign, 200), utm_term: str(utm.utm_term, 200),
         landing_url: str(ev.url, 1000), referrer: str(ev.referrer, 1000), timezone: str(ev.timezone, 64), language: str(ev.language, 32),
         screen: str(ev.screen, 20), webdriver: ev.webdriver ? 1 : 0, device: deviceOf(userAgent || ''), now,

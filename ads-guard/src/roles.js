@@ -77,7 +77,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/kpi' || p === '/api/kpi.csv' || p.startsWith('/api/kpi/')) return GET ? 'dashboard.view' : 'ads.edit';
   if (p === '/api/setup/policy' || p === '/api/setup/editor.csv' || p === '/api/setup/structure' || p === '/api/setup/strength' || p === '/api/setup/landing') return 'optimize.view';
   if (p === '/api/setup' || p.startsWith('/api/setup/')) return GET ? 'optimize.view' : 'ads.edit';
-  if (p === '/api/coach' || p.startsWith('/api/coach/')) return GET ? 'optimize.view' : (p === '/api/coach/remind' || p === '/api/coach/leads') ? 'settings' : 'optimize.view';
+  if (p === '/api/coach' || p.startsWith('/api/coach/')) return GET ? 'optimize.view' : (p === '/api/coach/remind' || p === '/api/coach/leads') ? 'settings' : 'ads.edit';
   if (p === '/api/campaigns' || p.startsWith('/api/campaigns/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/adsplus/settings') return 'settings';
   if (p === '/api/adsplus' || p.startsWith('/api/adsplus/')) return GET ? 'optimize.view' : 'ads.edit';

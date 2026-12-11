@@ -1,5 +1,6 @@
 // Đăng nhập bằng cookie ký HMAC. 1 tài khoản Chủ agency (đặt lúc cài đặt) + tài khoản nhân viên do chủ tạo.
 import crypto from 'node:crypto';
+import { safeEqual } from './safeeq.js';
 import { config } from './config.js';
 import { hashPassword, verifyPassword } from './settings.js';
 import { ROLES } from './roles.js';
@@ -9,9 +10,11 @@ import { qrSvg } from './qr.js';
 const COOKIE = 'ag_session';
 const TTL = 30 * 86400_000;
 
+// Cookie mã hoá hỏng (vd cookie của app khác cùng tên miền "%E0%A4%A") không được làm hỏng đăng nhập → giữ nguyên chuỗi
+const decodeCookie = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 export function parseCookies(req) {
   return Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0])
-    .map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+    .map(([k, ...v]) => [k, decodeCookie(v.join('='))]));
 }
 
 const cleanUser = (s) => String(s || '').trim().toLowerCase();
@@ -196,7 +199,7 @@ export function makeAuth(settings, db = null) {
   function fromTicket(t) {
     let s = ''; try { s = Buffer.from(String(t || ''), 'base64url').toString(); } catch { return null; }
     const parts = s.split('|'); const sig = parts.pop(), data = parts.join('|'), want = sign(data);
-    if (parts.length !== 4 || parts[0] !== 't' || !sig || sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+    if (parts.length !== 4 || parts[0] !== 't' || !sig || !safeEqual(sig, want)) return null;
     if (Number(parts[2]) < Date.now()) return null;
     const id = Number(parts[1]);
     if (!id) return owner();
@@ -226,7 +229,7 @@ export function makeAuth(settings, db = null) {
       const parts = v.split('|');
       const sig = parts.pop(), data = parts.join('|');
       const want = sign(data);
-      if (sig && sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) {
+      if (sig && safeEqual(sig, want)) {
         // Chủ: cookie mới mang số phiên bản (o2, o3…); cookie cũ (không có) chỉ còn hợp lệ khi chưa từng đăng xuất mọi nơi
         if (parts.length === 2 && Number(parts[1]) > Date.now() && parts[0] === adminUser() && ownerVer() === 1) out = owner();
         else if (parts.length === 3 && parts[0] === adminUser() && Number(parts[1]) > Date.now() && parts[2] === `o${ownerVer()}`) out = owner();

@@ -15,8 +15,10 @@ export function makeRange(from, to) {
 // Số ngày (kiểu cũ) hoặc khoảng đã có → khoảng
 export function toRange(x, now = Date.now()) {
   if (x && typeof x === 'object' && Number.isFinite(x.since)) return x;
-  const days = Math.max(1, Number(x) || 30);
-  return { from: vnDate(now - days * DAY), to: vnDate(now), since: now - days * DAY, until: now + DAY, days };
+  // N ngày gần nhất = N ngày lịch theo giờ VN, tính cả hôm nay (không phải N+1 ngày)
+  const days = Math.max(1, Math.floor(Number(x)) || 30);
+  const from = vnDate(now - (days - 1) * DAY);
+  return { from, to: vnDate(now), since: startOf(from), until: now + DAY, days };
 }
 
 export function rangeFromQuery(q, { def = 30, maxDays = 1100, now = Date.now() } = {}) {

@@ -15,8 +15,10 @@ export function normalizePhone(p) {
   let d = String(p).replace(/[^\d+]/g, '');
   const intl = d.startsWith('+');
   d = d.replace(/\+/g, '');
-  if (d.startsWith('84') && (d.length === 11 || d.length === 12)) d = '0' + d.slice(2);
+  if (d.startsWith('840') && (d.length === 12 || d.length === 13)) d = d.slice(2); // "+84 0912 345 678" → 0912345678
+  else if (d.startsWith('84') && (d.length === 11 || d.length === 12)) d = '0' + d.slice(2);
   else if (intl) return '+' + d;
+  else if (/^[35789]\d{8}$/.test(d)) d = '0' + d; // tổng đài / Sheet hay mất số 0 đầu: 912345678
   return d || null;
 }
 
