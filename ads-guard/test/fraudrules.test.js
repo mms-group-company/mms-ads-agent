@@ -81,5 +81,16 @@ test('API: xem trước, lưu ngưỡng + bộ điểm, IP mới chấm theo đi
     assert.equal(sv.j.scoring.rules.clicks_low.n, 2); assert.equal(sv.j.status.current.threshold, 45);
     const S2 = await (await fetch(base + '/api/protect/scoring', { headers: { cookie } })).json();
     assert.equal(S2.rules.clicks_low.pts, 40);
+    assert.ok(S2.myIp, 'trả IP hiện tại để nút "Thêm IP của tôi"');
+    // IP không bao giờ chặn + múi giờ: chỉnh ở trang Chống click ảo (trước ở Cài đặt)
+    const strictLow = { threshold: 30, auto: 0, rules: strict };
+    const pw = (await post('/api/protect/scoring/preview', { ...strictLow, whitelist: '5.5.5.5' })).j;
+    assert.equal(pw.ips, 2); assert.ok(!pw.top.some((x) => x.ip === '5.5.5.5'), 'xem trước bỏ qua IP trong danh sách không chặn');
+    assert.equal((await post('/api/protect/scoring', { whitelist: '1.2.3.4; drop table' })).status, 400);
+    const sw = await post('/api/protect/scoring', { whitelist: '1.2.3.4, 2001:db8::1', timezones: 'Asia/Ho_Chi_Minh, Asia/Bangkok' });
+    assert.equal(sw.status, 200);
+    assert.equal(sw.j.scoring.whitelist, '1.2.3.4, 2001:db8::1'); assert.equal(sw.j.scoring.timezones, 'Asia/Ho_Chi_Minh, Asia/Bangkok');
+    assert.equal(sw.j.scoring.threshold, 45, 'không gửi ngưỡng thì giữ nguyên');
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'whitelistIps'").get()?.value, '1.2.3.4,2001:db8::1');
   } finally { server.close(); }
 });
