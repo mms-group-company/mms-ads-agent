@@ -89,7 +89,7 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
       const rootEntry = clients.all().find((e) => !e.row.slug && e.ws);
       await billing.remindDebts({ now, base: baseUrl(), once,
         send: (to, mail) => sendMail(smtp(), { to, ...mail }),
-        notify: rootEntry?.ws.telegram.enabled() ? (t) => rootEntry.ws.run(() => rootEntry.ws.telegram.send(t)) : null }).catch((e) => console.error('[debt]', e.message));
+        notify: rootEntry?.ws.telegram.agencyEnabled() ? (t) => rootEntry.ws.run(() => rootEntry.ws.telegram.sendAgency(t)) : null }).catch((e) => console.error('[debt]', e.message));
     }
     return sent;
   }

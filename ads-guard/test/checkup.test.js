@@ -98,7 +98,7 @@ test('📨 Nhóm Telegram theo dự án: thấy dự án gửi chung, chọn nh�
     return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
   };
   try {
-    root.ws.settings.set({ 'telegram.botToken': '1:AAA', 'telegram.chatId': '-100', _tgChatTitle: 'Nhóm Agency', _tgBotUsername: 'mms_bot' });
+    root.ws.settings.set({ 'telegram.botToken': '1:AAA', _tgAgencyChat: '-100', _tgAgencyTitle: 'Nhóm Agency', _tgBotUsername: 'mms_bot' });
     root.ws.telegram.rememberChats([{ id: -200, title: 'Nha khoa Sao Mai - Ads' }, { id: -300, title: 'Nhóm cũ' }]);
     let t = await getJ('/api/status/tg', owner);
     assert.equal(t.code, 200); assert.equal(t.bot, 'mms_bot');
@@ -117,7 +117,10 @@ test('📨 Nhóm Telegram theo dự án: thấy dự án gửi chung, chọn nh�
     assert.equal(bad.code, 400); assert.match(bad.error, /Không gửi được vào "Nhóm cũ"/);
     assert.equal(e.ws.run(() => e.ws.telegram.status().chatId), '-200', 'gửi lỗi → giữ nhóm cũ');
     assert.equal((await post(`/api/status/${c.id}/tg-chat`, { chatId: '-999' }, owner)).code, 400);
-    assert.match((await post(`/api/status/${root.row.id}/tg-chat`, { chatId: '' }, owner)).error, /Website chính/);
+    // Dự án gốc cũng như mọi dự án: bỏ nhóm riêng → dùng nhóm chung của Agency
+    const rb = await post(`/api/status/${root.row.id}/tg-chat`, { chatId: '' }, owner);
+    assert.equal(rb.code, 200); assert.match(rb.message, /dùng nhóm chung của Agency/);
+    assert.equal(rb.projects.find((x) => x.id === root.row.id).inherited, true);
 
     const back = await post(`/api/status/${c.id}/tg-chat`, { chatId: '' }, owner);
     assert.equal(back.code, 200);
@@ -140,7 +143,7 @@ test('👤 Khách không có nhóm: link t.me/<bot>?start=<mã> → khách bấm
   };
   const hook = (u) => real(base + '/tg/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': root.ws.settings.get('_tgSecret') }, body: JSON.stringify(u) });
   try {
-    root.ws.settings.set({ 'telegram.botToken': '1:AAA', 'telegram.chatId': '-100', _tgBotUsername: 'mms_bot', _tgSecret: 'b'.repeat(48) });
+    root.ws.settings.set({ 'telegram.botToken': '1:AAA', _tgAgencyChat: '-100', _tgBotUsername: 'mms_bot', _tgSecret: 'b'.repeat(48) });
     const slug = e.row.slug;
     const inv = await post(`/c/${slug}/api/telegram/invite`, { kinds: ['leads', 'reports'] }, owner);
     assert.equal(inv.code, 200);
@@ -183,7 +186,7 @@ test('👤 Khách không có nhóm: link t.me/<bot>?start=<mã> → khách bấm
   } finally { globalThis.fetch = real; }
 });
 
-test('📱 Chat riêng của Agency: bấm Start 1 lần → dự án chưa có nhóm riêng gửi vào chat riêng, nhóm chung chỉ còn tin Agency; /stop thì quay về nhóm chung', async () => {
+test('📨 Telegram Agency (Điều hành): nhóm chung chỉ nhận tin Agency; chat riêng nhận tin dự án chưa có nhóm; dự án gốc như mọi dự án', async () => {
   const owner = (await post('/api/auth/login', { user: 'admin', password: 'matkhau-test-1' })).cookie;
   const c1 = await post('/api/clients', { name: 'Spa Hoa Mai' }, owner), c2 = await post('/api/clients', { name: 'Gara Minh Phát' }, owner);
   const all = server.clients.all(), root = all.find((x) => !x.row.slug), e1 = all.find((x) => x.row.id === c1.id), e2 = all.find((x) => x.row.id === c2.id);
@@ -192,60 +195,78 @@ test('📱 Chat riêng của Agency: bấm Start 1 lần → dự án chưa có 
     if (!String(url).includes('api.telegram.org')) return real(url, o);
     const b = JSON.parse(o.body || '{}');
     if (/sendMessage$/.test(url)) sent.push(b);
-    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, result: /getMe$/.test(url) ? { id: 1, username: 'mms_bot' } : true }), { status: 200 });
   };
   const hook = (u) => real(base + '/tg/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': root.ws.settings.get('_tgSecret') }, body: JSON.stringify(u) });
   const st = (w) => w.ws.run(() => w.ws.telegram.status());
   try {
-    root.ws.settings.set({ 'telegram.botToken': '1:AAA', 'telegram.chatId': '-100', _tgChatTitle: 'Nhóm Agency', _tgBotUsername: 'mms_bot', _tgSecret: 'c'.repeat(48) });
-    e2.ws.settings.set({ 'telegram.chatId': '-400', _tgChatTitle: 'Gara - Ads' });
-    assert.equal((await post(`/c/${e1.row.slug}/api/telegram/dm`, {}, owner)).code, 400, 'chỉ website chính cài được');
-    const r = await post('/api/telegram/dm', {}, owner);
-    assert.equal(r.code, 200);
-    const link = r.telegram.dm.link, code = link.split('start=')[1];
-    assert.match(link, /^https:\/\/t\.me\/mms_bot\?start=dm[A-Za-z0-9_-]{16}$/);
-    assert.equal(r.telegram.dm.title, '');
+    root.ws.settings.set({ 'telegram.botToken': '', 'telegram.chatId': '', _tgAgencyChat: null, _tgDmId: null, _tgSecret: 'c'.repeat(48) });
+    assert.equal((await post(`/api/clients/${root.row.id}`, { name: 'Thiên Kim Corp' }, owner)).ok, true);
+    // Bước 1: token (chỉ chủ agency, ở trang Điều hành)
+    assert.match((await post('/api/status/tg/token', { token: 'sai' }, owner)).error, /không đúng dạng/);
+    let r = await post('/api/status/tg/token', { token: '1:' + 'A'.repeat(35) }, owner);
+    assert.equal(r.code, 200); assert.equal(r.bot, 'mms_bot'); assert.equal(r.agency, null);
+    // Nhóm chung của Agency
+    root.ws.telegram.rememberChats([{ id: -100, title: 'Nhóm Agency' }, { id: -400, title: 'Gara - Ads' }]);
+    r = await post('/api/status/tg/group', { chatId: '-100' }, owner);
+    assert.equal(r.code, 200); assert.deepEqual(r.agency, { id: '-100', title: 'Nhóm Agency' });
+    assert.equal(String(sent.at(-1).chat_id), '-100'); assert.match(sent.at(-1).text, /nhóm chung của Agency/);
+    assert.equal((await post(`/api/status/${c2.id}/tg-chat`, { chatId: '-400' }, owner)).code, 200);
+    // Tin cấp agency: không ghi tên dự án; dự án gốc ghi tên như mọi dự án
+    sent.length = 0;
+    await root.ws.run(() => root.ws.telegram.sendAgency('👔 Bản tin'));
+    await root.ws.run(() => root.ws.telegram.send('lead gốc'));
+    assert.deepEqual(sent.map((b) => [String(b.chat_id), b.text.split('\n')[0]]), [['-100', '👔 Bản tin'], ['-100', '🏷 <b>Thiên Kim Corp</b>']]);
+    assert.equal(st(root).chatInherited, true);
 
-    // Bấm link trong nhóm → không nhận
+    // Chat riêng
+    r = await post('/api/status/tg/dm', {}, owner);
+    const code = r.dmLink.split('start=')[1];
+    assert.match(r.dmLink, /^https:\/\/t\.me\/mms_bot\?start=dm[A-Za-z0-9_-]{16}$/);
     await hook({ update_id: 1, message: { chat: { id: -500, type: 'group', title: 'Nhóm lạ' }, text: `/start@mms_bot ${code}` } });
-    assert.equal(st(root).dm.title, ''); assert.match(sent.at(-1).text, /chat riêng với bot/);
-    // Bấm Start trong chat riêng
+    assert.equal((await getJ('/api/status/tg', owner)).dm, ''); assert.match(sent.at(-1).text, /chat riêng với bot/);
     await hook({ update_id: 2, message: { chat: { id: 999, type: 'private', first_name: 'Anh', last_name: 'Minh' }, text: `/start ${code}` } });
-    assert.equal(st(root).dm.title, 'Anh Minh');
     assert.equal(String(sent.at(-1).chat_id), '999'); assert.match(sent.at(-1).text, /chưa có nhóm Telegram riêng/);
-    assert.doesNotMatch(sent.at(-1).text, /Thông báo chung của Agency cũng/, 'agency đã có nhóm chung');
-
-    // Dự án chưa có nhóm → chat riêng; dự án có nhóm → nhóm riêng; Agency → nhóm chung
-    assert.deepEqual([st(e1).chatId, st(e1).chatDm, st(e1).chatInherited, st(e1).chatTitle], ['999', true, true, 'Anh Minh']);
+    // Chưa có nhóm → chat riêng (kể cả dự án gốc); có nhóm → nhóm riêng; tin Agency → nhóm chung
+    assert.deepEqual([st(e1).chatId, st(e1).chatDm], ['999', true]);
+    assert.deepEqual([st(root).chatId, st(root).chatDm], ['999', true]);
     assert.deepEqual([st(e2).chatId, st(e2).chatDm], ['-400', false]);
-    assert.deepEqual([st(root).chatId, st(root).chatDm], ['-100', false]);
     sent.length = 0;
     await e1.ws.run(() => e1.ws.telegram.sendAs('leads')('🆕 Lead mới'));
-    assert.equal(String(sent[0].chat_id), '999'); assert.match(sent[0].text, /^🏷 <b>Spa Hoa Mai<\/b>/);
-
+    await root.ws.run(() => root.ws.telegram.sendAgency('👔 Bản tin'));
+    assert.deepEqual(sent.map((b) => String(b.chat_id)), ['999', '-100']);
+    assert.match(sent[0].text, /^🏷 <b>Spa Hoa Mai<\/b>/);
     const t = await getJ('/api/status/tg', owner);
-    assert.equal(t.dm, 'Anh Minh');
-    assert.equal(t.projects.find((x) => x.id === c1.id).dm, true);
-    assert.ok(!t.chats.some((x) => x.id === '999'), 'chat riêng không nằm trong danh sách nhóm để chọn');
+    assert.equal(t.dm, 'Anh Minh'); assert.equal(t.projects.find((x) => x.id === c1.id).dm, true);
+    assert.ok(!t.chats.some((x) => x.id === '999'), 'chat riêng không nằm trong danh sách nhóm');
+    // Không có nhóm chung → tin Agency vào chat riêng
+    assert.equal((await post('/api/status/tg/group', { chatId: '' }, owner)).agency, null);
+    sent.length = 0; await root.ws.run(() => root.ws.telegram.sendAgency('x'));
+    assert.equal(String(sent[0].chat_id), '999');
+    await post('/api/status/tg/group', { chatId: '-100' }, owner);
 
-    // Agency chưa chọn nhóm → gửi vào chat riêng
-    root.ws.settings.set({ 'telegram.chatId': '' });
-    assert.deepEqual([st(root).chatId, st(root).chatDm, st(root).enabled], ['999', true, true]);
-    root.ws.settings.set({ 'telegram.chatId': '-100' });
-
-    assert.equal((await post('/api/telegram/dm/test', {}, owner)).code, 200);
-    assert.equal(String(sent.at(-1).chat_id), '999');
-
-    // /stop trong chat riêng → dự án quay về nhóm chung
+    assert.equal((await post('/api/status/tg/dm-test', {}, owner)).code, 200);
+    // /stop → quay về nhóm chung
     await hook({ update_id: 3, message: { chat: { id: 999, type: 'private' }, text: '/stop' } });
-    assert.equal(st(root).dm.title, '');
     assert.deepEqual([st(e1).chatId, st(e1).chatDm], ['-100', false]);
     assert.match(sent.at(-1).text, /Đã ngừng gửi/);
-
-    // Kết nối lại rồi ngắt bằng nút
     await hook({ update_id: 4, message: { chat: { id: 999, type: 'private', first_name: 'Minh' }, text: `/start ${code}` } });
     assert.equal(st(e1).chatId, '999');
-    assert.equal((await post('/api/telegram/dm/remove', {}, owner)).code, 200);
+    assert.equal((await post('/api/status/tg/dm-remove', {}, owner)).code, 200);
     assert.equal(st(e1).chatId, '-100');
+    // Kiểm tra hệ thống có mục Telegram Agency
+    const s = await getJ('/api/status', owner);
+    assert.equal(s.agency.find((x) => x.key === 'tg').status, 'ok');
   } finally { globalThis.fetch = real; }
+});
+
+test('nâng cấp: nhóm dự án gốc đang dùng → thành nhóm chung của Agency (1 lần), dự án gốc vẫn gửi vào nhóm đó', () => {
+  const d = openDb(':memory:');
+  d.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('telegram.chatId','-321',0),('_tgChatTitle','Nhóm cũ',0)").run();
+  const s = createServer(d, { sync: async () => {}, background: false });
+  const r = s.clients.all().find((x) => !x.row.slug).ws;
+  assert.equal(r.settings.get('_tgAgencyChat'), '-321'); assert.equal(r.settings.get('_tgAgencyTitle'), 'Nhóm cũ');
+  assert.equal(r.settings.get('telegram.chatId'), '-321');
+  r.settings.set({ 'telegram.chatId': '-654' }); // đổi nhóm dự án gốc không ảnh hưởng nhóm chung
+  assert.equal(createServer(d, { sync: async () => {}, background: false }).clients.all().find((x) => !x.row.slug).ws.settings.get('_tgAgencyChat'), '-321');
 });

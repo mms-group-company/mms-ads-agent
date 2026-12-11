@@ -60,23 +60,24 @@ test('mọi thứ ổn → toàn ✅; token sai → dừng ngay với hướng d
 test('nhóm thành siêu nhóm: kiểm tra + gửi tin tự chuyển sang mã mới (cả khi dự án dùng nhóm chung)', async () => {
   S = { token: '1:AAA', chat: '-100777', oldChat: '-777', member: 'member', webhook: { url: 'https://ads.vn/tg/webhook' } };
   const { root, child, tg } = setup();
-  root.set({ 'telegram.botToken': '1:AAA', 'telegram.chatId': '-777', _publicUrl: 'https://ads.vn' });
+  root.set({ 'telegram.botToken': '1:AAA', 'telegram.chatId': '-777', _tgAgencyChat: '-777', _publicUrl: 'https://ads.vn' });
   const r = await tg.diagnose();
   assert.equal(r.ok, true);
   assert.ok(lv(r).includes('warn:Nhóm đã được Telegram nâng cấp thành siêu nhóm — đã tự chuyển sang mã nhóm mới'));
   assert.equal(root.get('telegram.chatId'), '-100777');
+  assert.equal(root.get('_tgAgencyChat'), '-100777'); // nhóm chung của Agency cũng đổi
   assert.equal(child.getAll()['telegram.chatId'], '-100777'); // dự án dùng nhóm chung đổi theo
   // Gửi tin khi mã cũ: tự đổi rồi gửi lại, không mất tin
   root.set({ 'telegram.chatId': '-777' });
   await tg.send('xin chào');
   assert.equal(String(sent.at(-1).chat_id), '-100777'); assert.equal(root.get('telegram.chatId'), '-100777');
   // Dự án con dùng nhóm chung: đổi ở nhóm chung
-  root.set({ 'telegram.chatId': '-777' });
+  root.set({ 'telegram.chatId': '-777', _tgAgencyChat: '-777' });
   const ctg = makeTelegram({ db: openDb(':memory:'), settings: child, actions: {}, leads: {} });
   assert.equal(child.get('_tgChatInherited'), '1');
   // (config toàn cục đang là của gốc → chat_id gửi đi là mã cũ của nhóm chung)
   await ctg.send('tin của dự án con');
-  assert.equal(root.get('telegram.chatId'), '-100777');
+  assert.equal(root.get('_tgAgencyChat'), '-100777');
 });
 
 test('bot bị xoá khỏi nhóm / nhóm không còn → ⛔ kèm cách sửa', async () => {

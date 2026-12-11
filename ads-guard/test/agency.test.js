@@ -168,7 +168,7 @@ test('gửi báo cáo qua email (SMTP) + lịch gửi sáng thứ Hai chỉ 1 l�
 
 test('Telegram dùng chung: tin ghi tên khách, nút bấm về đúng khách hàng', async () => {
   const rs = server.clients.all()[0].ws.settings;
-  rs.set({ 'telegram.botToken': '1:abc', 'telegram.chatId': '-100123', _tgSecret: 's'.repeat(48), _tgWebhook: 'https://x', _publicUrl: 'https://ads.mms.vn' });
+  rs.set({ 'telegram.botToken': '1:abc', 'telegram.chatId': '-100123', _tgAgencyChat: '-100123', _tgSecret: 's'.repeat(48), _tgWebhook: 'https://x', _publicUrl: 'https://ads.mms.vn' });
   const ws = client;
   const now = Date.now();
   ws.db.prepare("INSERT INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status) VALUES ('5.6.7.8', 85, '[]', 5, 5, ?, ?, 'pending')").run(now, now);

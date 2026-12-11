@@ -177,10 +177,16 @@ Dành cho trường hợp MMS chạy quảng cáo cho nhiều khách. Mở **�
 - **Chọn website chính cho agency** (chỉ chủ agency): nút **⭐ Đặt làm website chính** cạnh tên dự án ở trang Khách hàng. Dự án được chọn đứng đầu danh sách và thanh chọn khách, đăng nhập là mở dự án đó; website của nó dùng làm website công ty trên báo cáo / hóa đơn nếu mục Thương hiệu chưa nhập. Chỉ là đánh dấu — dữ liệu mọi dự án giữ nguyên, đổi lại lúc nào cũng được. Dự án chính bị lưu trữ / xóa thì tự quay về dự án gốc.
 - **Đổi website** (cả website chính): nút **🌐 Đổi website** cạnh tên dự án ở trang Khách hàng. Tên miền mới (kèm bản có/không `www.`) tự được thêm vào danh sách gửi dữ liệu theo dõi; tên miền cũ vẫn giữ để không mất số liệu trong lúc chuyển — muốn bỏ thì xóa ở **Cài đặt → Mã theo dõi**. Nếu danh sách đang để trống (nhận mọi website) thì giữ nguyên.
 - **Xóa / lưu trữ dự án**: nút **🗑 Xóa** cạnh tên khách (chủ tài khoản, gõ đúng tên). Dự án ngừng ngay và vào **🗑 Thùng rác 7 ngày**: bấm **↩ Khôi phục** là chạy lại nguyên vẹn; hết 7 ngày hệ thống tự xóa hẳn (số liệu, lead, IP đã chặn, cài đặt, file CSDL riêng; hóa đơn đã xuất vẫn giữ). Muốn xóa luôn thì bấm **Xóa hẳn ngay** trong thùng rác. Người không phải chủ chỉ **lưu trữ** được (giữ dữ liệu, khôi phục ở mục "Đã lưu trữ"). Website chính không xóa được.
-- **Telegram**: mặc định gửi về nhóm chung, mỗi tin có tên khách ở đầu; có thể bấm "Gửi vào nhóm riêng của khách này".
-  Trang **Kiểm tra hệ thống** có bảng **📨 Nhóm Telegram theo dự án**: thấy ngay dự án nào đang gửi chung, chọn nhóm riêng cho từng dự án
-  trong danh sách các nhóm bot đã vào (thêm bot vào nhóm + gõ `/start@tên_bot` là nhóm hiện trong danh sách); hệ thống gửi tin xác nhận vào nhóm,
-  gửi không được thì giữ nguyên nhóm cũ.
+- **Telegram — có nhóm thì gửi nhóm, chưa có nhóm thì bot nhắn chat riêng.** Cài ở **👔 Điều hành → 💬 Telegram Agency** (chủ agency):
+  1. **Bot** dùng chung mọi dự án (token từ @BotFather).
+  2. **Nhóm chung của Agency**: chỉ nhận tin cấp agency (bản tin điều hành thứ Hai, công nợ, sao lưu, MCC…), không lẫn tin dự án.
+     Chưa chọn nhóm chung → tin agency vào chat riêng.
+  3. **Chat riêng của Agency**: bấm **Kết nối chat riêng** → mở bot, bấm **Start** 1 lần. Dự án **chưa có nhóm riêng** gửi vào đây
+     (mỗi tin ghi tên dự án ở đầu); chưa kết nối chat riêng thì gửi nhóm chung. Gõ `/stop` hoặc bấm **Ngắt** → quay về nhóm chung.
+  4. **Nhóm của từng dự án**: chọn trong danh sách các nhóm bot đã vào (thêm bot vào nhóm + gõ `/start@tên_bot`, bấm 🔄); hệ thống gửi tin
+     xác nhận vào nhóm, gửi không được thì giữ nguyên nhóm cũ.
+  Dự án gốc (website cài đầu tiên, nơi giữ cài đặt chung) giờ là **dự án bình thường**: tin của nó ghi tên dự án, có nhóm riêng hoặc gửi
+  theo quy tắc trên. Khi nâng cấp, nhóm dự án gốc đang dùng tự thành nhóm chung của Agency và dự án gốc vẫn gửi vào nhóm đó.
   Mỗi dự án chọn **nhóm chính nhận những loại thông báo nào** (Cài đặt → Telegram): 🚨 click ảo & chặn IP, 🆕 lead & nhắc sale gọi,
   📊 báo cáo ngày/tuần, 🎯 đề xuất tối ưu & bất thường, 🌐 website & đo lường. Loại bị tắt thì bỏ qua, bật lại không bị dồn tin cũ.
   Tin thử, tin kiểm tra hệ thống luôn được gửi.
@@ -189,9 +195,6 @@ Dành cho trường hợp MMS chạy quảng cáo cho nhiều khách. Mở **�
   **Khách không có nhóm**: bấm **Tạo link cho khách** → gửi link `t.me/<bot>?start=<mã>` qua Zalo/email → khách bấm **Start** là nhận tin
   của đúng dự án đó ngay trong Telegram cá nhân (chọn loại tin, mặc định lead + báo cáo; chỉ xem, không có nút Chặn / Duyệt).
   Khách gõ `/stop` hoặc chặn bot là ngừng; **Đổi link** để link cũ hết hiệu lực.
-  **Chat riêng của Agency** (Cài đặt → Telegram của website chính): bấm **Kết nối chat riêng** → mở bot, bấm **Start** 1 lần.
-  Từ đó dự án **chưa có nhóm riêng** gửi vào chat riêng này thay vì nhóm chung (mỗi tin ghi tên dự án ở đầu); nhóm chung chỉ còn
-  tin của Agency. Website chính chưa chọn nhóm cũng gửi vào chat riêng. Gõ `/stop` trong chat riêng hoặc bấm **Ngắt** → quay về nhóm chung.
 - **Báo cáo cho khách** (nút 📑 Báo cáo trên từng khách):
   - **Link báo cáo** `/r/<mã-bí-mật>` gửi cho khách xem không cần đăng nhập (tuần trước, tháng trước, 7/30 ngày qua; in / lưu PDF).
     Bấm **Đổi link** để link cũ hết hiệu lực.
