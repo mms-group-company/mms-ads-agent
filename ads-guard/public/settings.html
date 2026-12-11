@@ -60,6 +60,7 @@
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
   .tabs .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   [hidden] { display: none !important; }
+  .st-off { display: none !important; } #stTabs { margin: 0 0 12px; }
   .tgkinds { display: grid; gap: 4px; margin-top: 2px; } .tgkinds label { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--text); font-size: 14px; } .tgkinds input { width: auto; flex: none; margin: 3px 0 0; }
   .tginv { border: 1px dashed var(--line); border-radius: 8px; padding: 10px; margin-top: 12px; } .tginv .small { font-size: 13px; margin: 2px 0 6px; }
   .tgroute { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 6px; } .tgkinds-sm { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -79,6 +80,7 @@
     <div class="msg" id="topMsg"></div>
   </section>
 
+  <div class="tabs" id="stTabs" role="tablist" aria-label="Nhóm cài đặt" hidden></div>
   <section class="card" id="sec-wz-google" hidden>
     <h2><span class="num">1</span> Đăng nhập Google</h2>
     <p class="desc">Một lần đăng nhập dùng chung cho Google Ads, Analytics, Search Console của <b>mọi dự án</b>. Chủ tài khoản làm ở <b>Điều hành → Kết nối chung</b>.</p>
@@ -375,12 +377,6 @@
   </section>
 
   <!-- 56. ZALO -->
-  <section class="card" id="sec-zalo-moved">
-    <h2>Zalo OA</h2>
-    <p class="desc">Cài tin ZNS (nhắn xác nhận cho khách, báo lead cho sale) đã chuyển sang trang <b>Zalo sale</b>, cùng chỗ với báo cáo Zalo OA.</p>
-    <a class="btn" href="/zalo#oa">Mở Zalo sale → Zalo OA</a>
-  </section>
-
   <!-- 8. MONITOR -->
   <section class="card" id="sec-monitor">
     <h2><span class="num">8</span> Giám sát website & tracking</h2>
@@ -832,6 +828,24 @@ $('#saveAcc').onclick = (e) => busy(e.target, async () => {
 $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
 
 // ---------- Kết nối (/start) và Cài đặt (/settings) ----------
+// Cài đặt chia tab: mỗi lần xem 1 nhóm. Phần bị ẩn (không có quyền / không dùng) thì tab cũng ẩn.
+const ST_TABS = [['sec-fraud', 'Chống click ảo'], ['sec-monitor', 'Theo dõi website'], ['sec-privacy', 'Dữ liệu cá nhân'], ['sec-account', 'Tài khoản'], ['sec-backup', 'Sao lưu']];
+let stCur = null;
+function stTabs() {
+  const bar = $('#stTabs'); if (MODE !== 'settings') { bar.hidden = true; ST_TABS.forEach(([id]) => $('#' + id)?.classList.remove('st-off')); return; }
+  const have = ST_TABS.filter(([id]) => $('#' + id) && !$('#' + id).hidden);
+  if (!have.length) { bar.hidden = true; return; }
+  const h = location.hash.slice(1), fromHash = have.find(([id]) => id === h || $('#' + id).querySelector('#' + CSS.escape(h || '-')));
+  if (fromHash) stCur = fromHash[0];
+  if (!have.some(([id]) => id === stCur)) stCur = have[0][0];
+  bar.hidden = false;
+  bar.innerHTML = have.map(([id, l]) => `<button type="button" class="btn ${id === stCur ? 'active' : ''}" role="tab" aria-selected="${id === stCur}" aria-controls="${id}" data-st="${id}">${esc(l)}</button>`).join('');
+  ST_TABS.forEach(([id]) => $('#' + id)?.classList.toggle('st-off', id !== stCur));
+}
+$('#stTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (!b) return; stCur = b.dataset.st; history.replaceState(null, '', '#' + stCur); stTabs(); });
+window.addEventListener('hashchange', stTabs);
+// Phần bị ẩn / hiện sau khi tải (quyền, tính năng) → vẽ lại tab
+{ const mo = new MutationObserver(() => stTabs()); ST_TABS.forEach(([id]) => { const el = $('#' + id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['hidden'] }); }); }
 function applyMode() {
   if (MODE === 'agency') { ['sec-wz-google', 'sec-wz-test'].forEach((id) => { $('#' + id).hidden = true; }); return; }
   const P = START;
@@ -842,6 +856,7 @@ function applyMode() {
     $('#progTitle').textContent = 'Kết nối';
     $('#progDesc').innerHTML = 'Google Ads, mã theo dõi website, GA4, Search Console và Telegram nằm ở trang <b>Kết nối</b>. Trang này chỉ còn các tuỳ chỉnh.';
     $('#progress').innerHTML = `<a class="btn ${P && P.left ? 'primary' : ''}" id="toStart" href="/start">${P ? (P.left ? `Còn ${P.left} bước — tiếp tục kết nối →` : `Đã kết nối đủ ${P.total}/${P.total} bước — xem / sửa →`) : 'Mở trang Kết nối →'}</a>`;
+    stTabs();
     return;
   }
   // MODE === 'start'

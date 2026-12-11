@@ -70,7 +70,8 @@ test('Trợ lý tuần: điểm sức khỏe trừ đúng theo lỗi, lưu theo 
   const P = Object.fromEntries(H.parts.map((p) => [p.key, p]));
   assert.ok(H.score < 60, 'tài khoản nhiều lỗi → Yếu'); assert.equal(H.grade, 'Yếu');
   assert.equal(P.measure.score, 20, 'đẩy lỗi + đếm phồng = 2 lỗi gấp'); assert.ok(P.measure.minus.some((x) => /420 chuyển đổi/.test(x.title)));
-  assert.equal(P.bidding.score, 60); assert.equal(P.ads.score, 100); assert.match(H.text, /lỗi gấp.*59/); assert.equal(H.score, 59); assert.equal(H.capped, 61);
+  assert.deepEqual(H.parts.map((p) => p.key), ["measure", "ads", "landing"], "4 phần (Chăm sóc khách chỉ khi bật lead)");
+  assert.deepEqual(P.ads.areas, { waste: 80, bidding: 60, ads: 100 }); assert.equal(P.ads.score, 80, "Quảng cáo = trung bình có trọng số 3 mảng → tổng điểm giữ như cũ"); assert.match(H.text, /lỗi gấp.*59/); assert.equal(H.score, 59); assert.equal(H.capped, 61);
   assert.ok(!P.sales, 'chưa bật dùng số liệu lead → không chấm phần Chăm sóc khách');
   assert.ok(!C.routine().items.some((x) => x.key === 'leads'), 'không nhắc cập nhật khách khi tắt lead');
   assert.equal(C.setUseLeads(true).useLeads, true); assert.ok(C.health().parts.some((p) => p.key === 'sales')); assert.ok(C.routine().items.some((x) => x.key === 'leads'));

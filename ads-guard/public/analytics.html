@@ -97,15 +97,17 @@
       <button data-t="khu-vuc">📍 Khu vực</button>
       <button data-t="seo">Quảng cáo × SEO</button>
       <button data-t="da-kenh">Đa kênh</button>
+      <button data-t="web">GA4 &amp; Search Console</button>
     </div>
     <div id="body" style="margin-top:12px"></div>
     <div id="partSeo" style="margin-top:12px" hidden></div>
     <div id="partCh" style="margin-top:12px" hidden></div>
+    <div id="partWeb" style="margin-top:12px" hidden></div>
   </section>
 </main>
 <dialog id="negDlg"><form method="dialog" class="in" id="negForm"></form></dialog>
 <div id="toast"></div>
-<script src="/parts/core.js"></script><script src="/parts/growth.js"></script>
+<script src="/parts/core.js"></script><script src="/parts/growth.js"></script><script src="/parts/web.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -345,7 +347,8 @@ function drawChart() {
     options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true, position: 'left' }, y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } } } } });
 }
 // Quảng cáo × SEO và Đa kênh: chuyển từ Cơ hội tăng trưởng (public/parts/growth.js), tải riêng khi mở tab
-const PART_TAB = { seo: ['#partSeo', 'seo'], 'da-kenh': ['#partCh', 'channels'] }, PARTS = {}, PLOADED = {};
+// GA4 / Search Console / click theo giờ: chuyển từ "Xem thêm số liệu" ở Tổng quan (public/parts/web.js)
+const PART_TAB = { seo: ['#partSeo', 'seo'], 'da-kenh': ['#partCh', 'channels'], web: ['#partWeb', 'web'] }, PARTS = {}, PLOADED = {};
 function render() {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === TAB));
   for (const [t, [sel]] of Object.entries(PART_TAB)) $(sel).hidden = t !== TAB;

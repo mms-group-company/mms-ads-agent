@@ -11,14 +11,14 @@ const DAY = 86_400_000;
 const L = { critical: 0, warning: 1, info: 2 };
 export const SRC = { alert: 'Cảnh báo', task: 'Việc được giao', week: 'Kiểm tra định kỳ', opp: 'Cơ hội', idea: 'Gợi ý từ số liệu', cro: 'Website' };
 // Phần nào của điểm sức khỏe (lọc việc theo phần khi bấm vào điểm)
-const OPP_PART = { measure: 'measure', conv: 'measure', overlap: 'waste', gap: 'ads', landing: 'landing', device: 'bidding', seo: 'ads' };
+const OPP_PART = { measure: 'measure', conv: 'measure', overlap: 'ads', gap: 'ads', landing: 'landing', device: 'ads', seo: 'ads' };
 const OPP_HREF = { seo: '/analytics#seo', landing: '/convert#trang-dich', measure: '/measure#doi-chieu', funnel: '/kpi#pheu', quality: '/leads#chat-luong', channels: '/analytics#da-kenh' };
 const IDEA = {
-  CPC: ['bidding', '/analytics#tong-quan'], CPA: ['bidding', '/analytics#chien-dich'], CTR: ['ads', '/analytics#tong-quan'], CPM: ['bidding', '/analytics#tong-quan'],
-  'Đo lường': ['measure', '/measure#doi-chieu'], Click: ['waste', '/protect'], 'Thiết bị': ['bidding', '/analytics#thiet-bi'], 'Thời gian': ['bidding', '/analytics#thoi-gian'],
-  'Cụm từ tìm kiếm': ['waste', '/analytics#cum-tu'], 'Từ khóa': ['ads', '/analytics#tu-khoa'], 'Trình duyệt': ['waste', '/analytics#trinh-duyet'], 'Trang đích': ['landing', '/analytics#trang-dich'],
+  CPC: ['ads', '/analytics#tong-quan'], CPA: ['ads', '/analytics#chien-dich'], CTR: ['ads', '/analytics#tong-quan'], CPM: ['ads', '/analytics#tong-quan'],
+  'Đo lường': ['measure', '/measure#doi-chieu'], Click: ['ads', '/protect'], 'Thiết bị': ['ads', '/analytics#thiet-bi'], 'Thời gian': ['ads', '/analytics#thoi-gian'],
+  'Cụm từ tìm kiếm': ['ads', '/analytics#cum-tu'], 'Từ khóa': ['ads', '/analytics#tu-khoa'], 'Trình duyệt': ['ads', '/analytics#trinh-duyet'], 'Trang đích': ['landing', '/analytics#trang-dich'],
 };
-const WEEK_PART = { cpa: 'bidding', leads: 'sales', month: 'bidding', newad: 'ads' };
+const WEEK_PART = { cpa: 'ads', leads: 'sales', month: 'ads', newad: 'ads' };
 // Cùng một vấn đề nhưng do 2 nguồn khác nhau tìm ra → chỉ giữ việc đầu tiên (nguồn cảnh báo đứng trước)
 function topic(x) {
   const t = x.title || '';
