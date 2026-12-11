@@ -318,6 +318,16 @@
         </select>
         <button class="btn primary" id="saveLeadAlerts">Lưu</button>
       </div>
+      <label>Báo khi khách bấm gọi / bấm Zalo trên website (kèm nút Thành khách / Không phải khách / Rác)</label>
+      <div class="row" style="margin-top:0">
+        <select id="contactAlerts">
+          <option value="good">Báo ngay, bỏ qua click ảo và bấm gọi trên máy tính / huỷ gọi (khuyến nghị)</option>
+          <option value="ads">Chỉ báo khách đến từ Google Ads</option>
+          <option value="all">Báo tất cả lượt bấm</option>
+          <option value="off">Không báo</option>
+        </select>
+        <button class="btn primary" id="saveContactAlerts">Lưu</button>
+      </div>
       <label>Nhóm chính nhận những thông báo nào <span class="muted" id="tgKindsFor"></span></label>
       <div id="tgKinds" class="tgkinds">
         <label><input type="checkbox" value="fraud"> 🚨 Click ảo &amp; chặn IP</label>
@@ -517,6 +527,7 @@ function render() {
   $('#wonViaScript').checked = S.offline.wonViaScript; $('#wonBox').hidden = !S.offline.wonViaScript;
   if (document.activeElement !== $('#wonName')) $('#wonName').value = S.offline.wonName;
   $('#leadAlerts').value = S.leads.alerts;
+  $('#contactAlerts').value = S.leads.contacts || 'good';
   $('#monitorOn').checked = S.monitor.on;
   if (document.activeElement !== $('#monitorUrls')) $('#monitorUrls').value = S.monitor.urls;
   const auto = S.monitor.targets.filter((u) => !S.monitor.urls.split('\n').includes(u));
@@ -695,6 +706,7 @@ $('#saveOffline').onclick = (e) => busy(e.target, async () => {
     if (S.offline.wonViaScript && S.adsScript.version < 3) msg('#scriptStatus', 'warn', 'Gửi đơn chốt cần script phiên bản 3: bấm Sao chép mã và dán đè vào tập lệnh trong Google Ads.');
   } catch (err) { msg('#scriptStatus', 'bad', err.message); }
 });
+$('#saveContactAlerts').onclick = tgDoLater('/api/settings', () => ({ contactAlerts: $('#contactAlerts').value }), '✓ Đã lưu cách báo bấm gọi / Zalo.');
 $('#saveLeadAlerts').onclick = tgDoLater('/api/settings', () => ({ leadAlerts: $('#leadAlerts').value }), '✓ Đã lưu cách báo lead.');
 $('#saveMonitor').onclick = (e) => busy(e.target, async () => {
   try { S = await api('/api/settings', { monitorOn: $('#monitorOn').checked, monitorUrls: $('#monitorUrls').value }); render(); msg('#monMsg', 'ok', '✓ Đã lưu. Kết quả kiểm tra hiển thị ở mục "Sức khỏe website" trên Dashboard.'); }

@@ -50,7 +50,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       fraud: { threshold: config.fraudThreshold, whitelist: [...config.whitelistIps].join(', '), timezones: config.expectedTimezones.join(', '), autoApprove: config.autoApproveScore, blockRanges: config.blockRanges },
       telegram: telegram.status(),
       offline: { viaScript: settings.get('offlineViaScript') === '1', name: config.offlineConvName, wonViaScript: settings.get('wonViaScript') === '1', wonName: config.wonConvName },
-      leads: { alerts: config.leadAlerts },
+      leads: { alerts: config.leadAlerts, contacts: config.contactAlerts },
       monitor: { on: config.monitorOn, urls: config.monitorUrls.join('\n'), targets: monitorTargets(db) },
       myIp: clientIp(req),
       tenant: ws.id ? { name: ws.name, prefix: ws.prefix } : null,
@@ -103,6 +103,10 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       if (!n) throw new Error('Tên hành động chốt đơn không được trống');
       if (n === (v.offlineConvName || config.offlineConvName)) throw new Error('Tên hành động chốt đơn phải khác tên hành động chuyển đổi website');
       v.wonConvName = n;
+    }
+    if ('contactAlerts' in body) {
+      if (!['all', 'good', 'ads', 'off'].includes(body.contactAlerts)) throw new Error('Lựa chọn báo bấm gọi / Zalo không hợp lệ');
+      v.contactAlerts = body.contactAlerts;
     }
     if ('leadAlerts' in body) {
       if (!['all', 'good', 'off'].includes(body.leadAlerts)) throw new Error('Lựa chọn báo lead không hợp lệ');

@@ -149,6 +149,9 @@ xem được khoảng dài hơn 30 ngày kể từ lúc dán Script bản 6. Scr
 - **Quản lý lead** (`/leads`): form khách gửi trên web (tên, SĐT, email, nội dung) tự thành lead, biết đến từ chiến dịch /
   **từ khóa** nào (qua GCLID). Sale chuyển trạng thái Mới → Đã liên hệ → Chốt đơn (nhập giá trị) / Không mua / Rác; thêm lead
   gọi điện/Zalo bằng tay; tải Excel. Báo **lead mới vào Telegram** kèm SĐT, nút "Đã liên hệ" / "Rác".
+  Khách **bấm gọi / bấm Zalo** trên website cũng báo Telegram ngay (sau ~30 giây): nguồn (chiến dịch, từ khóa), trang, thiết bị,
+  Zalo của sale nào; nút **Thành khách / Không phải khách / Rác** xử lý luôn trong Telegram. Mặc định bỏ click ảo và bấm gọi bị lọc
+  (máy tính, không mở trình gọi, huỷ gọi); chọn "chỉ Google Ads", "tất cả" hoặc tắt ở Cài đặt → Telegram.
 - **Gửi đơn chốt kèm doanh thu về Google Ads** (Script v3 hoặc API) → Google tối ưu theo khách mua thật.
 - **Chống lead ảo**: SĐT sai định dạng / dãy số giả, email tạm, tên vô nghĩa, nội dung chứa link, điền form < 2,5 giây,
   không thao tác, cùng thiết bị gửi liên tục, IP click ảo. Lead ảo và lead trùng SĐT **không** được đẩy về Google Ads.
