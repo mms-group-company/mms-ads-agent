@@ -142,7 +142,7 @@
     <div id="ovKpi" class="kpis"></div>
     <div id="ovNote"></div>
     <div class="tbl" id="ovTbl"></div>
-    <p class="muted small">Dự báo = theo tốc độ hiện tại đến cuối tháng. Mục tiêu đặt ở trang 💼 Kinh doanh của từng khách. Sức khỏe = mã theo dõi, Google Ads, báo cáo… (trang Kiểm tra hệ thống). Bấm 📑 để mở báo cáo họp tháng gửi khách.</p>
+    <p class="muted small">Dự báo = theo tốc độ hiện tại đến cuối tháng. Mục tiêu đặt ở trang 💼 Kinh doanh của từng khách. Sức khỏe = mã theo dõi, Google Ads, báo cáo… (trang Kiểm tra hệ thống). Điểm TK = điểm tài khoản quảng cáo 0–100 (Trợ lý tuần). Bấm 📑 để mở báo cáo họp tháng gửi khách.</p>
   </section>
 
   <section class="tab card" id="tab-du-lieu" hidden>
@@ -275,13 +275,15 @@ async function loadOverview() {
     + (D.untrusted.length ? `<div class="lvl info">Khách làm giảm độ tin cậy của tổng số: ${names} — <a href="#du-lieu">xem và giao việc sửa</a>.</div>` : '');
   const slaCell = (s, dash) => { if (!s || s.onTime == null) return "–"; const cls = s.onTime >= 0.9 ? "up" : s.onTime < 0.7 ? 'down' : '';
     return `<a href="${esc(dash)}leads#goi-khach" style="text-decoration:none" class="${cls}" title="Cam kết ${s.slaMin} phút · ${s.met} đúng hạn, ${s.missed} trễ">${Math.round(s.onTime * 100)}%</a>${s.open ? `<div class="small down">${s.open} đang trễ</div>` : ''}`; };
-  $('#ovTbl').innerHTML = d.clients.length ? `<table><tr><th>Khách hàng</th><th>Dữ liệu</th><th class="num">Chi phí</th><th class="num">Khách</th><th class="num">Chi phí / khách</th><th class="num">Dự báo cuối tháng</th><th>Mục tiêu</th><th>Sức khỏe</th><th class="num" title="Tỉ lệ khách được gọi trong thời gian cam kết (30 ngày)">Gọi đúng hạn</th>${OWNER ? '<th class="num">Phí</th><th class="num">Nợ</th>' : ''}<th class="num">Việc trễ</th><th>Rủi ro</th><th></th></tr>
-    ${d.clients.map((c) => c.error ? `<tr><td>${esc(c.name)}</td><td>${badge(DC, c.dataConfidence)}</td><td colspan="${OWNER ? 10 : 8}" class="small muted">Lỗi: ${esc(c.error)}</td><td>${badge(RK, c.risk.level)}</td><td></td></tr>` : `<tr><td class="wrap"><a href="${esc(c.dashboard)}">${esc(c.name)}</a>${c.industry ? `<div class="small muted">${esc(c.industry)}</div>` : ''}</td>
+  const acctCell = (c) => { if (c.acct == null) return '<span class="muted">–</span>'; const cls = c.acct >= 80 ? 'up' : c.acct < 60 ? 'down' : '';
+    return `<a href="${esc(c.dashboard)}coach" style="text-decoration:none" class="${cls}" title="Điểm tài khoản quảng cáo — bấm để xem phần nào kéo điểm xuống">${c.acct}</a>`; };
+  $('#ovTbl').innerHTML = d.clients.length ? `<table><tr><th>Khách hàng</th><th>Dữ liệu</th><th class="num">Chi phí</th><th class="num">Khách</th><th class="num">Chi phí / khách</th><th class="num">Dự báo cuối tháng</th><th>Mục tiêu</th><th>Sức khỏe</th><th class="num" title="Điểm tài khoản quảng cáo 0–100 theo Trợ lý tuần: đo lường, từ khóa, giá thầu, quảng cáo, trang đích, chăm sóc khách">Điểm TK</th><th class="num" title="Tỉ lệ khách được gọi trong thời gian cam kết (30 ngày)">Gọi đúng hạn</th>${OWNER ? '<th class="num">Phí</th><th class="num">Nợ</th>' : ''}<th class="num">Việc trễ</th><th>Rủi ro</th><th></th></tr>
+    ${d.clients.map((c) => c.error ? `<tr><td>${esc(c.name)}</td><td>${badge(DC, c.dataConfidence)}</td><td colspan="${OWNER ? 11 : 9}" class="small muted">Lỗi: ${esc(c.error)}</td><td>${badge(RK, c.risk.level)}</td><td></td></tr>` : `<tr><td class="wrap"><a href="${esc(c.dashboard)}">${esc(c.name)}</a>${c.industry ? `<div class="small muted">${esc(c.industry)}</div>` : ''}</td>
       <td title="Cập nhật ${esc(c.lastUpdatedText)}${c.missingReasons.length ? '\n' + esc(c.missingReasons.join('\n')) : ''}">${badge(DC, c.dataConfidence)}</td>
       <td class="num">${short(c.spend)}</td><td class="num">${num(c.leads)}</td><td class="num">${money(c.cpl)}</td>
       <td class="num small">${c.forecast?.spend != null ? `${short(c.forecast.spend)}<br>${num(c.forecast.leads)} khách` : '–'}</td>
       <td>${c.goalStatus ? `<a href="${esc(c.dashboard)}business#muc-tieu" style="text-decoration:none">${badge(GS, c.goalStatus)}</a>` : `<a class="small" href="${esc(c.dashboard)}business#muc-tieu">đặt</a>`}</td>
-      <td>${badge(LV, c.health)}</td><td class="num">${slaCell(c.sla, c.dashboard)}</td>${OWNER ? `<td class="num">${c.fee ? short(c.fee) : '–'}</td><td class="num ${c.debtLate > 7 ? 'down' : ''}">${c.debt ? short(c.debt) + (c.debtLate ? `<div class="small">trễ ${c.debtLate} ngày</div>` : '') : '–'}</td>` : ''}
+      <td>${badge(LV, c.health)}</td><td class="num">${acctCell(c)}</td><td class="num">${slaCell(c.sla, c.dashboard)}</td>${OWNER ? `<td class="num">${c.fee ? short(c.fee) : '–'}</td><td class="num ${c.debtLate > 7 ? 'down' : ''}">${c.debt ? short(c.debt) + (c.debtLate ? `<div class="small">trễ ${c.debtLate} ngày</div>` : '') : '–'}</td>` : ''}
       <td class="num ${c.overdueTasks ? 'down' : ''}">${num(c.overdueTasks)}</td><td title="${esc(c.risk.reasons[0] || '')}">${badge(RK, c.risk.level)}${c.risk.score != null ? ` <span class="small muted">${c.risk.score}</span>` : ''}</td>
       <td>${c.token ? `<a href="/r/${esc(c.token)}/review?m=${lastMonth()}" target="_blank" title="Báo cáo họp tháng trước">📑</a>` : ''}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có khách hàng.</div>';
 }
