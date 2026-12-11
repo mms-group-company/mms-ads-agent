@@ -7,16 +7,6 @@
 <script src="/chart.umd.js"></script>
 <script src="/range.js"></script>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec;
-    --accent: #2f6fdf; --accent2: #12a38a; --red: #d93a3a; --amber: #c98a00; --green: #1f9d55;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038;
-      --accent: #6b9cff; --accent2: #3cc9ad; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -97,7 +87,6 @@
   .sect[open] > summary::after { transform: rotate(45deg); }
   .sect[open] > summary { border-bottom: 1px solid var(--line); border-radius: 14px 14px 0 0; }
   .sect > .body { padding: 16px; display: grid; gap: 16px; background: var(--bg); border-radius: 0 0 14px 14px; min-width: 0; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
 </style>
 </head>
 <body>
@@ -229,7 +218,6 @@ let data, flagStatus = 'pending', charts = {};
 const fmtD = (d) => d.split('-').reverse().join('/');
 const RANGE = AGRange.mount($('#range'), { compare: true, onChange: () => load() });
 
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
 
 async function load() {
   const r = await fetch('/api/summary?' + RANGE.query());
@@ -294,14 +282,14 @@ function render() {
     <td class="num">${money(c.cost)}</td><td class="num">${n(c.clicks)}</td><td class="num">${pct(c.clicks / c.impressions)}</td>
     <td class="num">${money(c.clicks ? c.cost / c.clicks : 0)}</td><td class="num">${n(c.conversions, 1)}</td>
     <td class="num">${c.conversions ? money(c.cost / c.conversions) : '–'}</td><td class="num">${c.cost ? n(c.conv_value / c.cost, 2) : '–'}</td>
-    <td class="num">${n(c.invalid_clicks)}</td></tr>`).join('') : `<tr><td colspan="10" class="empty">Chưa có dữ liệu Google Ads.</td></tr>`;
+    <td class="num">${n(c.invalid_clicks)}</td></tr>`).join('') : `<tr><td colspan="10">${UI.empty({ title: 'Chưa có dữ liệu Google Ads', text: 'Kết nối tài khoản Google Ads để xem chi phí, click và chuyển đổi từng chiến dịch.', href: '/start#sec-ads', cta: 'Kết nối Google Ads →' })}</td></tr>`;
 
   $('#convNames').innerHTML = data.convByName.length ? data.convByName.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${n(c.n)}</td><td class="num">${n(c.from_ads)}</td><td class="num">${n(c.suspicious)}</td><td class="num">${n(c.uploaded)}</td></tr>`).join('')
     : `<tr><td colspan="5" class="empty">Chưa có chuyển đổi.</td></tr>`;
   $('#ga4').innerHTML = data.ga4Channels.length ? data.ga4Channels.map((c) => `<tr><td>${esc(c.channel)}</td><td class="num">${n(c.sessions)}</td><td class="num">${pct(c.engaged / c.sessions)}</td><td class="num">${n(c.conversions)}</td><td class="num">${money(c.revenue)}</td></tr>`).join('')
-    : `<tr><td colspan="5" class="empty">Chưa kết nối GA4.</td></tr>`;
+    : `<tr><td colspan="5">${UI.empty({ title: 'Chưa kết nối GA4', text: 'GA4 cho biết khách đến từ kênh nào và làm gì trên web. Không bắt buộc.', href: '/start#sec-gsc', cta: 'Kết nối GA4 →' })}</td></tr>`;
   $('#gscq').innerHTML = data.gscQueries.length ? data.gscQueries.map((q) => `<tr><td>${esc(q.query)}</td><td class="num">${n(q.clicks)}</td><td class="num">${n(q.impressions)}</td><td class="num">${pct(q.ctr)}</td><td class="num">${n(q.position, 1)}</td></tr>`).join('')
-    : `<tr><td colspan="5" class="empty">Chưa kết nối Search Console.</td></tr>`;
+    : `<tr><td colspan="5">${UI.empty({ title: 'Chưa kết nối Search Console', text: 'Search Console cho biết từ khóa tự nhiên (không trả tiền) đưa khách về web. Không bắt buộc.', href: '/start#sec-gsc', cta: 'Kết nối Search Console →' })}</td></tr>`;
 
   $('#convs').innerHTML = data.recentConversions.length ? data.recentConversions.map((c) => `<tr>
     <td>${dt(c.created_at)}</td><td>${esc(c.name)}</td><td class="num">${c.value ? money(c.value) : '–'}</td>
@@ -362,7 +350,7 @@ function renderWaste() {
   $('#wasteNote').innerHTML = !w.updatedAt ? '' : !P.daily ? '⚠️ Đang dùng số liệu tổng 30 ngày gần nhất (không đổi theo khoảng ngày). Dán lại <b>Google Ads Script bản mới nhất</b> (Kết nối → Google Ads) để xem theo khoảng ngày bất kỳ.'
     : P.since && P.since > P.from ? `ℹ️ Số liệu cụm từ theo ngày mới có từ ${fmtD(P.since)}, phần trước ngày đó chưa có.` : '';
   const body = $('#wasteBody');
-  if (!w.updatedAt && wasteTab !== 'queue') { body.innerHTML = '<div class="empty">Chưa có dữ liệu cụm từ tìm kiếm. Kết nối Google Ads (API hoặc Script bản mới) để phân tích.</div>'; return; }
+  if (!w.updatedAt && wasteTab !== 'queue') { body.innerHTML = UI.empty({ title: 'Chưa có dữ liệu cụm từ tìm kiếm', text: 'Cần Google Ads (API hoặc Script bản mới) để tìm cụm từ tốn tiền mà không ra khách.', href: '/start#sec-ads', cta: 'Kết nối Google Ads →' }); return; }
   const btn = (items, label) => `<button class="ok" data-neg='${esc(JSON.stringify(items))}'>${label}</button>`;
   if (wasteTab === 'terms') {
     body.innerHTML = w.terms.length ? `<table><thead><tr><th>Cụm từ khách gõ</th><th>Chiến dịch</th><th class="num">Click</th><th class="num">Chi phí</th><th>Lý do</th><th></th></tr></thead><tbody>${w.terms.map((t) => `<tr>
@@ -514,7 +502,7 @@ async function ipbUnblock(ips) {
   const camp = $('#ipbCamp').value, cname = camp ? $('#ipbCamp').selectedOptions[0].textContent.replace(/ \(\d[\d.]*\)$/, '') : '';
   const where = camp ? `ở chiến dịch "${cname}"` : 'ở mọi chiến dịch';
   const what = ips.length === 1 ? `IP ${ips[0]}` : `${ips.length} IP`;
-  if (!confirm(`Bỏ chặn ${what} ${where}?\n\nIP sẽ thấy lại quảng cáo.${camp ? '' : ' Ads Guard sẽ chuyển IP sang "Bỏ qua" và không tự đề xuất chặn lại (bấm "Xem xét lại" nếu muốn).'}`)) return;
+  if (!await UI.confirm(`Bỏ chặn ${what} ${where}?\n\nIP sẽ thấy lại quảng cáo.${camp ? '' : ' Ads Guard sẽ chuyển IP sang "Bỏ qua" và không tự đề xuất chặn lại (bấm "Xem xét lại" nếu muốn).'}`)) return;
   $('#ipbGo').disabled = true;
   const r = await fetch('/api/ip-blocks/unblock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ips, campaign_id: camp || null }) });
   const j = await r.json().catch(() => ({})); toast(j.message || j.error || (r.ok ? 'Đã cập nhật' : 'Có lỗi'));
@@ -537,7 +525,7 @@ $('#ipbGo').addEventListener('click', () => {
 async function ipbUnblockAll() {
   const camp = $('#ipbCamp').value, cname = camp ? $('#ipbCamp').selectedOptions[0].textContent.replace(/ \(\d[\d.]*\)$/, '') : '';
   const scope = camp ? ipb.ips.filter((x) => x.campaigns.some((k) => k.id === camp)).length : ipb.ips.length;
-  if (!confirm(`Bỏ chặn TẤT CẢ ${n(scope)} IP ${camp ? `ở chiến dịch "${cname}"` : 'trên MỌI chiến dịch'}?\n\nMọi IP / dải IP này sẽ thấy lại quảng cáo, kể cả IP thêm tay.${camp ? '' : ' Ads Guard chuyển các IP sang "Bỏ qua" và không tự đề xuất chặn lại.'}`)) return;
+  if (!await UI.confirm(`Bỏ chặn TẤT CẢ ${n(scope)} IP ${camp ? `ở chiến dịch "${cname}"` : 'trên MỌI chiến dịch'}?\n\nMọi IP / dải IP này sẽ thấy lại quảng cáo, kể cả IP thêm tay.${camp ? '' : ' Ads Guard chuyển các IP sang "Bỏ qua" và không tự đề xuất chặn lại.'}`)) return;
   $('#ipbAllGo').disabled = true;
   const r = await fetch('/api/ip-blocks/unblock-all', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ campaign_id: camp || null }) });
   const j = await r.json().catch(() => ({})); toast(j.message || j.error || (r.ok ? 'Đã cập nhật' : 'Có lỗi'));
@@ -568,7 +556,7 @@ loadIpb();
 $('#flagTabs').addEventListener('click', (e) => { if (e.target.dataset.s) { flagStatus = e.target.dataset.s; renderFlags(); } });
 $('#flags').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
-  if (b.dataset.act === 'approve' && !confirm(`Chặn IP ${b.dataset.ip} trên các chiến dịch Google Ads Search/Display/Video?`)) return;
+  if (b.dataset.act === 'approve' && !await UI.confirm(`Chặn IP ${b.dataset.ip} trên các chiến dịch Google Ads Search/Display/Video?`)) return;
   b.disabled = true;
   const r = await fetch(`/api/flags/${encodeURIComponent(b.dataset.ip)}/${b.dataset.act}`, { method: 'POST' });
   const j = await r.json(); toast(j.message || j.error || (j.ok ? 'Đã cập nhật' : 'Có lỗi'));
@@ -584,7 +572,7 @@ $('#wasteTabs').addEventListener('click', (e) => { if (e.target.dataset.w) { was
 $('#wasteBody').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-neg]'); if (!b) return;
   const items = JSON.parse(b.dataset.neg);
-  if (!confirm(`Thêm phủ định "${items[0].text}" vào ${items.length} chiến dịch?`)) return;
+  if (!await UI.confirm(`Thêm phủ định "${items[0].text}" vào ${items.length} chiến dịch?`)) return;
   b.disabled = true;
   const r = await fetch('/api/negatives', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
   const j = await r.json(); toast(j.message || j.error || 'Đã cập nhật'); load();

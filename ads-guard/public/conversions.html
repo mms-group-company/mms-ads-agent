@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Danh sách chuyển đổi</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -71,7 +61,6 @@
   .panel ol { margin: 0; padding-left: 20px; } .panel li { margin-bottom: 6px; word-break: break-all; }
   .panel h3 { font-size: 14px; margin: 0 0 6px; }
   .x { border: 0; background: none; font-size: 22px; line-height: 1; padding: 4px 8px; color: var(--muted); }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 90; }
   .leadlink { font-weight: 600; white-space: nowrap; } .leadlink .go { display: none; }
   @media (max-width: 640px) {
     header { position: static; }
@@ -211,14 +200,6 @@ let data = null, items = [], offset = 0;
 const RANGE = AGRange.mount($('#range'), { key: 'conv', includeToday: true, onChange: () => load(), ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
 if (matchMedia('(max-width:640px)').matches) $('#fBox').open = false;
 
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
-async function api(p) {
-  const r = await fetch(p);
-  if (r.status === 401) { location.href = '/login?next=' + (window.BASE || '') + '/conversions'; throw new Error('login'); }
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || 'Có lỗi');
-  return j;
-}
 const params = (extra = {}) => { const p = new URLSearchParams({ from: RANGE.value().from, to: RANGE.value().to, sort: $('#sort').value, ...extra });
   KEYS.forEach((k) => F[k] && p.set(k, F[k])); const q = $('#q').value.trim(); if (q) p.set('q', q); return p; };
 function syncUrl() { const p = new URLSearchParams(); KEYS.forEach((k) => F[k] && p.set(k, F[k])); const q = $('#q').value.trim(); if (q) p.set('q', q);
@@ -396,7 +377,7 @@ $('#ccInbox').onchange = (e) => saveCC({ inboxRemind: e.target.checked }, 'Đã 
 $('#ccHealth').onchange = (e) => saveCC({ health: e.target.checked }, 'Đã lưu');
 $('#ccVerifierSave').onclick = () => saveCC({ verifier: $('#ccVerifier').value }, 'Đã lưu mã — bấm Xác thực bên Zalo');
 $('#ccSecretSave').onclick = () => saveCC({ oaSecret: $('#ccSecret').value }, 'Đã lưu OA Secret Key');
-$('#ccKey').onclick = () => { if (CC?.zalo.url && !confirm('Tạo đường dẫn mới? Đường dẫn cũ sẽ ngừng nhận.')) return; post('/api/convcheck/zalo-key').then((c) => { renderCC({ ...CC, ...c }); toast('Đã tạo — dán vào Webhook của Zalo OA'); }).catch((er) => toast(er.message)); };
+$('#ccKey').onclick = async () => { if (CC?.zalo.url && !await UI.confirm('Tạo đường dẫn mới? Đường dẫn cũ sẽ ngừng nhận.')) return; post('/api/convcheck/zalo-key').then((c) => { renderCC({ ...CC, ...c }); toast('Đã tạo — dán vào Webhook của Zalo OA'); }).catch((er) => toast(er.message)); };
 api('/api/convcheck').then(renderCC).catch(() => {});
 if (location.hash === '#xac-nhan') setTimeout(() => $('#xac-nhan').scrollIntoView({ behavior: 'smooth' }), 800);
 

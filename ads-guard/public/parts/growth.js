@@ -158,7 +158,7 @@
         toast(syncMsg(await api(B() + '/api/channels/sync', {}))); await reload();
       });
       q('[data-r=sync]').onclick = (e) => busy(e.target, async () => { toast(syncMsg(await api(B() + '/api/channels/sync', {}))); await reload(); });
-      q('[data-r=conn]').addEventListener('click', (e) => { const b = e.target.closest('[data-disc]'); if (!b || !confirm('Ngắt kết nối và xoá token?')) return; busy(b, async () => { await api(B() + '/api/channels/connect', { disconnect: b.dataset.disc }); toast('Đã ngắt'); await reload(); }); });
+      q('[data-r=conn]').addEventListener('click', async (e) => { const b = e.target.closest('[data-disc]'); if (!b || !await UI.confirm('Ngắt kết nối và xoá token?')) return; busy(b, async () => { await api(B() + '/api/channels/connect', { disconnect: b.dataset.disc }); toast('Đã ngắt'); await reload(); }); });
       q('[data-r=csvUp]').onclick = (e) => busy(e.target, async () => {
         const f = q('[data-r=csvFile]').files[0]; if (!f) throw new Error('Chọn file CSV');
         if (f.size > 2_500_000) throw new Error('File quá lớn (tối đa 2,5 MB) — xuất ít ngày hơn');

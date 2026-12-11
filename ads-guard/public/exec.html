@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bảng điều hành</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -79,7 +69,6 @@
   .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
   details summary { cursor: pointer; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
   .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
   .opp + .opp { margin-top: 10px; }
@@ -217,15 +206,6 @@ const money = (v) => v == null ? '–' : nf.format(Math.round(v || 0)) + ' ₫';
 const short = (v) => v == null ? '–' : v >= 1e9 ? (v / 1e9).toFixed(1) + ' tỷ' : v >= 1e6 ? (v / 1e6).toFixed(1) + ' tr' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : String(Math.round(v));
 const pct = (x) => (x === null || x === undefined ? '–' : Math.round(x * 100) + '%');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=/exec'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền xem trang này' : (j.error || 'Lỗi ' + r.status));
-  return j;
-}
-async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
 const LV = { ok: ['b-green', 'Ổn'], warn: ['b-amber', 'Cần xem'], bad: ['b-red', 'Lỗi'] };
 const GS = { ok: ['b-green', 'Đạt'], warn: ['b-amber', 'Hơi chậm'], bad: ['b-red', 'Trượt'] };
 const RK = { high: ['b-red', 'Cao'], medium: ['b-amber', 'Trung bình'], low: ['b-green', 'Thấp'], unknown: ['b-muted', 'Chưa đánh giá được'] };
@@ -285,7 +265,7 @@ async function loadOverview() {
       <td>${c.goalStatus ? `<a href="${esc(c.dashboard)}business#muc-tieu" style="text-decoration:none">${badge(GS, c.goalStatus)}</a>` : `<a class="small" href="${esc(c.dashboard)}business#muc-tieu">đặt</a>`}</td>
       <td>${badge(LV, c.health)}</td><td class="num">${acctCell(c)}</td><td class="num">${slaCell(c.sla, c.dashboard)}</td>${OWNER ? `<td class="num">${c.fee ? short(c.fee) : '–'}</td><td class="num ${c.debtLate > 7 ? 'down' : ''}">${c.debt ? short(c.debt) + (c.debtLate ? `<div class="small">trễ ${c.debtLate} ngày</div>` : '') : '–'}</td>` : ''}
       <td class="num ${c.overdueTasks ? 'down' : ''}">${num(c.overdueTasks)}</td><td title="${esc(c.risk.reasons[0] || '')}">${badge(RK, c.risk.level)}${c.risk.score != null ? ` <span class="small muted">${c.risk.score}</span>` : ''}</td>
-      <td>${c.token ? `<a href="/r/${esc(c.token)}/review?m=${lastMonth()}" target="_blank" title="Báo cáo họp tháng trước">📑</a>` : ''}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có khách hàng.</div>';
+      <td>${c.token ? `<a href="/r/${esc(c.token)}/review?m=${lastMonth()}" target="_blank" title="Báo cáo họp tháng trước">📑</a>` : ''}</td></tr>`).join('')}</table>` : UI.empty({ title: 'Chưa có khách hàng', text: 'Thêm khách hàng đầu tiên để xem chi phí, khách liên hệ và rủi ro của từng khách ở đây.', href: '/clients', cta: 'Thêm khách hàng →' });
 }
 
 // ---------- Độ tin cậy dữ liệu ----------
@@ -414,16 +394,16 @@ function renderTgA(t) {
       ${t.projects.map((p) => `<div class="tgp"><div class="tgp-n"><b>${esc(p.name)}</b>${p.main ? ' <span class="badge b-green">⭐ website chính</span>' : ''}${p.inherited ? ` <span class="badge b-amber">${p.dm ? 'chat riêng Agency' : 'nhóm chung'}</span>` : ''}${p.extra ? ` <span class="muted small">+${p.extra} nhóm khác</span>` : ''}</div>
         <div class="row"><select data-tgsel="${p.id}">${opts(p.inherited ? '' : p.chatId, none)}</select><button class="primary sm" data-tgsave="${p.id}">Lưu</button><a class="btnl" href="${esc(p.settings)}">Loại tin →</a></div></div>`).join('')}</div>` : '');
 }
-$('#tgA').addEventListener('click', (e) => {
+$('#tgA').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-a],[data-tgsave]'); if (!b) return;
   const a = b.dataset.a, post = (path, body) => busy(b, async () => { const r = await api(path, body); renderTgA(r); if (r.message) toast(r.message); });
   if (b.dataset.tgsave) return post(`/api/status/${b.dataset.tgsave}/tg-chat`, { chatId: document.querySelector(`[data-tgsel="${b.dataset.tgsave}"]`).value });
   if (a === 'token-show') { $('#tgaTok').hidden = false; return; }
   if (a === 'token') return post('/api/status/tg/token', { token: $('#tgaToken').value });
-  if (a === 'token-off') { if (confirm('Ngắt bot Telegram? Mọi dự án và Agency sẽ ngừng nhận tin Telegram.')) post('/api/status/tg/token', { token: '' }); return; }
+  if (a === 'token-off') { if (await UI.confirm('Ngắt bot Telegram? Mọi dự án và Agency sẽ ngừng nhận tin Telegram.')) post('/api/status/tg/token', { token: '' }); return; }
   if (a === 'group') return post('/api/status/tg/group', { chatId: $('#tgaGroup').value });
   if (['test', 'scan', 'dm', 'dm-test'].includes(a)) return post('/api/status/tg/' + a, {});
-  if (a === 'dm-remove') { if (confirm('Ngắt chat riêng? Dự án chưa có nhóm riêng sẽ gửi vào nhóm chung.')) post('/api/status/tg/dm-remove', {}); return; }
+  if (a === 'dm-remove') { if (await UI.confirm('Ngắt chat riêng? Dự án chưa có nhóm riêng sẽ gửi vào nhóm chung.')) post('/api/status/tg/dm-remove', {}); return; }
   if (a === 'dm-check') return busy(b, async () => { await loadTgA(); toast(TGA.dm ? '✓ Đã kết nối chat riêng — xem tin xác nhận trong Telegram' : 'Chưa thấy bấm Start. Mở bot, bấm Start rồi bấm lại nút này.'); });
   if (a === 'dm-open') { clearInterval(tgaPoll); let n = 0; tgaPoll = setInterval(async () => { if (++n > 40) return clearInterval(tgaPoll); await loadTgA().catch(() => {}); if (TGA?.dm) { clearInterval(tgaPoll); toast('✓ Đã kết nối chat riêng'); } }, 3000); }
 });

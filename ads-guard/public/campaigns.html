@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quản lý chiến dịch</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55; --blue: #2f6fdf;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a; --blue: #6b9cff;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
@@ -74,7 +64,6 @@
   .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
   details summary { cursor: pointer; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
   .opp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
   .opp + .opp { margin-top: 10px; }
@@ -164,15 +153,6 @@ const money = (v) => v == null ? '–' : nf.format(Math.round(v || 0)) + ' ₫';
 const pct = (v, d = 0) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: d }) + '%';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const B = () => window.BASE || '';
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 9000); }
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login?next=' + B() + '/campaigns'; throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 403 ? (j.error || 'Tài khoản của bạn không có quyền làm việc này') : (j.error || 'Lỗi ' + r.status));
-  return j;
-}
-const busy = async (btn, fn) => { const t = btn.textContent; btn.disabled = true; try { return await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; btn.textContent = t; } };
 const BADGE = { ok: 'b-green', warn: 'b-amber', bad: 'b-red', info: 'b-blue', muted: 'b-muted' };
 const ST = { ENABLED: ['Đang chạy', 'b-green'], PAUSED: ['Tạm dừng', 'b-muted'], REMOVED: ['Đã xoá', 'b-muted'] };
 const TYPE = { SEARCH: 'Tìm kiếm', PERFORMANCE_MAX: 'PMax', DISPLAY: 'Hiển thị', VIDEO: 'Video', SHOPPING: 'Mua sắm', DEMAND_GEN: 'Demand Gen', MULTI_CHANNEL: 'Ứng dụng' };
@@ -191,7 +171,7 @@ async function load() {
       <td class="num">${money(c.budget)}${c.budget_use != null ? `<div class="small muted">dùng ${pct(c.budget_use)}</div>` : ''}</td>
       <td class="num">${money(c.cost)}${chg(c.cost, c.prev?.cost)}</td><td class="num">${nf.format(c.clicks)}</td><td class="num">${nf.format(c.conversions)}</td>
       <td class="num">${money(c.cpa)}${chg(c.cpa, c.prev?.cpa, true)}</td><td class="num lc">${nf.format(c.leads_valid)}</td><td class="num lc">${money(c.cost_per_lead)}</td><td class="num lc">${nf.format(c.won)}</td>
-      <td class="num">${pct(c.search_is)}${c.budget_lost > 0.1 ? `<div class="small" style="color:var(--amber)">mất ${pct(c.budget_lost)} do NS</div>` : ''}</td></tr>`).join('') : '<tr><td colspan="10" class="empty">Chưa có dữ liệu chiến dịch — kết nối Google Ads ở trang Kết nối.</td></tr>';
+      <td class="num">${pct(c.search_is)}${c.budget_lost > 0.1 ? `<div class="small" style="color:var(--amber)">mất ${pct(c.budget_lost)} do NS</div>` : ''}</td></tr>`).join('') : '<tr><td colspan="10">' + UI.empty({ title: 'Chưa có dữ liệu chiến dịch', text: 'Số liệu chiến dịch về sau khi kết nối Google Ads.', href: '/start#sec-ads', cta: 'Kết nối Google Ads →' }) + '</td></tr>';
   const t = L.targets;
   const leadNote = L.useLeads ? '' : ` Số liệu lead đang tạm không dùng (bật lại ở <a href="${B()}/coach">Việc cần làm</a> khi đã cập nhật đủ).`;
   $('#tgt').innerHTML = t.max_cpa ? `Đánh giá theo CPA tối đa chịu được <b>${money(t.max_cpa)}</b> (mục tiêu ${money(t.target_cpa)}) — sửa ở <a href="${B()}/setup#budget">Dựng chiến dịch → Hồ sơ</a>.`
@@ -251,17 +231,17 @@ function renderAi(r) {
     ${r.watch?.length ? `<p class="small muted">Theo dõi thêm: ${r.watch.map(esc).join(' · ')}</p>` : ''}
     ${D.history.length > 1 ? `<p class="hint">Lần phân tích trước: ${D.history.slice(1).map((h) => `<a href="#" data-run="${h.id}">${new Date(h.created_at).toLocaleDateString('vi-VN')}</a>`).join(' · ')}</p>` : ''}`;
 }
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   const a = e.target.closest('[data-act]');
   if (a) { const k = a.dataset.act, c = D.campaign, amt = $('#bud').value;
     const q = k === 'pause' ? `Tạm dừng chiến dịch "${c.name}"? Quảng cáo sẽ ngừng hiển thị.` : k === 'enable' ? `Bật lại chiến dịch "${c.name}"? Quảng cáo sẽ bắt đầu tiêu tiền.` : `Đổi ngân sách "${c.name}" từ ${money(c.budget)} thành ${money(+amt.replace(/\D/g, ''))}/ngày?`;
-    if (!confirm(q)) return;
+    if (!await UI.confirm(q)) return;
     busy(a, async () => { const r = await api(`/api/campaigns/${c.id}/act`, { kind: k, amount: amt }); toast(r.status === 'failed' ? 'Lỗi: ' + r.message : (r.message || 'Đã thực hiện')); await load(); await open(c.id); }); }
   if (e.target.id === 'aiBtn') { e.target.textContent = 'AI đang phân tích… (khoảng 1 phút)';
     busy(e.target, async () => { const r = await api(`/api/campaigns/${D.campaign.id}/ai`, { days: +$('#days').value }); D.history.unshift(r); renderAi(r); load(); }); }
   const ap = e.target.closest('[data-apply]');
   if (ap) { const p = RUN.proposals[+ap.dataset.apply];
-    if (!confirm(`Áp dụng lên Google Ads: "${p.title}"?`)) return;
+    if (!await UI.confirm(`Áp dụng lên Google Ads: "${p.title}"?`)) return;
     busy(ap, async () => { const r = await api(`/api/campaigns/ai/${RUN.id}/apply`, { index: +ap.dataset.apply }); toast(r.message); renderAi(r.run); D.history[D.history.findIndex((h) => h.id === r.run.id)] = r.run; }); }
   const h = e.target.closest('[data-run]'); if (h) { e.preventDefault(); renderAi(D.history.find((x) => x.id === +h.dataset.run)); }
 });

@@ -341,3 +341,67 @@ test('[UI] Giai đoạn 4: mỗi chủ đề một chỗ — Cơ hội tăng tr�
     assert.deepEqual(errs, []);
   });
 });
+
+test('Giai đoạn 1: màu chỉ ở ui.css, không còn confirm() của trình duyệt, api/toast/busy chỉ 1 bản (core.js)', async () => {
+  const fs = await import('node:fs'), path = await import('node:path');
+  const dir = path.join(import.meta.dirname, '..', 'public');
+  const files = [...fs.readdirSync(dir).filter((f) => f.endsWith('.html')),
+    ...['parts', 'cro5'].flatMap((d) => fs.readdirSync(path.join(dir, d)).filter((f) => f.endsWith('.js')).map((f) => d + '/' + f))];
+  for (const f of files) {
+    const s = fs.readFileSync(path.join(dir, f), 'utf8');
+    assert.doesNotMatch(s, /:root\s*\{/, `${f}: màu khai báo riêng — chỉ để trong ui.css`);
+    assert.doesNotMatch(s, /(?<![\w.])confirm\(/, `${f}: dùng UI.confirm thay cho confirm()`);
+    assert.doesNotMatch(s, /function (api|toast|busy)\(|const (api|toast|busy) = /, `${f}: api/toast/busy đã có trong core.js`);
+  }
+  // Trang có khung app nạp core.js trước mã của trang; trang đứng riêng (đăng nhập…) tự gắn
+  const html = await (await req(owner, pre + '/leads')).text();
+  assert.ok(html.indexOf('/core.js?v=') > 0 && html.indexOf('/core.js?v=') < html.indexOf('</head>'), 'core.js nằm trong <head>');
+  for (const p of ['/login', '/signup']) assert.match(await (await fetch(base + p)).text(), /src="\/core\.js/, p);
+  const js = await fetch(base + '/core.js');
+  assert.equal(js.status, 200);
+  assert.match(await js.text(), /window\.UI = /);
+});
+
+test('[UI] Giai đoạn 1: hộp xác nhận chung, thông báo lỗi có "Thử lại", trạng thái rỗng & thẻ số chung', async (t) => {
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 860 } });
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    let native = 0; page.on('dialog', (d) => { native++; d.dismiss(); });
+    await page.goto(base + pre + '/leads');
+    await page.waitForSelector('#kpis .ui-kpi');
+    assert.equal(await page.locator('#kpis .ui-kpi').count(), 6, 'thẻ số dùng mẫu chung');
+    // Việc nguy hiểm, không hoàn tác: nút đỏ đúng động từ, con trỏ đứng ở Huỷ, Esc = huỷ
+    let res = page.evaluate(() => UI.confirm('Xoá dòng này? Dữ liệu sẽ mất vĩnh viễn.'));
+    await page.waitForSelector('.ui-dlg');
+    assert.equal(await page.locator('.ui-dlg h3').innerText(), 'Xoá dòng này?');
+    assert.match(await page.locator('.ui-dlg .ui-chips').innerText(), /Không hoàn tác được/);
+    assert.equal(await page.locator('.ui-dlg button.danger').innerText(), 'Xoá');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Huỷ', 'việc nguy hiểm: Enter không lỡ tay đồng ý');
+    await page.keyboard.press('Escape');
+    assert.equal(await res, false);
+    assert.equal(await page.locator('.ui-dlg').count(), 0);
+    // Thay đổi trên Google Ads: có nhãn, bấm nút chính = đồng ý
+    res = page.evaluate(() => UI.confirm('Áp dụng "Tăng ngân sách" trên Google Ads?'));
+    await page.waitForSelector('.ui-dlg');
+    assert.match(await page.locator('.ui-dlg .ui-chips').innerText(), /Thay đổi trên Google Ads/);
+    await page.click('.ui-dlg button.primary');
+    assert.equal(await res, true);
+    // Lỗi khi bấm nút → nút mở lại, thông báo đỏ có "Thử lại" và thử lại chạy lại đúng việc
+    await page.evaluate(() => { const b = document.createElement('button'); b.id = 'tBusy'; document.body.appendChild(b); window.__n = 0;
+      b.onclick = () => busy(b, async () => { window.__n++; throw new Error('Google Ads đang bận'); }); });
+    await page.click('#tBusy');
+    await page.waitForSelector('#toast.is-bad .ui-toast-act');
+    assert.match(await page.locator('#toast').innerText(), /Google Ads đang bận/);
+    assert.equal(await page.locator('#tBusy').isDisabled(), false);
+    await page.click('#toast .ui-toast-act');
+    await page.waitForFunction(() => window.__n === 2);
+    // Trạng thái rỗng: nói vì sao + 1 nút làm tiếp
+    await page.goto(base + pre + '/');
+    await page.waitForSelector('#ga4 .ui-empty', { state: 'attached' });
+    assert.equal(await page.locator('#ga4 .ui-empty a').getAttribute('href'), '/start#sec-gsc');
+    assert.equal(native, 0, 'không còn hộp thoại của trình duyệt');
+    assert.deepEqual(errs, []);
+  });
+});

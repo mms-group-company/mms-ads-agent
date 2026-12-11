@@ -5,16 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cài đặt Ads Guard</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
-    --accent: #2f6fdf; --red: #d93a3a; --amber: #b07800; --green: #1f9d55;
-    --red-bg: #fdecec; --amber-bg: #fff6dc; --green-bg: #e7f6ee; --blue-bg: #eaf1fe;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa5b1; --line: #2a3038; --soft: #222831;
-      --accent: #6b9cff; --red: #ff6b6b; --amber: #f0b429; --green: #4cd18a;
-      --red-bg: #3a1d1f; --amber-bg: #3a3119; --green-bg: #173226; --blue-bg: #1c2a44; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 3; }
@@ -70,7 +60,6 @@
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
   .tabs .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   [hidden] { display: none !important; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
   .tgkinds { display: grid; gap: 4px; margin-top: 2px; } .tgkinds label { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--text); font-size: 14px; } .tgkinds input { width: auto; flex: none; margin: 3px 0 0; }
   .tginv { border: 1px dashed var(--line); border-radius: 8px; padding: 10px; margin-top: 12px; } .tginv .small { font-size: 13px; margin: 2px 0 6px; }
   .tgroute { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 6px; } .tgkinds-sm { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -480,27 +469,14 @@ function setAdsTab(t) {
   $('#adsScriptPane').hidden = t !== 'script'; $('#adsApiPane').hidden = t !== 'api';
 }
 
-function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
 function msg(el, kind, text, fixUrl, fixLabel) {
   $(el).innerHTML = text ? `<div class="${kind}">${esc(text)}${fixUrl ? `<br><a class="btn sm" target="_blank" rel="noopener" href="${esc(fixUrl)}">${esc(fixLabel || 'Mở trang sửa lỗi')}</a>` : ''}</div>` : '';
-}
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) {
-    const j = await r.json().catch(() => ({}));
-    if (j.code === 'LOGIN') { location.href = '/login?next=' + (window.BASE || '') + '/settings'; throw new Error('login'); }
-    throw Object.assign(new Error(j.error || 'Cần đăng nhập Google lại'), j);
-  }
-  const j = await r.json();
-  if (!r.ok) throw Object.assign(new Error(j.error || 'Có lỗi'), j);
-  return j;
 }
 function showErr(el, e) {
   const label = e.code === 'API_DISABLED' ? 'Bật API' : e.code === 'REAUTH' ? null : 'Mở trang sửa lỗi';
   msg(el, 'bad', e.message, e.code === 'REAUTH' ? '/oauth/start' : e.fixUrl, e.code === 'REAUTH' ? 'Đăng nhập Google lại' : label);
   if (e.code === 'REAUTH') $(el).querySelector('a')?.removeAttribute('target');
 }
-async function busy(btn, fn) { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
 
 function render() {
   if (S.me && !S.me.owner) {
@@ -681,7 +657,7 @@ document.addEventListener('click', async (e) => {
     });
   }
 });
-$('#gDisconnect').onclick = (e) => busy(e.target, async () => { if (!confirm('Ngắt kết nối Google? Dữ liệu đã đồng bộ vẫn giữ nguyên.')) return; S = await api('/api/google/disconnect', {}); render(); });
+$('#gDisconnect').onclick = (e) => busy(e.target, async () => { if (!await UI.confirm('Ngắt kết nối Google? Dữ liệu đã đồng bộ vẫn giữ nguyên.')) return; S = await api('/api/google/disconnect', {}); render(); });
 $('#saveOrigins').onclick = (e) => busy(e.target, async () => {
   try { S = await api('/api/settings', { allowedOrigins: $('#origins').value }); render(); msg('#tMsg', 'ok', 'Đã lưu. Chỉ các website này được gửi dữ liệu về hệ thống.'); }
   catch (err) { msg('#tMsg', 'bad', 'Tên miền không hợp lệ: ' + err.message); }
@@ -732,7 +708,7 @@ $('#checkScript').onclick = (e) => busy(e.target, async () => {
   if (!S.adsScript.connected) msg('#scriptStatus', 'bad', 'Chưa nhận được dữ liệu. Kiểm tra: đã bấm Ủy quyền chưa, đã chạy Xem trước chưa; mở mục "Nhật ký" của tập lệnh trong Google Ads để xem lỗi.');
 });
 $('#rotateKey').onclick = (e) => busy(e.target, async () => {
-  if (!confirm('Tạo khóa mới? Mã đang dán trong Google Ads sẽ ngừng hoạt động cho đến khi bạn dán mã mới.')) return;
+  if (!await UI.confirm('Tạo khóa mới? Mã đang dán trong Google Ads sẽ ngừng hoạt động cho đến khi bạn dán mã mới.')) return;
   S = await api('/api/script-key/rotate', {}); render(); toast('Đã tạo khóa mới — hãy sao chép mã và dán lại vào Google Ads');
 });
 $('#offlineViaScript').onchange = () => { $('#offlineBox').hidden = !$('#offlineViaScript').checked; };
@@ -759,18 +735,18 @@ $('#tgDetect').onclick = tgDo('/api/telegram/detect', null, '✓ Đã kết nố
 $('#tgTest').onclick = tgDo('/api/telegram/test', null, '✓ Đã gửi tin thử.');
 $('#saveTgKinds').onclick = tgDo('/api/settings', () => ({ telegramMute: [...document.querySelectorAll('#tgKinds input')].filter((i) => !i.checked).map((i) => i.value) }), '✓ Đã lưu loại thông báo.');
 const invKinds = () => [...document.querySelectorAll('#tgInvKinds input:checked')].map((i) => i.value);
-$('#tgInvBox').addEventListener('click', (e) => {
+$('#tgInvBox').addEventListener('click', async (e) => {
   const id = e.target.id;
   if (id === 'tgInvCopy') { navigator.clipboard?.writeText($('#tgInvLink').value).then(() => msg('#tgMsg', 'ok', '✓ Đã sao chép link — gửi cho khách qua Zalo / email.'), () => { $('#tgInvLink').select(); }); return; }
-  if (id === 'tgInvRenew' && !confirm('Đổi link? Link cũ sẽ không dùng được nữa (người đã nhận tin vẫn nhận tiếp — bỏ họ ở danh sách nhóm nếu cần).')) return;
+  if (id === 'tgInvRenew' && !await UI.confirm('Đổi link? Link cũ sẽ không dùng được nữa (người đã nhận tin vẫn nhận tiếp — bỏ họ ở danh sách nhóm nếu cần).')) return;
   const ok = { tgInvMake: '✓ Đã tạo link — bấm Sao chép rồi gửi cho khách.', tgInvSave: '✓ Đã lưu loại tin cho người nhận qua link mới.', tgInvRenew: '✓ Đã đổi link.' }[id];
   if (ok) tgDo('/api/telegram/invite', () => ({ kinds: invKinds(), renew: id === 'tgInvRenew' }), ok)(e);
 });
 $('#tgAddRoute').onclick = tgDo('/api/telegram/route/add', null, '✓ Đã thêm nhóm — mặc định nhận lead, chọn thêm loại rồi bấm Lưu.');
-$('#tgRoutes').addEventListener('click', (e) => {
+$('#tgRoutes').addEventListener('click', async (e) => {
   const act = e.target.dataset.rt; if (!act) return;
   const box = e.target.closest('.tgroute'), id = box.dataset.id;
-  if (act === 'remove' && !confirm('Bỏ nhóm này? Nhóm sẽ không nhận thông báo của dự án nữa.')) return;
+  if (act === 'remove' && !await UI.confirm('Bỏ nhóm này? Nhóm sẽ không nhận thông báo của dự án nữa.')) return;
   const ok = { save: '✓ Đã lưu loại thông báo cho nhóm.', test: '✓ Đã gửi tin thử vào nhóm.', remove: '✓ Đã bỏ nhóm.' }[act];
   tgDo('/api/telegram/route/' + act, () => ({ id, kinds: [...box.querySelectorAll('input:checked')].map((i) => i.value) }), ok)(e);
 });
@@ -829,10 +805,10 @@ $('#bkList').onclick = (e) => busy(e.target, async () => {
       : '<p class="muted">Chưa có bản sao lưu nào trên Google Drive. Bấm "Sao lưu ngay".</p>';
   } catch (er) { $('#bkSets').innerHTML = ''; showErr('#bkMsg', er); }
 });
-$('#bkSets').addEventListener('click', (e) => {
+$('#bkSets').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-restore]'); if (!b) return;
   const which = $('#bkWhich').value, label = $('#bkWhich').selectedOptions[0].textContent;
-  if (!confirm(`KHÔI PHỤC "${label}" về bản sao lưu lúc ${fmtTime(Number(b.dataset.restore))}?\n\nDữ liệu phát sinh SAU thời điểm đó (lead mới, cập nhật của sale…) sẽ mất. Hệ thống tự chụp lại dữ liệu hiện tại trên máy chủ trước khi khôi phục.`)) return;
+  if (!await UI.confirm(`KHÔI PHỤC "${label}" về bản sao lưu lúc ${fmtTime(Number(b.dataset.restore))}?\n\nDữ liệu phát sinh SAU thời điểm đó (lead mới, cập nhật của sale…) sẽ mất. Hệ thống tự chụp lại dữ liệu hiện tại trên máy chủ trước khi khôi phục.`)) return;
   busy(b, async () => {
     msg('#bkMsg', 'info', 'Đang khôi phục… đừng tắt trang.');
     try {
@@ -842,7 +818,7 @@ $('#bkSets').addEventListener('click', (e) => {
     } catch (er) { showErr('#bkMsg', er); }
   });
 });
-$('#tgDisconnect').onclick = async (e) => { if (confirm('Bỏ nhóm riêng? Dự án sẽ gửi vào chat riêng / nhóm chung của Agency.')) await tgDo('/api/telegram/disconnect', null, 'Đã bỏ nhóm riêng.')(e); };
+$('#tgDisconnect').onclick = async (e) => { if (await UI.confirm('Bỏ nhóm riêng? Dự án sẽ gửi vào chat riêng / nhóm chung của Agency.')) await tgDo('/api/telegram/disconnect', null, 'Đã bỏ nhóm riêng.')(e); };
 $('#thr').oninput = () => { $('#thrVal').textContent = $('#thr').value; };
 $('#addMyIp').onclick = () => { const w = $('#whitelist'); const list = w.value.split(/[\s,]+/).filter(Boolean); if (!list.includes(S.myIp)) list.push(S.myIp); w.value = list.join(', '); };
 $('#saveFraud').onclick = (e) => busy(e.target, async () => {
@@ -975,8 +951,8 @@ $('#campAll').onclick = () => document.querySelectorAll('[data-camp]').forEach((
 $('#campSave').onclick = (e) => busy(e.target, async () => {
   const ids = [...document.querySelectorAll('[data-camp]:checked')].map((i) => i.dataset.camp);
   const clash = CAMP.items.filter((x) => ids.includes(x.id) && x.otherProject);
-  if (clash.length && !confirm(`${clash.length} chiến dịch đang được tính ở dự án khác (${[...new Set(clash.map((x) => x.otherProject))].join(', ')}). Vẫn tick sẽ bị đếm trùng. Tiếp tục?`)) return;
-  if (ids.length && CAMP.selected.length === 0 && !confirm(`Dự án này sẽ chỉ giữ số liệu của ${ids.length} chiến dịch đã tick. Số liệu các chiến dịch khác bị xóa khỏi dự án này (vẫn còn trong Google Ads, tick lại thì lần đồng bộ sau lấy về). Tiếp tục?`)) return;
+  if (clash.length && !await UI.confirm(`${clash.length} chiến dịch đang được tính ở dự án khác (${[...new Set(clash.map((x) => x.otherProject))].join(', ')}). Vẫn tick sẽ bị đếm trùng. Tiếp tục?`)) return;
+  if (ids.length && CAMP.selected.length === 0 && !await UI.confirm(`Dự án này sẽ chỉ giữ số liệu của ${ids.length} chiến dịch đã tick. Số liệu các chiến dịch khác bị xóa khỏi dự án này (vẫn còn trong Google Ads, tick lại thì lần đồng bộ sau lấy về). Tiếp tục?`)) return;
   const ipScope = document.querySelector('input[name=ipScope]:checked')?.value || 'own';
   try { CAMP = await api('/api/settings/campaigns', { ids, ipScope }); } catch (err) { msg('#campMsg', 'err', err.message); return; }
   renderCamps();
