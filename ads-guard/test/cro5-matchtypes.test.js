@@ -119,7 +119,7 @@ test('kiểu khớp: rộng ra khách kém hơn chính xác cùng chiến dịch
   assert.equal(o.sure, true);
   assert.match(o.detail, /chắc chắn ≥ 95%/);
   assert.match(o.how, /TẠM DỪNG bản rộng/);
-  assert.equal(o.link, '/kpi#cro');
+  assert.equal(o.link, '/convert#phan-tich');
   // từ khóa rộng nên xem lại
   const kw = (t) => m.broadKw.find((x) => x.kw === t);
   const nr = kw('niềng răng');

@@ -146,7 +146,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
         Promise.resolve().then(() => changes.tick()).catch((e) => console.error('[changes]', e.message)); });
       every(30 * 60_000, () => { competitors.tick().catch((e) => console.error('[competitors]', e.message)); ai.tick().catch((e) => console.error('[ai]', e.message));
         lpaudit.tick().catch((e) => console.error('[lpaudit]', e.message)); });
-      every(60 * 60_000, () => { abtest.tick().catch((e) => console.error('[abtest]', e.message)); insights.weekly(Date.now(), telegram.dashUrl() ? telegram.dashUrl() + '/growth' : '').catch((e) => console.error('[insights]', e.message)); });
+      every(60 * 60_000, () => { abtest.tick().catch((e) => console.error('[abtest]', e.message)); insights.weekly(Date.now(), telegram.dashUrl() ? telegram.dashUrl() + '/coach' : '').catch((e) => console.error('[insights]', e.message)); });
       every(60 * 60_000, () => { business.tick().catch((e) => console.error('[business]', e.message)); try { privacy.prune(); } catch (e) { console.error('[privacy]', e.message); }
         Promise.resolve().then(() => kpi.tick()).catch((e) => console.error('[kpi]', e.message)); });
       every(10 * 60_000, () => { try { convList.markDups(); } catch (e) { console.error('[convDup]', e.message); } });

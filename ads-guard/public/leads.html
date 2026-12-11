@@ -34,6 +34,8 @@
   .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
   .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
   .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .pg { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); } .pg[hidden] { display: none; }
+  #pageTabs button { padding: 8px 14px; }
   .tbl { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -68,11 +70,19 @@
   <h1>Khách liên hệ</h1>
   <div class="row">
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
-    <a href="/growth" style="text-decoration:none"><button>🔎 Cơ hội</button></a>
     <a href="/settings" style="text-decoration:none"><button>⚙️ Cài đặt</button></a>
   </div>
 </header>
 <main>
+  <div class="row" style="justify-content:space-between">
+  <div class="tabs" id="pageTabs" role="tablist" aria-label="Phần của trang Khách liên hệ">
+    <button data-p="ds" class="active" role="tab">Danh sách</button>
+    <button data-p="goi-khach" role="tab" hidden>Gọi khách</button>
+    <button data-p="chat-luong" role="tab">Chất lượng</button>
+  </div>
+  <div id="range"></div>
+  </div>
+  <div class="pg" id="pg-ds">
   <section class="kpis" id="kpis"></section>
 
   <section class="card" id="inbox" hidden>
@@ -91,7 +101,6 @@
         <button data-s="won">Chốt đơn</button><button data-s="lost">Không mua</button><button data-s="junk">Rác</button>
       </div>
       <div class="row">
-        <div id="range"></div>
         <select id="quality" aria-label="Lọc theo chất lượng"><option value="">Mọi chất lượng</option><option value="valid">Hợp lệ</option><option value="ok">Tốt</option><option value="suspect">Nghi ngờ</option><option value="spam">Rác/ảo</option><option value="dup">Trùng</option></select>
         <select id="sort" aria-label="Sắp xếp"><option value="">Mới nhất trước</option><option value="score">🎯 Dễ chốt nhất trước</option></select>
         <input id="q" class="grow" placeholder="Tìm tên, SĐT, nội dung…">
@@ -113,6 +122,13 @@
     </table></div>
   </section>
 
+  </div>
+
+  <!-- Gọi khách đúng hạn (chuyển từ Chuyển đổi website) -->
+  <div class="pg" id="pg-goi-khach" hidden><div class="pg" id="salesPart"></div></div>
+
+  <!-- Chất lượng: theo chiến dịch / từ khóa (gộp phần "Từ khóa ra khách thật" của Cơ hội tăng trưởng) -->
+  <div class="pg" id="pg-chat-luong" hidden>
   <section class="card">
     <h2>Chất lượng lead theo chiến dịch / từ khóa</h2>
     <p class="muted small" style="margin:-6px 0 10px">Từ khóa nhiều lead nhưng không chốt được đơn, hoặc nhiều lead rác → cân nhắc giảm giá thầu hoặc phủ định.</p>
@@ -121,9 +137,12 @@
       <tbody id="camps"></tbody>
     </table></div>
   </section>
+  <section class="card" id="qualityPart" hidden></section>
+  </div>
 </main>
 <div id="toast"></div>
 <script src="/range.js"></script>
+<script src="/parts/core.js"></script><script src="/parts/sales.js"></script><script src="/parts/growth.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -137,7 +156,7 @@ const QUAL = { ok: ['Tốt', 'b-green'], suspect: ['Nghi ngờ', 'b-amber'], spa
 // Link từ trang khác: ?status=contacted&range=all&order=old (vd 🔬 ⏳ lead "Đã liên hệ" treo lâu)
 const QS = new URLSearchParams(location.search), OLD = QS.get('order') === 'old';
 let status = ['new', 'contacted', 'won', 'lost', 'junk'].includes(QS.get('status')) ? QS.get('status') : '', data = null;
-const RANGE = AGRange.mount($('#range'), { includeToday: true, onChange: () => load(), ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
+const RANGE = AGRange.mount($('#range'), { includeToday: true, onChange: () => { load(); rangeExtra(); }, ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
 if (QS.get('q')) $('#q').value = QS.get('q'); // vd. ?q=%23123 từ Danh sách chuyển đổi
 if (status) document.querySelectorAll('#statusTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === status));
 
@@ -279,6 +298,30 @@ document.addEventListener('click', async (e) => {
   catch (err) { if (err.message !== 'login') toast(err.message); b.disabled = false; }
 });
 if (location.hash === '#inbox') setTimeout(() => $('#inbox').scrollIntoView({ behavior: 'smooth' }), 600);
+
+// ---------- Tab của trang: Danh sách · Gọi khách · Chất lượng ----------
+const PARTS = {}, PLOADED = {};
+const partCtx = { q: () => RANGE.query(), label: () => RANGE.label() };
+let PAGE = 'ds';
+function showPage(p) {
+  if (!document.getElementById('pg-' + p) || document.querySelector(`#pageTabs [data-p="${p}"]`)?.hidden) p = 'ds';
+  PAGE = p;
+  document.querySelectorAll('#pageTabs button').forEach((b) => { b.classList.toggle('active', b.dataset.p === p); b.setAttribute('aria-selected', b.dataset.p === p); });
+  for (const id of ['ds', 'goi-khach', 'chat-luong']) $('#pg-' + id).hidden = id !== p;
+  const part = p === 'goi-khach' ? PARTS.sales : p === 'chat-luong' ? PARTS.quality : null;
+  if (part && !PLOADED[p]) { PLOADED[p] = true; part.load(); }
+}
+$('#pageTabs').onclick = (e) => { const b = e.target.closest('button[data-p]'); if (!b) return; history.replaceState(null, '', b.dataset.p === 'ds' ? location.pathname + location.search : '#' + b.dataset.p); showPage(b.dataset.p); };
+function rangeExtra() { for (const k in PLOADED) PLOADED[k] = false; if (PAGE !== 'ds') showPage(PAGE); }
+// Phần Gọi khách cần quyền xem Chuyển đổi; Từ khóa ra khách thật cần quyền xem Tối ưu (giữ đúng quyền như trước)
+fetch('/api/me' + (window.BASE ? '?ws=' + encodeURIComponent(window.BASE.split('/').pop()) : '')).then((r) => r.ok ? r.json() : null).catch(() => null).then((me) => {
+  const perms = (me && me.perms) || [];
+  if (perms.includes('convert.view')) { $('#pageTabs [data-p="goi-khach"]').hidden = false; PARTS.sales = AGParts.mount('sales', $('#salesPart'), partCtx); }
+  if (perms.includes('optimize.view')) { $('#qualityPart').hidden = false; PARTS.quality = AGParts.mount('quality', $('#qualityPart'), partCtx); }
+  const h = location.hash.slice(1);
+  if (h === 'goi-khach' || h === 'chat-luong') showPage(h);
+});
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'goi-khach' || h === 'chat-luong' || !h) showPage(h || 'ds'); });
 
 load(); loadInbox(); setInterval(() => { if (!document.querySelector('select:focus, input:focus')) { load(); loadInbox(); } }, 60_000);
 </script>

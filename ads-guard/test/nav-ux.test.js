@@ -57,7 +57,7 @@ test('Việc cần làm (agency): gom việc gấp / nên làm của mọi khác
   assert.equal((await fetch(base + '/api/tasks/today')).status, 401);
 });
 
-test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm thành tab; Việc cần làm có lọc', async (t) => {
+test('[UI] menu gọn: 7 nhóm cho khách + 3 mục agency; trang cùng nhóm thành tab; Việc cần làm có lọc', async (t) => {
   await uiRun(t, async (newPage) => {
     const page = await newPage({ viewport: { width: 1280, height: 860 } });
     const [name, value] = owner.split('=');
@@ -66,9 +66,9 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.goto(base + pre + '/optimize');
     await page.waitForSelector('.ag-side .ag-link');
     const side = await page.locator('.ag-scroll .ag-link').allInnerTexts();
-    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Chuyển đổi website', 'Chiến dịch', 'Chống click ảo', 'Kết nối & cài đặt']);
+    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Website', 'Chống click ảo', 'Thiết lập']);
     assert.equal((await page.locator('.ag-scroll [aria-current="page"]').innerText()).trim(), 'Tối ưu');
-    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc cần làm', 'Cơ hội tăng trưởng', 'Tối ưu tự động', 'Ads nâng cao']);
+    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc cần làm', 'Tối ưu tự động', 'Chiến dịch', 'Ads nâng cao']);
     assert.equal(await page.locator('.ag-sub a[aria-current="page"]').innerText(), 'Tối ưu tự động');
     // Người mới: dòng "Trang này để…" dưới tiêu đề, ẩn được và nhớ lại; tab trùng chủ đề có liên kết sang trang kia
     assert.match(await page.locator('.ag-desc').innerText(), /Trang này để:/);
@@ -78,11 +78,12 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     assert.equal(await page.locator('.ag-desc').count(), 0);
     await page.goto(base + pre + '/optimize#ngan-sach');
     await page.waitForSelector('#tab-ngan-sach .ag-rel a');
-    assert.match(await page.locator('#tab-ngan-sach .ag-rel').innerText(), /Nên dồn tiền vào chiến dịch nào/);
+    assert.match(await page.locator('#tab-ngan-sach .ag-rel').innerText(), /Tính ngân sách cho chiến dịch mới/);
+    await page.waitForSelector('#allocPart h2'); // Dồn tiền vào đâu (chuyển từ Lợi nhuận & mục tiêu) nằm cùng tab Ngân sách
     // Đo lường chuyển đổi gộp về 1 trang (Kết nối & cài đặt); đường dẫn cũ tự chuyển sang
     await page.goto(base + pre + '/measure');
     await page.waitForSelector('#trk .chk');
-    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Kết nối', 'Đo lường chuyển đổi', 'Cài đặt', 'Tích hợp nâng cao']);
+    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Kết nối', 'Đo lường chuyển đổi', 'Cài đặt', 'Dựng chiến dịch mới', 'Tích hợp nâng cao']);
     assert.deepEqual((await page.locator('#tabs button').allInnerTexts()).map((s) => s.split('\n')[0].trim()), ['① Cài đặt & chạy thử', '② Số có khớp không', '③ Chất lượng dữ liệu']);
     for (const old of ['/adsplus#diag', '/growth#do-luong']) {
       await page.goto(base + pre + old);
@@ -122,9 +123,10 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.waitForFunction((t) => [...document.querySelectorAll('#list .it .t')].some((x) => x.textContent.trim() === t), first);
 
     // Tab dài có ô "Đi tới phần…"
-    await page.goto(base + pre + '/kpi#cro');
-    await page.waitForSelector('#tab-cro .ag-toc select', { timeout: 5000 });
-    assert.ok(await page.locator('#tab-cro .ag-toc option').count() >= 7);
+    await page.goto(base + pre + '/kpi#cro'); // đường dẫn cũ → trang Website
+    await page.waitForURL(/\/convert#phan-tich$/);
+    await page.waitForSelector('#tab-phan-tich .ag-toc select', { timeout: 5000 });
+    assert.ok(await page.locator('#tab-phan-tich .ag-toc option').count() >= 7);
 
     // Agency: Việc cần làm gom việc gấp mọi khách, có nút Giao việc
     await page.goto(base + '/tasks');
@@ -137,7 +139,7 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(base + pre + '/');
     await page.waitForSelector('.ag-bottom a span');
-    assert.deepEqual((await page.locator('.ag-bottom a span, .ag-bottom button span').allInnerTexts()).map((s) => s.trim()), ['Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Thêm']);
+    assert.deepEqual((await page.locator('.ag-bottom a span, .ag-bottom button span').allInnerTexts()).map((s) => s.trim()), ['Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Việc cần làm', 'Thêm']);
     assert.deepEqual(errs, []);
   });
 });

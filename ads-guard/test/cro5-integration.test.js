@@ -89,8 +89,8 @@ test('route /cro5/<tên>.js: phục vụ đúng file, chặn đường dẫn l�
     }
     assert.equal((await fetch(`${base}/cro5/khong-co.js`)).status, 404);
     for (const bad of ['/cro5/..%2Fkpi.html', '/cro5/../server.js', '/cro5/A.js', '/cro5/x.json']) assert.notEqual((await fetch(base + bad)).status, 200, bad);
-    // trang 📐 có đủ ô cho 6 mục
-    const html = (await import('node:fs')).readFileSync(new URL('../public/kpi.html', import.meta.url), 'utf8');
+    // trang Website (tab Rơi khách ở đâu) có đủ ô cho 6 mục
+    const html = (await import('node:fs')).readFileSync(new URL('../public/convert.html', import.meta.url), 'utf8');
     for (const m of ['campaigns', 'matchtypes', 'offhours', 'points', 'abandon', 'maturity']) { assert.ok(html.includes(`id="slot-${m}"`), m); assert.ok(html.includes(`/cro5/${m}.js`), m); }
   } finally { s.close(); }
 });

@@ -28,7 +28,7 @@
         [wd.on && wd.offCall, 'Ẩn nút gọi ngoài giờ (khách không gọi vào máy không ai nghe)'],
       ];
       return '<ul class="items">' + items.map(([on, t]) => `<li>${on ? '✅' : '⬜'} ${esc(t)} — <a href="/convert#nut">${on ? 'xem' : 'bật'} ở 📲 Nút liên hệ</a>${!wd.on && !on ? ' <span class="muted small">(nút liên hệ nổi đang tắt)</span>' : ''}</li>`).join('')
-        + '<li>💡 Gọi lại khách ngoài giờ trước 9h sáng hôm sau, bật tin Zalo xác nhận ngay — <a href="/convert#sale">☎️ Sale</a></li>'
+        + '<li>💡 Gọi lại khách ngoài giờ trước 9h sáng hôm sau, bật tin Zalo xác nhận ngay — <a href="/leads#goi-khach">Gọi khách</a></li>'
         + (d.bidHint ? `<li>💡 ${esc(d.bidHint.text)} — <a href="${esc(d.bidHint.link || '/optimize')}">🎯 Tối ưu</a></li>` : '') + '</ul>';
     };
     const demandLine = () => {

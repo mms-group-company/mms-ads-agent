@@ -57,8 +57,10 @@ const verOf = (f) => { const st = fs.statSync(path.join(ROOT, 'public', f)), k =
 const file = (f) => {
   const b = readPublic(f);
   if (!f.endsWith('.html')) return b;
-  return String(b).replace(/src="\/(range\.js|cro5\/[a-z0-9-]+\.js)"/g, (m, a) => { try { return `src="/${a}?v=${verOf(a)}"`; } catch { return m; } });
+  return String(b).replace(/src="\/(range\.js|(?:cro5|parts)\/[a-z0-9-]+\.js)"/g, (m, a) => { try { return `src="/${a}?v=${verOf(a)}"`; } catch { return m; } });
 };
+// Trang Cơ hội tăng trưởng cũ đã chia về đúng chủ đề (giai đoạn 4): tab cũ → chỗ mới
+const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/analytics#seo', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich', 'chat-luong': '/leads#chat-luong', 'do-luong': '/measure#doi-chieu', 'co-hoi': '/coach' };
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
@@ -252,7 +254,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(file('range.js'));
       }
       // Giao diện từng mục 🔬 đợt 5 (public/cro5/<tên>.js) — chỉ tên chữ thường/số/gạch ngang
-      if (req.method === 'GET' && /^\/cro5\/[a-z0-9-]+\.js$/.test(raw.pathname)) {
+      // Phần giao diện dùng chung giữa nhiều trang (public/parts/<tên>.js)
+      if (req.method === 'GET' && /^\/(cro5|parts)\/[a-z0-9-]+\.js$/.test(raw.pathname)) {
         let js; try { js = file(raw.pathname.slice(1)); } catch { return json(res, 404, { error: 'Không có' }); }
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(js);
       }
@@ -733,7 +736,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (p === 'task') {
             const u = req.user || auth.user(req);
             if (!u) throw new Error('Cần đăng nhập');
-            const t = tasks.create(u, { ws_id: ws.id, title: String(b.title || '').slice(0, 200), detail: String(b.detail || '').slice(0, 2000), priority: b.priority || 'trung bình', link: b.tab === 'do-luong' ? '/measure#doi-chieu' : `/growth#${String(b.tab || 'co-hoi').replace(/[^\w-]/g, '')}`, assignee: b.assignee ?? '' });
+            const t = tasks.create(u, { ws_id: ws.id, title: String(b.title || '').slice(0, 200), detail: String(b.detail || '').slice(0, 2000), priority: b.priority || 'trung bình', link: GROWTH_HOME[b.tab] || '/coach', assignee: b.assignee ?? '' });
             if (b.key) insights.setState(b.key, 'doing', `Đã giao việc #${t.id}`);
             return json(res, 200, { ok: true, task: t });
           }

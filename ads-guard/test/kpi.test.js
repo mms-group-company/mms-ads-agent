@@ -214,7 +214,7 @@ test('📝 nhật ký sửa trang qua API (chủ ghi được, tài khoản ch�
   assert.equal((await call(viewer, '/api/kpi/changes', { date: day(5), note: 'x' })).status, 403);
   r = await call(owner, '/api/kpi/changes/delete', { id: j.changes[0].id });
   assert.equal((await r.json()).changes.length, 0);
-  const html = await (await call(owner, '/kpi')).text();
+  const html = await (await call(owner, '/convert')).text(); // phần tối ưu website nằm ở trang Website
   assert.match(html, /Nhật ký sửa trang/);
   assert.match(html, /Tốc độ tải thật/);
 });
@@ -316,12 +316,14 @@ test('so với ngành: gắn trung vị vào thẻ chỉ số', () => {
   assert.equal(b.items.find((x) => x.id === 'ctr').bench, undefined);
 });
 
-test('🔬 API tối ưu chuyển đổi + nút từ trang Chuyển đổi', async () => {
+test('🔬 API tối ưu chuyển đổi + tab "Rơi khách ở đâu" ở trang Website', async () => {
   const r = await call(owner, `/api/kpi/cro?from=${day(29)}&to=${day(0)}`);
   assert.equal(r.status, 200);
   const j = await r.json();
   assert.equal(j.funnel.length, 4);
   assert.ok(Array.isArray(j.opportunities));
-  assert.match(await (await call(owner, '/convert')).text(), /href="\/kpi#cro"/);
-  assert.match(await (await call(owner, '/kpi')).text(), /Phễu website/);
+  const web = await (await call(owner, '/convert')).text();
+  assert.match(web, /data-t="phan-tich">Rơi khách ở đâu/);
+  assert.match(web, /id="tab-phan-tich"/);
+  assert.doesNotMatch(await (await call(owner, '/kpi')).text(), /id="tab-cro"/, 'Chỉ số chính không còn phần tối ưu website');
 });

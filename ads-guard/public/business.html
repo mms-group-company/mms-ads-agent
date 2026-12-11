@@ -111,7 +111,6 @@
   <div class="row">
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
     <a href="/optimize" style="text-decoration:none"><button>🎯 Tối ưu</button></a>
-    <a href="/growth" style="text-decoration:none"><button>🔎 Cơ hội</button></a>
     <a href="/kpi" style="text-decoration:none"><button>📐 Chỉ số</button></a>
   </div>
 </header>
@@ -119,7 +118,6 @@
   <div class="tabs" id="tabs">
     <button data-t="muc-tieu" class="active">🎯 Mục tiêu tháng</button>
     <button data-t="loi-nhuan">💰 Lợi nhuận thật</button>
-    <button data-t="ngan-sach">⚖️ Dồn tiền vào đâu</button>
     <button data-t="mua-vu">📅 Mùa vụ</button>
     <button data-t="thi-nghiem">🧪 Thí nghiệm</button>
     <button data-t="ke-hoach">🗺️ Kế hoạch 90 ngày</button>
@@ -169,13 +167,6 @@
     <h3>Cohort: khách mỗi tháng mang về bao nhiêu tiền, bao lâu thì hoàn vốn quảng cáo?</h3>
     <p class="muted small" style="margin-top:-4px">Mỗi dòng là khách tiềm năng phát sinh trong tháng đó. Cột T0, T1… = lãi gộp cộng dồn (doanh thu × biên lãi) thu về sau 0, 1… tháng. Ô xanh = đã hoàn vốn chi phí quảng cáo (+ phí agency) của tháng đó.</p>
     <div class="tbl" id="cTable"></div>
-  </section>
-
-  <section class="tab card" id="tab-ngan-sach" hidden>
-    <h2>Tiền nên đặt vào đâu? (chi phí để có thêm 1 chuyển đổi)</h2>
-    <p class="muted small">So sánh các ngày chiến dịch tiêu nhiều với ngày tiêu ít (60 ngày): thêm tiền thì thêm được bao nhiêu chuyển đổi. Chiến dịch có "chi phí biên" thấp nên được thêm tiền; chiến dịch bão hòa nên bớt. Bấm <b>Tạo đề xuất</b> → vào Tối ưu duyệt trước khi đổi thật.</p>
-    <div id="aMoves"></div>
-    <div class="tbl" id="aTbl"></div>
   </section>
 
   <section class="tab card" id="tab-mua-vu" hidden>
@@ -241,10 +232,11 @@ const fv = (k, v) => isMoney(k) ? money(v) : num(v);
 let RP;
 const loaded = {};
 function showTab(t) {
+  if (t === 'ngan-sach') { location.replace((window.BASE || '') + '/optimize#ngan-sach'); return; } // Dồn tiền vào đâu → Tối ưu · Ngân sách
   if (!document.getElementById('tab-' + t)) t = 'muc-tieu';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
-  if (!loaded[t]) { loaded[t] = true; ({ 'muc-tieu': loadGoals, 'loi-nhuan': loadProfit, 'ngan-sach': loadAlloc, 'mua-vu': loadSeason, 'thi-nghiem': loadExp, 'ke-hoach': loadPlan })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ 'muc-tieu': loadGoals, 'loi-nhuan': loadProfit, 'mua-vu': loadSeason, 'thi-nghiem': loadExp, 'ke-hoach': loadPlan })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
@@ -312,20 +304,6 @@ $('#sSave').onclick = (e) => busy(e.target, async () => {
   await api('/api/biz/settings', { margin: Number($('#sMargin').value), repeat: Number($('#sRepeat').value || 1), aov: numIn($('#sAov')) || 0, fee: numIn($('#sFee')) || 0 });
   toast('Đã lưu'); await loadProfit();
 });
-
-// ---------- 76. Chia ngân sách ----------
-async function loadAlloc() {
-  const d = await api('/api/biz/allocation');
-  $('#aMoves').innerHTML = d.moves.length ? d.moves.map((m, i) => `<div class="opp k-gap"><div class="t">⚖️ ${esc(m.text)}</div>
-    <div class="imp2">${m.gainMonthly > 0 ? `≈ +${m.gainMonthly} chuyển đổi / tháng với cùng tổng tiền` : ''}</div>
-    <div class="row"><button class="ok sm" data-move="${i}">Tạo đề xuất đổi ngân sách</button></div></div>`).join('')
-    : '<div class="note">Chưa có đề xuất chuyển tiền: cần ít nhất 2 chiến dịch đang chạy có ≥ 20 ngày chi tiêu và chênh lệch chi phí biên rõ rệt.</div>';
-  $('#aTbl').innerHTML = d.items.length ? `<table style="margin-top:12px"><tr><th>Chiến dịch</th><th class="num">Tiêu / ngày</th><th class="num">Chuyển đổi / ngày</th><th class="num">CPA trung bình</th><th class="num">Chi phí biên</th><th class="num">Mất do hết NS</th><th>Nhận xét</th></tr>
-    ${d.items.map((x) => `<tr><td class="wrap">${esc(x.name)}${x.status === 'PAUSED' ? ' <span class="badge b-muted">tạm dừng</span>' : ''}</td><td class="num">${money(x.dailyCost)}</td><td class="num">${(x.dailyConv || 0).toFixed(1)}</td><td class="num">${money(x.cpa)}</td>
-      <td class="num">${x.saturated ? '<span class="badge b-red">bão hòa</span>' : x.marginal != null ? money(x.marginal) + `<div class="small muted">độ tin ${esc(x.confidence)}</div>` : '–'}</td><td class="num">${x.budgetLost != null ? pct(x.budgetLost) : '–'}</td><td class="small">${esc(x.advice)}</td></tr>`).join('')}</table>`
-    : '<div class="empty">Chưa có số liệu chiến dịch (cần Google Ads API hoặc Script).</div>';
-}
-$('#aMoves').onclick = (e) => { const b = e.target.closest('[data-move]'); if (!b) return; busy(b, async () => { const r = await api('/api/biz/allocation/apply', { index: Number(b.dataset.move) }); toast(r.message); b.textContent = '✓ Đã tạo đề xuất'; b.disabled = true; }); };
 
 // ---------- 84. Mùa vụ ----------
 async function loadSeason(refresh) {

@@ -12,7 +12,7 @@ const L = { critical: 0, warning: 1, info: 2 };
 export const SRC = { alert: 'Cảnh báo', task: 'Việc được giao', week: 'Kiểm tra định kỳ', opp: 'Cơ hội', idea: 'Gợi ý từ số liệu', cro: 'Website' };
 // Phần nào của điểm sức khỏe (lọc việc theo phần khi bấm vào điểm)
 const OPP_PART = { measure: 'measure', conv: 'measure', overlap: 'waste', gap: 'ads', landing: 'landing', device: 'bidding', seo: 'ads' };
-const OPP_HREF = { seo: '/growth#seo', landing: '/growth#trang-dich', measure: '/measure#doi-chieu', funnel: '/growth#pheu', quality: '/growth#chat-luong', channels: '/growth#da-kenh' };
+const OPP_HREF = { seo: '/analytics#seo', landing: '/convert#trang-dich', measure: '/measure#doi-chieu', funnel: '/kpi#pheu', quality: '/leads#chat-luong', channels: '/analytics#da-kenh' };
 const IDEA = {
   CPC: ['bidding', '/analytics#tong-quan'], CPA: ['bidding', '/analytics#chien-dich'], CTR: ['ads', '/analytics#tong-quan'], CPM: ['bidding', '/analytics#tong-quan'],
   'Đo lường': ['measure', '/measure#doi-chieu'], Click: ['waste', '/protect'], 'Thiết bị': ['bidding', '/analytics#thiet-bi'], 'Thời gian': ['bidding', '/analytics#thoi-gian'],
@@ -45,7 +45,7 @@ export function makeTodo({ ws, tasks, can, now = () => Date.now() }) {
       if (o.state === 'done') continue;
       out.push({ id: 'opp:' + o.key, src: 'opp', level: o.kind === 'measure' || o.kind === 'conv' ? 'warning' : 'info', perm: 'optimize.view',
         title: o.title, detail: o.detail, impact: o.impact || '', money: o.money || 0, part: OPP_PART[o.kind] || null,
-        href: OPP_HREF[o.tab] || '/growth#seo', cta: 'Xem chi tiết' });
+        href: OPP_HREF[o.tab] || '/analytics#seo', cta: 'Xem chi tiết' });
     }
     const D = safe(() => makeAnalytics(db).report(R30), null);
     for (const x of D?.ideas || []) {
@@ -58,7 +58,7 @@ export function makeTodo({ ws, tasks, can, now = () => Date.now() }) {
     for (const o of C?.hasData ? C.opportunities || [] : []) {
       out.push({ id: 'cro:' + norm(o.title).replace(/[\d.,%]+/g, '#').slice(0, 80), src: 'cro', level: 'info', perm: 'convert.view',
         title: o.title, detail: [o.detail, o.how].filter(Boolean).join(' '), impact: o.extra ? `+${Math.round(o.extra * 10) / 10} khách / tháng` : '',
-        money: o.value || 0, part: 'landing', href: o.link || '/kpi#cro', cta: o.link ? 'Mở' : 'Xem phễu' });
+        money: o.value || 0, part: 'landing', href: o.link || '/convert#phan-tich', cta: o.link ? 'Mở' : 'Xem phễu' });
     }
     slow = { at: t, items: out };
     return out;
