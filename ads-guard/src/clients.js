@@ -39,7 +39,21 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
   const live = new Map(); // id → workspace
   const rootRow = () => rootDb.prepare("SELECT * FROM clients WHERE slug = ''").get();
   const row = (id) => rootDb.prepare('SELECT * FROM clients WHERE id = ?').get(id);
-  const displayName = (r) => r.name || rootSettings.get('agency.name') || 'Website chính';
+  // Website chính của agency: 1 dự án do chủ chọn (lưu id ở agency.mainClient). Chưa chọn / dự án đã lưu trữ → dự án gốc "/".
+  // Chỉ là đánh dấu: dữ liệu mọi dự án giữ nguyên chỗ; dự án được chọn đứng đầu danh sách và mở mặc định khi đăng nhập.
+  function mainId() {
+    const id = Number(rootSettings.get('agency.mainClient') || 0);
+    const r = id ? row(id) : null;
+    return r && r.slug && !r.archived ? r.id : rootRow().id;
+  }
+  function setMain(id) {
+    const r = row(Number(id));
+    if (!r) throw new Error('Không tìm thấy dự án');
+    if (r.archived) throw new Error('Dự án đã lưu trữ — khôi phục trước khi đặt làm website chính');
+    rootSettings.set({ 'agency.mainClient': r.slug ? String(r.id) : '' });
+    return { id: r.id, name: displayName(r) };
+  }
+  const displayName = (r) => r.name || rootSettings.get('agency.name') || (mainId() === r.id ? 'Website chính' : 'Dự án gốc');
 
   function open(r) {
     if (live.has(r.id)) return live.get(r.id);
@@ -122,9 +136,9 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
     return { ...row(id), name: displayName(row(id)) };
   }
 
-  // Tất cả khách hàng đang hoạt động, kèm workspace (hệ thống gốc đứng đầu)
+  // Tất cả khách hàng đang hoạt động, kèm workspace (website chính đứng đầu, rồi hệ thống gốc)
   function all({ archived = false } = {}) {
-    const rows = rootDb.prepare(`SELECT * FROM clients WHERE slug = '' OR (archived = ? AND deleted_at IS NULL) ORDER BY slug = '' DESC, name COLLATE NOCASE`).all(archived ? 1 : 0);
+    const rows = rootDb.prepare(`SELECT * FROM clients WHERE slug = '' OR (archived = ? AND deleted_at IS NULL) ORDER BY id = ? DESC, slug = '' DESC, name COLLATE NOCASE`).all(archived ? 1 : 0, mainId());
     return rows.map((r) => ({ row: { ...r, name: displayName(r) }, ws: !r.slug ? root : r.archived ? null : open(r) }));
   }
 
@@ -156,7 +170,7 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
     return { id, name: r.name, slug: r.slug };
   }
 
-  return { bySlug, byId, byToken, create, update, remove, trash, trashed, purgeDue, all, rootRow, live };
+  return { bySlug, byId, byToken, create, update, remove, trash, trashed, purgeDue, all, rootRow, live, mainId, setMain };
 }
 
 function cleanSite(w) {

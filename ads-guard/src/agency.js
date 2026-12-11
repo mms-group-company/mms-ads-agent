@@ -10,7 +10,9 @@ const LOGO_MAX = 400_000;
 
 export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee = () => true, grant = () => {}, billing = null, benchmark = null }) {
   const get = (k) => rootSettings.get(k) || '';
-  const brand = () => ({ name: get('agency.name'), color: get('agency.color') || '#1f5fd1', phone: get('agency.phone'), website: get('agency.website'), logo: get('agency.logo'), email: get('agency.email'), address: get('agency.address'), appName: get('agency.appName') });
+  // Chưa nhập "Website công ty" → dùng website của dự án được chọn làm website chính
+  const mainSite = () => { try { return rootDb.prepare('SELECT website FROM clients WHERE id = ?').get(clients.mainId())?.website || ''; } catch { return ''; } };
+  const brand = () => ({ name: get('agency.name'), color: get('agency.color') || '#1f5fd1', phone: get('agency.phone'), website: get('agency.website') || mainSite(), logo: get('agency.logo'), email: get('agency.email'), address: get('agency.address'), appName: get('agency.appName') });
   const smtp = () => ({ host: get('agency.smtpHost'), port: Number(get('agency.smtpPort')) || 465, user: get('agency.smtpUser'), pass: get('agency.smtpPass'), from: get('agency.smtpFrom') || get('agency.smtpUser'), fromName: get('agency.name') });
   const baseUrl = (req) => (req ? publicBaseUrl(req) : (process.env.PUBLIC_URL || get('_publicUrl') || '').replace(/\/$/, ''));
   const logoUrl = (base) => { const l = get('agency.logo'); return l && base ? `${base}/brand/logo?v=${crypto.createHash('md5').update(l).digest('hex').slice(0, 8)}` : ''; };
@@ -95,10 +97,11 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
 
   function listClients(req) {
     const base = baseUrl(req);
+    const mainId = clients.mainId();
     return clients.all().filter(({ row }) => canSee(req, row.id)).map(({ row, ws }) => {
       const info = ws.run(() => ({ stats: quickStats(ws.db), forecast: (() => { try { const f = ws.budget.forecast(); return f.hasData ? { leads: f.cur.leads, cost: f.spend.forecast, cpl: f.cur.cpl, prevLeads: f.prev.leads, plan: f.spend.plan } : null; } catch { return null; } })(), ads: enabled.ads, script: ws.adsScript.status().connected, ga4: enabled.ga4, gsc: enabled.gsc }));
       const err = rootDb.prepare('SELECT message, at FROM sync_log WHERE source = ? ORDER BY id DESC LIMIT 1').get(`report_${row.id}`);
-      return { id: row.id, slug: row.slug, name: row.name, website: row.website, isRoot: !row.slug, dashboard: ws.prefix + '/',
+      return { id: row.id, slug: row.slug, name: row.name, website: row.website, isRoot: !row.slug, isMain: row.id === mainId, dashboard: ws.prefix + '/',
         reportLink: link(row, base), reportEmails: row.report_emails, weekly: !!row.report_weekly, monthly: !!row.report_monthly,
         reportError: err && Date.now() - err.at < 8 * 86400_000 ? err.message : null, industry: row.industry || '', benchReport: row.bench_report !== 0, ...info };
     });
@@ -175,6 +178,8 @@ export function makeAgency({ rootDb, rootSettings, clients, auth, pages, canSee 
       if (p.startsWith('/api/agency') && !owner) return json(res, 403, { error: 'Chỉ chủ agency', code: 'FORBIDDEN' }), true;
       if (p === '/api/agency' && req.method === 'GET') return json(res, 200, agencyState()), true;
       if (p === '/api/agency' && req.method === 'POST') { saveAgency(await readJson(req)); return json(res, 200, agencyState()), true; }
+      // Chọn dự án làm website chính của agency (chỉ chủ agency)
+      if (p === '/api/agency/main' && req.method === 'POST') return json(res, 200, { ok: true, ...clients.setMain((await readJson(req)).id) }), true;
       if (p === '/api/agency/test-email' && req.method === 'POST') {
         const b = await readJson(req);
         if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(String(b.to || ''))) throw new Error('Nhập email nhận thử');

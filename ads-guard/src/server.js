@@ -83,7 +83,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   const clients = makeClients({ rootDb: db, rootDbPath: db.path || ':memory:', root, rootSettings, ...opts, onCreate: (ws) => { if (autoSync) ws.startSync(); } });
   if (autoSync) root.startSync();
   const team = makeTeam({ rootDb: db, auth, clients, pages });
-  const brandOf = () => ({ name: rootSettings.get('agency.name') || '', color: rootSettings.get('agency.color') || '#1f5fd1', phone: rootSettings.get('agency.phone') || '', website: rootSettings.get('agency.website') || '', logo: rootSettings.get('agency.logo') || '' });
+  const brandOf = () => ({ name: rootSettings.get('agency.name') || '', color: rootSettings.get('agency.color') || '#1f5fd1', phone: rootSettings.get('agency.phone') || '', website: rootSettings.get('agency.website') || db.prepare('SELECT website FROM clients WHERE id = ?').get(clients.mainId())?.website || '', logo: rootSettings.get('agency.logo') || '' });
   const billing = makeBilling({ rootDb: db, rootSettings, clients, brand: brandOf });
   const benchmark = makeBenchmark({ clients, canSee: team.canSee });
   const agency = makeAgency({ rootDb: db, rootSettings, clients, auth, pages, canSee: team.canSee, billing, benchmark, grant: (req, ws) => { if (req.user?.id) auth.grant(req.user.id, ws.id); } });
@@ -184,7 +184,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       window.fetch=function(u,o){return f.call(this,fix(u),o)};
       document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a||a.closest('#agShell'))return;var h=a.getAttribute('href');
         if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|team|tasks|billing|status|portal|audits?|exec|mcc|saas|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
-    const out = shell(html, { wsName: ws.id ? ws.name : (rootSettings.get('agency.name') || 'Website chính'), app: ab.appName || '' });
+    const out = shell(html, { wsName: ws.id ? ws.name : (rootSettings.get('agency.name') || (clients.mainId() === clients.rootRow().id ? 'Website chính' : 'Dự án gốc')), app: ab.appName || '' });
     return out.replace('<head>', () => '<head>' + script);
   }
 

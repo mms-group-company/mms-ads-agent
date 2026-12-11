@@ -237,3 +237,35 @@ test('đổi tên + xóa dự án: vào thùng rác 7 ngày (khôi phục đư�
   assert.match((await post(`/api/clients/${rootId}`, { website: 'http://' })).error, /Website không hợp lệ/);
   await post('/api/settings', { allowedOrigins: '' });
 });
+
+test('chọn dự án làm website chính của agency: đứng đầu, mở mặc định, làm website công ty', async () => {
+  const list = async () => (await (await get('/api/clients')).json()).items;
+  const c = await post('/api/clients', { name: 'MMS Group Site', website: 'mmsgroup-site.vn' });
+  let items = await list();
+  assert.equal(items[0].isRoot && items[0].isMain, true, 'mặc định: dự án gốc là website chính');
+  assert.equal(items.filter((x) => x.isMain).length, 1);
+
+  assert.equal((await post('/api/agency/main', { id: c.id })).ok, true);
+  items = await list();
+  assert.equal(items[0].id, c.id, 'website chính đứng đầu');
+  assert.equal(items[0].isMain, true);
+  assert.equal(items.find((x) => x.isRoot).isMain, false);
+  const me = await (await get('/api/me')).json();
+  assert.equal(me.home, '/c/mms-group-site/', 'đăng nhập mở website chính');
+  assert.equal(me.clients[0].slug, 'mms-group-site', 'thanh chọn khách: website chính đứng đầu');
+  const ag = await (await get('/api/agency')).json();
+  assert.equal(ag.brand.website, 'https://mmsgroup-site.vn', 'chưa nhập website công ty → dùng website chính');
+
+  assert.match((await post('/api/agency/main', { id: 99999 })).error, /Không tìm thấy/);
+  // Dự án chính bị xóa (thùng rác) → tự quay về dự án gốc
+  await post(`/api/clients/${c.id}/delete`, { confirm: 'MMS Group Site' });
+  items = await list();
+  assert.equal(items[0].isRoot && items[0].isMain, true);
+  assert.match((await post('/api/agency/main', { id: c.id })).error, /lưu trữ/);
+  await post(`/api/clients/${c.id}`, { archived: false });
+  assert.equal((await list())[0].id, c.id, 'khôi phục → lại là website chính');
+  // Chọn lại dự án gốc
+  const rootId = items.find((x) => x.isRoot).id;
+  assert.equal((await post('/api/agency/main', { id: rootId })).ok, true);
+  assert.equal((await list())[0].isRoot, true);
+});
