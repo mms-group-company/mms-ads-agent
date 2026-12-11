@@ -220,7 +220,8 @@ function renderOpts() {
   $('#useLeads').checked = V.useLeads;
   $('#useLeadsNote').textContent = V.useLeads ? '' : '— đang tắt: chỉ bật khi trạng thái khách (chốt / không chốt) đã được cập nhật đầy đủ. Khi tắt, điểm, đánh giá chiến dịch, tính ngân sách và AI không dùng số lead.';
 }
-async function load() { [A, V] = await Promise.all([api('/api/actions'), api('/api/coach')]); renderHealth(); renderList(); renderOpts(); }
+async function load() { [A, V] = await Promise.all([api('/api/actions'), api('/api/coach')]); renderHealth(); renderList(); renderOpts(); if (!LISTED && window.UI && UI.track) { LISTED = 1; UI.track('list', { n: A.items.length }); } }
+let LISTED = 0;
 async function rawApi(p, body) { // API chung của agency (không theo khách hàng)
   const r = await fetch(p, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status); return j;
@@ -231,7 +232,11 @@ document.addEventListener('click', async (e) => {
   if (f) { F = f.dataset.f; return renderList(); }
   if (pc) { PART = ''; renderHealth(); return renderList(); }
   if (pt) { PART = PART === pt.dataset.part ? '' : pt.dataset.part; renderHealth(); renderList(); return $('#todo').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  // Đo "việc được xử lý" (kế hoạch UX mục 9): bấm Làm ngay / Hoãn / Bỏ qua / Giao việc… trên danh sách
+  const go = e.target.closest('#list .acts a');
+  if (go && window.UI && UI.track) UI.track('act', { a: go.textContent.replace(/[→\s]+/g, ' ').trim() });
   if (!b) return;
+  if (b.dataset.a !== 'assignGo' && window.UI && UI.track) UI.track('act', { a: b.textContent.trim() });
   const box = b.closest('[data-i]'), x = A.items[box.dataset.i], a = b.dataset.a;
   b.disabled = true;
   try {

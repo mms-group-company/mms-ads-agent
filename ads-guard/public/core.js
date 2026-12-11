@@ -55,8 +55,30 @@
     t._h = setTimeout(() => { t.style.display = 'none'; }, ms);
   }
 
+  // ---------- Sự kiện dùng app ẩn danh (kế hoạch UX mục 9) ----------
+  // Chỉ ghi khi đã đăng nhập (nav.js đặt window.AG). Gom 2 giây rồi gửi 1 lần; lưu trong dự án, không gửi ra ngoài.
+  let evQ = [], evT = 0;
+  const sid = (() => { try { let v = sessionStorage.getItem('agSid'); if (!v) { v = Math.random().toString(36).slice(2, 10); sessionStorage.setItem('agSid', v); } return v; } catch { return ''; } })();
+  const label = (el) => (el && (el.getAttribute('aria-label') || el.textContent) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  function flushEv() {
+    evT = 0; if (!evQ.length || !window.AG) { evQ = []; return; }
+    const body = JSON.stringify({ e: evQ.splice(0, 20) });
+    try { navigator.sendBeacon((window.BASE || '') + '/api/ui/ev', new Blob([body], { type: 'application/json' })); } catch { /* bỏ qua */ }
+  }
+  function track(k, o = {}) {
+    evQ.push({ k, p: location.pathname, t: o.t ?? (location.hash.slice(1) || undefined), a: o.a, n: o.n, s: sid });
+    if (!evT) evT = setTimeout(flushEv, 2000);
+  }
+  window.addEventListener('pagehide', flushEv);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushEv(); });
+  window.addEventListener('load', () => track('view'));
+  window.addEventListener('hashchange', () => track('view'));
+  window.addEventListener('error', (e) => track('err', { a: e.message || 'Lỗi' }));
+  window.addEventListener('unhandledrejection', (e) => { const m = e.reason && e.reason.message; if (m !== 'login') track('err', { a: m || String(e.reason || 'Lỗi') }); });
+
   // ---------- Nút đang chạy ----------
   async function busy(btn, fn) {
+    if (btn) track('act', { a: label(btn) });
     if (btn) { btn.disabled = true; btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true'); }
     try { return await fn(); }
     catch (e) { if (e && e.message !== 'login') toast(e.message || String(e), { kind: 'bad', retry: () => busy(btn && btn.isConnected ? btn : null, fn) }); }
@@ -110,7 +132,7 @@
         else if (e.key === 'Tab') { const i = btns.indexOf(document.activeElement); e.preventDefault(); btns[(i + (e.shiftKey ? btns.length - 1 : 1)) % btns.length].focus(); }
       };
       open = done;
-      wrap.addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) done(b.dataset.v === '1'); else if (e.target === wrap) done(false); });
+      wrap.addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b && b.dataset.v === '1') track('act', { a: ok }); if (b) done(b.dataset.v === '1'); else if (e.target === wrap) done(false); });
       document.addEventListener('keydown', key, true);
       // Việc nguy hiểm: con trỏ đứng ở nút Huỷ để Enter không lỡ tay đồng ý
       btns[danger ? 0 : 1].focus();
@@ -134,7 +156,27 @@
       + `<div class="ui-kpi-v">${value}</div><div class="ui-kpi-s">${trend(delta)}${sub ? ` <span>${sub}</span>` : ''}</div></div>`;
   }
 
-  window.UI = { api, toast, busy, confirm: confirmBox, empty, kpi, trend, num, money, pct, esc, nf };
+  // ---------- Bảng cuộn ngang dùng được bằng bàn phím (WCAG: vùng cuộn phải nhận focus) ----------
+  let scanQ = 0;
+  function scanScroll() {
+    scanQ = 0;
+    document.querySelectorAll('.tbl, .p-part .tbl').forEach((el) => {
+      const scroll = el.scrollWidth > el.clientWidth + 1;
+      if (scroll && !el.hasAttribute('tabindex')) {
+        el.tabIndex = 0; el.dataset.uiScroll = '1'; el.setAttribute('role', 'region');
+        const h = el.closest('section, .card, details')?.querySelector('h2, h3, summary');
+        el.setAttribute('aria-label', (h ? h.textContent.trim().slice(0, 60) + ' — ' : '') + 'bảng cuộn ngang');
+      } else if (!scroll && el.dataset.uiScroll) { el.removeAttribute('tabindex'); el.removeAttribute('role'); el.removeAttribute('aria-label'); delete el.dataset.uiScroll; }
+    });
+  }
+  const queueScan = () => { if (!scanQ) scanQ = requestAnimationFrame(scanScroll); };
+  document.addEventListener('DOMContentLoaded', () => {
+    queueScan();
+    new MutationObserver(queueScan).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', queueScan);
+  });
+
+  window.UI = { api, toast, busy, confirm: confirmBox, track, empty, kpi, trend, num, money, pct, esc, nf };
   // Tên ngắn cho mã của từng trang (trang nào tự khai báo lại thì bản của trang được dùng)
   window.api = api; window.toast = toast; window.busy = busy;
 })();

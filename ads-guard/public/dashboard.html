@@ -598,7 +598,7 @@ async function loadToday() {
 loadToday().catch(() => {}); setInterval(() => loadToday().catch(() => {}), 120_000);
 fetch((window.BASE || '') + '/api/coach/health').then((r) => r.ok ? r.json() : null).then((h) => {
   if (!h || h.score == null) return;
-  const c = h.score >= 80 ? ['#e7f6ee', '#1f9d55'] : h.score >= 60 ? ['#fff6dc', '#b07800'] : ['#fdecec', '#d93a3a'], el = $('#hsChip');
+  const c = h.score >= 80 ? ['var(--green-bg)', 'var(--green)'] : h.score >= 60 ? ['var(--amber-bg)', 'var(--amber)'] : ['var(--red-bg)', 'var(--red)'], el = $('#hsChip');
   el.style.background = c[0]; el.style.color = c[1]; el.href = (window.BASE || '') + '/coach';
   el.textContent = `Sức khỏe tài khoản ${h.score}/100${h.delta ? ` (${h.delta > 0 ? '+' : ''}${h.delta})` : ''} · Việc cần làm →`; el.hidden = false;
 }).catch(() => {});

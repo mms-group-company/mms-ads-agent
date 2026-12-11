@@ -56,14 +56,15 @@ jobs:
         working-directory: ads-guard
     env:
       PLAYWRIGHT_VERSION: 1.63.0
+      AXE_VERSION: 4.14.1
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-      - name: Cài Playwright + Chromium
+      - name: Cài Playwright + Chromium + axe-core (quét khả năng tiếp cận)
         run: |
-          npm install --no-save --no-package-lock --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          npm install --no-save --no-package-lock --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}" "axe-core@${AXE_VERSION}"
           npx playwright install --with-deps chromium
       - name: Chạy test giao diện
         env:

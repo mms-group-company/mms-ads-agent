@@ -196,7 +196,7 @@ Mục tiêu: mọi trang trông như **một sản phẩm**. Làm dần theo tra
 
 ## 9. Đo hiệu quả
 
-Hiện chưa đo được người dùng dùng app thế nào. Đề xuất ghi **sự kiện nội bộ ẩn danh**: mở trang, bấm hành động chính, hoàn tất bước kết nối. Lưu ngay trong SQLite của mỗi dự án, không gửi ra ngoài.
+Đã làm ở giai đoạn 5 (`src/usage.js`). Ghi **sự kiện nội bộ ẩn danh**: mở trang, bấm hành động chính, hoàn tất bước kết nối. Lưu ngay trong SQLite của mỗi dự án, không gửi ra ngoài; người dùng chỉ là mã băm, bỏ số điện thoại / email khỏi chữ, tự xoá sau 90 ngày.
 
 | Chỉ số | Cách đo | Mục tiêu |
 |---|---|---|
@@ -231,7 +231,7 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] Trình hướng dẫn **Kết nối** (`/start`, mục 5.3): 6 bước Google → mã theo dõi → Google Ads → GA4 & Search Console (không bắt buộc) → Telegram → chạy thử. Các bước kết nối đã rời Cài đặt; đường dẫn cũ (`/settings#sec-ads`, `#sec-telegram`…) tự chuyển sang. Trang `/connect` cũ đổi tên **Tích hợp nâng cao**.
 - [x] Dải nhắc "Còn N bước" trên mọi trang của khách (ẩn được trong phiên).
 - [x] Chế độ Cơ bản / Chuyên gia (nút ở cuối menu trái; Cơ bản ẩn Ads nâng cao, Số liệu chi tiết, Tích hợp nâng cao, MCC, Bán phần mềm, Mọi dự án).
-- [x] Cài đặt chia tab: Chống click ảo · Theo dõi website · Dữ liệu cá nhân (dự án); Tài khoản · Sao lưu (agency). `#sec-…` mở đúng tab.
+- [x] Cài đặt chia tab: Chống click ảo · Theo dõi website · Dữ liệu cá nhân (dự án). Chế độ agency chỉ còn ít mục nên để một trang, không chia tab. `#sec-…` mở đúng tab.
 - **Xong khi**: tài khoản mới đi hết từ đăng ký đến số liệu đầu tiên mà không cần mở Cài đặt (có test Playwright cho cả luồng).
 
 ### Giai đoạn 3 — Một danh sách việc (1–2 tuần)
@@ -253,9 +253,9 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - **Xong khi**: bảng ở mục 3 không còn dòng nào có hơn 1 nơi "đầy đủ".
 
 ### Giai đoạn 5 — Đo & tinh chỉnh (liên tục)
-- [ ] Ghi sự kiện nội bộ (mục 9), xem báo cáo sau 30 ngày.
-- [ ] `axe-core` trong test, sửa lỗi tiếp cận.
-- [ ] Phỏng vấn 3–5 người dùng mới / sale / agency mỗi quý.
+- [x] Ghi sự kiện nội bộ (mục 9): `src/usage.js`, gửi từ `core.js` (mở trang/tab, nút có `busy()`, hộp xác nhận, lỗi JS) và Việc cần làm (số việc hiện ra, nút xử lý). Báo cáo ở **Kiểm tra kết nối → Cách mọi người dùng app** (chỉ chủ agency). Xem lại sau 30 ngày để quyết trang nào chuyển vào Chuyên gia.
+- [x] `axe-core` trong test (`test/a11y.test.js`, 27 trang, nền sáng và tối, WCAG 2.1 AA). Đã sửa: tương phản màu xanh/vàng, chữ trên nút nhấn ở nền tối, dòng mờ bằng `opacity`, bảng cuộn ngang nhận focus bàn phím.
+- [ ] Phỏng vấn 3–5 người dùng mới / sale / agency mỗi quý — kịch bản và mẫu ghi chép ở `docs/phong-van-nguoi-dung.md` (người thật làm, không tự động được).
 
 ---
 

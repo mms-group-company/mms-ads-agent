@@ -29,6 +29,7 @@ import { makeTasks } from './tasks.js';
 import { makeBilling } from './billing.js';
 import { makeBenchmark } from './benchmark.js';
 import { makeCheckup } from './checkup.js';
+import { makeUsage, usageReport } from './usage.js';
 import { makePortal } from './portal.js';
 import { makeAudits } from './audit.js';
 import { makeBackup } from './backup.js';
@@ -141,6 +142,12 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   function clientIp(req) {
     return pickClientIp(req.headers, req.socket.remoteAddress, { trustProxy: config.trustProxy, hops: config.trustProxyHops });
   }
+  // Trang của 1 dự án (menu chính) — trang nào không ai mở trong 30 ngày thì báo cáo liệt kê ra
+  const USAGE_PAGES = ['/', '/leads', '/zalo', '/kpi', '/analytics', '/conversions', '/business', '/coach', '/optimize', '/campaigns', '/adsplus', '/convert', '/protect', '/start', '/measure', '/settings', '/setup', '/connect'];
+  // Sự kiện dùng app ẩn danh (giai đoạn 5): mỗi dự án tự lưu; muối băm người dùng tạo 1 lần cho cả hệ thống
+  const usages = new WeakMap();
+  const usageSalt = () => rootSettings.get('_usageSalt') || (rootSettings.set({ _usageSalt: crypto.randomBytes(16).toString('hex') }), rootSettings.get('_usageSalt'));
+  const usageOf = (ws) => { if (!usages.has(ws)) usages.set(ws, makeUsage(ws.db, { salt: usageSalt() })); return usages.get(ws); };
   const admins = new WeakMap();
   const adminOf = (ws) => {
     if (!admins.has(ws)) admins.set(ws, makeAdmin({ db: ws.db, settings: ws.settings, auth, runSync: sync, clientIp, adsScript: ws.adsScript, telegram: ws.telegram, monitor: ws.monitor, ws }));
@@ -276,6 +283,20 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (await tasks.handle(req, res, raw, pages)) return;
       if (await billing.handle(req, res, raw, { pages, auth })) return;
       if (await benchmark.handle(req, res, raw)) return;
+      // Báo cáo cách dùng app (kế hoạch UX mục 9) — chỉ chủ agency, gộp mọi dự án
+      if (req.method === 'GET' && raw.pathname === '/api/status/usage') {
+        const u = req.user || auth.user(req);
+        if (!u) return json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' });
+        if (u.role !== 'owner') return json(res, 403, { error: 'Chỉ chủ agency xem được' });
+        const days = Math.max(1, Math.min(90, Number(raw.searchParams.get('days')) || 30));
+        const list = clients.all().filter((e) => e.ws).map((e) => {
+          const one = (f, d) => { try { return e.ws.run(f); } catch { return d; } };
+          return { name: e.row.name || 'Dự án gốc', created: e.row.created_at || null, rows: usageOf(e.ws).rows(days),
+            firstData: one(() => e.ws.db.prepare("SELECT MIN(at) t FROM sync_log WHERE ok = 1 AND source IN ('google_ads', 'google_ads_script')").get().t, null),
+            start: one(() => adminOf(e.ws).startProgress({ user: { role: 'owner' } }), null) };
+        });
+        return json(res, 200, usageReport(list, { days, pages: USAGE_PAGES }));
+      }
       if (await checkup.handle(req, res, raw, pages)) return;
       if (await exec.handle(req, res, raw, pages)) return;
       if (await platform.handle(req, res, raw, pages)) return;
@@ -496,6 +517,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const out = { ...summary(db, r), leadStats: leads.stats(r), health: healthSummary(db), trend: ws.today.trend(r) };
         if (cr) { const p = summary(db, cr); out.compare = { range: p.range, kpi: p.kpi, leadStats: leads.stats(cr) }; }
         return json(res, 200, out);
+      }
+      // Sự kiện dùng app ẩn danh (core.js gửi): mở trang, bấm hành động chính, lỗi giao diện
+      if (req.method === 'POST' && url.pathname === '/api/ui/ev') {
+        try {
+          const b = JSON.parse(await readBody(req, 2048) || '{}');
+          for (const ev of (Array.isArray(b.e) ? b.e : [b]).slice(0, 20)) usageOf(ws).record(req.user, ev);
+          res.writeHead(204); return res.end();
+        } catch (e) { return json(res, 400, { error: e.message }); }
       }
       // Việc cần làm: 1 danh sách gom mọi nguồn (src/todo.js), lọc theo quyền người xem
       if (url.pathname === '/api/today' || url.pathname === '/api/actions' || url.pathname.startsWith('/api/actions/')) {
