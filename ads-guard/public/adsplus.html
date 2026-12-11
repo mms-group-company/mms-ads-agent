@@ -121,7 +121,6 @@
     <button data-t="assets">✍️ Tiêu đề &amp; mô tả</button>
     <button data-t="neg">🚫 Phủ định chung</button>
     <button data-t="ideas">💡 Gợi ý từ khóa</button>
-    <button data-t="diag">🩺 Google nhận chuyển đổi chưa?</button>
     <button data-t="recs">🧠 Gợi ý của Google</button>
     <button data-t="exp">🧪 Thử nghiệm chiến dịch</button>
     <button data-t="data">🔐 Khớp khách hàng</button>
@@ -162,20 +161,6 @@
     </div>
     <div id="idOut" style="margin-top:12px"></div>
   </section>
-
-  <section class="tab card" id="t-diag" hidden>
-    <h2>🩺 Google có nhận đủ chuyển đổi không?</h2>
-    <div class="note">Vì sao số chuyển đổi trên Google Ads khác số khách thật? Google có nhận được chuyển đổi Ads Guard gửi lên không? Mục này đối chiếu cả hai phía và chỉ ra chỗ cần sửa.</div>
-    <div class="rule" style="margin-top:10px">
-      <div class="head"><h3>🔑 Biết khách đến từ từ khóa nào</h3><span id="kwBadge"></span></div>
-      <div class="small">Hệ thống ghép mã click Google (gclid) của từng khách với từ khóa đã khớp; khách gửi form vài ngày sau khi bấm quảng cáo cũng được tra lại (tối đa 90 ngày). Gắn thêm từ khóa vào đuôi link quảng cáo để vẫn biết từ khóa khi mã click bị mất (form chuyển trang, trình duyệt chặn cookie…).</div>
-      <div id="kwOut" class="small" style="margin-top:6px"><span class="muted">Đang tải…</span></div>
-      <div class="row" style="margin-top:6px"><button class="primary" id="kwOn">🔑 Gắn từ khóa vào link quảng cáo</button><button class="sm" id="kwOff" hidden>Gỡ</button></div>
-    </div>
-    <div class="row" style="margin-top:8px"><button id="dgRefresh">🔄 Hỏi lại Google</button></div>
-    <div id="dgOut" style="margin-top:10px"><div class="empty">Đang tải…</div></div>
-  </section>
-
 
   <section class="tab card" id="t-recs" hidden>
     <h2>🧠 Gợi ý của Google — đã lọc</h2>
@@ -245,9 +230,10 @@ let S = null, NEG = null, IDEAS = null;
 const loaded = {};
 
 function tab(t) {
+  if (t === 'diag') { location.replace((window.BASE || '') + '/measure#doi-chieu'); return; } // Chẩn đoán chuyển đổi đã gộp sang trang Đo lường chuyển đổi
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.id !== 't-' + t; });
-  if (!loaded[t]) { loaded[t] = true; ({ qs: loadQs, assets: loadAssets, neg: loadNeg, ideas: () => {}, diag: () => loadDiag(false), data: renderData, recs: () => loadRecs(false), exp: loadExp })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ qs: loadQs, assets: loadAssets, neg: loadNeg, ideas: () => {}, data: renderData, recs: () => loadRecs(false), exp: loadExp })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
   history.replaceState(null, '', '#' + t);
 }
 $('#tabs').addEventListener('click', (e) => { if (e.target.dataset.t) tab(e.target.dataset.t); });
@@ -333,62 +319,6 @@ $('#idOut').addEventListener('click', (e) => { if (e.target.id === 'idAdd') busy
 }); });
 
 
-function renderKw(K) {
-  const b = K.backfill || {};
-  $('#kwBadge').innerHTML = K.on ? '<span class="badge b-green">Đã gắn</span>' : K.count ? `<span class="badge b-amber">${K.count}/${K.campaigns.length} chiến dịch</span>` : '<span class="badge b-muted">Chưa gắn</span>';
-  $('#kwOn').hidden = K.on; $('#kwOff').hidden = !K.count && !K.customerOn;
-  $('#kwOut').innerHTML = `90 ngày: <b>${num(b.leads)}</b> khách · <b>${num(b.withGclid)}</b> có mã click Google · <b>${num(b.mapped)}</b> đã biết từ khóa qua mã click · <b>${num(b.fromLink)}</b> biết từ khóa qua link.`
-    + (b.pendingDays ? ` Còn ${num(b.pendingDays)} ngày đang chờ tra lại (mỗi giờ 10 ngày).` : '')
-    + `<div class="muted">Đuôi link thêm: <code>${esc(K.params)}</code> — ${K.scoped ? 'chỉ các chiến dịch của dự án này' : 'cấp tài khoản (mọi chiến dịch)'}. Không đổi trang đích, không làm quảng cáo bị xét duyệt lại.</div>`;
-}
-async function loadKw() { try { renderKw(await api('/api/adsplus/kw-tracking')); } catch (e) { $('#kwOut').innerHTML = `<span class="muted">${esc(e.message)}</span>`; } }
-$('#kwOn').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Thêm ag_kw={keyword}&ag_mt={matchtype} vào đuôi link quảng cáo trên Google Ads?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: true }); renderKw(r); toast(r.message); }));
-$('#kwOff').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Gỡ tham số từ khóa khỏi link quảng cáo?')) return; const r = await api('/api/adsplus/kw-tracking', { enable: false }); renderKw(r); toast(r.message); }));
-
-async function loadDiag(refresh) {
-  loadKw();
-  const R = await api('/api/adsplus/diagnostics' + (refresh ? '?refresh=1' : ''));
-  const lv = { red: 'bad', amber: 'warn' };
-  const FIXL = { secondary: 'Đổi thành Hành động phụ', once: 'Đổi sang đếm Một lần' };
-  const fixes = R.issues.filter((i) => i.fixId);
-  const issues = R.issues.length ? (fixes.length > 1 ? `<div class="row" style="margin-bottom:8px"><button class="primary" id="fixAll">🛠 Sửa tất cả ${fixes.length} mục bằng 1 nút</button><span class="small muted">Google Ads sẽ học lại 1–2 tuần sau khi đổi.</span></div>` : '')
-    + R.issues.map((i) => `<div class="lvl ${lv[i.level] || 'info'}"><b>${esc(i.text)}</b><div>👉 ${esc(i.fix)}</div>${i.fixId ? `<div style="margin-top:6px"><button class="sm primary" data-fix="${esc(i.fixId)}" data-kind="${i.fixKind}" data-name="${esc(i.action || '')}">🛠 ${FIXL[i.fixKind]}</button></div>` : ''}</div>`).join('') : '<div class="lvl ok">✅ Chưa thấy vấn đề đo lường nào.</div>';
-  const g = R.google;
-  const st = { EXCELLENT: ['b-green', 'Rất tốt'], GOOD: ['b-green', 'Tốt'], NEEDS_ATTENTION: ['b-amber', 'Cần xem'], NO_RECENT_UPLOAD: ['b-muted', 'Chưa gửi gần đây'] };
-  const gHtml = R.googleError ? `<div class="lvl warn">Không hỏi được Google: ${esc(R.googleError)}</div>` : !g ? '<div class="muted small">Cần Google Ads API để xem phía Google.</div>'
-    : !g.actions.length && !g.clients.length ? '<div class="empty">Google chưa ghi nhận lần gửi chuyển đổi offline nào trong 90 ngày.</div>'
-    : `<div class="tbl"><table><tr><th>Hành động chuyển đổi</th><th>Tình trạng</th><th class="num">Đã gửi</th><th class="num">Google nhận</th><th>Lỗi Google báo</th></tr>${g.actions.map((a) => `<tr><td>${esc(a.name)}</td><td>${st[a.status] ? `<span class="badge ${st[a.status][0]}">${st[a.status][1]}</span>` : esc(a.status)}</td>
-      <td class="num">${num(a.total)}</td><td class="num">${num(a.ok)}${a.total ? ` <span class="muted small">(${Math.round(a.ok / a.total * 100)}%)</span>` : ''}</td><td class="small">${a.alerts.map((x) => `${esc(x.error)} (${Math.round(x.pct * 100)}%)`).join('<br>') || '–'}</td></tr>`).join('')}</table></div>`;
-  const u = R.upload;
-  $('#dgOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Chuyển đổi Google Ads báo (${R.days} ngày)</div><div class="v">${num(R.ads.conv)}</div></div>
-    <div class="kpi"><div class="l">Khách thật về website</div><div class="v">${num(R.leads.n)}</div></div><div class="kpi"><div class="l">Tỷ lệ Ads / thật</div><div class="v ${R.ratio > 2 ? 'down' : ''}">${R.ratio == null ? '–' : R.ratio + '×'}</div></div>
-    <div class="kpi"><div class="l">Lead có gclid</div><div class="v">${num(R.leads.gclid)}/${num(R.leads.n)}</div></div></div>
-    <h3>Cần sửa</h3>${issues}
-    <h3 style="margin-top:14px">Ads Guard đã gửi lên Google (${R.days} ngày)</h3>
-    <div class="kpis"><div class="kpi"><div class="l">Gửi thành công</div><div class="v up">${num(u.sent)}</div></div><div class="kpi"><div class="l">Lỗi</div><div class="v ${u.failed ? 'down' : ''}">${num(u.failed)}</div></div>
-      <div class="kpi"><div class="l">Bỏ qua (rác / không đủ dữ liệu)</div><div class="v">${num(u.skipped)}</div></div><div class="kpi"><div class="l">Đang chờ</div><div class="v">${num(u.waiting)}</div></div></div>
-    ${u.errors.length || u.wonErrors.length ? `<div class="small"><b>Lỗi hay gặp:</b><ul class="items">${[...u.errors, ...u.wonErrors].map((e) => `<li>${esc(e.e)} — ${num(e.n)} lần</li>`).join('')}</ul></div>` : ''}
-    <h3 style="margin-top:14px">Google nhận thế nào</h3>${gHtml}
-    <h3 style="margin-top:14px">Các hành động chuyển đổi trong tài khoản</h3>
-    <div class="tbl"><table><tr><th>Tên</th><th>Loại</th><th>Đếm</th><th>Tính vào "Chuyển đổi"</th><th class="num">30 ngày</th></tr>${R.actions.map((a) => `<tr><td>${esc(a.name)}<div class="muted small">${esc(a.type)}</div></td><td class="small">${esc(a.category)}</td><td class="small">${a.counting === 'ONE_PER_CLICK' ? 'Một' : a.counting === 'MANY_PER_CLICK' ? 'Mọi lần' : esc(a.counting)}</td>
-      <td>${a.counted ? '<span class="badge b-blue">Chính</span>' : '<span class="badge b-muted">Phụ</span>'}</td><td class="num">${num(a.conv)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Chưa có dữ liệu</td></tr>'}</table></div>`;
-}
-$('#dgRefresh').addEventListener('click', (e) => busy(e.target, () => loadDiag(true)));
-const fixConv = (id, kind) => fetch((window.BASE || '') + '/api/adsplus/conv-fix', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, kind }) })
-  .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Có lỗi'); return j; });
-document.addEventListener('click', (e) => {
-  const one = e.target.closest('[data-fix]'), all = e.target.closest('#fixAll');
-  if (one) {
-    if (!confirm(`${one.textContent.replace('🛠', '').trim()}: "${one.dataset.name}"?\n\nThay đổi thực hiện ngay trên Google Ads. Google sẽ học lại 1–2 tuần.`)) return;
-    busy(one, async () => { const r = await fixConv(one.dataset.fix, one.dataset.kind); toast(r.message); await loadDiag(true); });
-  } else if (all) {
-    const list = [...document.querySelectorAll('[data-fix]')];
-    if (!confirm(`Sửa ${list.length} hành động chuyển đổi trên Google Ads?\n\n${list.map((b) => '• ' + b.dataset.name + ' → ' + b.textContent.replace('🛠', '').trim()).join('\n')}\n\nGoogle sẽ học lại 1–2 tuần.`)) return;
-    busy(all, async () => { const out = []; for (const b of list) { try { out.push((await fixConv(b.dataset.fix, b.dataset.kind)).message); } catch (er) { out.push('⚠ ' + er.message); } } toast(out.join(' · ')); await loadDiag(true); });
-  }
-});
-
-
 const VD = { do: ['b-green', 'Nên làm'], consider: ['b-amber', 'Cân nhắc'], skip: ['b-red', 'Không nên'] };
 let RECS = null;
 async function loadRecs(refresh) {
@@ -472,7 +402,8 @@ $('#syncNow').addEventListener('click', (e) => busy(e.target, async () => { cons
   toast(r.result.skipped ? 'Cần kết nối Google Ads API.' : `Đã lấy ${num(r.result.qs || 0)} từ khóa, ${num(r.result.assets || 0)} tiêu đề / mô tả.`);
   for (const k of Object.keys(loaded)) loaded[k] = false; tab(location.hash.slice(1) || 'qs'); }));
 
-loadStatus().then(() => tab(['qs', 'assets', 'neg', 'ideas', 'diag', 'recs', 'exp', 'data'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'qs')).catch((e) => { if (e.message !== 'login') toast(e.message); });
+if (location.hash === '#diag') tab('diag');
+loadStatus().then(() => tab(['qs', 'assets', 'neg', 'ideas', 'recs', 'exp', 'data'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'qs')).catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>
 </body>
 </html>

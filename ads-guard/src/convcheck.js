@@ -300,7 +300,7 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     if (s3 >= 10 && expected >= 3 && c3 === 0) {
       issues.push({ key: 'noconv', level: 'critical', title: `${s3} lượt từ quảng cáo trong 3 giờ qua mà không có chuyển đổi nào`,
         detail: `Bình thường ${Math.round(rate * 1000) / 10}% lượt từ quảng cáo liên hệ → lẽ ra có khoảng ${Math.round(expected)}. Kiểm tra form, nút gọi, nút Zalo trên website còn bấm được và còn mã theo dõi.`,
-        href: '/setup#tracking' });
+        href: '/measure#cai-dat' });
     }
     // 2. Google báo có click hôm nay nhưng website gần như không nhận lượt nào từ quảng cáo
     const today = vnDate(at), dayStart = Date.parse(today + 'T00:00:00+07:00');
@@ -308,7 +308,7 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     const sToday = adSess(dayStart, at);
     if (gClicks >= 20 && sToday < gClicks * 0.15) {
       issues.push({ key: 'noclick', level: 'critical', title: `Google báo ${gClicks} click hôm nay, website chỉ nhận ${sToday} lượt từ quảng cáo`,
-        detail: 'Mã theo dõi có thể đã rơi khỏi trang đích, trang chuyển hướng làm mất mã click, hoặc tự gắn thẻ (auto-tagging) bị tắt.', href: '/setup#tracking' });
+        detail: 'Mã theo dõi có thể đã rơi khỏi trang đích, trang chuyển hướng làm mất mã click, hoặc tự gắn thẻ (auto-tagging) bị tắt.', href: '/measure#cai-dat' });
     }
     // 3. Website không nhận lượt truy cập nào 3 giờ dù 7 ngày qua cùng khung giờ có nhiều
     const s3all = allSess(at - 3 * HOUR, at);

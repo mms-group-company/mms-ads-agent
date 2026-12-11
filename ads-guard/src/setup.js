@@ -307,7 +307,7 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
       add('primary', 'Chuyển đổi chính trong Google Ads', !prim.length ? 'bad' : weak.length || many.length ? 'warn' : 'ok',
         !prim.length ? 'Chưa có hành động chuyển đổi nào là "Chính" → Google không biết tối ưu theo cái gì'
           : [`${prim.length} chuyển đổi chính: ${prim.slice(0, 4).map((c) => c.name).join(', ')}`, weak.length ? `⚠ "${weak[0].name}" là xem trang / tương tác — không nên là chuyển đổi chính` : '', many.length ? `⚠ "${many[0].name}" đang đếm "Mọi lần" — khách liên hệ nên đếm "Một lần"` : ''].filter(Boolean).join(' · '),
-        !prim.length || weak.length || many.length ? '/adsplus#diag' : null,
+        !prim.length || weak.length || many.length ? '/measure#doi-chieu' : null,
         api ? [...weak.slice(0, 3).map((c) => ({ what: 'convfix', id: c.id, kind: 'secondary', label: `Đổi "${c.name}" thành phụ` })),
           ...many.filter((c) => !weak.includes(c)).slice(0, 3).map((c) => ({ what: 'convfix', id: c.id, kind: 'once', label: `"${c.name}" đếm Một lần` }))] : []);
     } else add('primary', 'Chuyển đổi chính trong Google Ads', api ? 'todo' : 'manual', api ? 'Chưa đọc được danh sách chuyển đổi — bấm "Đồng bộ" ở Ads nâng cao' : 'Tự kiểm tra: Google Ads → Mục tiêu → Chuyển đổi: chỉ "Gửi form / Gọi / Zalo" là Chính, đếm "Một lần"', null);

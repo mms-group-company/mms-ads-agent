@@ -116,7 +116,6 @@
     <button data-t="pheu">🔻 Phễu Ads → chốt đơn</button>
     <button data-t="seo">🔍 Quảng cáo × SEO</button>
     <button data-t="trang-dich">📄 Khách có đọc trang?</button>
-    <button data-t="do-luong">📏 Đối chiếu số chuyển đổi</button>
     <button data-t="hanh-trinh">🧭 Hành trình khách</button>
     <button data-t="da-kenh">🌐 Đa kênh</button>
     <button data-t="chat-luong">⭐ Từ khóa ra khách thật</button>
@@ -159,17 +158,6 @@
     <p class="muted small">"Bỏ ngay" = ở dưới 10 giây, không cuộn, không xem trang khác. "Đọc kỹ" = cuộn quá nửa trang hoặc ở trên 30 giây. Cột GA4 hiện khi đã kết nối Google Analytics.</p>
     <div id="lpAvg" class="kpis"></div>
     <div class="tbl" id="lpTbl"></div>
-  </section>
-
-  <section class="tab card" id="tab-do-luong" hidden>
-    <h2>Đối chiếu số chuyển đổi: Google Ads · GA4 · Website · Lead thật</h2>
-    <div id="srcBox" class="src"></div>
-    <div id="msIssues" style="margin-top:10px"></div>
-    <h2 style="margin-top:18px">Kiểm tra cài đặt chuyển đổi trong Google Ads</h2>
-    <div id="convBox"></div>
-    <div class="row" style="justify-content:space-between;margin-top:18px"><h2 style="margin:0">Kiểm tra kỹ thuật đo lường nâng cao <span id="trScore"></span></h2><button class="sm" id="trForce">↻ Quét lại website</button></div>
-    <p class="muted small">Tự động gắn thẻ, chuyển đổi nâng cao cho khách tiềm năng, thẻ Google, Consent Mode v2, gửi lead đã lọc về Google Ads. Thông tin cài đặt trong Google Ads lấy qua API hoặc Google Ads Script bản mới nhất.</p>
-    <div id="trBox"></div>
   </section>
 
   <section class="tab card" id="tab-hanh-trinh" hidden>
@@ -251,10 +239,11 @@ let RP;
 const q = () => RP.query();
 const loaded = {};
 function showTab(t) {
+  if (t === 'do-luong') { location.replace((window.BASE || '') + '/measure#doi-chieu'); return; } // phần Đo lường đã gộp sang trang Đo lường chuyển đổi
   if (!document.getElementById('tab-' + t)) t = 'co-hoi';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
-  if (!loaded[t]) { loaded[t] = true; ({ 'co-hoi': loadOpp, pheu: loadFunnel, seo: loadSeo, 'trang-dich': loadLanding, 'do-luong': loadMeasure, 'hanh-trinh': loadJourney, 'da-kenh': loadChannels, 'chat-luong': loadQuality })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ 'co-hoi': loadOpp, pheu: loadFunnel, seo: loadSeo, 'trang-dich': loadLanding, 'hanh-trinh': loadJourney, 'da-kenh': loadChannels, 'chat-luong': loadQuality })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
@@ -367,21 +356,6 @@ async function loadLanding() {
 }
 $('#lpBy').onchange = () => loadLanding().catch((e) => toast(e.message));
 
-// ---------- 63/64. Đo lường ----------
-async function loadMeasure() {
-  const d = await api('/api/growth/measure?' + q());
-  sources(d.connected);
-  $('#srcBox').innerHTML = d.sources.map((s) => `<div class="kpi"><div class="l">${esc(s.label)}</div><div class="v">${s.value == null ? '–' : num(s.value)}</div><div class="small muted">${esc(s.note)}</div></div>`).join('')
-    + `<div class="kpi"><div class="l">Đã gửi về Google Ads</div><div class="v">${num(d.uploaded)}</div><div class="small muted">${d.uploadErrors ? `<span class="down">${d.uploadErrors} lỗi</span>` : 'Không lỗi'}</div></div>`;
-  $('#msIssues').innerHTML = d.issues.length ? d.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${i.fix ? `<div class="small">👉 ${esc(i.fix)}</div>` : ''}</div>`).join('') : '<div class="lvl ok">Số liệu các nguồn khớp nhau.</div>';
-  const c = d.conv;
-  $('#convBox').innerHTML = !c.ready ? `<div class="note">${c.can ? 'Đang chờ lần đồng bộ tiếp theo để lấy danh sách hành động chuyển đổi.' : 'Cần kết nối Google Ads API trong <a href="/settings">⚙️ Cài đặt</a>, <b>hoặc dán lại Google Ads Script bản 9</b> (Cài đặt → Google Ads Script) để hệ thống đọc cài đặt chuyển đổi.'}</div>`
-    : c.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${(i.fix || []).length ? `<ol class="fix">${i.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}</div>`).join('')
-      + `<div class="tbl" style="margin-top:10px"><table><tr><th>Hành động chuyển đổi</th><th>Loại</th><th>Mục tiêu</th><th>Đếm</th><th class="num">Thời gian tính</th><th class="num">Chuyển đổi 30 ngày</th><th>Trạng thái</th></tr>
-      ${c.actions.map((a) => `<tr><td class="wrap"><b>${esc(a.name)}</b><div class="small muted">${esc(a.type)}</div></td><td>${esc(a.category)}</td><td>${a.primary ? '<span class="badge b-blue">Chính</span>' : '<span class="badge b-muted">Phụ</span>'}</td><td>${esc(a.counting)}</td><td class="num">${a.lookback ? a.lookback + ' ngày' : '–'}</td><td class="num">${num(a.allConv)}</td><td>${a.status === 'ENABLED' ? 'Đang bật' : esc(a.status)}</td></tr>`).join('')}</table></div>`;
-  loadTracking().catch((e) => toast(e.message));
-}
-
 // ---------- 65. Hành trình ----------
 async function loadJourney() {
   const d = await api('/api/growth/journey?' + q());
@@ -395,16 +369,6 @@ async function loadJourney() {
   $('#jDev').innerHTML = d.devices.length ? `<table><tr><th>Thiết bị</th><th class="num">Lượt</th><th class="num">Khách</th><th class="num">Tỉ lệ</th><th class="num">Trang/lượt</th><th class="num">Thời gian TB</th></tr>${d.devices.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">${num(x.sessions)}</td><td class="num">${num(x.leads)}</td><td class="num">${pct(x.rate)}</td><td class="num">${x.pages != null ? x.pages.toFixed(1) : '–'}</td><td class="num">${secs(x.seconds)}</td></tr>`).join('')}</table>` : '<div class="empty">Chưa có dữ liệu.</div>';
 }
 
-
-// ---------- 86. Đo lường nâng cao ----------
-const TST = { ok: ['ok', '✓'], warn: ['warn', '!'], bad: ['bad', '✗'], unknown: ['info', '?'] };
-async function loadTracking(force) {
-  const d = await api('/api/growth/tracking?' + q() + (force ? '&force=1' : ''));
-  $('#trScore').innerHTML = `<span class="badge ${d.score >= 80 ? 'b-green' : d.score >= 50 ? 'b-amber' : 'b-red'}">${d.score}/100</span>`;
-  $('#trBox').innerHTML = d.items.map((it) => `<div class="lvl ${TST[it.status][0]}"><b>${TST[it.status][1]} ${esc(it.label)}</b> — ${esc(it.detail)}${it.fix?.length ? `<ol class="fix">${it.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}</div>`).join('')
-    + `<div class="small muted">${d.scannedAt ? 'Quét website lúc ' + new Date(d.scannedAt).toLocaleString('vi-VN') : ''}${d.adsAt ? ' · Cài đặt Google Ads cập nhật ' + new Date(d.adsAt).toLocaleString('vi-VN') : ''}</div>`;
-}
-$('#trForce').onclick = (e) => busy(e.target, () => loadTracking(true));
 
 // ---------- 79–80. Đa kênh ----------
 async function loadChannels() {
