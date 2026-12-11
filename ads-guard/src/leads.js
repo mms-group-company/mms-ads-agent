@@ -2,6 +2,7 @@
 // đơn chốt được đẩy về Google Ads kèm doanh thu.
 import { config } from './config.js';
 import { toRange } from './range.js';
+import { trackedCost, trackingNote } from './tracking.js';
 import { makeLeadScore } from './leadscore.js';
 
 const str = (v, n = 500) => (v == null || v === '' ? null : String(v).trim().slice(0, n) || null);
@@ -217,8 +218,10 @@ export function makeLeads(db, hooks = {}) {
         SUM(CASE WHEN gclid IS NOT NULL AND status = 'won' THEN 1 ELSE 0 END) ads_won,
         COALESCE(SUM(CASE WHEN gclid IS NOT NULL AND status = 'won' THEN value ELSE 0 END), 0) ads_revenue
       FROM leads WHERE created_at BETWEEN ? AND ?${saleWhere(onlySale)}`).get(since, until, ...(onlySale ? [onlySale] : []));
-    const cost = db.prepare('SELECT COALESCE(SUM(cost),0) c FROM ads_daily WHERE date BETWEEN ? AND ?').get(fromDate, toDate).c;
-    return { ...s, adsCost: cost, costPerLead: s.ads_valid ? cost / s.ads_valid : null, costPerWon: s.ads_won ? cost / s.ads_won : null,
+    // adsCost: chi phí cả khoảng; các tỉ lệ chia theo chi phí từ ngày bắt đầu ghi nhận khách (trước đó chưa đo được khách)
+    const tc = trackedCost(db, fromDate, toDate), cost = tc.cost;
+    return { ...s, adsCost: tc.costAll, trackedCost: cost, tracking: trackingNote(tc),
+      costPerLead: s.ads_valid && cost ? cost / s.ads_valid : null, costPerWon: s.ads_won && cost ? cost / s.ads_won : null,
       roas: cost ? s.ads_revenue / cost : null, closeRate: s.valid ? s.won / s.valid : null };
   }
 

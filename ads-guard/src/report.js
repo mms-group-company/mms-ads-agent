@@ -1,4 +1,5 @@
 // Báo cáo tuần / tháng cho khách hàng: số liệu, nhận xét tự động, trang web gắn thương hiệu agency và email.
+import { trackedCost, trackingNote } from './tracking.js';
 import { config } from './config.js';
 import { trackingIssues } from './monitor.js';
 
@@ -48,9 +49,12 @@ export function totals(db, r) {
     FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
     WHERE s.started_at >= ? AND s.started_at < ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`).get(config.fraudThreshold, r.start, r.end);
   const site = db.prepare('SELECT COUNT(*) n FROM conversions WHERE suspicious = 0 AND created_at >= ? AND created_at < ?').get(r.start, r.end).n;
+  // Chi phí / khách, ROAS: chỉ tính chi phí từ ngày bắt đầu ghi nhận khách (trước đó Google Ads có chi phí nhưng chưa đo được khách)
+  const tc = trackedCost(db, r.from, r.to);
   return { ...a, ...l, ...w, adSessions: s.ad, badSessions: s.bad, siteConv: site,
     cpc: a.clicks ? a.cost / a.clicks : null, ctr: a.impressions ? a.clicks / a.impressions : null, cpa: a.conv ? a.cost / a.conv : null,
-    cpl: l.valid ? a.cost / l.valid : null, roas: a.cost && w.revenue ? w.revenue / a.cost : null };
+    cpl: l.valid && tc.cost ? tc.cost / l.valid : null, roas: tc.cost && w.revenue ? w.revenue / tc.cost : null,
+    trackedCost: tc.cost, tracking: trackingNote(tc) };
 }
 
 export function buildReport(db, p = 'week', now = Date.now()) {

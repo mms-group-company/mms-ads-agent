@@ -7,6 +7,7 @@
 import { config, enabled } from './config.js';
 import { claudeJson, estimateUsd, AI_MODEL } from './ai.js';
 import { KIND_LABEL } from './rules.js';
+import { trackedCostBy } from './tracking.js';
 
 const DAY = 86400_000;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
@@ -95,6 +96,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
     const agg = (x, y) => new Map(db.prepare(`SELECT campaign_id, MAX(campaign_name) name, MAX(channel) channel, SUM(cost) cost, SUM(clicks) clicks, SUM(impressions) imp,
       SUM(conversions) conv, SUM(conv_value) value, COUNT(DISTINCT date) d FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_id`).all(x, y).map((r) => [r.campaign_id, r]));
     const cur = agg(a, b), prev = agg(pa, pb);
+    const tcost = trackedCostBy(db, a, b, 'campaign_id'); // chi phí từ ngày bắt đầu ghi nhận khách → chi phí / lead thật
     const last = new Map(db.prepare('SELECT campaign_id, status, budget, campaign_name, channel, date FROM ads_daily d WHERE date = (SELECT MAX(date) FROM ads_daily x WHERE x.campaign_id = d.campaign_id)').all().map((r) => [r.campaign_id, r]));
     const leads = new Map(db.prepare(`SELECT m.campaign_id, SUM(CASE WHEN l.quality IN ('ok','suspect') AND l.status != 'junk' THEN 1 ELSE 0 END) ok,
       SUM(l.status = 'won') won, COALESCE(SUM(CASE WHEN l.status = 'won' THEN l.value END), 0) rev FROM leads l JOIN gclid_map m ON m.gclid = l.gclid
@@ -109,7 +111,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
       const row = { id, name: c.name || L.campaign_name || id, type: c.channel || L.channel || '', status: L.status || '', budget: r0(L.budget) || 0,
         cost: r0(c.cost) || 0, clicks: c.clicks || 0, impressions: c.imp || 0, conversions: r1(c.conv) || 0, value: r0(c.value) || 0,
         ctr: c.imp ? c.clicks / c.imp : null, cpc: c.clicks ? r0(c.cost / c.clicks) : null, cpa: c.conv ? r0(c.cost / c.conv) : null,
-        leads_valid: l.ok || 0, won: l.won || 0, revenue: r0(l.rev) || 0, cost_per_lead: l.ok ? r0(c.cost / l.ok) : null,
+        leads_valid: l.ok || 0, won: l.won || 0, revenue: r0(l.rev) || 0, cost_per_lead: l.ok && tcost.get(id) ? r0(tcost.get(id) / l.ok) : null,
         budget_use: L.budget && c.d ? c.cost / c.d / L.budget : null, search_is: s?.is_ ?? null, budget_lost: s?.bl ?? null, rank_lost: s?.rl ?? null,
         prev: p ? { cost: r0(p.cost), conversions: r1(p.conv), cpa: p.conv ? r0(p.cost / p.conv) : null } : null, pending: pend.get(id) || 0, aiAt: lastAi.get(id) || null };
       return { ...row, verdict: verdict(row, T) };

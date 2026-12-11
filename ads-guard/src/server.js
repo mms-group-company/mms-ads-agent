@@ -39,6 +39,7 @@ import { makeMcc } from './mcc.js';
 import { clickDaysStatus } from './clickdays.js';
 import { sendMail } from './mailer.js';
 import { can } from './roles.js';
+import { trackingSince, fullyTracked } from './tracking.js';
 import { publicBaseUrl, isHttps } from './auth.js';
 import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues } from './values.js';
@@ -521,7 +522,13 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const r = rangeFromQuery(url.searchParams);
         const cr = compareRange(r, url.searchParams.get('cmp'));
         const out = { ...summary(db, r), leadStats: leads.stats(r), health: healthSummary(db), trend: ws.today.trend(r) };
-        if (cr) { const p = summary(db, cr); out.compare = { range: p.range, kpi: p.kpi, leadStats: leads.stats(cr) }; }
+        // Kỳ so sánh có ngày trước khi bắt đầu ghi nhận khách → không so số khách (chỉ so số Google Ads), kèm lý do để giao diện ghi chú
+        const since = trackingSince(db);
+        out.tracking = { since, note: out.leadStats?.tracking || null };
+        if (cr) {
+          const p = summary(db, cr), ok = fullyTracked(cr.from, since);
+          out.compare = { range: p.range, kpi: p.kpi, leadStats: ok ? leads.stats(cr) : null, leadsSkipped: ok ? null : { since, reason: since ? `Kỳ trước có ngày trước ${since.split('-').reverse().join('/')} — lúc đó chưa ghi nhận khách` : 'Chưa gắn mã theo dõi' } };
+        }
         return json(res, 200, out);
       }
       // Sự kiện dùng app ẩn danh (core.js gửi): mở trang, bấm hành động chính, lỗi giao diện

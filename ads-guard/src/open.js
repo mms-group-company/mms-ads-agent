@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import { config } from './config.js';
 import { rangeFromQuery, compareRange } from './range.js';
 import { nameLabel } from './convlist.js';
+import { trackedCost } from './tracking.js';
 
 const DAY = 86400_000;
 const VN = "date(started_at / 1000 + 25200, 'unixepoch')";
@@ -73,6 +74,10 @@ Dữ liệu lấy từ connector MCP **MMS ADS GUARD** (chỉ đọc). Nếu kh�
 | Tài khoản đang khỏe không, điểm sức khỏe, tuần này cần làm gì | \`weekly_coach\` |
 | Dựng chiến dịch mới, ngân sách, đo lường, trang đích, giai đoạn học, lộ trình giá thầu, việc hôm nay | \`setup_status\` |
 | Các thay đổi đang chờ duyệt | \`pending_actions\` |
+
+## Ngày bắt đầu ghi nhận khách
+\`overview\` có \`tracking_since\`: ngày Ads Guard bắt đầu ghi nhận khách (gắn mã theo dõi). Chi phí Google Ads trước ngày đó có, nhưng khách / liên hệ / doanh thu thì chưa đo được.
+Vì vậy \`cost_per_lead\`, \`roas\` chỉ tính chi phí từ \`tracking_since\` (phần trước là \`cost_before_tracking\`). Khi so với khách liên hệ hoặc kỳ trước, chỉ so các ngày từ \`tracking_since\` — không kết luận "Google đếm nhiều hơn website" khi khoảng thời gian có ngày chưa gắn mã.
 
 ## Quy trình mẫu
 
@@ -278,8 +283,11 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
       run(a) {
         const R = rangeOf(a), rows = DATASETS.daily.rows(R);
         const s = rows.reduce((t, x) => { for (const k of ['cost', 'clicks', 'impressions', 'conversions', 'conv_value', 'google_invalid_clicks', 'fraud_clicks', 'leads', 'leads_ok', 'won', 'revenue']) t[k] = (t[k] || 0) + (Number(x[k]) || 0); return t; }, {});
+        // Chi phí / khách, ROAS: chỉ chi phí từ ngày bắt đầu ghi nhận khách (tracking_since); ngày trước đó chưa đo được khách
+        const tc = trackedCost(db, R.from, R.to), tcost = tc.cost;
         return { from: R.from, to: R.to, ...s, conversions: r1(s.conversions), cpc: s.clicks ? r0(s.cost / s.clicks) : null, cpa: s.conversions ? r0(s.cost / s.conversions) : null,
-          cost_per_lead: s.leads_ok ? r0(s.cost / s.leads_ok) : null, roas: s.cost ? r1(s.revenue / s.cost) : null,
+          tracking_since: tc.since, cost_before_tracking: tc.partial ? r0(tc.costBefore) : 0,
+          cost_per_lead: s.leads_ok && tcost ? r0(tcost / s.leads_ok) : null, roas: tcost ? r1(s.revenue / tcost) : null,
           ips_blocked_total: db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pushed'").get().n,
           ips_waiting_approval: db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n };
       } },
