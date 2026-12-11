@@ -194,7 +194,7 @@ function render() {
     const acts = [];
     if (mineOrManage) {
       if (t.status === 'todo') acts.push(`<button class="btn sm" data-a="doing" data-id="${t.id}">▶ Bắt đầu</button>`);
-      if (open) acts.push(`<button class="btn sm primary" data-a="done" data-id="${t.id}">✓ Xong</button>`);
+      if (open) acts.push(`<button class="btn sm" data-a="done" data-id="${t.id}">✓ Xong</button>`);
       if (!open) acts.push(`<button class="btn sm" data-a="todo" data-id="${t.id}">↺ Mở lại</button>`);
       acts.push(`<button class="btn sm" data-a="note" data-id="${t.id}">📝 Ghi chú</button>`);
       acts.push(`<button class="btn sm" data-a="time" data-id="${t.id}" title="Ghi thời gian đã làm việc này">⏱ Ghi giờ</button>`);
@@ -312,7 +312,7 @@ async function loadHot() {
   $('hotSum').textContent = HOT.total ? `${HOT.total} việc ở ${HOT.clients.length} khách${HOT.critical ? ` · ${HOT.critical} gấp` : ''}` : '';
   $('hot').innerHTML = HOT.clients.map((c, ci) => `<div class="hot-c"><b>${esc(c.name)}</b>${c.items.map((x, i) => `<div class="hot ${x.level}">
       <div class="tx"><span class="badge ${x.level === 'critical' ? 'b-red' : 'b-amber'}">${x.level === 'critical' ? 'Gấp' : 'Nên làm'}</span> ${esc(x.title)}${x.detail ? `<div>${esc(x.detail)}</div>` : ''}</div>
-      <div class="ac"><a class="btn sm primary" href="${esc(x.href)}">${esc(x.cta)} →</a>${D && D.canManage ? `<button class="btn sm" data-hot="${ci}|${i}">Giao việc</button>` : ''}</div></div>`).join('')}</div>`).join('');
+      <div class="ac"><a class="btn sm${ci || i ? '' : ' primary'}" href="${esc(x.href)}">${esc(x.cta)} →</a>${D && D.canManage ? `<button class="btn sm" data-hot="${ci}|${i}">Giao việc</button>` : ''}</div></div>`).join('')}</div>`).join('');
 }
 $('hot').onclick = (e) => {
   const b = e.target.closest('[data-hot]'); if (!b) return;

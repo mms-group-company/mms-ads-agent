@@ -22,7 +22,7 @@
       root.querySelector('[data-r=tbl]').innerHTML = d.items.length ? `<table class="mt-3"><tr><th>Chiến dịch</th><th class="num">Tiêu / ngày</th><th class="num">Chuyển đổi / ngày</th><th class="num">CPA trung bình</th><th class="num">Chi phí biên</th><th class="num">Mất do hết NS</th><th>Nhận xét</th></tr>
         ${d.items.map((x) => `<tr><td class="wrap">${esc(x.name)}${x.status === 'PAUSED' ? ' <span class="badge b-muted">tạm dừng</span>' : ''}</td><td class="num">${money(x.dailyCost)}</td><td class="num">${(x.dailyConv || 0).toFixed(1)}</td><td class="num">${money(x.cpa)}</td>
           <td class="num">${x.saturated ? '<span class="badge b-red">bão hòa</span>' : x.marginal != null ? money(x.marginal) + `<div class="small muted">độ tin ${esc(x.confidence)}</div>` : '–'}</td><td class="num">${x.budgetLost != null ? pct(x.budgetLost) : '–'}</td><td class="small">${esc(x.advice)}</td></tr>`).join('')}</table>`
-        : '<div class="empty">Chưa có số liệu chiến dịch (cần Google Ads API hoặc Script).</div>';
+        : UI.empty({ title: 'Chưa có số liệu chiến dịch', text: 'Cần kết nối Google Ads (API hoặc Script) để biết chiến dịch nào thiếu hay thừa ngân sách.', href: '/start#sec-ads', cta: 'Kết nối Google Ads →' });
     },
   });
 })();

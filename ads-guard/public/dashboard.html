@@ -17,7 +17,7 @@
   select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   button.ok { background: var(--green); color: #fff; border-color: var(--green); }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin: 0; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
   .kpi .label { color: var(--muted); font-size: 12px; }
   .kpi .val { font-size: 22px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
@@ -56,7 +56,7 @@
   .todo .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; margin-bottom: 2px; }
   .todo li.critical .tag { color: var(--red); } .todo li.warning .tag { color: var(--amber); } .todo li.info .tag { color: var(--accent); }
   .todo a.go { white-space: nowrap; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); color: var(--accent); background: var(--card); font-weight: 600; font-size: 13px; }
-  .todo li.critical a.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .todo li a.go.top { background: var(--accent); border-color: var(--accent); color: #fff; }
   .todo-more { margin-top: 10px; }
   .tchips { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; order: 3; }
   .tchips button { font: 500 13px/1.2 inherit; font-family: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; min-height: 0; }
@@ -575,9 +575,9 @@ function renderToday() {
   $('#todayF').innerHTML = '';
   if (!all.length) { $('#today').innerHTML = '<div class="all-ok">✓ Mọi thứ đang ổn. Hôm nay không có việc gấp.</div>'; return; }
   const max = innerWidth < 600 ? 3 : 5, base = window.BASE || '';
-  $('#today').innerHTML = '<ul class="todo">' + all.slice(0, max).map((x) => `<li class="${x.level}">
+  $('#today').innerHTML = '<ul class="todo">' + all.slice(0, max).map((x, i) => `<li class="${x.level}">
       <div><span class="tag">${SRC[x.src] || LV[x.level]}</span><b>${esc(x.title)}</b>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
-      <div class="acts">${x.src === 'week' ? `<button type="button" class="dn" data-wk="${esc(x.wk)}">✓ Đã làm</button>` : x.src === 'task' && x.canDone ? `<button type="button" class="dn" data-task="${x.id}">✓ Xong</button>` : ''}<a class="go" href="${esc(x.href)}">${esc(x.cta)} →</a></div></li>`).join('') + '</ul>'
+      <div class="acts">${x.src === 'week' ? `<button type="button" class="dn" data-wk="${esc(x.wk)}">✓ Đã làm</button>` : x.src === 'task' && x.canDone ? `<button type="button" class="dn" data-task="${x.id}">✓ Xong</button>` : ''}<a class="go${i ? '' : ' top'}" href="${esc(x.href)}">${esc(x.cta)} →</a></div></li>`).join('') + '</ul>'
     + `<div class="todo-more"><a href="${base}/coach" id="todayAll">${all.length > max ? `Xem tất cả ${all.length} việc` : 'Mở Việc cần làm'} (lọc, hoãn, giao việc) →</a></div>`;
 }
 $('#today').onclick = async (e) => {

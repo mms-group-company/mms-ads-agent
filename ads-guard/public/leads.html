@@ -256,7 +256,7 @@ async function loadInbox() {
     <td>${esc(x.campaign || (x.ads ? 'Google Ads' : 'Không qua quảng cáo'))}${x.keyword ? `<div class="muted small">${esc(x.keyword)}</div>` : ''}</td>
     <td class="small">${esc(x.confirmed || x.signal || '–')}</td>
     <td><div class="row" style="gap:4px;flex-wrap:wrap">
-      <button class="small primary" data-ia="lead">Thành khách</button><button class="small" data-ia="won">Chốt đơn</button>
+      <button class="small" data-ia="lead">Thành khách</button><button class="small" data-ia="won">Chốt đơn</button>
       <button class="small" data-ia="none">Không phải khách</button><button class="small" data-ia="junk">Rác</button></div>
       <div class="ibf mt-2" hidden><div class="row" style="gap:4px;flex-wrap:wrap">
         <input data-f="name" aria-label="Tên khách" placeholder="Tên khách" style="width:120px"><input data-f="phone" aria-label="Số điện thoại (để Google khớp)" placeholder="SĐT (để Google khớp)" inputmode="tel" style="width:140px">

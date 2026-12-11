@@ -298,6 +298,12 @@ td.empty { text-align: center; padding: 16px 8px; }
 .ui-kpi.is-warn { border-color: color-mix(in srgb, var(--amber) 40%, var(--line)); }
 .ui-kpi-d.is-up { color: var(--green); font-weight: 600; }
 .ui-kpi-d.is-down { color: var(--red); font-weight: 600; }
+/* Thẻ số kiểu cũ (.kpis > .kpi > .l .v) — 1 bản dùng chung thay 15 bản chép ở từng trang.
+   :where() = độ ưu tiên 0: ui.css nạp SAU <style> của trang nên trang nào cần kiểu riêng (Tổng quan, Chuyển đổi…) vẫn thắng. */
+:where(.kpis) { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+:where(.kpi) { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+:where(.kpi) :where(.l) { color: var(--muted); font-size: 12px; }
+:where(.kpi) :where(.v) { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
 .ui-help { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; border: 1px solid currentColor; font-size: 10px; font-weight: 700; cursor: help; vertical-align: 1px; }
 
 /* ---------- Tương phản (WCAG AA) ---------- */
@@ -305,7 +311,7 @@ a { color: var(--accent); }
 /* Nền tối: màu nhấn sáng để chữ / link đọc rõ trên nền tối → chữ trên nút tô màu nhấn đổi sang tối */
 @media (prefers-color-scheme: dark) {
   :root { --on-accent: #0b1220; }
-  button.primary, .btn.primary, a.go, button.ok, .btn.ok, .tabs button.active, .tabs .btn.active, .ui-dlg button.danger, #toast.is-bad, #toast.is-ok,
+  button.primary, .btn.primary, a.go.top, button.ok, .btn.ok, .tabs button.active, .tabs .btn.active, .ui-dlg button.danger, #toast.is-bad, #toast.is-ok,
   .pill.on, .chip.on, button.on, .seg button.active, .ag-sub a[aria-current="page"], button[aria-selected="true"], [role="tab"][aria-selected="true"], button[aria-pressed="true"], .steps-bar button.active, .steps-bar button.active * { color: var(--on-accent) !important; }
 }
 
