@@ -8,7 +8,7 @@
 import { config, enabled } from './config.js';
 import { ROTATE_BY, EXPIRE_BY } from './ipblocks.js';
 import * as g from './google.js';
-import { OTHER_AD_SQL, PAID_SQL, evaluateIp, FRAUD_SIGNALS, parseFraudRules, validateFraudRules } from './fraud.js';
+import { OTHER_AD_SQL, PAID_SQL, evaluateIp, FRAUD_SIGNALS, parseFraudRules, validateFraudRules, validIp } from './fraud.js';
 import { ipScoped } from './scope.js';
 import { channelOf, CHANNEL } from './channels.js';
 
@@ -266,6 +266,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
   // ---- 6. Điểm click ảo: ngưỡng, tự chặn, từng loại điểm (bật/tắt, số điểm, tham số) + mô phỏng 7 ngày ----
   function scoring() {
     return { threshold: config.fraudThreshold, auto: config.autoApproveScore, ranges: config.blockRanges, rangeMin: config.rangeMin || 3,
+      whitelist: [...(config.whitelistIps || [])].join(', '), timezones: (config.expectedTimezones || []).join(', '),
       rules: config.fraudRules || parseFraudRules({}), defaults: parseFraudRules({}),
       signals: FRAUD_SIGNALS.map(({ k, g, label, help, minus, p }) => ({ k, g, label, help, minus: !!minus, params: Object.keys(p || {}) })) };
   }
@@ -277,12 +278,20 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     if (auto && auto < threshold) throw new Error('Ngưỡng tự chặn phải lớn hơn hoặc bằng ngưỡng nghi ngờ (hoặc 0 = tắt tự chặn)');
     const rangeMin = num(b.rangeMin ?? config.rangeMin ?? 3, 2, 20, 'Số IP để chặn cả dải');
     const rules = b.rules ? validateFraudRules(b.rules) : null;
-    return { threshold, auto, ranges: 'ranges' in b ? !!b.ranges : config.blockRanges, rangeMin, rules };
+    // IP không bao giờ chặn (văn phòng, nhân viên) + múi giờ khách mục tiêu — trước nằm ở Cài đặt, nay gom về đây
+    let whitelist = null, timezones = null;
+    if ('whitelist' in b) {
+      whitelist = String(b.whitelist ?? '').slice(0, 5000).split(/[\s,;]+/).filter(Boolean);
+      const bad = whitelist.find((ip) => !validIp(ip)); if (bad) throw new Error(`IP không hợp lệ: ${bad.slice(0, 60)}`);
+    }
+    if ('timezones' in b) timezones = String(b.timezones ?? '').slice(0, 500).split(/[\s,]+/).filter(Boolean);
+    return { threshold, auto, ranges: 'ranges' in b ? !!b.ranges : config.blockRanges, rangeMin, rules, whitelist, timezones };
   }
   function saveScoring(b = {}) {
     const x = checkScoring(b);
     settings.set({ fraudThreshold: String(x.threshold), autoApproveScore: String(x.auto), blockRanges: x.ranges ? '1' : '0', rangeMin: String(x.rangeMin),
-      ...(x.rules ? { fraudRules: JSON.stringify(x.rules) } : {}) });
+      ...(x.rules ? { fraudRules: JSON.stringify(x.rules) } : {}),
+      ...(x.whitelist ? { whitelistIps: x.whitelist.join(',') } : {}), ...(x.timezones ? { expectedTimezones: x.timezones.join(',') } : {}) });
     const c = cfg(); c.preset = ''; settings.set({ protect: JSON.stringify(c) }); // đã chỉnh tay → không còn đúng mẫu ngành
     return scoring();
   }
@@ -291,7 +300,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     const x = checkScoring(b), days = Math.min(30, Math.max(1, Number(b.days) || 7));
     const R1 = config.fraudRules || parseFraudRules({}), R2 = x.rules ? parseFraudRules(x.rules) : R1;
     const ips = db.prepare(`SELECT ip, MAX(started_at) last FROM sessions WHERE started_at >= ? AND ip IS NOT NULL AND ${PAID_SQL()} GROUP BY ip ORDER BY last DESC LIMIT 3000`).all(now - days * DAY);
-    const white = config.whitelistIps || new Set();
+    const white = x.whitelist ? new Set(x.whitelist) : config.whitelistIps || new Set();
     const out = { days, ips: ips.length, cur: { flag: 0, auto: 0 }, next: { flag: 0, auto: 0, conv: 0 }, added: 0, removed: 0,
       buckets: [[0, 20], [20, 40], [40, 60], [60, 80], [80, 101]].map(([lo, hi]) => ({ lo, hi: Math.min(hi, 100), n: 0 })), signals: {}, top: [] };
     const thr1 = config.fraudThreshold, auto1 = config.autoApproveScore;

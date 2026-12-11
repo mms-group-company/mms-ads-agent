@@ -280,36 +280,12 @@
     </details>
   </section>
 
-  <!-- 6. FRAUD -->
   <section class="card" id="sec-wz-test" hidden>
     <h2><span class="num">6</span> Chạy thử toàn bộ luồng</h2>
     <p class="desc">Bước cuối trước khi bật quảng cáo: mở link thử trên điện thoại, gửi form hoặc bấm gọi / Zalo. Hệ thống tự kiểm tra: ghi nhận lượt vào → nhận khách → báo Telegram → gửi chuyển đổi về Google Ads.</p>
     <a class="btn primary" href="/measure#cai-dat">Chạy thử ở trang Đo lường chuyển đổi →</a>
   </section>
 
-  <section class="card" id="sec-fraud">
-    <h2><span class="num">6</span> Chống click ảo</h2>
-    <p class="desc">IP có điểm từ ngưỡng trở lên sẽ vào danh sách <b>Chờ duyệt</b> trên dashboard. Bạn bấm duyệt thì IP mới bị chặn trên Google Ads. Chỉnh <b>chi tiết từng loại điểm</b> và xem trước số IP bị chặn ở trang <a href="/protect#sScore">Chống click ảo</a>.</p>
-    <label>Ngưỡng nghi ngờ: <b id="thrVal"></b> điểm <span class="muted">(thấp = bắt nhiều hơn nhưng dễ nhầm; khuyến nghị 60)</span></label>
-    <input type="range" id="thr" aria-label="Ngưỡng nghi ngờ (điểm)" min="20" max="100" step="1">
-    <label>Tự động chặn khi điểm từ <span class="muted">(không cần bạn duyệt — chỉ dành cho ca chắc chắn)</span></label>
-    <select id="autoApprove" aria-label="Tự động chặn khi điểm từ">
-      <option value="0">Tắt — luôn chờ bạn duyệt</option>
-      <option value="100">100 điểm (rất chắc chắn)</option>
-      <option value="90">90 điểm (khuyến nghị nếu muốn tự động)</option>
-      <option value="80">80 điểm</option>
-    </select>
-    <label style="display:flex;gap:8px;align-items:center;margin-top:14px;color:var(--text)"><input type="checkbox" id="blockRanges" style="width:auto"> <span>Đề xuất chặn <b>cả dải IP</b> (/24) khi có từ 3 IP nghi ảo cùng dải — chặn đối thủ dùng 4G đổi IP liên tục</span></label>
-    <label>IP không bao giờ chặn (văn phòng, nhân viên)</label>
-    <textarea id="whitelist" aria-label="IP không bao giờ chặn" placeholder="Mỗi IP cách nhau dấu phẩy"></textarea>
-    <div class="row"><button class="btn sm" id="addMyIp"></button></div>
-    <details><summary>Nâng cao</summary>
-      <label>Múi giờ khách hàng mục tiêu</label>
-      <input id="tz" aria-label="Múi giờ khách hàng mục tiêu">
-    </details>
-    <div class="row"><button class="btn primary" id="saveFraud">Lưu</button></div>
-    <div class="msg" id="fMsg"></div>
-  </section>
 
   <!-- 7. TELEGRAM -->
   <section class="card" id="sec-telegram">
@@ -456,6 +432,9 @@ const MODE = AGENCY ? 'agency' : PAGE === '/start' ? 'start' : 'settings';
 const WZ = { google: ['sec-wz-google'], tracking: ['sec-tracking'], ads: ['sec-ads'], analytics: ['sec-ga4', 'sec-gsc'], telegram: ['sec-telegram'], test: ['sec-wz-test'] };
 const WZ_SECS = Object.values(WZ).flat();
 // Đường dẫn cũ tới phần kết nối trong Cài đặt → sang trang Kết nối
+// Chống click ảo đã gom hết về trang /protect
+{ const toProtect = () => { if (MODE === 'settings' && /^#(sec-fraud|thr|whitelist|autoApprove|blockRanges|tz)$/.test(location.hash)) location.replace((window.BASE || '') + '/protect#sScore'); };
+  toProtect(); window.addEventListener('hashchange', toProtect); }
 if (MODE === 'settings' && location.hash === '#sec-zalo') location.replace((window.BASE || '') + '/zalo#oa');
 if (MODE === 'settings' && /^#(sec-(tracking|ga4|gsc|ads|telegram)|ads)$/.test(location.hash)) location.replace((window.BASE || '') + '/start' + (location.hash === '#ads' ? '#sec-ads' : location.hash));
 let START = null, wzOpen = null;
@@ -575,16 +554,6 @@ function render() {
     setAdsTab('script');
   } else if (!adsTab) setAdsTab(sc.connected && !S.ads.customerId ? 'script' : 'api');
 
-  // fraud
-  $('#thr').value = S.fraud.threshold; $('#thrVal').textContent = S.fraud.threshold;
-  if (document.activeElement !== $('#whitelist')) $('#whitelist').value = S.fraud.whitelist;
-  $('#tz').value = S.fraud.timezones;
-  // Mức tự chặn chỉnh ở trang Chống click ảo có thể là số bất kỳ → thêm vào danh sách để Lưu ở đây không làm mất
-  const av = String(S.fraud.autoApprove || 0);
-  if (![...$('#autoApprove').options].some((o) => o.value === av)) $('#autoApprove').insertAdjacentHTML('beforeend', `<option value="${av}">${av} điểm</option>`);
-  $('#autoApprove').value = av;
-  $('#blockRanges').checked = S.fraud.blockRanges;
-  $('#addMyIp').textContent = `+ Thêm IP hiện tại của tôi (${S.myIp})`;
   $('#accUser').value = S.account.user;
 }
 
@@ -815,12 +784,6 @@ $('#bkSets').addEventListener('click', async (e) => {
   });
 });
 $('#tgDisconnect').onclick = async (e) => { if (await UI.confirm('Bỏ nhóm riêng? Dự án sẽ gửi vào chat riêng / nhóm chung của Agency.')) await tgDo('/api/telegram/disconnect', null, 'Đã bỏ nhóm riêng.')(e); };
-$('#thr').oninput = () => { $('#thrVal').textContent = $('#thr').value; };
-$('#addMyIp').onclick = () => { const w = $('#whitelist'); const list = w.value.split(/[\s,]+/).filter(Boolean); if (!list.includes(S.myIp)) list.push(S.myIp); w.value = list.join(', '); };
-$('#saveFraud').onclick = (e) => busy(e.target, async () => {
-  try { S = await api('/api/settings', { fraudThreshold: $('#thr').value, whitelistIps: $('#whitelist').value, timezones: $('#tz').value, autoApprove: Number($('#autoApprove').value), blockRanges: $('#blockRanges').checked }); render(); msg('#fMsg', 'ok', '✓ Đã lưu'); }
-  catch (err) { msg('#fMsg', 'bad', err.message); }
-});
 $('#saveAcc').onclick = (e) => busy(e.target, async () => {
   try { await api('/api/account', { user: $('#accUser').value, current: $('#accCur').value, password: $('#accNew').value }); $('#accCur').value = $('#accNew').value = ''; msg('#accMsg', 'ok', '✓ Đã đổi mật khẩu'); }
   catch (err) { msg('#accMsg', 'bad', err.message); }
@@ -829,7 +792,7 @@ $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: '
 
 // ---------- Kết nối (/start) và Cài đặt (/settings) ----------
 // Cài đặt chia tab: mỗi lần xem 1 nhóm. Phần bị ẩn (không có quyền / không dùng) thì tab cũng ẩn.
-const ST_TABS = [['sec-fraud', 'Chống click ảo'], ['sec-monitor', 'Theo dõi website'], ['sec-privacy', 'Dữ liệu cá nhân'], ['sec-account', 'Tài khoản'], ['sec-backup', 'Sao lưu']];
+const ST_TABS = [['sec-monitor', 'Theo dõi website'], ['sec-privacy', 'Dữ liệu cá nhân'], ['sec-account', 'Tài khoản'], ['sec-backup', 'Sao lưu']];
 let stCur = null;
 function stTabs() {
   const bar = $('#stTabs'); if (MODE !== 'settings') { bar.hidden = true; ST_TABS.forEach(([id]) => $('#' + id)?.classList.remove('st-off')); return; }
@@ -854,7 +817,7 @@ function applyMode() {
     document.querySelectorAll('main > section h2 > .num').forEach((n) => { n.hidden = true; }); // số bước chỉ có ý nghĩa ở trang Kết nối
     $('#topMsg').innerHTML = '';
     $('#progTitle').textContent = 'Kết nối';
-    $('#progDesc').innerHTML = 'Google Ads, mã theo dõi website, GA4, Search Console và Telegram nằm ở trang <b>Kết nối</b>. Trang này chỉ còn các tuỳ chỉnh.';
+    $('#progDesc').innerHTML = 'Google Ads, mã theo dõi website, GA4, Search Console và Telegram nằm ở trang <b>Kết nối</b>. Trang này chỉ còn các tuỳ chỉnh. Ngưỡng chặn, IP không chặn và mọi cài đặt <b>chống click ảo</b> nằm ở trang <a href="' + (window.BASE || '') + '/protect#sScore">Chống click ảo</a>.';
     $('#progress').innerHTML = `<a class="btn ${P && P.left ? 'primary' : ''}" id="toStart" href="/start">${P ? (P.left ? `Còn ${P.left} bước — tiếp tục kết nối →` : `Đã kết nối đủ ${P.total}/${P.total} bước — xem / sửa →`) : 'Mở trang Kết nối →'}</a>`;
     stTabs();
     return;

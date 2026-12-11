@@ -8,7 +8,7 @@ export const PERMS = {
   'ads.edit': 'Thao tác Google Ads: duyệt đề xuất, chặn IP, từ khóa phủ định, quy tắc, ngân sách',
   'convert.view': 'Xem trang Chuyển đổi: sale, phễu, bản đồ click, A/B…',
   'convert.edit': 'Cài đặt Chuyển đổi: chia lead, A/B, nút liên hệ, cuộc gọi, nhập doanh thu',
-  settings: 'Cài đặt của khách hàng: mã theo dõi, tài khoản Ads, Telegram, chống click ảo',
+  settings: 'Cài đặt của khách hàng: mã theo dõi, tài khoản Ads, Telegram, giám sát website, sao lưu',
   'clients.manage': 'Thêm / sửa khách hàng, gửi báo cáo cho khách',
   'tasks.manage': 'Giao việc cho người khác, xem năng suất nhân viên',
   portal: 'Cổng khách hàng: xem kết quả, phí dịch vụ, duyệt đề xuất lớn, gửi yêu cầu',

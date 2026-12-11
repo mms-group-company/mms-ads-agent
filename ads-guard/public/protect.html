@@ -121,6 +121,15 @@
         <span class="muted small">Không chặn dải có khách chuyển đổi thật hoặc chứa IP văn phòng.</span></label>
     </div>
     <div id="scScale"></div>
+    <div class="sgrid mt-3">
+      <label class="f"><span><b>IP không bao giờ chặn</b> <span class="muted small">(văn phòng, nhân viên, đối tác)</span></span>
+        <textarea id="scWhite" aria-label="IP không bao giờ chặn" rows="2" placeholder="Mỗi IP cách nhau dấu phẩy"></textarea>
+        <span class="row" style="margin-top:4px"><button type="button" class="sm" id="scMyIp" hidden></button></span>
+        <span class="muted small">Các IP này không bao giờ bị chấm điểm, đề xuất hay tự chặn.</span></label>
+      <label class="f"><span><b>Múi giờ khách hàng mục tiêu</b> <span class="muted small">(nâng cao)</span></span>
+        <input id="scTz" aria-label="Múi giờ khách hàng mục tiêu" placeholder="Asia/Ho_Chi_Minh, Asia/Saigon">
+        <span class="muted small">Thiết bị đặt múi giờ khác danh sách này bị cộng điểm "Múi giờ ngoài khu vực mục tiêu". Cách nhau dấu phẩy.</span></label>
+    </div>
     <h3 class="mt-4">Chi tiết các loại điểm</h3>
     <div class="tbl"><table class="sig"><thead><tr><th>Bật</th><th>Dấu hiệu <span class="muted small">(số IP trúng trong lần xem trước)</span></th><th class="num">Điểm</th></tr></thead><tbody id="scRows"></tbody></table></div>
     <div class="row mt-3"><button id="scPrev">👁 Xem trước 7 ngày</button><button id="scSave" class="primary">Lưu cài đặt điểm</button><button id="scReset" class="sm">↺ Khôi phục điểm mặc định</button>
@@ -130,7 +139,7 @@
 
   <section class="card" id="sPreset">
     <h2>Mẫu cấu hình theo ngành</h2>
-    <p class="muted small" style="margin:-4px 0 8px">Chọn ngành của khách → hệ thống tự đặt ngưỡng nghi ngờ, ngưỡng tự chặn, có chặn cả dải IP không, và số ngày IP tự hết hạn. Có thể chỉnh lại từng mục ở Cài đặt.</p>
+    <p class="muted small" style="margin:-4px 0 8px">Chọn ngành của khách → hệ thống tự đặt ngưỡng nghi ngờ, ngưỡng tự chặn, có chặn cả dải IP không, và số ngày IP tự hết hạn. Có thể chỉnh lại từng mục ở phần <b>Điểm click ảo &amp; mức chặn</b> bên trên.</p>
     <div class="row"><select id="preset" aria-label="Mẫu cấu hình theo ngành"></select><button id="presetGo" class="primary">Áp dụng</button></div>
     <div id="presetWhy" class="note mt-2"></div>
     <div id="presetCur" class="muted small mt-2"></div>
@@ -279,11 +288,13 @@ const scRulesFromUi = () => { const out = {};
     tr.querySelectorAll('.pp').forEach((i) => { r[i.dataset.p] = Number(i.value); }); out[k] = r; }
   return out; };
 const scAutoVal = () => $('#scAutoSel').value === 'c' ? Number($('#scAuto').value) || 0 : Number($('#scAutoSel').value);
-const scBody = () => ({ threshold: Number($('#scThr').value), auto: scAutoVal(), ranges: $('#scRanges').checked, rangeMin: Number($('#scRangeMin').value), rules: scRulesFromUi(), days: Number($('#scDays').value) });
+const scBody = () => ({ threshold: Number($('#scThr').value), auto: scAutoVal(), ranges: $('#scRanges').checked, rangeMin: Number($('#scRangeMin').value), rules: scRulesFromUi(), whitelist: $('#scWhite').value, timezones: $('#scTz').value, days: Number($('#scDays').value) });
 function scRender(sc) {
   SC = sc; $('#scThr').value = $('#scThrR').value = sc.threshold;
   const preset = ['0', '80', '85', '90', '95', '100'].includes(String(sc.auto)); $('#scAutoSel').value = preset ? String(sc.auto) : 'c'; $('#scAuto').value = sc.auto; $('#scAuto').hidden = preset;
   $('#scRanges').checked = sc.ranges; $('#scRangeMin').value = sc.rangeMin;
+  $('#scWhite').value = sc.whitelist || ''; $('#scTz').value = sc.timezones || '';
+  if (sc.myIp) { $('#scMyIp').hidden = false; $('#scMyIp').dataset.ip = sc.myIp; $('#scMyIp').textContent = `+ Thêm IP hiện tại của tôi (${sc.myIp})`; }
   const row = (d) => { const r = sc.rules[d.k], def = sc.defaults[d.k];
     const help = esc(d.help).replace(/\{(\w+)\}/g, (_, p) => `<input type="number" class="pp" data-p="${p}" value="${r[p]}" min="${p === 'from' ? 0 : 1}" title="Mặc định ${def[p]}">`);
     return `<tr data-k="${d.k}"${r.on ? '' : ' class="off"'}><td><input type="checkbox" class="on"${r.on ? ' checked' : ''} aria-label="Bật ${esc(d.label)}"></td>
@@ -321,7 +332,9 @@ async function scLoad() { scRender(await api('/api/protect/scoring')); await scP
 $('#scThrR').addEventListener('input', () => { $('#scThr').value = $('#scThrR').value; scChanged(); });
 $('#scThr').addEventListener('input', () => { $('#scThrR').value = $('#scThr').value; scChanged(); });
 $('#scAutoSel').addEventListener('change', () => { $('#scAuto').hidden = $('#scAutoSel').value !== 'c'; if ($('#scAutoSel').value !== 'c') $('#scAuto').value = $('#scAutoSel').value; scChanged(); });
-['#scAuto', '#scRanges', '#scRangeMin', '#scDays'].forEach((q) => $(q).addEventListener('change', scChanged));
+['#scAuto', '#scRanges', '#scRangeMin', '#scDays', '#scWhite', '#scTz'].forEach((q) => $(q).addEventListener('change', scChanged));
+$('#scMyIp').addEventListener('click', () => { const ip = $('#scMyIp').dataset.ip, w = $('#scWhite'), list = w.value.split(/[\s,;]+/).filter(Boolean);
+  if (!list.includes(ip)) { list.push(ip); w.value = list.join(', '); scChanged(); toast('Đã thêm — bấm Lưu cài đặt điểm để áp dụng'); } });
 $('#scRows').addEventListener('input', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) tr.classList.toggle('off', !tr.querySelector('.on').checked); scChanged(); });
 $('#scPrev').addEventListener('click', (e) => busy(e.target, scPreview));
 $('#scSave').addEventListener('click', (e) => busy(e.target, async () => {

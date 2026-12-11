@@ -6,7 +6,7 @@ export const FRAUD_SIGNALS = [
   { k: 'webdriver', g: 'session', pts: 60, label: 'Trình duyệt tự động', help: 'Trình duyệt báo đang bị điều khiển bởi phần mềm (navigator.webdriver) — tool click, Selenium, Puppeteer.' },
   { k: 'bot_ua', g: 'session', pts: 60, label: 'User-Agent của bot / công cụ', help: 'Chuỗi nhận diện trình duyệt là bot, curl, python, headless…' },
   { k: 'no_ua', g: 'session', pts: 30, label: 'Không có User-Agent', help: 'Trình duyệt thật luôn gửi User-Agent; không có thường là script.' },
-  { k: 'timezone', g: 'session', pts: 15, label: 'Múi giờ ngoài khu vực mục tiêu', help: 'Múi giờ thiết bị không thuộc danh sách múi giờ khách hàng (Cài đặt → Nâng cao). Hay gặp ở VPN / máy ảo nước ngoài.' },
+  { k: 'timezone', g: 'session', pts: 15, label: 'Múi giờ ngoài khu vực mục tiêu', help: 'Múi giờ thiết bị không thuộc danh sách múi giờ khách hàng (ô "Múi giờ khách hàng mục tiêu" phía trên). Hay gặp ở VPN / máy ảo nước ngoài.' },
   { k: 'odd_screen', g: 'session', pts: 10, label: 'Màn hình / ngôn ngữ bất thường', help: 'Màn hình 0x0 hoặc không có ngôn ngữ trình duyệt — dấu hiệu máy ảo, trình duyệt không giao diện.' },
   { k: 'datacenter', g: 'session', pts: 40, label: 'IP datacenter / VPN / proxy', help: 'IP thuộc máy chủ thuê (AWS, Google Cloud, VPS…) — người thật hiếm khi lướt web từ đây.' },
   { k: 'bounce_fast', g: 'session', pts: 30, p: { sec: 3 }, label: 'Thoát rất nhanh, không tương tác', help: 'Click quảng cáo rồi rời trang trước {sec} giây, không cuộn / chạm / gõ phím.' },

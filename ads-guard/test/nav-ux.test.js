@@ -183,7 +183,7 @@ test('[UI] Kết nối từng bước: tài khoản mới đi tới số liệu 
     // Bước Google không làm ở đây → mở sẵn bước 1, các bước khác thu gọn; phần không phải kết nối bị ẩn
     assert.equal(await page.locator('#sec-wz-google').evaluate((s) => s.classList.contains('wz-col')), false);
     assert.equal(await page.locator('#sec-tracking').evaluate((s) => s.classList.contains('wz-col')), true);
-    assert.equal(await page.locator('#sec-fraud').isVisible(), false);
+    assert.equal(await page.locator('#sec-fraud').count(), 0, 'chống click ảo đã gom về /protect');
     assert.equal(await page.locator('#sec-zalo-moved').isVisible(), false);
     // Bấm 1 bước để mở
     await page.locator('#sec-tracking .wz-sum [data-wz]').click();
@@ -202,7 +202,11 @@ test('[UI] Kết nối từng bước: tài khoản mới đi tới số liệu 
     await page.waitForSelector('#toStart');
     assert.match(await page.locator('#toStart').innerText(), /Còn 4 bước/);
     assert.equal(await page.locator('#sec-ads').isVisible(), false);
-    assert.equal(await page.locator('#sec-fraud').isVisible(), true);
+    assert.equal(await page.locator('#sec-fraud').count(), 0);
+    assert.ok(await page.locator('#progDesc a[href$="/protect#sScore"]').count(), 'Cài đặt chỉ đường sang trang Chống click ảo');
+    // Đường dẫn cũ vào mục chống click ảo trong Cài đặt → sang /protect
+    await page.goto(base + p2 + '/settings#sec-fraud');
+    await page.waitForURL(new RegExp(p2 + '/protect#sScore$'));
     // Chế độ Cơ bản ẩn trang chuyên sâu khỏi menu
     await page.goto(base + p2 + '/coach');
     await page.waitForSelector('.ag-sub a');
