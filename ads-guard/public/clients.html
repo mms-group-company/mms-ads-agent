@@ -186,7 +186,7 @@ function card(c) {
   const stat = (l, v) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div></div>`;
   return `<section class="card" style="margin-bottom:16px" data-id="${c.id}">
     <div class="client-head">
-      <div><h2>${esc(c.name)} ${c.isRoot ? '<span class="chip">Website chính</span>' : ''} <button class="btn sm" data-act="rename" data-name="${esc(c.name)}" title="Đổi tên">✏️ Đổi tên</button> <button class="btn sm" data-act="site" data-site="${esc(c.website || '')}" data-root="${c.isRoot ? 1 : ''}" title="Đổi địa chỉ website">🌐 Đổi website</button>${!c.isRoot ? ` <button class="btn sm" data-act="delete" data-name="${esc(c.name)}" title="Xóa dự án / khách hàng" style="color:#c0392b">🗑 Xóa</button>` : ''}</h2>
+      <div><h2>${esc(c.name)} ${c.isMain ? '<span class="chip ok">⭐ Website chính</span>' : c.isRoot ? '<span class="chip">Dự án gốc</span>' : ''} <button class="btn sm" data-act="rename" data-name="${esc(c.name)}" title="Đổi tên">✏️ Đổi tên</button> <button class="btn sm" data-act="site" data-site="${esc(c.website || '')}" data-main="${c.isMain ? 1 : ''}" title="Đổi địa chỉ website">🌐 Đổi website</button>${!c.isMain && window.ME?.role === 'owner' ? ` <button class="btn sm" data-act="main" data-name="${esc(c.name)}" title="Chọn dự án này làm website chính của agency">⭐ Đặt làm website chính</button>` : ''}${!c.isRoot ? ` <button class="btn sm" data-act="delete" data-name="${esc(c.name)}" title="Xóa dự án / khách hàng" style="color:#c0392b">🗑 Xóa</button>` : ''}</h2>
         ${c.website ? `<a class="small" href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\//, ''))}</a>` : ''}
         <div class="chips">${chips}</div></div>
       <div class="row"><a class="btn primary" href="${esc(c.dashboard)}">Mở dashboard</a><a class="btn" href="${esc(c.dashboard)}settings">Cài đặt</a><a class="btn" href="${esc(c.reportLink)}" target="_blank" rel="noopener">📑 Báo cáo</a><a class="btn" href="${esc(String(c.reportLink).split('?')[0])}/review" target="_blank" rel="noopener" title="Trang trình chiếu 16:9 cho buổi họp tháng">🖥 Họp tháng</a></div>
@@ -237,8 +237,12 @@ $('#list').addEventListener('click', (e) => {
   }
   if (act === 'site') {
     const cur = b.dataset.site;
-    const site = prompt(`Địa chỉ website mới${b.dataset.root ? ' của website chính' : ''} (VD: mmsgroup.vn):\nTên miền mới được thêm vào danh sách gửi dữ liệu theo dõi; tên miền cũ vẫn giữ để không mất dữ liệu trong lúc chuyển.`, cur);
+    const site = prompt(`Địa chỉ website mới${b.dataset.main ? ' của website chính' : ''} (VD: mmsgroup.vn):\nTên miền mới được thêm vào danh sách gửi dữ liệu theo dõi; tên miền cũ vẫn giữ để không mất dữ liệu trong lúc chuyển.`, cur);
     if (site !== null && site.trim() && site.trim() !== cur) busy(b, async () => { await api(`/api/clients/${id}`, { website: site.trim() }); toast('Đã đổi website'); load(); });
+    return;
+  }
+  if (act === 'main') {
+    if (confirm(`Đặt "${b.dataset.name}" làm website chính của agency?\nDự án này sẽ đứng đầu danh sách, mở mặc định khi đăng nhập và dùng làm website công ty trên báo cáo / hóa đơn (nếu chưa nhập ở mục Thương hiệu). Dữ liệu các dự án giữ nguyên.`)) busy(b, async () => { await api('/api/agency/main', { id: Number(id) }); toast('Đã đổi website chính'); load(); });
     return;
   }
   if (act === 'send') busy(b, async () => { const r = await api(`/api/clients/${id}/send-report`, { period: b.dataset.p }); toast(r.message); });
@@ -303,13 +307,13 @@ $('#testMail').onclick = (e) => busy(e.target, async () => {
 });
 $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
 
-load();
+// Chờ biết vai trò (nút "Đặt làm website chính" chỉ cho chủ) rồi mới vẽ danh sách
 api('/api/me').then((me) => {
   window.ME = me; renderArchived(); renderTrash();
   $('#meName').textContent = `👤 ${me.name} · ${me.roleLabel}`;
   if (me.role !== 'owner') { $('#agencyCard').hidden = true; $('#billLink').hidden = true; $('#saasLink').hidden = true; $('#teamLink').textContent = 'Tài khoản'; return; }
   api('/api/agency').then((a) => { A = a; renderAgency(); });
-}).catch(() => {});
+}).catch(() => {}).finally(load);
 </script>
 </body>
 </html>

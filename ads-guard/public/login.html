@@ -54,7 +54,13 @@ fetch('/api/auth/status').then((r) => r.json()).then((s) => {
     document.getElementById('p').autocomplete = 'new-password';
   }
 });
-function go() { const n = new URLSearchParams(location.search).get('next'); location.href = setup ? '/settings' : (n && n.startsWith('/') && !n.startsWith('//') ? n : '/'); }
+function go() {
+  const n = new URLSearchParams(location.search).get('next');
+  if (setup) { location.href = '/settings'; return; }
+  if (n && n.startsWith('/') && !n.startsWith('//')) { location.href = n; return; }
+  // Không có trang đích → mở trang chủ theo vai trò (với chủ agency: website chính đã chọn)
+  fetch('/api/me').then((r) => r.json()).then((m) => { location.href = m.home && m.home.startsWith('/') && !m.home.startsWith('//') ? m.home : '/'; }).catch(() => { location.href = '/'; });
+}
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = document.getElementById('err'); err.textContent = '';
