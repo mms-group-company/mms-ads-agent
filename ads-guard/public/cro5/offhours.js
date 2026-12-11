@@ -17,7 +17,7 @@
       return runs.map((r) => (r.length >= 3 ? `${DN[r[0]]}–${DN[r[r.length - 1]]}` : r.map((x) => DN[x]).join(', '))).join(', ') || 'chưa chọn ngày';
     };
     const w = d.work, wd = d.widget || {};
-    let h = '<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)"><h3>🌙 Khách muốn liên hệ ngoài giờ</h3>'
+    let h = '<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)"><h3>Khách muốn liên hệ ngoài giờ</h3>'
       + '<p class="muted small" style="margin-top:0">So khách tự liên hệ (form website, cuộc gọi tổng đài) trong giờ và ngoài giờ làm việc: phải chờ bao lâu mới được gọi, chốt được bao nhiêu, có đang mất đơn không. Lead nhập tay không tính vì giờ ghi là lúc sale nhập.</p>';
     if (w) h += `<p class="small" style="margin:0 0 8px">Giờ làm việc: <b>${N(w.start)}h–${N(w.end)}h, ${esc(daysTxt(w.days))}</b>${d.workSet ? '' : ' <span class="badge b-amber">mặc định — chưa cài</span>'}, sửa ở <a href="/convert#sale">📈 Chuyển đổi → ☎️ Sale</a>.</p>`;
 
@@ -28,7 +28,7 @@
         [wd.on && wd.offCall, 'Ẩn nút gọi ngoài giờ (khách không gọi vào máy không ai nghe)'],
       ];
       return '<ul class="items">' + items.map(([on, t]) => `<li>${on ? '✅' : '⬜'} ${esc(t)} — <a href="/convert#nut">${on ? 'xem' : 'bật'} ở 📲 Nút liên hệ</a>${!wd.on && !on ? ' <span class="muted small">(nút liên hệ nổi đang tắt)</span>' : ''}</li>`).join('')
-        + '<li>💡 Gọi lại khách ngoài giờ trước 9h sáng hôm sau, bật tin Zalo xác nhận ngay — <a href="/convert#sale">☎️ Sale</a></li>'
+        + '<li>💡 Gọi lại khách ngoài giờ trước 9h sáng hôm sau, bật tin Zalo xác nhận ngay — <a href="/leads#goi-khach">Gọi khách</a></li>'
         + (d.bidHint ? `<li>💡 ${esc(d.bidHint.text)} — <a href="${esc(d.bidHint.link || '/optimize')}">🎯 Tối ưu</a></li>` : '') + '</ul>';
     };
     const demandLine = () => {

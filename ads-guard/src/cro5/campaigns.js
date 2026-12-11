@@ -241,7 +241,7 @@ function fixOf(r, best, anyMap = true) {
 export function run(ctx, env) {
   const d = data(ctx, env.R);
   const opportunities = d.rows.filter((r) => r.extra > 0).sort((a, b) => b.extra - a.extra).slice(0, 2)
-    .map((r) => ({ kind: 'campaign', sure: !!r.sure, title: r.title, detail: r.detail, extra: r.extra, how: r.fix, link: '/kpi#cro' }));
+    .map((r) => ({ kind: 'campaign', sure: !!r.sure, title: r.title, detail: r.detail, extra: r.extra, how: r.fix, link: '/convert#phan-tich' }));
   return { ...d, opportunities };
 }
 

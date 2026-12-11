@@ -48,12 +48,13 @@
     { k: 'home', t: 'Tổng quan', i: 'home', m: 1, items: [['/', 'Tổng quan', 'home']] },
     { k: 'lead', t: 'Khách liên hệ', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead'], ['/zalo', 'Zalo sale', 'chat']] },
     { k: 'rep', t: 'Báo cáo', i: 'chart', m: 1, items: [['/kpi', 'Chỉ số chính', 'gauge'], ['/analytics', 'Số liệu chi tiết', 'chart'], ['/conversions', 'Danh sách chuyển đổi', 'list'], ['/business', 'Lợi nhuận & mục tiêu', 'wallet']] },
-    { k: 'opt', t: 'Tối ưu', i: 'target', m: 1, items: [['/coach', 'Việc tuần này', 'target'], ['/growth', 'Cơ hội tăng trưởng', 'bulb'], ['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket']] },
-    { k: 'conv', t: 'Chuyển đổi website', i: 'funnel', items: [['/convert', 'Chuyển đổi website', 'funnel']] },
-    { k: 'camp', t: 'Chiến dịch', i: 'list', items: [['/campaigns', 'Quản lý chiến dịch', 'list'], ['/setup', 'Dựng chiến dịch mới', 'wand']] },
+    { k: 'opt', t: 'Tối ưu', mt: 'Việc cần làm', i: 'target', m: 1, badge: 'urgent', items: [['/coach', 'Việc cần làm', 'target'], ['/optimize', 'Tối ưu tự động', 'target'], ['/campaigns', 'Chiến dịch', 'list'], ['/adsplus', 'Ads nâng cao', 'rocket']] },
+    { k: 'web', t: 'Website', i: 'funnel', items: [['/convert', 'Website', 'funnel']] },
     { k: 'prot', t: 'Chống click ảo', i: 'shield', items: [['/protect', 'Chống click ảo', 'shield']] },
-    { k: 'setup', t: 'Kết nối & cài đặt', i: 'gear', items: [['/start', 'Kết nối', 'plug'], ['/measure', 'Đo lường chuyển đổi', 'check'], ['/settings', 'Cài đặt', 'gear'], ['/connect', 'Tích hợp nâng cao', 'swap']] }
+    { k: 'setup', t: 'Thiết lập', i: 'gear', items: [['/start', 'Kết nối', 'plug'], ['/measure', 'Đo lường chuyển đổi', 'check'], ['/settings', 'Cài đặt', 'gear'], ['/setup', 'Dựng chiến dịch mới', 'wand'], ['/connect', 'Tích hợp nâng cao', 'swap']] }
   ];
+  // Trang cũ không còn trong menu nhưng vẫn mở được (tự chuyển tới chỗ mới) → vẫn tô đúng nhóm
+  var MOVED = { '/growth': 'opt' };
   var AGROUPS = [
     { k: 'ag-cli', t: 'Tất cả khách hàng', i: 'building', items: [['/clients', 'Danh sách khách hàng', 'building'], ['/mcc', 'Tài khoản MCC', 'tree'], ['/audits', 'Audit khách mới', 'search']] },
     { k: 'ag-task', t: 'Việc cần làm', i: 'check', badge: 'tasks', items: [['/tasks', 'Việc cần làm', 'check']] },
@@ -62,48 +63,44 @@
   // Mỗi trang 1 câu "để làm gì" — hiện dưới tiêu đề cho người mới, giúp phân biệt các trang gần giống nhau.
   var DESC = {
     '/': 'Xem nhanh hôm nay: tiền đã tiêu, khách mới, việc cần duyệt (IP click ảo, từ khóa lãng phí).',
-    '/leads': 'Danh sách người đã gọi / nhắn / gửi form. Gọi lại, đánh dấu chốt đơn hay rác.',
-    '/zalo': 'Nhắn tin Zalo với khách và chia khách cho từng sale.',
-    '/kpi': 'Các chỉ số quan trọng so với kỳ trước và mục tiêu — kèm lý do vì sao tăng / giảm. Bắt đầu từ đây khi xem báo cáo.',
-    '/analytics': 'Bảng số chi tiết để tra cứu: theo ngày, chiến dịch, từ khóa, thiết bị, giờ, trang đích, khu vực. Tải Excel được.',
+    '/leads': 'Người đã gọi / nhắn / gửi form: danh sách để gọi lại và đánh dấu chốt / rác, sale gọi đúng hạn, từ khóa nào ra khách thật.',
+    '/zalo': 'Chia khách Zalo cho từng sale, báo cáo Zalo, cài Zalo OA (tin ZNS xác nhận cho khách, báo lead cho sale).',
+    '/kpi': 'Các chỉ số quan trọng so với kỳ trước và mục tiêu, lý do vì sao tăng / giảm, phễu từ quảng cáo đến chốt đơn. Bắt đầu từ đây khi xem báo cáo.',
+    '/analytics': 'Bảng số chi tiết để tra cứu: theo ngày, chiến dịch, từ khóa, thiết bị, giờ, trang đích, khu vực; quảng cáo × SEO; đa kênh. Tải Excel được.',
     '/conversions': 'Từng lượt chuyển đổi (form, gọi, Zalo) — nguồn nào, từ khóa nào, đã gửi về Google Ads chưa.',
-    '/business': 'Góc chủ doanh nghiệp: mục tiêu tháng, lợi nhuận thật sau quảng cáo, nên dồn tiền vào đâu, kế hoạch 90 ngày.',
-    '/coach': 'Người mới bắt đầu từ đây: điểm sức khỏe tài khoản và danh sách việc nên làm tuần này, làm từ trên xuống.',
-    '/growth': 'Cơ hội có thêm khách, xếp theo số tiền / số khách: ghép Google Ads, Search Console, GA4 và website.',
-    '/optimize': 'Hệ thống tự canh tài khoản: quy tắc tự động, giữ ngân sách tháng, quảng cáo bị từ chối, biến động bất thường, đối thủ.',
+    '/business': 'Góc chủ doanh nghiệp: mục tiêu tháng, lợi nhuận thật sau quảng cáo, mùa vụ, kế hoạch 90 ngày.',
+    '/coach': 'Bắt đầu từ đây: điểm sức khỏe tài khoản và MỘT danh sách mọi việc nên làm — cảnh báo, việc được giao, kiểm tra định kỳ, cơ hội, gợi ý từ số liệu.',
+    '/optimize': 'Hệ thống tự canh tài khoản: quy tắc tự động, ngân sách (giữ tháng, dự báo, chia lại giữa chiến dịch), quảng cáo bị từ chối, biến động bất thường, đối thủ.',
     '/adsplus': 'Công cụ chuyên sâu cho người đã quen Google Ads: điểm chất lượng, phủ định chung, gợi ý từ khóa, thử nghiệm.',
-    '/convert': 'Biến click thành khách trên website: nút gọi/Zalo, form, bản đồ click, trang đích, theo dõi cuộc gọi, nhập doanh thu.',
+    '/convert': 'Biến click thành khách trên website: trang đích, website rơi khách ở đâu, phễu & form, nút gọi/Zalo, bản đồ click, A/B, cuộc gọi, nhập doanh thu.',
     '/campaigns': 'Bật / tạm dừng chiến dịch, đổi ngân sách và giá thầu ngay tại đây.',
     '/setup': 'Làm theo từng bước khi tạo chiến dịch mới: tính ngân sách, kiểm tra đo lường, từ khóa, tiện ích, lịch 30 ngày đầu.',
     '/protect': 'Chấm điểm từng click, chặn IP click ảo trên Google Ads và xem số tiền đã tiết kiệm.',
     '/start': 'Kết nối từng bước để có số liệu thật: Google, mã theo dõi website, Google Ads, GA4 & Search Console, Telegram, chạy thử.',
     '/connect': 'Cho người đã kết nối xong: cách gắn mã nhanh (WordPress, Google Tag Manager), khoá dữ liệu, hỏi số liệu bằng trợ lý AI, xuất sang Google Sheets / Looker Studio.',
     '/measure': 'Một chỗ duy nhất để chắc chắn đo chuyển đổi đúng: kiểm tra cài đặt & chạy thử, số Google Ads có khớp khách thật không, Google có nhận đủ không.',
-    '/settings': 'Tuỳ chỉnh sau khi đã kết nối: Zalo OA, mức chặn click ảo, giám sát website, dữ liệu cá nhân, sao lưu.',
+    '/settings': 'Tuỳ chỉnh sau khi đã kết nối: mức chặn click ảo, giám sát website, dữ liệu cá nhân, sao lưu.',
     '/clients': 'Tất cả khách hàng agency đang quản lý — thêm khách mới, mở nhanh từng khách.',
     '/exec': 'Bảng của quản lý agency: khách nào sắp bỏ, lãi lỗ từng khách, hiệu suất nhân viên.',
     '/status': 'Kiểm tra từng khách đã kết nối đủ chưa: mã theo dõi, Google Ads, Telegram, email báo cáo.',
     '/platform': 'Dành cho superadmin: mọi dự án trên toàn hệ thống, kể cả khách thuê phần mềm.'
   };
   // Tên cũ của trang — vẫn tìm được bằng Ctrl K
-  var OLDNAME = { '/kpi': 'chỉ số digital marketing', '/analytics': 'phân tích chỉ số', '/business': 'kinh doanh', '/coach': 'trợ lý tuần', '/growth': 'cơ hội tối ưu', '/convert': 'tối ưu chuyển đổi', '/measure': 'đo lường tracking kiểm tra chuyển đổi', '/setup': 'dựng chiến dịch chuẩn chuyên gia', '/exec': 'điều hành', '/status': 'kiểm tra hệ thống', '/platform': 'tổng quan hệ thống superadmin', '/start': 'cài đặt google ads mã theo dõi telegram ga4 search console bắt đầu', '/connect': 'kết nối wordpress gtm mcp sheets looker' };
+  var OLDNAME = { '/kpi': 'chỉ số digital marketing phễu', '/analytics': 'phân tích chỉ số', '/business': 'kinh doanh', '/optimize': 'dồn tiền vào đâu chia ngân sách', '/coach': 'trợ lý tuần việc tuần này cơ hội tuần này gợi ý nhanh nên sửa gì trước', '/convert': 'tối ưu chuyển đổi website cơ hội tăng trưởng khách có đọc trang hành trình', '/leads': 'gọi khách sale sla chất lượng lead cơ hội tăng trưởng từ khóa ra khách thật', '/campaigns': 'quản lý chiến dịch', '/measure': 'đo lường tracking kiểm tra chuyển đổi', '/setup': 'dựng chiến dịch chuẩn chuyên gia', '/exec': 'điều hành', '/status': 'kiểm tra hệ thống', '/platform': 'tổng quan hệ thống superadmin', '/start': 'cài đặt google ads mã theo dõi telegram ga4 search console bắt đầu', '/connect': 'kết nối wordpress gtm mcp sheets looker' };
   // Chế độ Cơ bản: ẩn các trang chuyên sâu cho người mới (đổi ở cuối menu trái)
   var EXPERT_ONLY = { '/adsplus': 1, '/analytics': 1, '/connect': 1, '/mcc': 1, '/saas': 1, '/platform': 1 };
   // Phần trùng chủ đề giữa các trang → gắn dòng "Cùng chủ đề" ở đầu tab để người mới biết nên xem ở đâu.
   var RELATED = {
-    '/growth#tab-trang-dich': [['/analytics#trang-dich', 'Số liệu theo trang đích'], ['/convert#trang-dich', 'AI chấm trang đích']],
-    '/convert#tab-trang-dich': [['/growth#trang-dich', 'Khách có đọc trang không'], ['/analytics#trang-dich', 'Số liệu theo trang đích']],
-    '/growth#tab-pheu': [['/convert#pheu', 'Phễu trên website & form']],
-    '/convert#tab-pheu': [['/growth#pheu', 'Phễu từ quảng cáo đến chốt đơn']],
+    '/convert#tab-trang-dich': [['/analytics#trang-dich', 'Bảng tra cứu theo trang đích']],
+    '/kpi#tab-pheu': [['/convert#pheu', 'Phễu trên website & form']],
+    '/convert#tab-pheu': [['/kpi#pheu', 'Phễu từ quảng cáo đến chốt đơn']],
     '/measure#tab-doi-chieu': [['/conversions', 'Danh sách từng chuyển đổi']],
-    '/optimize#tab-ngan-sach': [['/business#ngan-sach', 'Nên dồn tiền vào chiến dịch nào'], ['/setup#budget', 'Tính ngân sách cho chiến dịch mới']],
-    '/business#tab-ngan-sach': [['/optimize#ngan-sach', 'Giữ ngân sách tháng không vượt']],
-    '/optimize#tab-ai': [['/coach', 'Việc tuần này (xem ngay trên web)']],
-    '/growth#tab-co-hoi': [['/coach', 'Việc tuần này'], ['/kpi#cro', 'Nên sửa gì trước trên website']],
-    '/kpi#tab-cro': [['/convert', 'Công cụ chuyển đổi website'], ['/growth', 'Cơ hội tăng trưởng']],
+    '/optimize#tab-ngan-sach': [['/setup#budget', 'Tính ngân sách cho chiến dịch mới'], ['/business#loi-nhuan', 'Quảng cáo có sinh lãi không']],
+    '/setup#t-budget': [['/optimize#ngan-sach', 'Ngân sách tháng đang chạy']],
+    '/optimize#tab-ai': [['/coach', 'Việc cần làm (xem ngay trên web)']],
+    '/convert#tab-phan-tich': [['/coach', 'Từng việc nên sửa trên website']],
     '/kpi#tab-chia': [['/analytics#chien-dich', 'Bảng số chi tiết theo chiến dịch, thiết bị…']],
-    '/convert#tab-sale': [['/leads', 'Danh sách khách liên hệ'], ['/zalo', 'Zalo sale']],
-    '/growth#tab-chat-luong': [['/leads', 'Đánh dấu khách chốt / rác để số này chính xác hơn']]
+    '/leads#pg-goi-khach': [['/zalo', 'Chia khách Zalo cho sale']]
   };
   var WS_PATHS = {}; GROUPS.forEach(function (g) { g.items.forEach(function (it) { WS_PATHS[it[0]] = g.k; }); });
   var ROOT_PATHS = { '/team': 'team' }; AGROUPS.forEach(function (g) { g.items.forEach(function (it) { ROOT_PATHS[it[0]] = g.k; }); });
@@ -112,7 +109,7 @@
   var cur = location.pathname;
   if (B && cur.indexOf(B) === 0) cur = cur.slice(B.length) || '/';
   if (cur === '/dashboard') cur = '/';
-  var curGroup = (B || !AG.agency ? WS_PATHS[cur] : '') || ROOT_PATHS[cur] || WS_PATHS[cur] || '';
+  var curGroup = (B || !AG.agency ? WS_PATHS[cur] || MOVED[cur] : '') || ROOT_PATHS[cur] || WS_PATHS[cur] || '';
 
   // Trang agency (không có BASE): menu trái trỏ về khách hàng mở gần nhất
   var wsBase = B;
@@ -149,7 +146,7 @@
     if (header) {
       header.querySelectorAll('a[href]').forEach(function (a) {
         var h = a.getAttribute('href') || '';
-        if (/[#?]/.test(h)) return; // liên kết sâu (vd. /kpi#cro) giữ lại
+        if (/[#?]/.test(h)) return; // liên kết sâu (vd. /convert#phan-tich) giữ lại
         if (B && h.indexOf(B + '/') === 0) h = h.slice(B.length) || '/';
         if (h === '/dashboard') h = '/';
         if (!(WS_PATHS[h] || ROOT_PATHS[h])) return;
@@ -176,7 +173,7 @@
       return ok(p);
     };
     var agGroups = AGROUPS.map(function (g) { return { k: g.k, t: g.t, i: g.i, badge: g.badge, items: g.items.filter(function (it) { return agOk(it[0]) && inMode(it[0]); }) }; }).filter(function (g) { return g.items.length; });
-    var wsGroups = GROUPS.map(function (g) { return { k: g.k, t: g.t, i: g.i, m: g.m, badge: g.badge, items: g.items.filter(function (it) { return ok(it[0]) && inMode(it[0]); }) }; }).filter(function (g) { return g.items.length; });
+    var wsGroups = GROUPS.map(function (g) { return { k: g.k, t: g.t, mt: g.mt, i: g.i, m: g.m, badge: g.badge, items: g.items.filter(function (it) { return ok(it[0]) && inMode(it[0]); }) }; }).filter(function (g) { return g.items.length; });
     // Sale: khách liên hệ lên đầu (việc chính hằng ngày)
     if (me.role === 'sale') wsGroups.sort(function (a, b) { return (b.k === 'lead') - (a.k === 'lead'); });
     var isAgency = !!pages['/clients'] && agGroups.length > 1;
@@ -217,7 +214,7 @@
     var bottom = doc.createElement('nav'); bottom.className = 'ag-bottom'; bottom.setAttribute('aria-label', 'Điều hướng nhanh');
     var bhtml = '';
     wsGroups.filter(function (g) { return g.m; }).slice(0, 4).forEach(function (g) {
-      bhtml += '<a href="' + e(wsHref(g.items[0][0])) + '"' + (inWs && curGroup === g.k ? ' aria-current="page"' : '') + '>' + ico(g.i) + '<span>' + e(g.t) + '</span>' +
+      bhtml += '<a href="' + e(wsHref(g.items[0][0])) + '"' + (inWs && curGroup === g.k ? ' aria-current="page"' : '') + '>' + ico(g.i) + '<span>' + e(g.mt || g.t) + '</span>' +
         (g.badge ? '<em class="ag-badge" data-badge="' + g.badge + '"></em>' : '') + '</a>';
     });
     var inBottom = wsGroups.some(function (g) { return g.m && inWs && g.k === curGroup; });
@@ -276,6 +273,15 @@
     // --- Số trên huy hiệu ---
     function setBadge(k, v) { doc.querySelectorAll('[data-badge="' + k + '"]').forEach(function (b) { b.textContent = v && v !== '0' ? v : ''; }); }
     setBadge('tasks', me.tasksOpen ? String(me.tasksOpen) : '');
+    // Việc gấp về tài khoản quảng cáo (không tính khách chờ gọi — đã có số ở Khách liên hệ)
+    if (wsGroups.some(function (x) { return x.k === 'opt'; })) {
+      fetch(wsBase + '/api/today').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        if (!d || !d.items) return;
+        var n = d.items.filter(function (x) { return x.level === 'critical' && x.src !== 'task' && !/^leads\./.test(x.perm || '') && x.key !== 'fresh_leads' && x.key !== 'inbox'; }).length;
+        setBadge('urgent', n ? String(n) : '');
+        doc.querySelectorAll('[data-badge="urgent"]').forEach(function (b) { b.title = n ? n + ' việc gấp' : ''; });
+      }).catch(function () { /* không chặn trang */ });
+    }
     if (badgeSrc) {
       var sync = function () { setBadge('leads', (badgeSrc.textContent || '').replace(/\D/g, '')); };
       sync(); new MutationObserver(sync).observe(badgeSrc, { childList: true, subtree: true, characterData: true });
@@ -471,17 +477,17 @@
   // ---------- Tìm nhanh (Ctrl + K): trang, tab, phần trong trang, khách hàng ----------
   var TABS = {
     '/': [['flagsCard', 'IP nghi click ảo chờ duyệt', 'click ảo chặn ip'], ['ipbCard', 'IP đang chặn trên Google Ads', 'bỏ chặn ip 500'], ['wasteCard', 'Từ khóa lãng phí tiền', 'phủ định từ khóa rác cụm từ tìm kiếm negative'], ['healthCard', 'Sức khỏe website & tracking', 'web sập gclid đối chiếu']],
-    '/optimize': [['quy-tac', 'Quy tắc tự động', 'đề xuất duyệt rule'], ['ngan-sach', 'Giữ ngân sách tháng', 'dự báo cuối tháng chi tiêu'], ['suc-khoe', 'Sức khỏe quảng cáo', 'từ chối link lỗi disapproved'], ['bien-dong', 'Bất thường & thay đổi', 'cảnh báo'], ['mau-qc', 'AI viết quảng cáo', 'tiêu đề rsa'], ['doi-thu', 'Đối thủ', 'auction insights'], ['ai', 'AI phân tích tuần', 'trợ lý ai telegram api key claude']],
+    '/optimize': [['quy-tac', 'Quy tắc tự động', 'đề xuất duyệt rule'], ['ngan-sach', 'Ngân sách', 'giữ ngân sách tháng dự báo cuối tháng chi tiêu mô phỏng chia lại dồn tiền vào đâu chi phí biên'], ['suc-khoe', 'Sức khỏe quảng cáo', 'từ chối link lỗi disapproved'], ['bien-dong', 'Bất thường & thay đổi', 'cảnh báo'], ['mau-qc', 'AI viết quảng cáo', 'tiêu đề rsa'], ['doi-thu', 'Đối thủ', 'auction insights'], ['ai', 'AI phân tích tuần', 'trợ lý ai telegram api key claude']],
     '/measure': [['cai-dat', 'Kiểm tra cài đặt đo lường & chạy thử', 'tracking gửi thử go-live gclid tự động gắn thẻ consent mode ecl chuyển đổi nâng cao'], ['doi-chieu', 'Số chuyển đổi có khớp không', 'đối chiếu ga4 google nhận chẩn đoán chuyển đổi chính phụ đếm một lần từ khóa link'], ['chat-luong', 'Chất lượng dữ liệu đo lường', 'mất mã click lỗi gửi trùng']],
-    '/coach': [['', 'Việc tuần này', 'trợ lý tuần bắt đầu người mới điểm sức khỏe việc tuần chuyên gia checklist']],
+    '/coach': [['', 'Việc cần làm', 'trợ lý tuần việc tuần này bắt đầu người mới điểm sức khỏe cơ hội gợi ý nên sửa gì trước checklist hoãn giao việc']],
     '/campaigns': [['', 'Quản lý chiến dịch', 'tạm dừng bật ngân sách AI tối ưu']],
     '/setup': [['budget', 'Tính ngân sách & CPA tối đa', 'người mới hồ sơ'], ['build', 'Dựng từ khóa & chiến dịch', 'cấu trúc nhóm phủ định ban đầu'], ['assets', 'Tiện ích quảng cáo', 'chú thích sitelink'], ['audit', 'Soát cài đặt chiến dịch', 'mạng hiển thị hiện diện'], ['learning', 'Giai đoạn học & lộ trình giá thầu', 'learning'], ['plan', 'Lịch 30 ngày đầu', 'việc cần làm'], ['policy', 'Soát chính sách quảng cáo', 'bị từ chối'], ['types', 'Hướng dẫn theo dạng chiến dịch', 'performance max pmax hiển thị display video youtube demand gen shopping mua sắm merchant center smart thông minh']],
     '/adsplus': [['qs', 'Điểm chất lượng', 'quality score qs'], ['assets', 'Tiêu đề & mô tả', 'asset'], ['neg', 'Phủ định chung', 'danh sách phủ định'], ['ideas', 'Gợi ý từ khóa', 'keyword planner'], ['recs', 'Gợi ý của Google', 'recommendation'], ['exp', 'Thử nghiệm chiến dịch', 'a/b experiment'], ['data', 'Khớp khách hàng', 'customer match ecl']],
-    '/convert': [['sale', 'Gọi khách đúng hạn', 'sale sla chia lead'], ['gia-tri', 'Giá trị chuyển đổi', ''], ['pheu', 'Phễu web & form', 'bỏ dở form'], ['ban-do', 'Bản đồ click', 'heatmap'], ['trang-dich', 'AI chấm trang đích', 'landing page tốc độ'], ['ab', 'A/B & tiêu đề', 'thử nghiệm'], ['nut', 'Nút liên hệ', 'zalo gọi'], ['goi', 'Theo dõi cuộc gọi', ''], ['maps', 'Google Maps', 'chỉ đường hành động tại địa phương bản đồ'], ['remarketing', 'Remarketing', 'tiếp thị lại'], ['doanh-thu', 'Nhập doanh thu', 'đơn chốt']],
-    '/growth': [['co-hoi', 'Cơ hội tuần này', ''], ['pheu', 'Phễu Ads → chốt đơn', 'thiết bị'], ['seo', 'Quảng cáo × SEO', 'search console'], ['trang-dich', 'Khách có đọc trang?', 'trang đích bỏ ngay đọc kỹ'], ['hanh-trinh', 'Hành trình khách', 'điểm chạm'], ['da-kenh', 'Đa kênh', 'facebook zalo tiktok'], ['chat-luong', 'Từ khóa ra khách thật', 'chất lượng lead']],
-    '/business': [['muc-tieu', 'Mục tiêu tháng', ''], ['loi-nhuan', 'Lợi nhuận thật', ''], ['ngan-sach', 'Dồn tiền vào đâu', 'chia ngân sách chi phí biên'], ['mua-vu', 'Mùa vụ', ''], ['thi-nghiem', 'Thí nghiệm', ''], ['ke-hoach', 'Kế hoạch 90 ngày', '']],
-    '/analytics': [['tong-quan', 'Số liệu theo ngày', 'phân tích chỉ số cpa cpc cpm ctr hiển thị click chuyển đổi'], ['chien-dich', 'Chỉ số theo chiến dịch', ''], ['tu-khoa', 'Chỉ số theo từ khóa', 'keyword'], ['cum-tu', 'Cụm từ tìm kiếm', 'search terms'], ['thiet-bi', 'Chỉ số theo thiết bị', 'di động máy tính'], ['trinh-duyet', 'Trình duyệt & hệ điều hành', 'agent user agent zalo facebook ios android'], ['thoi-gian', 'Chỉ số theo giờ & thứ', 'thời gian lịch quảng cáo'], ['trang-dich', 'Chỉ số theo trang đích', 'landing'], ['khu-vuc', 'Chỉ số theo khu vực', 'tỉnh thành'], ['y-tuong', 'Gợi ý nhanh', 'ý tưởng tối ưu']],
-    '/kpi': [['bang', 'Bảng chỉ số', ''], ['vi-sao', 'Vì sao tăng / giảm', 'cpa tăng nguyên nhân'], ['cro', 'Nên sửa gì trước', 'tối ưu chuyển đổi cro'], ['chia', 'Theo chiến dịch / thiết bị / kênh', ''], ['muc-tieu', 'Mục tiêu & cảnh báo', ''], ['giai-thich', 'Giải thích chỉ số', '']]
+    '/leads': [['goi-khach', 'Gọi khách đúng hạn', 'sale sla chia lead nhắc gọi đội sale'], ['chat-luong', 'Chất lượng khách theo từ khóa', 'từ khóa ra khách thật tăng giảm thầu']],
+    '/convert': [['phan-tich', 'Website rơi khách ở đâu', 'phễu website tối ưu chuyển đổi cro tốc độ tải độ sâu cuộn hành trình ý định tìm kiếm a/b bao lâu nhật ký sửa trang'], ['gia-tri', 'Giá trị chuyển đổi', ''], ['pheu', 'Phễu web & form', 'bỏ dở form'], ['ban-do', 'Bản đồ click', 'heatmap'], ['trang-dich', 'Trang đích', 'landing page tốc độ ai chấm điểm khách có đọc trang bỏ ngay đọc kỹ hành trình'], ['ab', 'A/B & tiêu đề', 'thử nghiệm'], ['nut', 'Nút liên hệ', 'zalo gọi'], ['goi', 'Cuộc gọi', 'theo dõi cuộc gọi'], ['maps', 'Google Maps', 'chỉ đường hành động tại địa phương bản đồ'], ['remarketing', 'Remarketing', 'tiếp thị lại'], ['doanh-thu', 'Nhập doanh thu', 'đơn chốt']],
+    '/business': [['muc-tieu', 'Mục tiêu tháng', ''], ['loi-nhuan', 'Lợi nhuận thật', ''], ['mua-vu', 'Mùa vụ', ''], ['thi-nghiem', 'Thí nghiệm', ''], ['ke-hoach', 'Kế hoạch 90 ngày', '']],
+    '/analytics': [['tong-quan', 'Số liệu theo ngày', 'phân tích chỉ số cpa cpc cpm ctr hiển thị click chuyển đổi'], ['chien-dich', 'Chỉ số theo chiến dịch', ''], ['tu-khoa', 'Chỉ số theo từ khóa', 'keyword'], ['cum-tu', 'Cụm từ tìm kiếm', 'search terms'], ['thiet-bi', 'Chỉ số theo thiết bị', 'di động máy tính'], ['trinh-duyet', 'Trình duyệt & hệ điều hành', 'agent user agent zalo facebook ios android'], ['thoi-gian', 'Chỉ số theo giờ & thứ', 'thời gian lịch quảng cáo'], ['trang-dich', 'Chỉ số theo trang đích', 'landing'], ['khu-vuc', 'Chỉ số theo khu vực', 'tỉnh thành'], ['seo', 'Quảng cáo × SEO', 'search console tự nhiên hạ thầu'], ['da-kenh', 'Đa kênh', 'facebook zalo tiktok điểm chạm']],
+    '/kpi': [['bang', 'Bảng chỉ số', ''], ['vi-sao', 'Vì sao tăng / giảm', 'cpa tăng nguyên nhân'], ['pheu', 'Phễu Ads → chốt đơn', 'thiết bị chiến dịch'], ['chia', 'Theo chiến dịch / thiết bị / kênh', ''], ['muc-tieu', 'Mục tiêu & cảnh báo', ''], ['giai-thich', 'Giải thích chỉ số', '']]
   };
   function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); }
   var idx = [], pal = null, palSel = 0, palHits = [];

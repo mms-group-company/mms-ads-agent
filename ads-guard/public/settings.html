@@ -79,7 +79,7 @@
 </head>
 <body>
 <header>
-  <h1>⚙️ Cài đặt</h1>
+  <h1>Cài đặt</h1>
   <nav><a class="btn sm" href="/" id="navBack">← Dashboard</a><button class="btn sm" id="logout">Đăng xuất</button></nav>
 </header>
 <main>
@@ -217,14 +217,14 @@
     <div id="adsScriptPane">
       <div class="msg" id="scriptStatus"></div>
       <ol class="steps" style="margin-top:14px">
-        <li>Bấm <button class="btn sm primary" data-copy="#scriptCode">Sao chép mã</button> <span class="muted">(mã chứa khóa riêng của Sếp — không chia sẻ)</span>
+        <li>Bấm <button class="btn sm primary" data-copy="#scriptCode">Sao chép mã</button> <span class="muted">(mã chứa khóa riêng của bạn — không chia sẻ)</span>
           <details><summary>Xem mã</summary><pre class="code" id="scriptCode" style="max-height:240px;overflow:auto;white-space:pre;padding:10px"></pre></details>
         </li>
         <li>Mở <a href="https://ads.google.com/aw/bulk/scripts" target="_blank" rel="noopener"><b>Google Ads → Công cụ → Hành động hàng loạt → Tập lệnh</b></a> (đúng tài khoản quảng cáo đang chạy) → bấm nút <b>+</b> → <b>Tập lệnh mới</b>.</li>
         <li>Đặt tên <b>Ads Guard</b>, <b>xóa hết</b> nội dung mẫu, <b>dán</b> mã vừa sao chép.</li>
         <li>Bấm <b>Ủy quyền</b> (Authorize) → chọn email → <b>Cho phép</b>.</li>
         <li>Bấm <b>Xem trước</b> (Preview), chờ chạy xong, rồi bấm <b>Kiểm tra kết nối</b> bên dưới.</li>
-        <li>Bấm <b>Lưu</b>, ở mục <b>Tần suất</b> chọn <b>Hàng giờ</b>. Xong — từ giờ mỗi giờ số liệu tự cập nhật và IP Sếp duyệt sẽ tự bị chặn.</li>
+        <li>Bấm <b>Lưu</b>, ở mục <b>Tần suất</b> chọn <b>Hàng giờ</b>. Xong — từ giờ mỗi giờ số liệu tự cập nhật và IP bạn duyệt sẽ tự bị chặn.</li>
       </ol>
       <div class="row"><button class="btn" id="checkScript">Kiểm tra kết nối</button></div>
       <div class="info" style="margin-top:16px">
@@ -298,12 +298,12 @@
 
   <section class="card" id="sec-fraud">
     <h2><span class="num">6</span> Chống click ảo</h2>
-    <p class="desc">IP có điểm từ ngưỡng trở lên sẽ vào danh sách <b>Chờ duyệt</b> trên dashboard. Sếp bấm duyệt thì IP mới bị chặn trên Google Ads. Chỉnh <b>chi tiết từng loại điểm</b> và xem trước số IP bị chặn ở trang <a href="/protect#sScore">Chống click ảo</a>.</p>
+    <p class="desc">IP có điểm từ ngưỡng trở lên sẽ vào danh sách <b>Chờ duyệt</b> trên dashboard. Bạn bấm duyệt thì IP mới bị chặn trên Google Ads. Chỉnh <b>chi tiết từng loại điểm</b> và xem trước số IP bị chặn ở trang <a href="/protect#sScore">Chống click ảo</a>.</p>
     <label>Ngưỡng nghi ngờ: <b id="thrVal"></b> điểm <span class="muted">(thấp = bắt nhiều hơn nhưng dễ nhầm; khuyến nghị 60)</span></label>
     <input type="range" id="thr" min="20" max="100" step="1">
-    <label>Tự động chặn khi điểm từ <span class="muted">(không cần Sếp duyệt — chỉ dành cho ca chắc chắn)</span></label>
+    <label>Tự động chặn khi điểm từ <span class="muted">(không cần bạn duyệt — chỉ dành cho ca chắc chắn)</span></label>
     <select id="autoApprove">
-      <option value="0">Tắt — luôn chờ Sếp duyệt</option>
+      <option value="0">Tắt — luôn chờ bạn duyệt</option>
       <option value="100">100 điểm (rất chắc chắn)</option>
       <option value="90">90 điểm (khuyến nghị nếu muốn tự động)</option>
       <option value="80">80 điểm</option>
@@ -386,26 +386,10 @@
   </section>
 
   <!-- 56. ZALO -->
-  <section class="card" id="sec-zalo">
-    <h2>💬 Zalo OA — nhắn khách & báo sale qua Zalo</h2>
-    <p class="desc">Dùng <b>tin ZNS</b> của Zalo OA doanh nghiệp: tin mẫu được Zalo duyệt, gửi thẳng tới số điện thoại (khách không cần quan tâm OA). Phí do Zalo tính theo từng tin (khoảng 200–300 ₫/tin).</p>
-    <details id="zHelp"><summary class="small">Cách lấy thông tin (làm 1 lần)</summary>
-      <ol class="steps small">
-        <li>Có <b>Zalo OA</b> đã xác thực của doanh nghiệp, nạp tiền ZNS tại <a href="https://account.zalo.cloud" target="_blank" rel="noopener">account.zalo.cloud</a>.</li>
-        <li>Tạo mẫu tin tại <b>ZNS → Quản lý mẫu</b>, ví dụ mẫu xác nhận: <i>"Chào &lt;customer_name&gt;, &lt;company&gt; đã nhận yêu cầu của anh/chị và sẽ gọi lại trong ít phút."</i>. Chờ Zalo duyệt → ghi lại <b>Template ID</b> và tên các tham số.</li>
-        <li>Vào <a href="https://developers.zalo.me" target="_blank" rel="noopener">developers.zalo.me</a> → tạo ứng dụng, liên kết OA → lấy <b>App ID</b>, <b>Secret key</b>; mục <i>Official Account → Tạo mã truy cập</i> → lấy <b>Refresh token</b>.</li>
-        <li>Dán vào ô bên dưới (hệ thống tự gia hạn token, không cần làm lại).</li>
-      </ol></details>
-    <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
-      <div><label>App ID</label><input id="zApp" inputmode="numeric" autocomplete="off"></div>
-      <div><label>Secret key <span class="muted small" id="zSecState"></span></label><input id="zSecret" type="password" autocomplete="off" placeholder="Để trống nếu không đổi"></div>
-      <div><label>Refresh token <span class="muted small" id="zTokState"></span></label><input id="zToken" type="password" autocomplete="off" placeholder="Để trống nếu không đổi"></div>
-    </div>
-    <div id="zKinds"></div>
-    <p class="small muted">Tham số: mỗi dòng <code>ten_tham_so = nội dung</code>, dùng được: <span id="zVars"></span>. Tên tham số phải đúng như trong mẫu Zalo.</p>
-    <div class="row"><button class="btn primary" id="zSave">Lưu</button><button class="btn sm" id="zOff" hidden>Ngắt kết nối Zalo</button></div>
-    <div class="msg" id="zMsg"></div>
-    <div id="zRecent" class="small"></div>
+  <section class="card" id="sec-zalo-moved">
+    <h2>Zalo OA</h2>
+    <p class="desc">Cài tin ZNS (nhắn xác nhận cho khách, báo lead cho sale) đã chuyển sang trang <b>Zalo sale</b>, cùng chỗ với báo cáo Zalo OA.</p>
+    <a class="btn" href="/zalo#oa">Mở Zalo sale → Zalo OA</a>
   </section>
 
   <!-- 8. MONITOR -->
@@ -456,7 +440,7 @@
   <!-- 10. BACKUP -->
   <section class="card" id="sec-backup">
     <h2><span class="num" id="bkNum">10</span> Sao lưu dữ liệu lên Google Drive</h2>
-    <p class="desc">Mỗi đêm (khoảng 2 giờ sáng) tự sao lưu toàn bộ dữ liệu — lead, cài đặt, số liệu của website chính và <b>mọi khách hàng</b> — vào thư mục <b>"Ads Guard - Sao lưu"</b> trên Google Drive của Sếp. Máy chủ Railway lỗi hay lỡ xóa nhầm thì bấm <b>Khôi phục</b> là có lại. File sao lưu <b>không chứa mật khẩu / mã bí mật</b>; Ads Guard chỉ được thấy các file do chính nó tạo trên Drive.</p>
+    <p class="desc">Mỗi đêm (khoảng 2 giờ sáng) tự sao lưu toàn bộ dữ liệu — lead, cài đặt, số liệu của website chính và <b>mọi khách hàng</b> — vào thư mục <b>"Ads Guard - Sao lưu"</b> trên Google Drive của bạn. Máy chủ Railway lỗi hay lỡ xóa nhầm thì bấm <b>Khôi phục</b> là có lại. File sao lưu <b>không chứa mật khẩu / mã bí mật</b>; Ads Guard chỉ được thấy các file do chính nó tạo trên Drive.</p>
     <div id="bkScope"></div>
     <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="bkOn" style="width:auto"> <span>Tự sao lưu mỗi đêm</span></label>
     <label>Giữ bản sao lưu trong</label>
@@ -487,6 +471,7 @@ const MODE = AGENCY ? 'agency' : PAGE === '/start' ? 'start' : 'settings';
 const WZ = { google: ['sec-wz-google'], tracking: ['sec-tracking'], ads: ['sec-ads'], analytics: ['sec-ga4', 'sec-gsc'], telegram: ['sec-telegram'], test: ['sec-wz-test'] };
 const WZ_SECS = Object.values(WZ).flat();
 // Đường dẫn cũ tới phần kết nối trong Cài đặt → sang trang Kết nối
+if (MODE === 'settings' && location.hash === '#sec-zalo') location.replace((window.BASE || '') + '/zalo#oa');
 if (MODE === 'settings' && /^#(sec-(tracking|ga4|gsc|ads|telegram)|ads)$/.test(location.hash)) location.replace((window.BASE || '') + '/start' + (location.hash === '#ads' ? '#sec-ads' : location.hash));
 let START = null, wzOpen = null;
 function setAdsTab(t) {
@@ -526,12 +511,12 @@ function render() {
   if (AGENCY && !S.tenant) {
     document.querySelectorAll('main > section').forEach((s) => { if (!AGENCY_SECS.includes(s.id)) s.hidden = true; });
     document.title = 'Kết nối chung của Agency';
-    $('header h1').textContent = '🔑 Kết nối chung của Agency';
+    $('header h1').textContent = 'Kết nối chung của Agency';
     $('#navBack').textContent = '← Điều hành'; $('#navBack').href = '/exec#ket-noi';
   } else {
     AGENCY_SECS.forEach((id) => { $('#' + id).hidden = true; });
-    if (S.tenant) { document.title = 'Cài đặt — ' + S.tenant.name; $('header h1').textContent = '⚙️ Cài đặt — ' + S.tenant.name; }
-    else if (S.project) { document.title = 'Cài đặt — ' + S.project; $('header h1').textContent = '⚙️ Cài đặt — ' + S.project; }
+    if (S.tenant) { document.title = 'Cài đặt — ' + S.tenant.name; $('header h1').textContent = 'Cài đặt — ' + S.tenant.name; }
+    else if (S.project) { document.title = 'Cài đặt — ' + S.project; $('header h1').textContent = 'Cài đặt — ' + S.project; }
     if (!S.google.connected) msg('#topMsg', 'warn', 'Chưa đăng nhập Google: chủ agency đăng nhập 1 lần ở 👔 Điều hành → 🔑 Kết nối chung, dùng chung cho mọi dự án.');
   }
   // tiến độ
@@ -747,7 +732,7 @@ $('#checkScript').onclick = (e) => busy(e.target, async () => {
   if (!S.adsScript.connected) msg('#scriptStatus', 'bad', 'Chưa nhận được dữ liệu. Kiểm tra: đã bấm Ủy quyền chưa, đã chạy Xem trước chưa; mở mục "Nhật ký" của tập lệnh trong Google Ads để xem lỗi.');
 });
 $('#rotateKey').onclick = (e) => busy(e.target, async () => {
-  if (!confirm('Tạo khóa mới? Mã đang dán trong Google Ads sẽ ngừng hoạt động cho đến khi Sếp dán mã mới.')) return;
+  if (!confirm('Tạo khóa mới? Mã đang dán trong Google Ads sẽ ngừng hoạt động cho đến khi bạn dán mã mới.')) return;
   S = await api('/api/script-key/rotate', {}); render(); toast('Đã tạo khóa mới — hãy sao chép mã và dán lại vào Google Ads');
 });
 $('#offlineViaScript').onchange = () => { $('#offlineBox').hidden = !$('#offlineViaScript').checked; };
@@ -819,7 +804,7 @@ function renderBackup(b) {
   $('#bkFolder').hidden = !b.folderUrl; if (b.folderUrl) $('#bkFolder').href = b.folderUrl;
   $('#bkScope').innerHTML = !b.connected ? '<div class="warn" style="margin-bottom:12px">Cần đăng nhập Google ở bước 1 trước.</div>'
     : b.driveScope === false ? '<div class="warn" style="margin-bottom:12px">Chưa cấp quyền Google Drive. Bấm nút dưới, đăng nhập và <b>tick ô cho phép Google Drive</b>. Nếu Google báo "Google Drive API chưa bật": mở mục 1 → bật Google Drive API.<br><a class="btn sm" href="/oauth/start" style="margin-top:8px">Đăng nhập Google lại</a></div>'
-    : b.driveScope === null ? '<div class="info" style="margin-bottom:12px">Sếp đăng nhập Google từ trước khi có tính năng sao lưu — có thể cần <a href="/oauth/start">đăng nhập Google lại</a> để cấp quyền Google Drive. Bấm "Sao lưu ngay" để thử.</div>' : '';
+    : b.driveScope === null ? '<div class="info" style="margin-bottom:12px">Bạn đăng nhập Google từ trước khi có tính năng sao lưu — có thể cần <a href="/oauth/start">đăng nhập Google lại</a> để cấp quyền Google Drive. Bấm "Sao lưu ngay" để thử.</div>' : '';
   const last = b.lastAt ? (b.lastOk ? ['ok', `✓ Sao lưu gần nhất: ${fmtTime(b.lastAt)} — ${b.files.length} file, ${fmtSize(b.files.reduce((a, f) => a + f.size, 0))}`] : ['bad', `Lần sao lưu ${fmtTime(b.lastAt)} bị lỗi: ${b.lastError}`]) : null;
   if (last) msg('#bkMsg', ...last); else $('#bkMsg').innerHTML = '';
   if (b.lastRestore) $('#bkMsg').insertAdjacentHTML('beforeend', `<div class="info" style="margin-top:8px">Lần khôi phục gần nhất: ${fmtTime(b.lastRestore.at)} (từ bản ${fmtTime(b.lastRestore.from)})</div>`);
@@ -894,7 +879,7 @@ function applyMode() {
   if (wzOpen === null) { const h = location.hash.slice(1); wzOpen = Object.keys(WZ).find((k) => WZ[k].includes(h)) || cur?.key || ''; }
   $('#progTitle').textContent = P.left ? `Còn ${P.left} bước để có số liệu thật` : '✓ Đã kết nối xong';
   $('#progDesc').innerHTML = P.left ? 'Làm lần lượt từng bước, mỗi bước vài phút. Bước xong tự thu gọn — bấm vào bước bất kỳ để mở lại.'
-    : 'Số liệu đã về đủ. Có thể mở lại bất kỳ bước nào để sửa. Tiếp theo: xem <a href="/">Tổng quan</a> hoặc <a href="/coach">Việc tuần này</a>.';
+    : 'Số liệu đã về đủ. Có thể mở lại bất kỳ bước nào để sửa. Tiếp theo: xem <a href="/">Tổng quan</a> hoặc <a href="/coach">Việc cần làm</a>.';
   $('#progress').innerHTML = `<div class="wz" style="width:100%">${steps.map((x, i) => `<a href="#${WZ[x.key][0]}" data-wz="${x.key}" class="${x.done ? 'done' : ''} ${x.key === wzOpen ? 'cur' : ''}"><b>${x.done ? '✓ Xong' : 'Bước ' + (i + 1)}</b>${esc(x.label)}${x.optional ? '<span class="o">Không bắt buộc</span>' : ''}</a>`).join('')}</div>
     <div class="wzbar" style="width:100%"><i style="width:${P.total ? Math.round(P.done / P.total * 100) : 0}%"></i></div>`;
   WZ_SECS.forEach((id) => { if (!steps.some((x) => WZ[x.key].includes(id))) $('#' + id).hidden = true; });
@@ -940,7 +925,7 @@ document.addEventListener('click', async (e) => {
   const q = new URLSearchParams(location.search);
   if (q.get('connected')) {
     msg('#gMsg', 'ok', `✓ Đã kết nối Google (${S.google.email}). Giờ chọn GA4, Search Console, Google Ads trong Cài đặt của từng dự án.`);
-    if (q.get('missing')) msg(AGENCY ? '#gMsg' : '#topMsg', 'warn', 'Sếp chưa tick đủ quyền khi đăng nhập Google (' + q.get('missing') + '). Bấm "Đăng nhập lại" và tick tất cả các ô.');
+    if (q.get('missing')) msg(AGENCY ? '#gMsg' : '#topMsg', 'warn', 'Bạn chưa tick đủ quyền khi đăng nhập Google (' + q.get('missing') + '). Bấm "Đăng nhập lại" và tick tất cả các ô.');
   }
   if (q.get('err')) { msg('#gMsg', 'bad', q.get('err')); $('#sec-google').scrollIntoView(); }
   if (q.size) history.replaceState(null, '', (window.BASE || '') + (MODE === 'start' ? '/start' : '/settings') + (AGENCY ? '?agency=1' : '') + location.hash);
@@ -948,32 +933,6 @@ document.addEventListener('click', async (e) => {
   if (S.tracking.sites.length) $('#checkTracking').click();
 })();
 
-// ----- 56. Zalo -----
-const ZK = { lead: ['Nhắn xác nhận cho khách vừa để lại thông tin', 'customer_name = {ten}\ncompany = {cong_ty}'], sale: ['Báo lead mới cho sale được chia (cần số Zalo của sale ở Chuyển đổi → Sale)', 'customer_name = {ten}\nphone = {sdt}\nnote = {nhu_cau}'] };
-function renderZalo(z) {
-  $('#zApp').value = z.appId; $('#zSecState').textContent = z.hasSecret ? '(đã lưu)' : ''; $('#zTokState').textContent = z.hasToken ? '(đã lưu)' : '';
-  $('#zOff').hidden = !z.connected;
-  $('#zVars').innerHTML = Object.entries(z.vars).map(([k, v]) => `<code title="${esc(v)}">{${k}}</code>`).join(' ');
-  $('#zKinds').innerHTML = Object.entries(ZK).map(([k, [label, ph]]) => `<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px" data-z="${k}">
-    <label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--text);font-weight:600"><input type="checkbox" class="zOn" ${z[k].on ? 'checked' : ''}> ${label}</label>
-    <div style="display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:8px;margin-top:8px"><input class="zTpl" placeholder="Template ID" inputmode="numeric" value="${esc(z[k].template)}"><textarea class="zPar" rows="3" placeholder="${esc(ph)}">${esc(z[k].params)}</textarea></div>
-    <div class="row" style="margin-top:6px"><input class="zPhone" placeholder="Số nhận tin thử" inputmode="tel" style="max-width:200px"><button class="btn sm zTest">Gửi tin thử</button>
-    ${z.stats[k] ? `<span class="muted small">30 ngày: ${z.stats[k].sent} tin đã gửi${z.stats[k].failed ? `, <b style="color:var(--red)">${z.stats[k].failed} lỗi</b>` : ''}</span>` : ''}</div></div>`).join('');
-  const bad = z.recent.filter((r) => !r.ok && r.error);
-  $('#zRecent').innerHTML = bad.length ? `<div class="bad" style="margin-top:8px">Lỗi gần nhất: ${esc(bad[0].error)}</div>` : '';
-}
-const zBody = () => Object.fromEntries(Object.keys(ZK).map((k) => { const b = document.querySelector(`[data-z=${k}]`); return [k, { on: b.querySelector('.zOn').checked, template: b.querySelector('.zTpl').value, params: b.querySelector('.zPar').value }]; }));
-$('#zSave').onclick = (e) => busy(e.target, async () => {
-  try { renderZalo(await api('/api/zalo', { appId: $('#zApp').value, secretKey: $('#zSecret').value, refreshToken: $('#zToken').value, ...zBody() }));
-    $('#zSecret').value = ''; $('#zToken').value = ''; msg('#zMsg', 'ok', 'Đã lưu cài đặt Zalo'); } catch (err) { msg('#zMsg', 'bad', err.message); }
-});
-$('#zOff').onclick = (e) => { if (confirm('Ngắt kết nối Zalo OA? Sẽ ngừng gửi tin Zalo.')) busy(e.target, async () => renderZalo(await api('/api/zalo/disconnect', {}))); };
-$('#zKinds').addEventListener('click', (e) => {
-  const b = e.target.closest('.zTest'); if (!b) return;
-  const box = b.closest('[data-z]');
-  busy(b, async () => { try { await api('/api/zalo', zBody()); const r = await api('/api/zalo/test', { kind: box.dataset.z, phone: box.querySelector('.zPhone').value }); msg('#zMsg', 'ok', r.message); } catch (err) { msg('#zMsg', 'bad', err.message); } });
-});
-api('/api/zalo').then(renderZalo).catch(() => { $('#sec-zalo').hidden = true; });
 // ---------- Dữ liệu cá nhân ----------
 function renderPrivacy(d) {
   const c = d.config; $('#pvOn').checked = c.on; $('#pvDays').value = String(c.days); $('#pvLead').value = String(c.leadDays);

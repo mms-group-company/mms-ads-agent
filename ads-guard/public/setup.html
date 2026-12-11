@@ -145,7 +145,7 @@
 </head>
 <body>
 <header>
-  <h1>🧭 Dựng chiến dịch chuẩn chuyên gia</h1>
+  <h1>Dựng chiến dịch chuẩn chuyên gia</h1>
   <div class="row"><span class="muted small" id="modeTag"></span></div>
 </header>
 <main>
@@ -200,7 +200,7 @@
     <label class="small muted">Link trang đích (mỗi dòng 1 link, tối đa 5 — để trống dùng Website ở bước 1)<textarea id="lpUrls" rows="3" placeholder="https://…"></textarea></label>
     <div class="row" style="margin-top:8px"><button class="primary" id="lpBtn">Kiểm tra trang đích</button><span class="hint" id="lpAt"></span></div>
     <div id="lp" style="margin-top:12px"></div>
-    <p class="hint">Muốn chấm sâu hơn (tốc độ PageSpeed, AI đề xuất sửa nội dung): <a href="#" data-href="/convert">Chuyển đổi website → Chấm trang đích</a>.</p>
+    <p class="hint">Muốn chấm sâu hơn (tốc độ PageSpeed, AI đề xuất sửa nội dung): <a href="#" data-href="/convert#trang-dich">Website → Trang đích</a>.</p>
   </section>
 
   <section class="tab card" id="t-build" hidden>
@@ -316,7 +316,8 @@ function renderCalc() {
     <h3>Ngân sách gợi ý</h3>
     <div class="tiers">${C.tiers.map((t, i) => `<div class="tier ${i === 1 ? 'rec' : ''}"><b>${esc(t.label)}${i === 1 ? ' ⭐' : ''}</b><div class="big">${money(t.daily)}<span class="small muted">/ngày</span></div>
       <div class="small">${money(t.monthly)}/tháng · ~${t.clicks} click/ngày</div><div class="small">Dự kiến ${nf.format(t.leads)} khách, ${nf.format(t.orders)} đơn/tháng</div>
-      <div class="small ${t.profit >= 0 ? 'up' : 'down'}">Lợi nhuận sau quảng cáo ≈ ${money(t.profit)}/tháng</div><div class="hint">${esc(t.why)}</div></div>`).join('')}</div>
+      <div class="small ${t.profit >= 0 ? 'up' : 'down'}">Lợi nhuận sau quảng cáo ≈ ${money(t.profit)}/tháng</div><div class="hint">${esc(t.why)}</div>
+      <a class="small" href="#" data-href="/optimize?monthly=${Math.round(t.monthly)}#ngan-sach">Đặt làm ngân sách tháng →</a></div>`).join('')}</div>
     <p class="hint">Giới hạn giá mỗi click gợi ý khi mới chạy (Tối đa hoá lượt click): <b>${money(C.maxCpc)}</b>. Đây là ước tính để lập kế hoạch — sau 2–4 tuần sẽ thay bằng số thật của tài khoản.</p>`;
 }
 $('#pf').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target, b = {};

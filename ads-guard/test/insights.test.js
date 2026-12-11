@@ -207,7 +207,7 @@ test('66: trang Cơ hội — xếp hạng, giao việc, bỏ qua, quyền', asy
   const lp = o.items.find((x) => x.kind === 'landing');
   const t = await json(owner, '/api/growth/task', { key: lp.key, title: lp.title, detail: lp.detail, tab: 'trang-dich', priority: 'cao' });
   assert.equal(t.code, 200);
-  assert.equal(t.task.link, '/growth#trang-dich');
+  assert.equal(t.task.link, '/convert#trang-dich');
   assert.equal(db.prepare('SELECT status FROM insight_state WHERE key = ?').get(lp.key).status, 'doing');
   // Bỏ qua → ẩn
   await json(owner, '/api/growth/state', { key: ov.key, status: 'dismissed' });
@@ -224,7 +224,7 @@ test('66: trang Cơ hội — xếp hạng, giao việc, bỏ qua, quyền', asy
   assert.equal(permFor('POST', '/api/growth/add-keyword'), 'ads.edit');
   const page = await call(owner, '/growth');
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Cơ hội tăng trưởng/);
+  assert.match(await page.text(), /Cơ hội tăng trưởng đã được chia/);
   assert.equal((await json(owner, '/api/growth/khong-co')).code, 404);
 });
 

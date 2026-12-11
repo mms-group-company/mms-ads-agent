@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Việc tuần này</title>
+<title>Việc cần làm</title>
 <style>
   :root {
     --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
@@ -144,22 +144,33 @@
   .ck .d { font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; } .ck.done .t { text-decoration: line-through; color: var(--muted); } .ck.auto { opacity: .6; }
   .spark { display: flex; gap: 4px; align-items: flex-end; height: 48px; } .spark i { flex: 1; background: var(--blue-bg); border-radius: 3px 3px 0 0; min-width: 8px; position: relative; } .spark i.now { background: var(--accent); }
   .progress { height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; margin: 6px 0 10px; } .progress i { display: block; height: 100%; background: var(--green); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; } .chips button { border-radius: 99px; padding: 5px 12px; font-size: 13px; }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .it { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 4px; }
+  .it + .it { margin-top: 8px; } .it.critical { border-left-color: var(--red); } .it.warning { border-left-color: var(--amber); } .it.info { border-left-color: var(--blue); }
+  .it .t { font-weight: 650; overflow-wrap: anywhere; } .it .d { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; } .it .imp { font-size: 13px; color: var(--green); font-weight: 600; }
+  .it .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; } .it .acts .ghost { background: none; border-color: transparent; color: var(--muted); }
+  .it .acts .ghost:hover { color: var(--text); border-color: var(--line); } .asg { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+  .pt.sel { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; } .pt[data-part] { cursor: pointer; }
 </style>
 </head>
 <body>
 <header>
-  <h1>🧭 Việc tuần này</h1>
+  <h1>Việc cần làm</h1>
   <div class="row"><span class="small muted" id="wk"></span></div>
 </header>
 <main>
-  <div class="note">Mỗi tuần làm hết danh sách bên dưới (khoảng 15–30 phút) là đang chăm tài khoản như một chuyên gia. <b>Điểm sức khỏe</b> chấm từ chính các lỗi hệ thống tìm thấy — sửa lỗi nào thì điểm tăng ngay.</div>
   <section class="card" id="hc"><div class="empty">Đang tải…</div></section>
-  <section class="card">
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Việc tuần này</h2><span class="small muted" id="ckInfo"></span></div>
-    <div class="progress"><i id="ckBar" style="width:0"></i></div>
-    <div id="ck"></div>
-    <div class="row" style="margin-top:10px"><label class="small"><input type="checkbox" id="remind"> Nhắc qua Telegram 9 giờ sáng thứ Hai</label><button class="sm" id="remindTest">Gửi thử ngay</button></div>
-    <div class="row" style="margin-top:6px"><label class="small"><input type="checkbox" id="useLeads"> Dùng số liệu khách hàng (lead) để đánh giá</label><span class="small muted" id="useLeadsNote"></span></div>
+  <section class="card" id="todo">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Danh sách việc</h2><span class="small muted" id="cnt"></span></div>
+    <p class="small muted" style="margin:4px 0 0">Một danh sách cho mọi việc: cảnh báo, việc được giao, kiểm tra định kỳ, cơ hội và gợi ý từ số liệu. Làm từ trên xuống: <b>Gấp</b> trước, rồi <b>Nên làm</b>, rồi <b>Cơ hội</b>.</p>
+    <div class="chips" id="flt" role="group" aria-label="Lọc việc"></div>
+    <div id="list"><div class="empty">Đang tải…</div></div>
+    <div class="small muted" id="hid" style="margin-top:10px"></div>
+    <details style="margin-top:12px"><summary class="small muted">Tuỳ chọn</summary>
+      <div class="row" style="margin-top:8px"><label class="small"><input type="checkbox" id="remind"> Nhắc qua Telegram 9 giờ sáng thứ Hai</label><button class="sm" id="remindTest">Gửi thử ngay</button></div>
+      <div class="row" style="margin-top:6px"><label class="small"><input type="checkbox" id="useLeads"> Dùng số liệu khách hàng (lead) để đánh giá</label><span class="small muted" id="useLeadsNote"></span></div>
+    </details>
   </section>
 </main>
 <div id="toast"></div>
@@ -178,39 +189,92 @@ async function api(path, body) {
 const color = (s) => s >= 80 ? 'var(--green)' : s >= 60 ? 'var(--amber)' : 'var(--red)';
 const dmy = (d) => d.split('-').reverse().join('/');
 const href = (h) => h && h.startsWith('/') ? B() + h : h;
-let V = null;
+let V = null, A = null, F = location.hash === '#gap' ? 'critical' : 'all', PART = '', TK = null;
+const LV = { critical: ['Gấp', 'b-red'], warning: ['Nên làm', 'b-amber'], info: ['Cơ hội', 'b-blue'] };
 function renderHealth() {
-  const H = V.health;
+  const H = A.health;
   if (H.score == null) { $('#hc').innerHTML = `<h2 style="margin-top:0">Điểm sức khỏe tài khoản</h2><div class="empty">${esc(H.text)}</div>`; return; }
   const c = color(H.score);
   $('#hc').innerHTML = `<h2 style="margin-top:0">Điểm sức khỏe tài khoản</h2><div class="hs">
     <div><div class="ring" style="background:conic-gradient(${c} ${H.score * 3.6}deg, var(--soft) 0)"><div><div><b style="color:${c}">${H.score}</b><br><small>/100 · ${esc(H.grade)}</small></div></div></div>
       <div class="small" style="text-align:center;margin-top:6px">${H.delta == null ? 'Tuần đầu tiên chấm điểm' : `${H.delta > 0 ? '▲ +' : H.delta < 0 ? '▼ ' : ''}${H.delta} so với tuần trước`}</div></div>
-    <div><p style="margin-top:0">${esc(H.text)}</p><div class="parts">${H.parts.map((p) => `<details class="pd"${p.score < 100 && p.minus.length ? '' : ''}><summary><div class="pt"><span>${esc(p.label)} <span class="small muted">· ${p.weight}%</span></span>
-        <div class="bar"><i style="width:${p.score}%;background:${color(p.score)}"></i></div><b style="text-align:right;color:${color(p.score)}">${p.score}</b></div></summary>
-        <div class="small muted" style="margin:4px 0 0">${esc(p.why)}</div>${p.minus.length ? `<ul class="minus">${p.minus.map((m) => `<li>−${m.points}: ${esc(m.title)}${m.href ? ` · <a href="${esc(href(m.href))}">${esc(m.cta || 'Sửa')} →</a>` : ''}</li>`).join('')}</ul>` : '<div class="minus">✅ Không có điểm trừ</div>'}</details>`).join('')}</div>
+    <div><p style="margin-top:0">${esc(H.text)}</p><p class="small muted" style="margin:-4px 0 8px">Bấm vào từng phần để xem việc của phần đó. Điểm chấm từ chính các lỗi hệ thống tìm thấy — sửa lỗi nào thì điểm tăng ngay.</p>
+      <div class="parts">${H.parts.map((p) => `<div class="pt ${PART === p.key ? 'sel' : ''}" data-part="${p.key}" role="button" tabindex="0" title="${esc(p.why)}"><span>${esc(p.label)} <span class="small muted">· ${p.weight}%</span></span>
+        <div class="bar"><i style="width:${p.score}%;background:${color(p.score)}"></i></div><b style="text-align:right;color:${color(p.score)}">${p.score}</b></div>`).join('')}</div>
       ${H.history.length > 1 ? `<div class="small muted" style="margin-top:12px">Điểm các tuần</div><div class="spark">${H.history.map((h, i) => `<i class="${i === H.history.length - 1 ? 'now' : ''}" style="height:${Math.max(6, h.score)}%" title="Tuần ${dmy(h.week)}: ${h.score}"></i>`).join('')}</div>` : ''}</div></div>`;
 }
-function renderCk() {
-  const R = V.routine;
-  $('#wk').textContent = 'Tuần bắt đầu ' + dmy(R.week);
-  $('#ckInfo').textContent = R.total ? `Đã xong ${R.doneCount}/${R.total}` : 'Tuần này không có việc cần làm';
-  $('#ckBar').style.width = (R.total ? Math.round(R.doneCount / R.total * 100) : 100) + '%';
-  $('#ck').innerHTML = R.items.map((x) => `<div class="ck ${x.done ? 'done' : ''} ${x.auto ? 'auto' : ''}"><input type="checkbox" data-k="${x.key}" ${x.done || x.auto ? 'checked' : ''} ${x.auto ? 'disabled title="Không có gì cần làm"' : ''}>
-    <div><div class="t">${esc(x.title)}${x.n && !x.auto && x.key !== 'month' && x.key !== 'newad' ? ` <span class="badge b-amber">${x.n}</span>` : ''}</div><div class="w">${esc(x.why)}</div><div class="d">${x.auto ? '✅ ' : ''}${esc(x.detail)}</div></div>
-    <div>${x.auto ? '' : `<a href="${esc(href(x.href))}"><button class="sm">${esc(x.cta)} →</button></a>`}</div></div>`).join('');
+function view() {
+  let L = A.items;
+  if (PART) L = L.filter((x) => x.part === PART);
+  if (F === 'critical') L = L.filter((x) => x.level === 'critical');
+  else if (F === 'mine') L = L.filter((x) => x.mine);
+  else if (F === 'money') L = L.filter((x) => x.money > 0).sort((a, b) => b.money - a.money);
+  return L;
+}
+function renderList() {
+  const all = A.items, P = PART ? A.health.parts.find((p) => p.key === PART) : null;
+  const chip = (k, t, n) => `<button type="button" data-f="${k}" aria-pressed="${F === k}">${t}${n != null ? ` ${n}` : ''}</button>`;
+  $('#flt').innerHTML = chip('all', 'Tất cả', all.length) + chip('critical', 'Gấp', all.filter((x) => x.level === 'critical').length)
+    + (all.some((x) => x.mine) ? chip('mine', 'Của tôi', all.filter((x) => x.mine).length) : '') + chip('money', 'Tiền nhiều nhất', null)
+    + (P ? `<button type="button" data-part-clear aria-pressed="true">Phần: ${esc(P.label)} ×</button>` : '');
+  const L = view();
+  $('#cnt').textContent = `${all.length} việc · ${all.filter((x) => x.level === 'critical').length} gấp`;
+  $('#list').innerHTML = L.length ? L.map((x, i) => {
+    const [lv, cls] = LV[x.level] || LV.info;
+    return `<div class="it ${x.level}" data-i="${A.items.indexOf(x)}"><div><span class="badge ${cls}">${lv}</span> <span class="badge b-muted">${esc(x.srcLabel)}</span></div>
+      <div class="t">${esc(x.title)}</div>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}${x.impact ? `<div class="imp">${esc(x.impact)}</div>` : ''}
+      <div class="acts">${x.href ? `<a href="${esc(href(x.href))}"><button type="button" class="sm primary">${esc(x.cta || 'Làm ngay')} →</button></a>` : ''}
+        ${x.src === 'week' ? '<button type="button" class="sm" data-a="week">Đã làm tuần này</button>' : ''}
+        ${x.src === 'task' && x.canDone ? '<button type="button" class="sm" data-a="done">Xong</button>' : ''}
+        ${x.src !== 'task' ? '<button type="button" class="sm" data-a="assign">Giao việc</button>' : ''}
+        ${x.src !== 'task' ? '<button type="button" class="sm ghost" data-a="snooze">Hoãn 7 ngày</button><button type="button" class="sm ghost" data-a="skip">Bỏ qua</button>' : ''}</div>
+      <div class="asg" hidden></div></div>`;
+  }).join('') : `<div class="empty">${F === 'all' && !PART ? '✅ Không có việc nào cần làm. Hệ thống sẽ báo Telegram khi có việc mới.' : 'Không có việc nào trong bộ lọc này.'}</div>`;
+  $('#hid').innerHTML = A.hidden ? `${A.hidden} việc đang hoãn / bỏ qua · <a href="#" id="unhide">Hiện lại tất cả</a>` : '';
+}
+function renderOpts() {
+  $('#wk').textContent = A.week ? 'Tuần bắt đầu ' + dmy(A.week) : '';
   $('#remind').checked = V.remind; $('#remind').disabled = !V.telegram; $('#remindTest').hidden = !V.telegram;
-  if (!V.telegram) $('#remind').parentElement.title = 'Kết nối Telegram ở Cài đặt để nhận nhắc';
+  if (!V.telegram) $('#remind').parentElement.title = 'Kết nối Telegram ở trang Kết nối để nhận nhắc';
   $('#useLeads').checked = V.useLeads;
   $('#useLeadsNote').textContent = V.useLeads ? '' : '— đang tắt: chỉ bật khi trạng thái khách (chốt / không chốt) đã được cập nhật đầy đủ. Khi tắt, điểm, đánh giá chiến dịch, tính ngân sách và AI không dùng số lead.';
 }
-async function load() { V = await api('/api/coach'); renderHealth(); renderCk(); }
-document.addEventListener('change', (e) => {
-  const c = e.target.closest('[data-k]'); if (!c) return;
-  api('/api/coach/done', { key: c.dataset.k, done: c.checked }).then((r) => { V.routine = r; renderCk(); }).catch((er) => { toast(er.message); c.checked = !c.checked; });
+async function load() { [A, V] = await Promise.all([api('/api/actions'), api('/api/coach')]); renderHealth(); renderList(); renderOpts(); }
+async function rawApi(p, body) { // API chung của agency (không theo khách hàng)
+  const r = await fetch(p, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status); return j;
+}
+document.addEventListener('click', async (e) => {
+  const f = e.target.closest('[data-f]'), pc = e.target.closest('[data-part-clear]'), pt = e.target.closest('.pt[data-part]'), b = e.target.closest('[data-a]');
+  if (e.target.id === 'unhide') { e.preventDefault(); await api('/api/actions/unhide-all', {}).catch((er) => toast(er.message)); return load(); }
+  if (f) { F = f.dataset.f; return renderList(); }
+  if (pc) { PART = ''; renderHealth(); return renderList(); }
+  if (pt) { PART = PART === pt.dataset.part ? '' : pt.dataset.part; renderHealth(); renderList(); return $('#todo').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (!b) return;
+  const box = b.closest('[data-i]'), x = A.items[box.dataset.i], a = b.dataset.a;
+  b.disabled = true;
+  try {
+    if (a === 'snooze' || a === 'skip') { await api('/api/actions/hide', { id: x.id, days: a === 'snooze' ? 7 : 30 }); toast(a === 'snooze' ? 'Đã hoãn 7 ngày' : 'Đã bỏ qua (ẩn 30 ngày)'); return load(); }
+    if (a === 'week') { await api('/api/coach/done', { key: x.wk, done: true }); toast('Đã đánh dấu làm xong tuần này'); return load(); }
+    if (a === 'done') { await rawApi('/api/tasks/' + x.taskId, { status: 'done' }); toast('Đã xong'); return load(); }
+    if (a === 'assign') {
+      const g = box.querySelector('.asg');
+      if (!TK) TK = await rawApi('/api/tasks?ws=' + A.wsId).catch(() => ({ canManage: false, clients: [] }));
+      const people = TK.canManage ? (TK.clients.find((c) => c.id === A.wsId)?.people || []) : [];
+      g.innerHTML = `${TK.canManage ? `<select aria-label="Giao cho"><option value="">Chưa giao ai</option>${people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>` : '<span class="small muted">Tạo việc cho chính bạn</span>'}
+        <button type="button" class="sm primary" data-a="assignGo">Tạo việc</button>`;
+      g.hidden = false; return;
+    }
+    if (a === 'assignGo') {
+      const sel = box.querySelector('.asg select');
+      await rawApi('/api/tasks', { ws_id: A.wsId, title: x.title, detail: [x.detail, x.impact].filter(Boolean).join('\n'), link: x.href || '', assignee: sel ? sel.value : '', priority: x.level === 'critical' ? 'cao' : 'trung bình' });
+      toast('Đã tạo việc — theo dõi ở Việc cần làm của agency'); return load();
+    }
+  } catch (er) { toast(er.message); } finally { b.disabled = false; }
 });
+document.addEventListener('keydown', (e) => { const pt = e.target.closest?.('.pt[data-part]'); if (pt && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pt.click(); } });
 $('#remind').onchange = (e) => api('/api/coach/remind', { on: e.target.checked }).then((r) => toast(r.remind ? 'Đã bật nhắc thứ Hai' : 'Đã tắt nhắc')).catch((er) => toast(er.message));
-$('#useLeads').onchange = (e) => api('/api/coach/leads', { on: e.target.checked }).then((r) => { V = r; renderHealth(); renderCk(); toast(r.useLeads ? 'Đã bật dùng số liệu lead' : 'Đã tắt dùng số liệu lead'); }).catch((er) => { e.target.checked = !e.target.checked; toast(er.message); });
+$('#useLeads').onchange = (e) => api('/api/coach/leads', { on: e.target.checked }).then(() => load()).then(() => toast(V.useLeads ? 'Đã bật dùng số liệu lead' : 'Đã tắt dùng số liệu lead')).catch((er) => { e.target.checked = !e.target.checked; toast(er.message); });
 $('#remindTest').onclick = (e) => { e.target.disabled = true; api('/api/coach/remind', { test: true }).then((r) => toast(r.message || 'Đã gửi')).catch((er) => toast(er.message)).finally(() => { e.target.disabled = false; }); };
 load().catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>

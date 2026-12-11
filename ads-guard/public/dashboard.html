@@ -87,6 +87,9 @@
   .more-kpis[open] > summary { margin-bottom: 12px; }
   /* Nhóm phần chi tiết thu gọn được */
   .sect { border: 1px solid var(--line); border-radius: 14px; background: var(--card); min-width: 0; }
+  .sbar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 13px; color: var(--muted); padding: 2px 2px 0; }
+  .sbar a { margin-left: auto; font-weight: 600; } .sdot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); flex: none; } .sdot.warn { background: var(--amber); }
+  #moneyCard .mpane { margin-top: 12px; } #moneyCard .mpane > h2 { font-size: 14px; }
   .sect > summary { display: flex; align-items: center; gap: 10px; padding: 16px; font-weight: 650; font-size: 16px; border-radius: 14px; }
   .sect > summary:hover { background: var(--soft, var(--bg)); }
   .sect > summary .muted { font-weight: 400; font-size: 13px; }
@@ -106,7 +109,6 @@
     <a href="/leads" style="text-decoration:none"><button>👥 Khách hàng (lead)<span id="freshBadge"></span></button></a>
     <a href="/optimize" style="text-decoration:none"><button>🎯 Tối ưu</button></a>
     <a href="/convert" style="text-decoration:none"><button>📈 Chuyển đổi</button></a>
-    <a href="/growth" style="text-decoration:none"><button>🔎 Cơ hội</button></a>
     <a href="/business" style="text-decoration:none"><button>💼 Kinh doanh</button></a>
     <a href="/kpi" style="text-decoration:none"><button>📐 Chỉ số</button></a>
     <a href="/protect" style="text-decoration:none"><button>🛡 Bảo vệ</button></a>
@@ -117,23 +119,22 @@
   </div>
 </header>
 <main>
-  <section class="card setup" id="setupBanner" hidden></section>
+  <div class="sbar" id="statusBar" role="status"><span class="muted">Đang kiểm tra dữ liệu…</span></div>
+  <div id="cmpNote" class="muted small" style="font-size:12px"></div>
+  <section class="hero" id="kpis" aria-label="Số liệu chính"></section>
+  <details class="more-kpis" id="moreKpis"><summary>Xem thêm chỉ số</summary><section class="kpis" id="kpis2"></section></details>
   <section class="card" id="todayCard" aria-labelledby="todayH">
     <div class="today-h"><h2 id="todayH">Việc cần làm</h2><span class="muted" id="todayCount"></span><div class="tchips" id="todayF" role="tablist" aria-label="Lọc việc"></div><a id="hsChip" href="/coach" hidden style="margin-left:auto;text-decoration:none;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px"></a></div>
     <div id="today"><div class="empty">Đang tải…</div></div>
   </section>
-  <div id="cmpNote" class="muted small" style="font-size:12px"></div>
-  <section class="hero" id="kpis" aria-label="Số liệu chính"></section>
-  <details class="more-kpis" id="moreKpis"><summary>Xem thêm chỉ số</summary><section class="kpis" id="kpis2"></section></details>
-
-  <details class="sect" id="sAds" data-def="1"><summary>Google Ads <span class="muted" id="sAdsSum"></span></summary><div class="body">
-  <section class="card" id="alertsCard"><h2>Cảnh báo Google Ads</h2><div id="alerts"></div></section>
-  <section class="card"><div class="card"><h2>Chi phí & click Google Ads</h2><div class="chart"><canvas id="cAds"></canvas></div></div></section>
   <section class="card">
-    <h2>Chiến dịch</h2>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Chiến dịch</h2><a class="small" href="/campaigns">Bật / tạm dừng, đổi ngân sách →</a></div>
     <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Loại</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CTR</th><th class="num">CPC</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th><th class="num">Click không hợp lệ</th></tr></thead><tbody id="camps"></tbody></table></div>
   </section>
-  <section class="card" id="wasteCard">
+  <section class="card" id="moneyCard" aria-labelledby="moneyH">
+    <h2 id="moneyH">Tiền đang mất</h2>
+    <div class="tchips" id="moneyTabs" role="tablist" aria-label="Tiền đang mất"><button type="button" role="tab" data-m="wasteCard" aria-selected="true">Từ khóa lãng phí <span id="mWaste"></span></button><button type="button" role="tab" data-m="flagsCard" aria-selected="false">IP nghi click ảo <span id="mFlags"></span></button><button type="button" role="tab" data-m="ipbCard" aria-selected="false">IP đang chặn <span id="mIpb"></span></button></div>
+  <section class="mpane" id="wasteCard">
     <h2>Từ khóa lãng phí tiền <span class="muted" id="wasteSum"></span></h2>
     <p class="muted" id="wasteNote" style="font-size:12px;margin:-4px 0 8px"></p>
     <div class="tabs" id="wasteTabs">
@@ -141,10 +142,7 @@
     </div>
     <div class="tbl" id="wasteBody"></div>
   </section>
-  </div></details>
-
-  <details class="sect" id="sFraud"><summary>Chống click ảo <span class="muted" id="sFraudSum"></span></summary><div class="body">
-  <section class="card" id="flagsCard">
+  <section class="mpane" hidden id="flagsCard">
     <h2>IP nghi click ảo <span class="muted" id="thr"></span></h2>
     <div class="tabs" id="flagTabs">
       <button data-s="pending" class="active">Chờ duyệt</button><button data-s="pushed">Đã chặn</button>
@@ -152,8 +150,8 @@
     </div>
     <div class="tbl"><table><thead><tr><th>IP</th><th class="num">Điểm</th><th class="num">Click QC 24h</th><th>Lý do</th><th>Lần cuối</th><th></th></tr></thead><tbody id="flags"></tbody></table></div>
   </section>
-  <section class="card" id="ipbCard">
-    <h2>🚫 IP đang chặn trên Google Ads <span class="muted" id="ipbSum"></span></h2>
+  <section class="mpane" hidden id="ipbCard">
+    <h2>IP đang chặn trên Google Ads <span class="muted" id="ipbSum"></span></h2>
     <p class="muted" style="font-size:12px;margin:-4px 0 8px">Mọi IP / dải IP đang bị loại trừ trên các chiến dịch — kể cả IP thêm tay hoặc do công cụ khác thêm. Bỏ chặn khi chặn nhầm khách thật, hoặc để dọn IP cũ khi chiến dịch gần đủ giới hạn 500 IP của Google.</p>
     <div id="ipbNote"></div>
     <label id="ipbRotWrap" style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:0 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer">
@@ -175,6 +173,9 @@
     <div id="ipbMore"></div>
     <div id="ipbQueue"></div>
   </section>
+  </section>
+  <details class="sect" id="sMore"><summary>Xem thêm số liệu <span class="muted">Biểu đồ chi phí, click theo giờ & thiết bị, website & mã theo dõi, GA4, Search Console, chuyển đổi gần đây, đồng bộ</span></summary><div class="body">
+  <section class="card"><div class="card"><h2>Chi phí & click Google Ads</h2><div class="chart"><canvas id="cAds"></canvas></div></div></section>
   <section class="grid2">
     <div class="card"><h2>Click quảng cáo về web: thật vs nghi ảo</h2><div class="chart"><canvas id="cFraud"></canvas></div></div>
     <div class="card"><h2>Click quảng cáo theo khung giờ</h2><div class="chart"><canvas id="cHour"></canvas></div></div>
@@ -183,11 +184,8 @@
       <div class="tbl"><table><thead><tr><th>Thiết bị</th><th class="num">Click QC</th><th class="num">Nghi ảo</th><th class="num">Tỷ lệ ảo</th><th class="num">Ở lại TB</th></tr></thead><tbody id="devices"></tbody></table></div>
       <p class="muted" style="font-size:12px;margin:10px 0 0">Thiết bị/khung giờ có tỷ lệ ảo cao bất thường: cân nhắc giảm giá thầu hoặc tắt quảng cáo theo lịch.</p>
     </div></section>
-  </div></details>
-
-  <details class="sect" id="sWeb"><summary>Website & tracking <span class="muted" id="sWebSum"></span></summary><div class="body">
   <section class="card" id="healthCard">
-    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Sức khỏe website & tracking</h2><button id="checkNow">Kiểm tra ngay</button></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Website & mã theo dõi</h2><button id="checkNow">Kiểm tra ngay</button></div>
     <div id="healthIssues"></div>
     <div class="tbl"><table><thead><tr><th>Trang theo dõi</th><th>Trạng thái</th><th class="num">Hoạt động 24h</th><th class="num">Tốc độ TB</th><th>Kiểm tra lúc</th></tr></thead><tbody id="healthSites"></tbody></table></div>
     <h2 style="margin-top:18px">Đối chiếu chuyển đổi: Google Ads ↔ GA4 ↔ website</h2>
@@ -283,15 +281,11 @@ function render() {
     kpi('Search Console', n(k.gscClicks) + ' click', n(k.gscImpressions) + ' lượt hiển thị', delta(k.gscClicks, P.gscClicks, 1)),
     kpi('GA4 phiên', n(k.ga4Sessions), '', delta(k.ga4Sessions, P.ga4Sessions, 1)),
   ].join('');
-  $('#sAdsSum').textContent = [data.alerts.length ? `${data.alerts.length} cảnh báo` : '', `${data.campaigns.length} chiến dịch`, data.wasted.terms.length ? `${data.wasted.terms.length} cụm từ lãng phí` : ''].filter(Boolean).join(' · ');
-  $('#sFraudSum').textContent = [k.pendingFlags ? `${n(k.pendingFlags)} IP chờ duyệt` : '', `${n(k.blockedIps)} IP đã chặn`, k.suspiciousAdSessions ? `${pct(k.suspiciousRate)} click nghi ảo` : ''].filter(Boolean).join(' · ');
   const hIss = (data.health?.issues || []).length + (data.health?.sites || []).filter((x) => !x.up).length;
-  $('#sWebSum').textContent = hIss ? `${hIss} vấn đề cần xem` : 'Tracking bình thường';
+  const tag = (id, v) => { const el = $(id); if (el) el.innerHTML = v ? `<span class="badge b-red">${v}</span>` : ''; };
+  tag('#mWaste', data.wasted.terms.length); tag('#mFlags', k.pendingFlags ? n(k.pendingFlags) : '');
   $('#thr').textContent = `(ngưỡng ${data.threshold} điểm)`;
-
-  $('#alerts').innerHTML = data.alerts.length
-    ? data.alerts.map((a) => `<div class="alert ${a.level}">${a.level === 'critical' ? '🔴' : '🟡'} <b>${esc(a.campaign)}</b> (${a.date}): ${esc(a.msg)}</div>`).join('')
-    : `<div class="badge b-green">🟢 Không có bất thường</div> <span class="muted">${data.campaigns.length ? 'Biến động nhỏ được coi là bình thường.' : 'Chưa có dữ liệu Google Ads — vào Cài đặt để kết nối.'}</span>`;
+  window.__hIss = hIss;
 
   renderFlags();
 
@@ -324,6 +318,16 @@ function render() {
     const st = !en[s] ? '<span class="badge b-muted">Chưa cấu hình</span>' : !l ? '<span class="badge b-amber">Chưa chạy</span>' : l.ok ? '<span class="badge b-green">OK</span>' : '<span class="badge b-red">Lỗi</span>';
     return `<tr><td>${src[s]}</td><td>${st}</td><td>${l ? dt(l.at) : ''}</td><td class="wrap muted">${esc(l?.message || '')}</td></tr>`;
   }).join('') + '</tbody></table></div>';
+  // Khối 1: 1 dòng trạng thái dữ liệu (chi tiết ở "Xem thêm số liệu" và trang Đo lường)
+  const on = Object.keys(src).filter((x) => en[x] || data.sync.some((y) => y.source === x)), logs = on.map((x) => data.sync.find((y) => y.source === x)).filter(Boolean);
+  const bad = on.filter((x) => { const l = data.sync.find((y) => y.source === x); return l && !l.ok; }), last = logs.length ? Math.max(...logs.map((l) => l.at)) : 0;
+  const hasData = on.length || data.campaigns.length;
+  const warnS = bad.length || window.__hIss || !hasData;
+  $('#statusBar').innerHTML = `<span class="sdot ${warnS ? 'warn' : 'ok'}"></span>`
+    + (!hasData ? '<span>Chưa kết nối nguồn dữ liệu nào.</span>' : `<span>${last ? 'Đồng bộ lúc ' + dt(last) : 'Chưa có lần đồng bộ nào được ghi lại'}</span>`
+      + `<span>${bad.length ? 'Lỗi: ' + bad.map((x) => src[x]).join(', ') : 'Nguồn dữ liệu bình thường'}</span>`)
+    + `<span>${window.__hIss ? `${window.__hIss} vấn đề website & mã theo dõi` : 'Mã theo dõi bình thường'}</span>`
+    + `<a href="${window.BASE || ''}${!hasData ? '/start' : bad.length || window.__hIss ? '/measure#cai-dat' : '/measure'}">${!hasData ? 'Kết nối →' : 'Kiểm tra đo lường →'}</a>`;
 
   renderWaste();
   $('#devices').innerHTML = data.byDevice.length ? data.byDevice.map((d) => `<tr><td>${esc({ mobile: '📱 Điện thoại', desktop: '💻 Máy tính', tablet: '📟 Máy tính bảng' }[d.device] || d.device)}</td>
@@ -443,6 +447,7 @@ function ipbRows() {
 const ipbPicked = () => ipbRows().filter((x) => !x.pending && ipbSel.has(x.ip)).map((x) => x.ip);
 function renderIpb() {
   const d = ipb, src = d.source === 'api' ? 'Google Ads API' : d.source === 'script' ? 'Google Ads Script' : '';
+  if ($('#mIpb')) $('#mIpb').textContent = d.ips.length ? n(d.ips.length) : '';
   $('#ipbSum').textContent = d.total ? `· ${n(d.ips.length)} IP trên ${n(d.campaigns.length)} chiến dịch${d.at ? ` · cập nhật ${dt(d.at)}${src ? ` (${src})` : ''}` : ''}` : '';
   const notes = [];
   if (d.mode === 'none') notes.push(['warning', 'Chưa kết nối Google Ads — vào <a href="/start" style="color:inherit;font-weight:600">Kết nối → Google Ads</a> để xem và bỏ chặn IP.']);
@@ -590,28 +595,22 @@ $('#syncBtn').addEventListener('click', async () => {
   $('#syncBtn').disabled = false; $('#syncInfo').textContent = ''; toast(j.message || j.error || 'Đồng bộ xong'); load();
 });
 load(); setInterval(load, 60_000);
-// ----- Việc cần làm (gộp: việc hệ thống phát hiện + liên hệ chờ xử lý + việc được giao + việc định kỳ trong tuần) -----
-const LV = { critical: 'Gấp', warning: 'Nên làm', info: 'Gợi ý' };
+// ----- Việc cần làm: Tổng quan chỉ hiện 5 việc đầu; danh sách đầy đủ (lọc, hoãn, giao việc) ở trang Việc cần làm -----
+const LV = { critical: 'Gấp', warning: 'Nên làm', info: 'Cơ hội' };
 const SRC = { task: 'Được giao', week: 'Việc tuần' };
-let setupItem = null, todayItems = null, todayAll = false, todayF = 'all';
-const TF = [['all', 'Tất cả'], ['critical', 'Gấp'], ['task', 'Được giao'], ['week', 'Việc tuần']];
+let todayItems = null;
 function renderToday() {
   if (!todayItems) return;
-  const all = todayItems.filter((x) => x.level === 'critical').concat(setupItem ? [setupItem] : [], todayItems.filter((x) => x.level !== 'critical'));
-  const urgent = all.filter((x) => x.level === 'critical').length;
-  const cnt = { all: all.length, critical: urgent, task: all.filter((x) => x.src === 'task').length, week: all.filter((x) => x.src === 'week').length };
+  const all = todayItems, urgent = all.filter((x) => x.level === 'critical').length;
   $('#todayCount').textContent = all.length ? `${all.length} việc${urgent ? ` · ${urgent} gấp` : ''}` : '';
-  $('#todayF').innerHTML = all.length > 3 ? TF.filter(([k]) => k === 'all' || cnt[k]).map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === todayF}">${l} ${cnt[k]}</button>`).join('') : '';
-  const items = todayF === 'all' ? all : todayF === 'critical' ? all.filter((x) => x.level === 'critical') : all.filter((x) => x.src === todayF);
+  $('#todayF').innerHTML = '';
   if (!all.length) { $('#today').innerHTML = '<div class="all-ok">✓ Mọi thứ đang ổn. Hôm nay không có việc gấp.</div>'; return; }
-  const max = todayAll || todayF !== 'all' ? items.length : innerWidth < 600 ? 3 : 5;
-  $('#today').innerHTML = '<ul class="todo">' + items.slice(0, max).map((x) => `<li class="${x.level}">
+  const max = innerWidth < 600 ? 3 : 5, base = window.BASE || '';
+  $('#today').innerHTML = '<ul class="todo">' + all.slice(0, max).map((x) => `<li class="${x.level}">
       <div><span class="tag">${SRC[x.src] || LV[x.level]}</span><b>${esc(x.title)}</b>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
       <div class="acts">${x.src === 'week' ? `<button type="button" class="dn" data-wk="${esc(x.wk)}">✓ Đã làm</button>` : x.src === 'task' && x.canDone ? `<button type="button" class="dn" data-task="${x.id}">✓ Xong</button>` : ''}<a class="go" href="${esc(x.href)}">${esc(x.cta)} →</a></div></li>`).join('') + '</ul>'
-    + (items.length > max ? `<div class="todo-more"><button id="todayAll">Xem thêm ${items.length - max} việc</button></div>` : '');
-  const more = $('#todayAll'); if (more) more.onclick = () => { todayAll = true; renderToday(); };
+    + `<div class="todo-more"><a href="${base}/coach" id="todayAll">${all.length > max ? `Xem tất cả ${all.length} việc` : 'Mở Việc cần làm'} (lọc, hoãn, giao việc) →</a></div>`;
 }
-$('#todayF').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; todayF = b.dataset.f; renderToday(); };
 $('#today').onclick = async (e) => {
   const b = e.target.closest('[data-wk],[data-task]'); if (!b) return;
   b.disabled = true;
@@ -631,21 +630,28 @@ fetch((window.BASE || '') + '/api/coach/health').then((r) => r.ok ? r.json() : n
   if (!h || h.score == null) return;
   const c = h.score >= 80 ? ['#e7f6ee', '#1f9d55'] : h.score >= 60 ? ['#fff6dc', '#b07800'] : ['#fdecec', '#d93a3a'], el = $('#hsChip');
   el.style.background = c[0]; el.style.color = c[1]; el.href = (window.BASE || '') + '/coach';
-  el.textContent = `Sức khỏe tài khoản ${h.score}/100${h.delta ? ` (${h.delta > 0 ? '+' : ''}${h.delta})` : ''} · Việc tuần này →`; el.hidden = false;
+  el.textContent = `Sức khỏe tài khoản ${h.score}/100${h.delta ? ` (${h.delta > 0 ? '+' : ''}${h.delta})` : ''} · Việc cần làm →`; el.hidden = false;
 }).catch(() => {});
-fetch('/api/settings').then((r) => r.ok ? r.json() : null).then((s) => {
-  if (!s) return;
-  const left = s.checklist.filter((c) => !c.done);
-  if (!left.length) return;
-  setupItem = { level: 'warning', title: `Hoàn tất cài đặt (${s.checklist.length - left.length}/${s.checklist.length})`, detail: 'Còn: ' + left.map((c) => c.label).join(' · '), href: '/settings', cta: 'Mở Cài đặt' };
-  renderToday();
-});
+// Khối "Tiền đang mất": 3 tab; liên kết /#wasteCard, /#flagsCard, /#ipbCard, /#healthCard mở đúng chỗ
+function moneyTab(id) {
+  document.querySelectorAll('#moneyCard .mpane').forEach((x) => { x.hidden = x.id !== id; });
+  document.querySelectorAll('#moneyTabs [data-m]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.m === id)));
+}
+$('#moneyTabs').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) moneyTab(b.dataset.m); };
+function openHash() {
+  const el = location.hash.length > 1 && document.getElementById(location.hash.slice(1)); if (!el) return;
+  const pn = el.closest('.mpane'); if (pn) moneyTab(pn.id);
+  const d = el.closest('details'); if (d && !d.open) d.open = true;
+  setTimeout(() => el.scrollIntoView({ block: 'start' }), 60);
+}
+window.addEventListener('hashchange', openHash);
 // Nhóm thu gọn: nhớ trạng thái mở / đóng
 document.querySelectorAll('details.sect, details.more-kpis').forEach((d) => {
   const k = 'dash.' + d.id; let v = null; try { v = localStorage.getItem(k); } catch { /* */ }
   d.open = v == null ? d.dataset.def === '1' && innerWidth > 760 : v === '1';
   d.addEventListener('toggle', () => { try { localStorage.setItem(k, d.open ? '1' : '0'); } catch { /* */ } });
 });
+openHash();
 </script>
 </body>
 </html>

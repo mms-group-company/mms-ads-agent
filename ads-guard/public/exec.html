@@ -111,7 +111,7 @@
 </head>
 <body>
 <header>
-  <h1>👔 Bảng điều hành</h1>
+  <h1>Bảng điều hành</h1>
   <div class="row">
     <a href="/clients" style="text-decoration:none"><button>👥 Khách hàng</button></a>
     <a href="/tasks" style="text-decoration:none"><button>✅ Việc cần làm</button></a>
@@ -133,8 +133,8 @@
   </div>
 
   <section class="tab card" id="tab-chi-so" hidden>
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">📐 Chỉ số mọi khách (30 ngày qua)</h2><span class="muted small" id="ksRange"></span></div>
-    <p class="muted small">Điểm sức khỏe = tỉ lệ chỉ số đạt mục tiêu của từng khách. Khách điểm thấp nhất ở trên cùng. Ô xanh = đạt, vàng = gần đạt, đỏ = chưa đạt. Bấm tên khách để mở trang 📐 Chỉ số của khách đó.</p>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Chỉ số mọi khách (30 ngày qua)</h2><span class="muted small" id="ksRange"></span></div>
+    <p class="muted small">Điểm đạt mục tiêu = tỉ lệ chỉ số đạt mục tiêu của từng khách (khác điểm sức khỏe tài khoản ở trang Việc cần làm). Khách điểm thấp nhất ở trên cùng. Ô xanh = đạt, vàng = gần đạt, đỏ = chưa đạt. Bấm tên khách để mở trang 📐 Chỉ số của khách đó.</p>
     <div class="tbl"><table id="ksTbl"></table></div>
   </section>
   <section class="tab card" id="tab-tong-quan">
@@ -195,13 +195,13 @@
     <div class="note" id="dgPreview" style="white-space:normal"></div>
   </section>
   <section class="tab card" id="tab-ket-noi" hidden>
-    <h2>🔑 Kết nối chung của Agency</h2>
+    <h2>Kết nối chung của Agency</h2>
     <div class="note">Cài 1 lần, dùng chung cho <b>mọi dự án</b>: đăng nhập Google (Google Ads, Analytics, Search Console, Drive), developer token Google Ads,
       tài khoản quản trị, sao lưu dữ liệu. Cài đặt của từng dự án chỉ còn phần riêng của dự án (mã theo dõi, chọn GA4 / Search Console / tài khoản Ads, Telegram…).</div>
     <div id="knBox" style="margin-top:8px">Đang tải…</div>
   </section>
   <section class="tab card" id="tab-telegram" hidden>
-    <h2>💬 Telegram Agency</h2>
+    <h2>Telegram Agency</h2>
     <div class="note">Quy tắc: <b>có nhóm thì gửi vào nhóm, chưa có nhóm thì bot nhắn chat riêng.</b><br>
       • Tin chung của Agency (bản tin thứ Hai, công nợ, sao lưu, MCC…) → <b>nhóm chung Agency</b> (chưa chọn → chat riêng Agency).<br>
       • Tin từng dự án → <b>nhóm riêng của dự án</b> (chưa có → chat riêng Agency; chưa kết nối chat riêng → nhóm chung), mỗi tin ghi tên dự án ở đầu.</div>
@@ -242,7 +242,7 @@ async function loadKpi() {
   document.getElementById('ksRange').textContent = d.range.from.split('-').reverse().join('/') + ' – ' + d.range.to.split('-').reverse().join('/');
   const C = { ok: 'background:var(--green-bg);color:var(--green)', warn: 'background:var(--amber-bg);color:var(--amber)', bad: 'background:var(--red-bg);color:var(--red)' };
   const sc = (v) => v == null ? '<span class="muted">–</span>' : `<b style="color:${v >= 80 ? 'var(--green)' : v >= 60 ? 'var(--amber)' : 'var(--red)'}">${v}</b>`;
-  document.getElementById('ksTbl').innerHTML = `<thead><tr><th>Khách hàng</th><th class="num">Điểm</th>${d.metrics.map((m) => `<th class="num">${esc(m.label)}</th>`).join('')}</tr></thead><tbody>` +
+  document.getElementById('ksTbl').innerHTML = `<thead><tr><th>Khách hàng</th><th class="num">Đạt mục tiêu</th>${d.metrics.map((m) => `<th class="num">${esc(m.label)}</th>`).join('')}</tr></thead><tbody>` +
     (d.rows.length ? d.rows.map((r) => `<tr><td><a href="${esc(r.prefix || '')}/kpi">${esc(r.name)}</a>${r.bad.length ? `<div class="muted small">Chưa đạt: ${esc(r.bad.join(', '))}</div>` : ''}</td><td class="num">${sc(r.score)}</td>` +
       d.metrics.map((m) => { const c = r.cells[m.id]; if (!c || c.text === '–') return '<td class="num muted">–</td>';
         const ch = c.change == null ? '' : `<div class="small" style="color:${c.better == null ? 'var(--muted)' : c.better ? 'var(--green)' : 'var(--red)'}">${c.change >= 0 ? '▲' : '▼'}${Math.abs(Math.round(c.change * 100))}%</div>`;
@@ -274,7 +274,7 @@ async function loadOverview() {
   $('#ovNote').innerHTML = (ex.spend || ex.leads || ex.cpl ? `<div class="lvl ${D.error ? 'bad' : 'warn'}" id="dataBanner">⚠️ Các tổng chỉ tính trên khách có dữ liệu đủ điều kiện: chi phí <b>${num(D.included.spend)}/${num(N)}</b> khách · khách tiềm năng <b>${num(D.included.leads)}/${num(N)}</b> · chi phí mỗi khách <b>${num(D.included.cpl)}/${num(N)}</b>.${a.dataErrors ? ` ${num(a.dataErrors)} khách không đọc được dữ liệu.` : ''}</div>` : '')
     + (D.untrusted.length ? `<div class="lvl info">Khách làm giảm độ tin cậy của tổng số: ${names} — <a href="#du-lieu">xem và giao việc sửa</a>.</div>` : '');
   const slaCell = (s, dash) => { if (!s || s.onTime == null) return "–"; const cls = s.onTime >= 0.9 ? "up" : s.onTime < 0.7 ? 'down' : '';
-    return `<a href="${esc(dash)}convert#sale" style="text-decoration:none" class="${cls}" title="Cam kết ${s.slaMin} phút · ${s.met} đúng hạn, ${s.missed} trễ">${Math.round(s.onTime * 100)}%</a>${s.open ? `<div class="small down">${s.open} đang trễ</div>` : ''}`; };
+    return `<a href="${esc(dash)}leads#goi-khach" style="text-decoration:none" class="${cls}" title="Cam kết ${s.slaMin} phút · ${s.met} đúng hạn, ${s.missed} trễ">${Math.round(s.onTime * 100)}%</a>${s.open ? `<div class="small down">${s.open} đang trễ</div>` : ''}`; };
   $('#ovTbl').innerHTML = d.clients.length ? `<table><tr><th>Khách hàng</th><th>Dữ liệu</th><th class="num">Chi phí</th><th class="num">Khách</th><th class="num">Chi phí / khách</th><th class="num">Dự báo cuối tháng</th><th>Mục tiêu</th><th>Sức khỏe</th><th class="num" title="Tỉ lệ khách được gọi trong thời gian cam kết (30 ngày)">Gọi đúng hạn</th>${OWNER ? '<th class="num">Phí</th><th class="num">Nợ</th>' : ''}<th class="num">Việc trễ</th><th>Rủi ro</th><th></th></tr>
     ${d.clients.map((c) => c.error ? `<tr><td>${esc(c.name)}</td><td>${badge(DC, c.dataConfidence)}</td><td colspan="${OWNER ? 10 : 8}" class="small muted">Lỗi: ${esc(c.error)}</td><td>${badge(RK, c.risk.level)}</td><td></td></tr>` : `<tr><td class="wrap"><a href="${esc(c.dashboard)}">${esc(c.name)}</a>${c.industry ? `<div class="small muted">${esc(c.industry)}</div>` : ''}</td>
       <td title="Cập nhật ${esc(c.lastUpdatedText)}${c.missingReasons.length ? '\n' + esc(c.missingReasons.join('\n')) : ''}">${badge(DC, c.dataConfidence)}</td>

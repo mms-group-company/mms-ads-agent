@@ -1,4 +1,4 @@
-// 🔬 Đợt 5 — 🔤 Kiểu khớp từ khóa theo khách thật: so rộng với cụm từ/chính xác cùng chiến dịch, bỏ thương hiệu
+// 🔬 Đợt 5 — Kiểu khớp từ khóa theo khách thật: so rộng với cụm từ/chính xác cùng chiến dịch, bỏ thương hiệu
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -119,7 +119,7 @@ test('kiểu khớp: rộng ra khách kém hơn chính xác cùng chiến dịch
   assert.equal(o.sure, true);
   assert.match(o.detail, /chắc chắn ≥ 95%/);
   assert.match(o.how, /TẠM DỪNG bản rộng/);
-  assert.equal(o.link, '/kpi#cro');
+  assert.equal(o.link, '/convert#phan-tich');
   // từ khóa rộng nên xem lại
   const kw = (t) => m.broadKw.find((x) => x.kw === t);
   const nr = kw('niềng răng');

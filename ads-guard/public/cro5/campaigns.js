@@ -4,7 +4,7 @@
     ok: ['b-green', 'Ổn'], few: ['b-muted', 'Ít dữ liệu'], nocov: ['b-muted', 'Thiếu mã click'], na: ['b-muted', 'Chưa đủ dữ liệu'] };
   const SHORT = { misled: 'học sai', acct: 'lệch cả tài khoản', junk: 'nhiều lead rác', under: 'thiếu tín hiệu', few: 'ít dữ liệu', nocov: 'thiếu mã click', na: 'chưa đủ dữ liệu' };
   const ST = { PAUSED: 'tạm dừng', REMOVED: 'đã xoá' };
-  const HEAD = '<div class="card" style="margin-top:16px"><h2>📡 Google báo vs khách thật theo chiến dịch</h2>'
+  const HEAD = '<div class="card" style="margin-top:16px"><h2>Google báo vs khách thật theo chiến dịch</h2>'
     + '<p class="muted small" style="margin-top:0">Giá thầu tự động chỉ học từ số Google đếm. Chiến dịch Google báo nhiều mà khách thật ít = Google đang dồn tiền sai chỗ.</p>';
   const NOTE = '"Khách có chạm" = khách từng bấm quảng cáo của chiến dịch trong 90 ngày trước khi liên hệ, kể cả khi lần cuối họ vào bằng chiến dịch khác — dùng cột này để kết luận cho công bằng với PMax/YouTube; khách chưa ghép được chiến dịch được chia theo số click chưa có mã click. Chỉ kết luận "học sai" khi chênh lệch đủ lớn để không phải do ngẫu nhiên và lệch hơn hẳn phần còn lại của tài khoản. Chi phí/đơn của lead mới có thể chưa chín (xem ⏳ Doanh thu khi lead chín).';
 

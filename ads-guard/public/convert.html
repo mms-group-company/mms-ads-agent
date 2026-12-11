@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chuyển đổi website</title>
+<title>Website</title>
 <style>
   :root {
     --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec; --soft: #f1f4f8;
@@ -88,102 +88,57 @@
   }
   .mkpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; } .mkpis .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; } .mkpis .l { font-size: 12px; color: var(--muted); } .mkpis .v { font-size: 22px; font-weight: 700; }
   .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+
+  /* Tab "Rơi khách ở đâu" (chuyển từ Chỉ số chính → Phễu website) */
+  #tab-phan-tich > * { margin-top: 0 !important; }
+  #tab-phan-tich .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  #tab-phan-tich .kpi { background: var(--soft); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  #tab-phan-tich .kpi .l { color: var(--muted); font-size: 12px; } #tab-phan-tich .kpi .v { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+  #tab-phan-tich .lvl { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  #tab-phan-tich .lvl.bad { background: var(--red-bg); color: var(--red); } #tab-phan-tich .lvl.warn { background: var(--amber-bg); color: var(--amber); } #tab-phan-tich .lvl.ok { background: var(--green-bg); color: var(--green); } #tab-phan-tich .lvl.info { background: var(--blue-bg); color: var(--blue); }
+  #tab-phan-tich .cbar { background: var(--soft); border-radius: 6px; height: 30px; position: relative; overflow: hidden; }
+  #tab-phan-tich .cbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; border-radius: 6px; }
+  #tab-phan-tich .cbar b { position: relative; padding: 0 8px; line-height: 30px; font-size: 13px; white-space: nowrap; }
+  #tab-phan-tich .up { color: var(--green); } #tab-phan-tich .down { color: var(--red); }
+  #tab-phan-tich td.wrap { overflow-wrap: anywhere; min-width: 140px; } #tab-phan-tich .tbl td.small { min-width: 240px; }
+  #tab-phan-tich .hours { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; align-items: end; height: 150px; } #tab-phan-tich .hours.days { grid-template-columns: repeat(7, minmax(0, 1fr)); height: 110px; }
+  #tab-phan-tich .hours div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; font-size: 10px; color: var(--muted); min-width: 0; }
+  #tab-phan-tich .hours i { display: block; width: 100%; background: var(--accent); opacity: .75; border-radius: 3px 3px 0 0; } #tab-phan-tich .hours i.lo { background: var(--amber); opacity: 1; }
+  #tab-phan-tich .hours b { font-size: 9px; font-weight: 500; white-space: nowrap; color: var(--text); }
+  @media (max-width: 640px) { #tab-phan-tich .hours b { display: none; } }
+  #tab-phan-tich .sim { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 20px; margin: 8px 0 12px; }
+  #tab-phan-tich .sim label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; } #tab-phan-tich .sim input { width: 100%; }
+  #tab-phan-tich .sig { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 8px; padding: 8px 0; border-top: 1px solid var(--line, #eee); align-items: start; }
+  #tab-phan-tich .sig:first-child { border-top: 0; } #tab-phan-tich .sig .d { grid-column: 2 / 4; } #tab-phan-tich .sig .f { grid-column: 2 / 4; }
+  #tab-phan-tich .hours.depth { height: 130px; } #tab-phan-tich .hours.depth span { font-size: 10px; white-space: normal; line-height: 1.1; text-align: center; } #tab-phan-tich .hours.depth b { display: block !important; font-size: 10px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>📈 Chuyển đổi website</h1>
+  <h1>Website</h1>
   <div class="row">
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
     <a href="/leads" style="text-decoration:none"><button>👥 Lead</button></a>
     <a href="/optimize" style="text-decoration:none"><button>🎯 Tối ưu</button></a>
-    <a href="/growth" style="text-decoration:none"><button>🔎 Cơ hội</button></a>
     <a href="/business" style="text-decoration:none"><button>💼 Kinh doanh</button></a>
     <a href="/kpi" style="text-decoration:none"><button>📐 Chỉ số</button></a>
-    <a href="/kpi#cro" style="text-decoration:none"><button>🔬 Nên sửa gì trước</button></a>
   </div>
 </header>
 <main>
   <div class="tabs" id="tabs">
-    <button data-t="sale" class="active">☎️ Gọi khách đúng hạn</button>
-    <button data-t="gia-tri">💰 Giá trị chuyển đổi</button>
-    <button data-t="pheu">🔻 Phễu web & form</button>
-    <button data-t="ban-do">🔥 Bản đồ click</button>
-    <button data-t="trang-dich">🧭 AI chấm trang đích</button>
-    <button data-t="ab">🧪 A/B & tiêu đề</button>
-    <button data-t="nut">📲 Nút liên hệ</button>
-    <button data-t="goi">📞 Theo dõi cuộc gọi</button>
-    <button data-t="maps">📍 Google Maps</button>
-    <button data-t="remarketing">🎯 Remarketing</button>
-    <button data-t="doanh-thu">💵 Nhập doanh thu</button>
+    <button data-t="trang-dich" class="active">Trang đích</button>
+    <button data-t="phan-tich">Rơi khách ở đâu</button>
+    <button data-t="pheu">Phễu & form</button>
+    <button data-t="nut">Nút liên hệ</button>
+    <button data-t="ban-do">Bản đồ click</button>
+    <button data-t="ab">A/B & tiêu đề</button>
+    <button data-t="goi">Cuộc gọi</button>
+    <button data-t="maps">Google Maps</button>
+    <button data-t="remarketing">Remarketing</button>
+    <button data-t="doanh-thu">Nhập doanh thu</button>
+    <button data-t="gia-tri">Giá trị chuyển đổi</button>
   </div>
   <div id="rangeRow" class="row" hidden><span class="muted small">Khoảng thời gian:</span><div id="range"></div></div>
-
-  <!-- ===== 10–11. Sale ===== -->
-  <section id="tab-sale" class="tab">
-    <div class="card">
-      <h2>Lead đang chờ gọi <span id="waitBadge"></span></h2>
-      <p class="muted small" style="margin-top:-4px">Thời gian chờ chỉ tính giờ làm việc. Lead quá <b id="remindTxt"></b> phút → Telegram nhắc sale; quá <b id="escTxt"></b> phút → báo quản lý. Danh sách này luôn là lead đang chờ lúc này, không theo khoảng thời gian.</p>
-      <div class="tbl"><table><thead><tr><th>#</th><th>Khách</th><th>Giao cho</th><th class="num">Đã chờ</th><th>Nhắc</th></tr></thead><tbody id="waiting"></tbody></table></div>
-    </div>
-    <div class="card">
-      <h2>Gọi đúng hạn (SLA) <span class="muted small rlabel"></span></h2>
-      <p class="muted small" style="margin-top:-4px">Cam kết gọi khách trong <b id="slaTxt"></b> phút làm việc. Lead đã chốt / rác mà chưa bấm "Đã liên hệ" không tính trễ.</p>
-      <div id="slaKpi" class="row" style="gap:18px"></div>
-      <div class="grid2" style="margin-top:8px">
-        <div><h3>Theo sale</h3><div class="tbl"><table><thead><tr><th>Sale</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Tỉ lệ</th></tr></thead><tbody id="slaReps"></tbody></table></div></div>
-        <div><h3>Đang trễ cam kết</h3><div class="tbl"><table><thead><tr><th>#</th><th>Khách</th><th>Giao cho</th><th class="num">Đã chờ</th></tr></thead><tbody id="slaLate"></tbody></table></div></div>
-      </div>
-    </div>
-    <div class="card">
-      <h2>Bảng xếp hạng sale <span class="muted small rlabel"></span></h2>
-      <div class="tbl"><table><thead><tr><th>Sale</th><th class="num">Lead</th><th class="num">Đã gọi</th><th class="num">Gọi nhanh</th><th class="num">Thời gian gọi (giữa)</th><th class="num">Chốt</th><th class="num">Doanh thu</th><th class="num">Tỷ lệ chốt</th></tr></thead><tbody id="board"></tbody></table></div>
-      <p class="muted small" id="boardNote"></p>
-    </div>
-    <div class="card">
-      <h2>Cài đặt đội sale</h2>
-      <div class="rules">
-        <div class="rule">
-          <h3>Danh sách sale (chia lead lần lượt)</h3>
-          <div id="reps"></div>
-          <div class="row" style="margin-top:8px"><button id="addRep">+ Thêm sale</button>
-            <label class="row">Chia lead <select id="sAssign"><option value="round">Lần lượt cho từng sale</option><option value="load">Cho sale đang ít lead mở nhất</option><option value="off">Không chia</option></select></label></div>
-          <p class="muted small">Nhập tên Telegram (dạng @ten) để hệ thống gọi tên sale trong nhóm khi có lead / nhắc gọi. "Tối đa": số lead đang mở (mới / đã liên hệ chưa chốt) — đủ thì tạm không chia thêm cho sale đó.</p>
-        </div>
-        <div class="rule">
-          <h3>Quy tắc chia riêng (ưu tiên trước khi chia đều)</h3>
-          <div id="routes"></div>
-          <button id="addRoute" style="margin-top:6px">+ Thêm quy tắc</button>
-          <p class="muted small" style="margin:4px 0 0">Ví dụ: chiến dịch chứa "Hà Nội" → sale Hà Nội; trang chứa "/bao-gia" → sale giỏi chốt. Sale nghỉ hoặc đã đủ giới hạn thì chia đều như bình thường.</p>
-          <label style="margin-top:8px">Quá <input type="number" id="sReassign" min="0" max="1440" style="width:70px"> phút làm việc chưa gọi → <b>chuyển cho sale khác</b> (0 = tắt; mỗi lead chuyển 1 lần)</label>
-        </div>
-        <div class="rule">
-          <h3>Nhắc gọi ngay</h3>
-          <label>Nhắc sale sau <input type="number" id="sRemind" min="1" max="240"> phút</label>
-          <label>Báo quản lý sau <input type="number" id="sEsc" min="2" max="1440"> phút</label>
-          <label>Cam kết gọi (SLA) trong <input type="number" id="sSla" min="1" max="1440" style="width:70px"> phút</label>
-          <label>Quản lý (Telegram) <input id="sManager" placeholder="@quanly" style="width:140px"></label><br>
-          <label>Giờ làm việc từ <input type="number" id="sStart" min="0" max="23" style="width:70px"> h đến <input type="number" id="sEnd" min="1" max="24" style="width:70px"> h</label>
-          <span id="sDays"></span>
-          <p class="muted small" style="margin:4px 0 0">Giờ làm việc cũng dùng cho Nút liên hệ nổi (ngoài giờ hiện "Để lại SĐT, sáng mai gọi lại").</p>
-        </div>
-        <div class="rule">
-          <h3>Chăm sóc lại lead chưa chốt</h3>
-          <label><input type="checkbox" id="fuOn"> Nhắc sale gọi lại sau</label>
-          <label><input id="fuDays" style="width:110px" placeholder="1,3,7"> ngày (tính từ lần gọi đầu)</label>
-          <p class="muted small" style="margin:4px 0 0">Mỗi lần nhắc kèm gợi ý câu nói theo nhu cầu khách đã ghi. Lead chuyển sang Chốt đơn / Không mua thì tự dừng nhắc.</p>
-          <label style="margin-top:8px"><input type="checkbox" id="emOn"> Gửi email cảm ơn cho khách (1 lần, sau lần gọi đầu, nếu khách để lại email)</label>
-          <div id="emBox">
-            <input id="emSubject" style="width:100%;margin:6px 0" placeholder="Tiêu đề">
-            <textarea id="emBody" rows="7" style="width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)"></textarea>
-            <p class="muted small" style="margin:4px 0 0">Dùng được: {ten} {nhu_cau} {cong_ty} {sale}. Email tự thêm dòng "trả lời KHÔNG NHẬN để từ chối" theo quy định chống thư rác. <span id="smtpNote"></span></p>
-          </div>
-        </div>
-      </div>
-      <div class="row" style="margin-top:12px"><button class="primary" id="saveSales">Lưu cài đặt</button></div>
-    </div>
-    <div class="card"><h2>Nhật ký chăm sóc <span class="muted small rlabel"></span></h2><div class="tbl"><table><thead><tr><th>Lúc</th><th>Lead</th><th>Việc</th><th>Ai</th></tr></thead><tbody id="fuLog"></tbody></table></div></div>
-  </section>
 
   <!-- ===== 12. Giá trị chuyển đổi ===== -->
   <section id="tab-gia-tri" class="tab" hidden>
@@ -208,6 +163,91 @@
       <div class="row" style="margin-top:12px"><button class="primary" id="saveValues">Lưu</button></div>
     </div>
   </section>
+
+  <!-- ===== Website đang làm rơi khách ở đâu (chuyển từ Chỉ số chính → Phễu website) ===== -->
+  <section class="tab" id="tab-phan-tich" hidden>
+    <div class="card">
+      <h2>Website đang làm rơi khách ở đâu?</h2>
+      <p class="muted small" style="margin-top:0">Phễu từ lượt vào trang đến khách tiềm năng, theo thiết bị và từng trang. <span id="croBasis"></span></p>
+      <div id="croSum"></div>
+      <div id="croOpps"></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2>Gọi lại nhanh → chốt nhiều hơn</h2>
+        <p class="muted small" style="margin-top:0">Tỉ lệ chốt theo thời gian sale gọi lại khách để lại thông tin (không tính khách tự gọi điện).</p>
+        <div class="tbl"><table id="croSpeed"></table></div><div id="croSpeedNote"></div></div>
+      <div class="card"><h2>Tín hiệu chuyển đổi cho Google <span id="croSigScore"></span></h2>
+        <p class="muted small" style="margin-top:0">Giá thầu tự động chỉ tốt khi Google được báo đúng ai là khách thật / người mua thật.</p>
+        <div id="croSignal"></div></div>
+    </div>
+    <div id="slot-campaigns"></div>
+    <div id="slot-maturity"></div>
+    <div class="card" style="margin-top:16px"><h2>Mô phỏng: cần cải thiện bao nhiêu để đạt mục tiêu?</h2>
+      <p class="muted small" style="margin-top:0">Kéo thanh để xem số khách / tháng và chi phí mỗi khách thay đổi thế nào. Tính theo <span id="simBase"></span> của khoảng đang xem.</p>
+      <div class="sim">
+        <label>Tỉ lệ ra khách <b id="simCvrV">+0%</b><input type="range" id="simCvr" min="-30" max="100" step="5" value="0"></label>
+        <label>Giá mỗi click <b id="simCpcV">+0%</b><input type="range" id="simCpc" min="-30" max="50" step="5" value="0"></label>
+        <label>Ngân sách <b id="simBudV">+0%</b><input type="range" id="simBud" min="-50" max="100" step="10" value="0"></label>
+      </div>
+      <div id="simOut"></div></div>
+    <div class="card" style="margin-top:16px"><h2>Nhật ký sửa trang — sửa xong có hiệu quả không?</h2>
+      <p class="muted small" style="margin-top:0">Ghi lại mỗi lần sửa trang (đổi tiêu đề, thêm nút Zalo, rút gọn form…). Hệ thống so tỉ lệ ra khách 14 ngày trước với tối đa 14 ngày sau và cho biết khác biệt là thật hay do ngẫu nhiên.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <input type="date" id="chDate" style="width:150px"><input id="chPage" placeholder="Trang, vd /bang-gia (để trống = cả web)" style="flex:1;min-width:180px">
+        <input id="chNote" placeholder="Đã sửa gì? vd: đưa nút Zalo lên đầu trang" style="flex:2;min-width:220px"><button class="primary" id="chAdd">+ Ghi lại</button></div>
+      <div class="tbl"><table id="croChanges"></table></div></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2>Phễu trên trang</h2><div id="croFunnel"></div></div>
+      <div class="card"><h2>Điện thoại & máy tính</h2><div class="tbl"><table id="croDev"></table></div><div id="croDevNote"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Trang đích — trang nào sửa được nhiều khách nhất</h2>
+      <p class="muted small" style="margin-top:0">"+ Khách" = thêm được bao nhiêu khách/tháng nếu trang đạt tỉ lệ ra khách trung bình. Chi phí ước tính theo số lượt vào từ quảng cáo của trang.</p>
+      <div class="tbl"><table id="croPages"></table></div></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2>Xu hướng 8 tuần <span id="croTrendDir"></span></h2>
+        <p class="muted small" style="margin-top:0">Tỉ lệ ra khách từng tuần (tuần cuối kết thúc ở ngày cuối của khoảng đang xem).</p>
+        <div id="croTrendBars" class="hours" style="grid-template-columns:repeat(8,minmax(0,1fr));height:120px"></div><div class="tbl" style="margin-top:8px"><table id="croTrend"></table></div></div>
+      <div class="card"><h2>Trang nào kém riêng trên điện thoại</h2>
+        <p class="muted small" style="margin-top:0">Chỉ trang có từ 30 lượt vào mỗi loại thiết bị. Đỏ = điện thoại ra khách chưa tới một nửa máy tính.</p>
+        <div class="tbl"><table id="croDevPages"></table></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Thử nghiệm A/B cần chạy bao lâu?</h2>
+      <p class="muted small" style="margin-top:0">Số ngày cần để biết chắc (95%) một phiên bản mới tốt hơn, theo lượng truy cập và tỉ lệ ra khách hiện tại. Trang ít lượt vào thì chỉ nên thử thay đổi lớn (+30–50%), hoặc thử trên cả website.</p>
+      <div class="tbl"><table id="croPlan"></table></div></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2>Kênh liên hệ — kênh nào chốt tốt</h2><div class="tbl"><table id="croContact"></table></div><div id="croContactNote"></div><div id="croWidget" class="muted small" style="margin-top:8px"></div></div>
+      <div class="card"><h2>Hành trình trước khi liên hệ</h2><div id="croJourney"></div></div>
+    </div>
+    <div id="slot-points"></div>
+    <div id="slot-abandon"></div>
+    <div class="card" style="margin-top:16px"><h2>Khách đọc tới đâu thì liên hệ?</h2>
+      <p class="muted small" style="margin-top:0">Cột = số lượt vào; số trên cột = tỉ lệ ra khách. Dùng để biết đặt nút gọi / Zalo / form ở đâu trên trang.</p>
+      <div class="grid2"><div><div class="small muted">Cuộn tới bao nhiêu % trang</div><div id="croScroll" class="hours depth"></div></div>
+        <div><div class="small muted">Ở lại trang bao lâu</div><div id="croTime" class="hours depth"></div></div></div>
+      <div id="croDepthNote"></div></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2>Tốc độ tải thật → tỉ lệ ra khách</h2>
+        <p class="muted small" style="margin-top:0">Đo trên máy của khách thật: bao lâu thì phần nội dung chính hiện ra (LCP).</p>
+        <div class="tbl"><table id="croLoad"></table></div><div id="croLoadDev" class="small muted" style="margin-top:6px"></div><div id="croLoadNote"></div></div>
+      <div class="card"><h2>Nguồn truy cập & khách quay lại</h2>
+        <div class="tbl"><table id="croSrc"></table></div><div class="tbl" style="margin-top:10px"><table id="croVis"></table></div><div id="croSrcNote"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Trang giúp ra khách</h2>
+      <p class="muted small" style="margin-top:0">Khách có xem trang này thì ra khách gấp bao nhiêu lần khách không xem. Trang "gấp nhiều lần" mà ít người ghé → nên dẫn khách tới nhiều hơn. (Đã bỏ trang cảm ơn / hoàn tất.)</p>
+      <div class="tbl"><table id="croAssist"></table></div></div>
+    <div class="card" style="margin-top:16px"><h2>Ý định tìm kiếm × trang đích</h2>
+      <p class="muted small" style="margin-top:0">Cùng một nhóm khách (theo từ khóa họ gõ), vào trang nào thì ra khách tốt hơn. Cần thêm <code>utm_term={keyword}</code> vào mẫu theo dõi của Google Ads.</p>
+      <div class="tbl"><table id="croMatch"></table></div></div>
+    <div class="card" style="margin-top:16px"><h2>Ý định tìm kiếm — khách gõ gì thì ra chuyển đổi</h2>
+      <p class="muted small" style="margin-top:0">Gom cụm từ tìm kiếm trên Google Ads theo ý định. Nhập tên thương hiệu ở <a href="/kpi#muc-tieu">Chỉ số chính → Mục tiêu</a> để tách nhóm "tìm đúng tên thương hiệu".</p>
+      <div class="tbl"><table id="croIntent"></table></div></div>
+    <div id="slot-matchtypes"></div>
+    <div class="card" style="margin-top:16px"><h2>Giờ & ngày ra khách</h2>
+      <p class="muted small" style="margin-top:0">Cột = số lượt vào; số trên cột = tỉ lệ ra khách. Cột cam = nhiều lượt vào nhưng tỉ lệ ra khách thấp hơn hẳn trung bình.</p>
+      <div id="croHours" class="hours"></div><div id="croDays" class="hours days" style="margin-top:12px"></div>
+      <div id="slot-offhours"></div></div>
+  </section>
+
 
   <!-- ===== 13–14. Phễu & form ===== -->
   <section id="tab-pheu" class="tab" hidden>
@@ -239,15 +279,17 @@
         <div>
           <h3>Độ sâu cuộn</h3><div id="hReach"></div>
           <h3 style="margin-top:14px">Bấm nhiều nhất</h3><div id="hTop" class="small"></div>
-          <h3 style="margin-top:14px">⚠️ Bấm nhưng không phải nút <span class="muted small">(khách tưởng là nút)</span></h3><div id="hDead" class="small"></div>
-          <h3 style="margin-top:14px">😤 Bấm liên tục <span class="muted small">(bực bội, không phản hồi)</span></h3><div id="hRage" class="small"></div>
+          <h3 style="margin-top:14px">Bấm nhưng không phải nút <span class="muted small">(khách tưởng là nút)</span></h3><div id="hDead" class="small"></div>
+          <h3 style="margin-top:14px">Bấm liên tục <span class="muted small">(bực bội, không phản hồi)</span></h3><div id="hRage" class="small"></div>
         </div>
       </div>
     </div>
   </section>
 
   <!-- ===== 16. Trang đích AI ===== -->
-  <section id="tab-trang-dich" class="tab" hidden>
+  <section id="tab-trang-dich" class="tab">
+    <div class="card" id="lpPart"></div>
+    <div class="card" id="jPart"></div>
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">AI chấm điểm trang đích</h2><span id="lpAi"></span></div>
       <p class="muted small">Mỗi <b>thứ Ba 9h</b>, hệ thống kiểm tra 3 trang nhận nhiều click quảng cáo nhất:</p>
@@ -430,6 +472,9 @@
 </main>
 <div id="toast"></div>
 <script src="/range.js"></script>
+<script src="/parts/core.js"></script><script src="/parts/growth.js"></script>
+<script src="/cro5/campaigns.js"></script><script src="/cro5/maturity.js"></script><script src="/cro5/points.js"></script>
+<script src="/cro5/abandon.js"></script><script src="/cro5/matchtypes.js"></script><script src="/cro5/offhours.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -440,7 +485,7 @@ const when = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit'
 const parseMoney = (v) => Number(String(v || '').replace(/[^\d]/g, '') || 0);
 const moneyIn = (v) => (v ? nf.format(v) : '');
 const BASEP = () => window.BASE || '';
-const RANGED = ['sale', 'pheu', 'ban-do', 'nut', 'goi', 'maps'];
+const RANGED = ['trang-dich', 'phan-tich', 'pheu', 'ban-do', 'nut', 'goi', 'maps'];
 let RANGE = null;
 const rq = () => RANGE.query();
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
@@ -460,7 +505,8 @@ const empty = (cols, msg) => `<tr><td colspan="${cols}" class="empty">${esc(msg)
 const loaders = {};
 const loaded = {};
 function showTab(t) {
-  if (!document.getElementById('tab-' + t)) t = 'sale';
+  if (t === 'sale') { location.replace(BASEP() + '/leads#goi-khach'); return; } // Gọi khách đã chuyển sang Khách liên hệ
+  if (!document.getElementById('tab-' + t)) t = 'trang-dich';
   $('#rangeRow').hidden = !RANGED.includes(t);
   document.querySelectorAll('.rlabel').forEach((x) => x.textContent = '(' + RANGE.label() + ')');
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
@@ -469,68 +515,7 @@ function showTab(t) {
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
-// ---------- 10–11. Sale ----------
 const DAYN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-function repRow(r = { name: '', tg: '', phone: '', active: true, max: 0 }) {
-  const d = document.createElement('div'); d.className = 'row rep'; d.style.margin = '4px 0';
-  d.innerHTML = `<input class="rName" placeholder="Tên sale" style="width:180px" value="${esc(r.name)}"><input class="rTg" placeholder="@telegram" style="width:150px" value="${esc(r.tg)}"><input class="rPhone" placeholder="Số Zalo (không bắt buộc)" inputmode="tel" style="width:170px" value="${esc(r.phone || '')}">
-    <label>Tối đa <input class="rMax" type="number" min="0" max="500" style="width:64px" placeholder="∞" value="${r.max || ''}"></label>
-    <label><input type="checkbox" class="rOn" ${r.active ? 'checked' : ''}> Đang nhận lead</label><button class="sm rDel">Xóa</button>`;
-  d.querySelector('.rDel').onclick = () => d.remove();
-  return d;
-}
-$('#addRep').onclick = () => $('#reps').appendChild(repRow());
-let ROUTE_F = {};
-function routeRow(r = { field: 'campaign', contains: '', rep: '' }) {
-  const d = document.createElement('div'); d.className = 'row route'; d.style.margin = '4px 0';
-  const reps = [...document.querySelectorAll('.rep .rName')].map((x) => x.value.trim()).filter(Boolean);
-  if (r.rep && !reps.includes(r.rep)) reps.push(r.rep);
-  d.innerHTML = `<select class="tField">${Object.entries(ROUTE_F).map(([k, v]) => `<option value="${k}" ${k === r.field ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select> chứa
-    <input class="tText" style="width:160px" placeholder="chữ cần có" value="${esc(r.contains)}"> → <select class="tRep">${reps.map((n) => `<option ${n === r.rep ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><button class="sm tDel">Xóa</button>`;
-  d.querySelector('.tDel').onclick = () => d.remove();
-  return d;
-}
-$('#addRoute').onclick = () => $('#routes').appendChild(routeRow());
-function renderSales(d) {
-  const c = d.config;
-  $('#remindTxt').textContent = c.remindMin; $('#escTxt').textContent = c.escalateMin;
-  $('#waitBadge').innerHTML = d.waiting.length ? badge(d.waiting.length + ' lead', 'red') : badge('0', 'green');
-  $('#waiting').innerHTML = d.waiting.length ? d.waiting.map((l) => `<tr><td>#${l.id}</td><td>${esc(l.name || '')} <b>${esc(l.phone || '')}</b>${l.score != null ? ` <span class="small muted" title="Khả năng chốt">🎯 ${l.score}%</span>` : ''}</td><td>${esc(l.assigned_to || '—')}</td>
-    <td class="num">${l.minutes} phút</td><td>${l.remind_level >= 2 ? badge('Đã báo quản lý', 'red') : l.remind_level ? badge('Đã nhắc', 'amber') : badge('Mới', 'blue')}</td></tr>`).join('')
-    : empty(5, 'Không có lead nào đang chờ — tuyệt vời!');
-  const rows = d.board.reps;
-  $('#board').innerHTML = rows.length ? rows.map((r, i) => `<tr><td>${i === 0 && r.won ? '🏆 ' : ''}<b>${esc(r.name || '(chưa giao)')}</b> <span class="muted small">${esc(r.tg)}</span>${r.waiting ? ' ' + badge(r.waiting + ' chờ gọi', 'amber') : ''}</td>
-    <td class="num">${r.leads}</td><td class="num">${r.contacted}</td><td class="num">${pct(r.fastRate)}</td><td class="num">${r.medianMin == null ? '–' : r.medianMin + ' phút'}</td>
-    <td class="num">${r.won}</td><td class="num">${money(r.revenue)}</td><td class="num">${pct(r.closeRate, 1)}</td></tr>`).join('') : empty(8, 'Chưa có lead.');
-  $('#boardNote').textContent = d.board.total.contacted ? `Cả đội: ${pct(d.board.total.fastRate)} lead được gọi trong ${c.remindMin} phút đầu (chỉ tính giờ làm việc). "Thời gian gọi (giữa)": một nửa số lead được gọi nhanh hơn mức này.` : '';
-  $('#reps').innerHTML = ''; (c.reps.length ? c.reps : [undefined]).forEach((r) => $('#reps').appendChild(repRow(r)));
-  ROUTE_F = d.routeFields || {};
-  $('#routes').innerHTML = ''; (c.routes || []).forEach((r) => $('#routes').appendChild(routeRow(r)));
-  $('#sReassign').value = c.reassignMin || 0; $('#sSla').value = c.slaMin;
-  const S = d.sla; $('#slaTxt').textContent = S.slaMin;
-  $('#slaKpi').innerHTML = `<div><div class="muted small">Gọi đúng hạn</div><b style="font-size:22px" class="${S.rate == null ? '' : S.rate >= 0.9 ? 'up' : S.rate < 0.7 ? 'down' : ''}">${pct(S.rate)}</b></div>
-    <div><div class="muted small">Đúng hạn</div><b>${S.met}</b></div><div><div class="muted small">Trễ</div><b>${S.missed}</b></div><div><div class="muted small">Đang trong hạn</div><b>${S.open}</b></div>`;
-  $('#slaReps').innerHTML = S.reps.length ? S.reps.map((r) => `<tr><td>${esc(r.name || '(chưa giao)')}</td><td class="num">${r.met}</td><td class="num">${r.missed}</td><td class="num">${pct(r.rate)}</td></tr>`).join('') : empty(4, 'Chưa có lead.');
-  $('#slaLate').innerHTML = S.breaches.length ? S.breaches.map((l) => `<tr><td>#${l.id}</td><td>${esc(l.name || '')} <b>${esc(l.phone || '')}</b>${l.score != null ? ` <span class="small muted" title="Khả năng chốt">🎯 ${l.score}%</span>` : ''}</td><td>${esc(l.assigned_to || '—')}</td><td class="num down">${l.minutes} phút</td></tr>`).join('') : empty(4, 'Không có lead nào đang trễ.');
-  $('#sAssign').value = c.assign; $('#sRemind').value = c.remindMin; $('#sEsc').value = c.escalateMin; $('#sManager').value = c.manager;
-  $('#sStart').value = c.work.start; $('#sEnd').value = c.work.end;
-  $('#sDays').innerHTML = DAYN.map((n, i) => `<label style="margin-right:6px"><input type="checkbox" class="wd" value="${i}" ${c.work.days.includes(i) ? 'checked' : ''}>${n}</label>`).join('');
-  $('#fuOn').checked = c.followup.on; $('#fuDays').value = c.followup.days.join(',');
-  $('#emOn').checked = c.email.on; $('#emSubject').value = c.email.subject; $('#emBody').value = c.email.body;
-  $('#smtpNote').innerHTML = d.smtpOk ? '✅ Đã cài email gửi (SMTP).' : '⚠️ Chưa cài email gửi: vào <a href="/clients">Khách hàng → Thương hiệu & email gửi báo cáo</a>.';
-  const KIND = { followup: '📞 Đã gọi lại', followup_tg: '🔁 Nhắc chăm sóc', email: '✉️ Email cảm ơn', escalate: '🚨 Báo quản lý', reassign: '🔀 Chuyển sale' };
-  $('#fuLog').innerHTML = d.followups.length ? d.followups.map((f) => `<tr><td class="small">${when(f.at)}</td><td>#${f.lead_id} ${esc(f.name || '')}</td><td>${KIND[f.kind] || esc(f.kind)} <span class="muted small">${esc(f.note || '')}</span></td><td>${esc(f.who || f.assigned_to || '')}</td></tr>`).join('') : empty(4, 'Chưa có.');
-}
-loaders.sale = async () => renderSales(await api('/api/cv/sales?' + rq()));
-$('#saveSales').onclick = (e) => busy(e.target, async () => {
-  const reps = [...document.querySelectorAll('.rep')].map((r) => ({ name: r.querySelector('.rName').value, tg: r.querySelector('.rTg').value, phone: r.querySelector('.rPhone').value, active: r.querySelector('.rOn').checked, max: Number(r.querySelector('.rMax').value) || 0 }));
-  const routes = [...document.querySelectorAll('.route')].map((r) => ({ field: r.querySelector('.tField').value, contains: r.querySelector('.tText').value, rep: r.querySelector('.tRep').value }));
-  renderSales(await api('/api/cv/sales?' + rq(), { reps, routes, reassignMin: Number($('#sReassign').value) || 0, slaMin: Number($('#sSla').value), assign: $('#sAssign').value, remindMin: Number($('#sRemind').value), escalateMin: Number($('#sEsc').value), manager: $('#sManager').value,
-    work: { start: Number($('#sStart').value), end: Number($('#sEnd').value), days: [...document.querySelectorAll('.wd:checked')].map((x) => Number(x.value)) },
-    followup: { on: $('#fuOn').checked, days: $('#fuDays').value.split(/[,\s]+/).map(Number).filter(Boolean) },
-    email: { on: $('#emOn').checked, subject: $('#emSubject').value, body: $('#emBody').value } }));
-  toast('Đã lưu cài đặt đội sale');
-});
 
 // ---------- 12. Giá trị chuyển đổi ----------
 const VK = ['form_ok', 'form_suspect', 'call', 'zalo', 'directions', 'other'];
@@ -550,6 +535,150 @@ $('#saveValues').onclick = (e) => busy(e.target, async () => {
   for (const k of VK) b[k] = parseMoney($('#v_' + k).value);
   renderValues(await api('/api/cv/values', b)); toast('Đã lưu giá trị chuyển đổi');
 });
+
+// ---------- Rơi khách ở đâu (chuyển từ Chỉ số chính, API /api/kpi/cro) ----------
+async function loadCro() {
+  const d = await api('/api/kpi/cro?' + rq());
+  const pc = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: v < 0.1 ? 1 : 0 }) + '%';
+  const money = (v) => v == null ? '–' : Math.round(v).toLocaleString('vi-VN') + ' ₫', nf = (v, k = 0) => v == null ? '–' : v.toLocaleString('vi-VN', { maximumFractionDigits: k });
+  $('#croBasis').textContent = d.hasData ? `Tính trên ${d.basis}.` : '';
+  if (!d.hasData) { $('#croSum').innerHTML = '<div class="empty">Chưa có lượt truy cập nào trong khoảng này — cần gắn mã theo dõi lên website.</div>'; $('#croOpps').innerHTML = ''; }
+  else {
+    // Từng việc nên sửa đã gộp vào Việc cần làm (một danh sách chung) — ở đây chỉ còn tổng
+    $('#croSum').innerHTML = d.opportunities.length ? `<div class="lvl ok" style="font-size:14px">Sửa ${d.opportunities.length} chỗ trên website ước tính thêm <b>~${nf(d.totalExtra, 1)} khách / tháng</b>${d.cpl ? ` — tương đương ${money(d.totalExtra * d.cpl)} tiền quảng cáo` : ''}. <a href="${(window.BASE || '')}/coach">Xem từng việc ở Việc cần làm →</a></div>`
+      : '<div class="lvl ok">Chưa thấy điểm rơi lớn. Tiếp tục thử nghiệm A/B để nâng tỉ lệ chuyển đổi.</div>';
+    $('#croOpps').innerHTML = '';
+  }
+  $('#croFunnel').innerHTML = d.funnel.map((s, i) => { const w = d.funnel[0].n ? Math.max(2, s.n / d.funnel[0].n * 100) : 0, leak = d.leak && d.leak.key === s.key;
+    return `<div style="margin:8px 0"><div class="row" style="justify-content:space-between;gap:6px"><span class="small">${esc(s.name)} ${leak ? '<span class="badge b-red">rơi nhiều nhất</span>' : ''}</span><b>${nf(s.n)}</b></div>
+      <div class="cbar"><i style="width:${w}%"></i><b>${i ? pc(s.rate) + ' bước trước' : ''}</b></div>
+      ${i && s.prevRate != null ? `<div class="small muted">kỳ trước ${pc(s.prevRate)}${s.change != null ? ` · <span class="${s.change >= 0 ? 'up' : 'down'}">${s.change >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(s.change * 100))}%</span>` : ''}${s.sure === true && Math.abs(s.change || 0) >= 0.05 ? ' <span class="badge b-blue" title="Chênh lệch đủ lớn so với số lượt — chắc chắn ≥ 95% không phải ngẫu nhiên">thay đổi thật</span>' : s.sure === false && Math.abs(s.change || 0) >= 0.05 ? ' <span class="badge b-muted" title="Số lượt còn ít — chênh lệch này có thể chỉ do ngẫu nhiên">có thể do ngẫu nhiên</span>' : ''}</div>` : ''}</div>`; }).join('');
+  $('#croDev').innerHTML = '<thead><tr><th>Thiết bị</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Tương tác</th><th class="num">Ra khách</th></tr></thead><tbody>' +
+    (d.devices.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${nf(x.visit)}</td><td class="num">${pc(x.r_eng)}</td><td class="num">${pc(x.eng ? x.act / x.visit : null)}</td><td class="num"><b>${pc(x.r_total)}</b> <span class="muted small">(${nf(x.lead)})</span></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Chưa có dữ liệu</td></tr>') + '</tbody>';
+  $('#croDevNote').innerHTML = d.devGap != null ? `<div class="lvl ${d.devGap < 0.7 || d.devGap > 1.4 ? 'warn' : 'ok'}" style="margin-top:8px">Điện thoại ra khách bằng <b>${nf(d.devGap, 2)} lần</b> máy tính${d.devGap < 0.7 ? ' — trang trên điện thoại đang làm mất khách.' : d.devGap > 1.4 ? ' — trang trên máy tính kém hơn.' : ' — cân bằng.'}</div>` : '';
+  const STEP = { eng: 'thoát sớm', act: 'ít bấm liên hệ', lead: 'bỏ dở form' };
+  const QB = { spam: ['b-red', 'nhiều khách rác'], nowon: ['b-amber', 'chưa chốt được'] };
+  $('#croPages').innerHTML = '<thead><tr><th>Trang</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Bấm liên hệ</th><th class="num">Gửi thông tin</th><th class="num">Ra khách</th><th class="num">Rác</th><th class="num">Chốt</th><th class="num">Doanh thu/lượt vào</th><th class="num">Chi phí QC</th><th class="num">Chi phí/khách</th><th>Điểm yếu</th><th class="num">+ Khách</th></tr></thead><tbody>' +
+    (d.pages.map((p) => `<tr><td class="wrap">${esc(p.page)}</td><td class="num">${nf(p.visits)}</td><td class="num">${pc(p.eng)}</td><td class="num">${pc(p.act)}</td><td class="num">${pc(p.leadRate)}</td><td class="num"><b>${pc(p.rate)}</b></td><td class="num">${pc(p.spamRate)}</td><td class="num">${pc(p.close)}</td><td class="num">${money(p.rpv)}</td><td class="num">${money(p.spend)}</td><td class="num">${money(p.cpl)}</td><td>${p.weakStep ? `<span class="badge b-amber">${STEP[p.weakStep]}</span> ` : ''}${p.quality ? `<span class="badge ${QB[p.quality][0]}">${QB[p.quality][1]}</span>` : ''}</td><td class="num">${p.extra ? `<b class="up">+${nf(p.extra, 1)}</b>` : ''}</td></tr>`).join('') || '<tr><td colspan="13" class="muted">Chưa có dữ liệu</td></tr>') + '</tbody>';
+  // Xu hướng 8 tuần
+  const tw = d.trend.weeks, tmx = Math.max(1e-9, ...tw.map((w) => w.rate || 0)), dm = (x) => x.slice(8, 10) + '/' + x.slice(5, 7);
+  $('#croTrendDir').innerHTML = d.trend.dir === 'up' ? '<span class="badge b-green">đang tăng thật</span>' : d.trend.dir === 'down' ? '<span class="badge b-red">đang giảm thật</span>' : d.trend.dir === 'flat' ? '<span class="badge b-muted">ổn định</span>' : '';
+  $('#croTrendBars').innerHTML = tw.map((w) => `<div title="${dm(w.from)}–${dm(w.to)}: ${w.visit} lượt vào, ${w.lead} khách"><b>${w.visit >= 10 ? pc(w.rate) : ''}</b><i style="height:${Math.max(1, (w.rate || 0) / tmx * 100)}%"></i><span>${dm(w.from)}</span></div>`).join('');
+  $('#croTrend').innerHTML = '<thead><tr><th>Tuần</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Tương tác</th><th class="num">Ra khách</th></tr></thead><tbody>' +
+    tw.slice().reverse().slice(0, 4).map((w) => `<tr><td>${dm(w.from)} – ${dm(w.to)}</td><td class="num">${nf(w.visit)}</td><td class="num">${pc(w.eng)}</td><td class="num">${pc(w.eng != null && w.act != null ? w.eng * w.act : null)}</td><td class="num"><b>${pc(w.rate)}</b></td></tr>`).join('') + '</tbody>';
+  // Trang × thiết bị
+  $('#croDevPages').innerHTML = d.devPages.length ? '<thead><tr><th>Trang</th><th class="num">Điện thoại</th><th class="num">Máy tính</th><th class="num">ĐT ÷ MT</th></tr></thead><tbody>' +
+    d.devPages.map((x) => `<tr><td class="wrap">${esc(x.page)}</td><td class="num">${pc(x.mRate)} <span class="muted small">(${nf(x.mobile)})</span></td><td class="num">${pc(x.dRate)} <span class="muted small">(${nf(x.desktop)})</span></td><td class="num"><b class="${x.gap != null && x.gap < 0.5 ? 'down' : ''}">${x.gap == null ? '–' : nf(x.gap, 2) + '×'}</b></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Chưa có trang đủ 30 lượt vào trên cả hai loại thiết bị.</td></tr></tbody>';
+  // Thử nghiệm cần bao lâu
+  const dd = (x) => x.days == null ? '<span class="muted">quá 1 năm</span>' : x.days <= 28 ? `<b class="up">${x.days} ngày</b>` : `${x.days} ngày`;
+  $('#croPlan').innerHTML = d.planner.rows.length && d.planner.rows[0].rate ? '<thead><tr><th>Thử trên</th><th class="num">Lượt vào/ngày</th><th class="num">Ra khách</th><th class="num">Để thấy +10%</th><th class="num">+20%</th><th class="num">+30%</th><th class="num">+50%</th></tr></thead><tbody>' +
+    d.planner.rows.map((x) => `<tr><td class="wrap">${esc(x.name)}</td><td class="num">${nf(x.daily, 1)}</td><td class="num">${pc(x.rate)}</td>${x.lifts.map((l) => `<td class="num">${dd(l)}</td>`).join('')}</tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Cần có lượt vào và khách tiềm năng để ước tính.</td></tr></tbody>';
+  $('#croContact').innerHTML = '<thead><tr><th>Kênh</th><th class="num">Khách</th><th class="num">Hợp lệ</th><th class="num">Gọi lại TB</th><th class="num">Tỉ lệ chốt</th><th class="num">Giá trị đơn</th></tr></thead><tbody>' +
+    (d.contact.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${nf(x.total)}</td><td class="num">${pc(x.validRate)}</td><td class="num">${x.resp == null ? '–' : nf(x.resp, 0) + ' phút'}</td><td class="num"><b>${pc(x.close)}</b></td><td class="num">${money(x.avgValue)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Chưa có khách</td></tr>') + '</tbody>';
+  $('#croContactNote').innerHTML = d.contactNote ? `<div class="lvl ok" style="margin-top:8px">${esc(d.contactNote)}</div>` : '';
+  $('#croWidget').textContent = d.widget.length ? 'Bấm nút liên hệ nổi: ' + d.widget.map((w) => `${w.btn || 'khác'} ${nf(w.n)} lần`).join(' · ') : '';
+  const j = d.journey;
+  $('#croJourney').innerHTML = j ? `<div class="kpis"><div class="kpi"><div class="l">Liên hệ ngay lần đầu ghé</div><div class="v">${pc(j.firstVisit)}</div></div>
+      <div class="kpi"><div class="l">Số lần ghé trung bình</div><div class="v">${nf(j.avgVisits, 1)}</div></div><div class="kpi"><div class="l">Một nửa khách liên hệ trong</div><div class="v">${nf(j.medianDays, 1)} ngày</div></div>
+      <div class="kpi"><div class="l">90% khách liên hệ trong</div><div class="v">${nf(j.p90Days, 0)} ngày</div></div></div><div class="note">💡 ${esc(j.advice)}</div><p class="muted small">Tính trên ${nf(j.leads)} khách có mã theo dõi.</p>`
+    : '<div class="empty">Chưa có khách tiềm năng gắn với lượt truy cập trong khoảng này.</div>';
+  const V = { waste: ['b-red', 'Tốn tiền, không ra'], expensive: ['b-red', 'Đắt'], good: ['b-green', 'Rẻ, nên tăng'], ok: ['b-muted', 'Bình thường'], small: ['b-muted', 'Ít chi'] };
+  $('#croIntent').innerHTML = '<thead><tr><th>Ý định</th><th class="num">Chi phí</th><th class="num">% chi phí</th><th class="num">Click</th><th class="num">Chuyển đổi</th><th class="num">Tỉ lệ CĐ</th><th class="num">Chi phí/CĐ</th><th>Đánh giá</th><th>Ví dụ</th></tr></thead><tbody>' +
+    (d.intents.map((g) => `<tr><td>${esc(g.name)}</td><td class="num">${money(g.cost)}</td><td class="num">${pc(g.share)}</td><td class="num">${nf(g.clicks)}</td><td class="num">${nf(g.conv, 1)}</td><td class="num">${pc(g.cvr)}</td><td class="num">${money(g.cpa)}</td><td><span class="badge ${V[g.verdict][0]}">${V[g.verdict][1]}</span></td><td class="small wrap">${esc(g.top.join(', '))}</td></tr>`).join('')
+      || '<tr><td colspan="9" class="muted">Chưa có cụm từ tìm kiếm (cần Google Ads Script hoặc API).</td></tr>') + '</tbody>';
+  const avg = d.rates.total || 0, bars = (arr, lab) => { const mx = Math.max(1, ...arr.map((a) => a.visit));
+    return arr.map((a, i) => `<div title="${lab(a, i)}: ${a.visit} lượt vào, ${a.lead} khách"><b>${a.visit >= 10 ? pc(a.rate) : ''}</b><i class="${a.visit >= 20 && avg && (a.rate || 0) < avg * 0.4 ? 'lo' : ''}" style="height:${Math.max(1, a.visit / mx * 100)}%"></i><span>${lab(a, i)}</span></div>`).join(''); };
+  $('#croHours').innerHTML = bars(d.hours, (a) => a.h);
+  $('#croDays').innerHTML = bars(d.days, (a) => ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][a.d]);
+
+  // Gọi lại nhanh
+  const sp = d.speed;
+  $('#croSpeed').innerHTML = sp.ready ? '<thead><tr><th>Gọi lại</th><th class="num">Khách</th><th class="num">Đơn chốt</th><th class="num">Tỉ lệ chốt</th></tr></thead><tbody>' +
+    sp.rows.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">${nf(x.n)}</td><td class="num">${nf(x.won)}</td><td class="num"><b class="${sp.fastClose != null && x.close < sp.fastClose * 0.6 ? 'down' : ''}">${pc(x.close)}</b></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Cần sale cập nhật trạng thái khách (đã gọi / đã chốt) ở 💬 Khách tiềm năng.</td></tr></tbody>';
+  $('#croSpeedNote').innerHTML = sp.loss ? `<div class="lvl warn" style="margin-top:8px">💸 ${esc(sp.advice)}</div>` : sp.ready ? '<div class="lvl ok" style="margin-top:8px">Chưa thấy mất đơn rõ rệt vì gọi chậm.</div>' : '';
+  // Tín hiệu cho Google
+  const IC = { ok: '✅', warn: '⚠️', bad: '❌', na: '⚪' };
+  $('#croSigScore').innerHTML = d.signal.score != null ? `<span class="badge ${d.signal.score >= 80 ? 'b-green' : d.signal.score >= 50 ? 'b-amber' : 'b-red'}">${d.signal.score}/100</span>` : '';
+  $('#croSignal').innerHTML = d.signal.checks.map((c) => `<div class="sig"><span>${IC[c.status]}</span><b class="small">${esc(c.name)}</b><b class="small">${esc(c.value)}</b>
+    <div class="d small muted">${esc(c.detail)}</div>${c.fix && c.status !== 'ok' && c.status !== 'na' ? `<div class="f small">💡 ${esc(c.fix)}</div>` : ''}</div>`).join('');
+  // Độ sâu đọc trang
+  const dbars = (arr) => { const mx = Math.max(1, ...arr.map((a) => a.n)), top = Math.max(0, ...arr.filter((a) => a.n >= 20).map((a) => a.rate || 0));
+    return arr.map((a) => `<div title="${esc(a.label)}: ${a.n} lượt vào, ${a.lead} khách"><b>${a.n >= 10 ? pc(a.rate) : ''}</b><i class="${a.n >= 20 && top && (a.rate || 0) < top * 0.25 ? 'lo' : ''}" style="height:${Math.max(1, a.n / mx * 100)}%"></i><span>${esc(a.label)}</span></div>`).join(''); };
+  $('#croScroll').style.gridTemplateColumns = 'repeat(4, minmax(0, 1fr))'; $('#croTime').style.gridTemplateColumns = 'repeat(5, minmax(0, 1fr))';
+  $('#croScroll').innerHTML = dbars(d.depth.scroll); $('#croTime').innerHTML = dbars(d.depth.time);
+  $('#croDepthNote').innerHTML = d.depth.advice ? `<div class="note">💡 ${esc(d.depth.advice)}</div>` : '';
+  // Ý định × trang đích
+  $('#croMatch').innerHTML = d.match.ready ? '<thead><tr><th>Ý định</th><th class="num">Lượt vào</th><th class="num">Ra khách</th><th>Các trang đang dùng (lượt vào · tỉ lệ ra khách)</th></tr></thead><tbody>' +
+    d.match.rows.map((m) => `<tr><td>${esc(m.name)}</td><td class="num">${nf(m.visits)}</td><td class="num"><b>${pc(m.rate)}</b></td><td class="small wrap">${m.pages.map((p) => `${p.page === m.best ? '⭐ ' : ''}${esc(p.page)} <span class="muted">(${nf(p.visits)} · ${pc(p.rate)})</span>`).join('<br>')}</td></tr>`).join('') + '</tbody>'
+    : `<tbody><tr><td class="muted">Mới có ${nf(d.match.tagged)} lượt vào có từ khóa (cần ≥ 30). Vào Google Ads → Tài khoản → Cài đặt → Mẫu theo dõi, thêm <code>{lpurl}?utm_term={keyword}</code> (hoặc nối thêm <code>&utm_term={keyword}</code> nếu đã có mẫu).</td></tr></tbody>`;
+  // Tốc độ tải
+  const ld = d.load;
+  $('#croLoad').innerHTML = ld.ready ? '<thead><tr><th>Thời gian tải</th><th class="num">Lượt vào</th><th class="num">% lượt vào</th><th class="num">Ra khách</th></tr></thead><tbody>' +
+    ld.rows.map((x, i) => `<tr><td>${esc(x.label)}</td><td class="num">${nf(x.n)}</td><td class="num">${pc(x.share)}</td><td class="num"><b class="${i === 2 && ld.slow ? 'down' : ''}">${pc(x.rate)}</b></td></tr>`).join('') + '</tbody>'
+    : `<tbody><tr><td class="muted">Mới đo được ${nf(ld.measured)} lượt vào (cần ≥ 30). Mã theo dõi bản mới tự đo — không cần làm gì thêm, chờ vài ngày.</td></tr></tbody>`;
+  $('#croLoadDev').textContent = ld.devices.length ? ld.devices.map((x) => `${x.name}: trung vị ${(x.median / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giây, ${pc(x.slow)} lượt chậm`).join(' · ') : '';
+  $('#croLoadNote').innerHTML = ld.slow ? `<div class="lvl warn" style="margin-top:8px">Lượt vào tải trên 4 giây ra khách ${pc(ld.slow.rate)}, tải nhanh ra khách ${pc(ld.fastRate)} → tăng tốc trang là việc nên làm.</div>` : '';
+  // Nguồn & khách quay lại
+  const srcT = (rows, h) => `<thead><tr><th>${h}</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Ra khách</th></tr></thead><tbody>` +
+    (rows.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${nf(x.visit)}</td><td class="num">${pc(x.engRate)}</td><td class="num"><b>${pc(x.rate)}</b> <span class="muted small">(${nf(x.lead)})</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Chưa có dữ liệu</td></tr>') + '</tbody>';
+  $('#croSrc').innerHTML = srcT(d.sources.channels, 'Nguồn'); $('#croVis').innerHTML = srcT(d.sources.visitors, 'Khách');
+  $('#croSrcNote').innerHTML = d.sources.note ? `<div class="note">💡 ${esc(d.sources.note)}</div>` : '';
+  // Trang giúp ra khách
+  $('#croAssist').innerHTML = d.assist.rows.length ? '<thead><tr><th>Trang</th><th class="num">Khách ghé</th><th class="num">% lượt vào</th><th class="num">Có xem → ra khách</th><th class="num">Không xem</th><th class="num">Gấp</th></tr></thead><tbody>' +
+    d.assist.rows.map((x) => `<tr><td class="wrap">${esc(x.page)}${x.landing ? ' <span class="badge b-muted">trang vào đầu</span>' : ''}</td><td class="num">${nf(x.n)}</td><td class="num">${pc(x.share)}</td><td class="num"><b>${pc(x.rateWith)}</b></td><td class="num">${pc(x.rateWithout)}</td><td class="num"><b class="${x.lift >= 2 ? 'up' : x.lift < 0.7 ? 'down' : ''}">${nf(Math.min(x.lift, 99), 1)}×</b></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Cần ít nhất 30 lượt vào xem mỗi trang (và khách xem nhiều trang).</td></tr></tbody>';
+  renderChanges(d.changes);
+  // Mô phỏng
+  SIM = d.pacing; $('#simBase').textContent = d.pacing.base; sim();
+  // Các mục đợt 5 (public/cro5/*.js): mỗi mục tự vẽ vào ô #slot-<tên>; một mục lỗi không ảnh hưởng mục khác
+  const H = { esc, pc, money, nf, api, toast, reload: loadCro };
+  for (const m of window.CRO5 || []) {
+    const el = document.getElementById('slot-' + m.slot); if (!el) continue;
+    try { el.innerHTML = m.render(d[m.key] || { ready: false }, H, d) || ''; m.bind?.(el, d[m.key] || { ready: false }, H, d); }
+    catch (e) { console.error('cro5', m.key, e); el.innerHTML = ''; }
+  }
+}
+function renderChanges(list) {
+  const pc = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: v < 0.1 ? 1 : 0 }) + '%';
+  const V = { up: ['b-green', 'Tốt lên thật'], down: ['b-red', 'Xấu đi thật'], same: ['b-muted', 'Chưa thấy khác biệt'], few: ['b-muted', 'Chưa đủ lượt vào'], wait: ['b-blue', 'Đang chờ số liệu'] };
+  $('#croChanges').innerHTML = list.length ? '<thead><tr><th>Ngày</th><th>Trang</th><th>Đã sửa</th><th class="num">Trước (14 ngày)</th><th class="num">Sau</th><th>Kết quả</th><th></th></tr></thead><tbody>' +
+    list.map((c) => `<tr><td>${esc(c.date.slice(8, 10) + '/' + c.date.slice(5, 7))}</td><td class="wrap">${c.page === '*' ? 'Cả web' : esc(c.page)}</td><td class="wrap small">${esc(c.note)}${c.by ? `<div class="muted">${esc(c.by)}</div>` : ''}</td>
+      <td class="num">${pc(c.before.rate)} <span class="muted small">(${c.before.n})</span></td><td class="num">${c.days ? `${pc(c.after.rate)} <span class="muted small">(${c.after.n} · ${c.days} ngày)</span>` : '–'}</td>
+      <td><span class="badge ${V[c.verdict][0]}">${V[c.verdict][1]}</span>${c.change != null && c.verdict !== 'wait' ? ` <span class="small ${c.change >= 0 ? 'up' : 'down'}">${c.change >= 0 ? '▲' : '▼'}${Math.abs(Math.round(c.change * 100))}%</span>` : ''}</td>
+      <td><button class="small" data-chdel="${c.id}" title="Xoá">✕</button></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Chưa ghi lần sửa trang nào.</td></tr></tbody>';
+}
+$('#chDate').value = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+$('#chAdd').onclick = async () => {
+  try { const j = await api('/api/kpi/changes', { date: $('#chDate').value, page: $('#chPage').value, note: $('#chNote').value }); $('#chNote').value = ''; renderChanges(j.changes); toast('Đã ghi lại — kết quả hiện sau ít nhất 3 ngày'); }
+  catch (er) { if (er.message !== 'login') toast(er.message); }
+};
+document.addEventListener('click', async (e) => { const b = e.target.closest('[data-chdel]'); if (!b || !confirm('Xoá dòng này?')) return;
+  try { const j = await api('/api/kpi/changes/delete', { id: +b.dataset.chdel }); renderChanges(j.changes); } catch (er) { if (er.message !== 'login') toast(er.message); } });
+let SIM = null;
+function sim() {
+  if (!SIM) return;
+  const nf = (v, k = 0) => v == null ? '–' : v.toLocaleString('vi-VN', { maximumFractionDigits: k }), money = (v) => v == null ? '–' : Math.round(v).toLocaleString('vi-VN') + ' ₫';
+  const pc = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: v < 0.1 ? 2 : 1 }) + '%';
+  const c = +$('#simCvr').value / 100, k = +$('#simCpc').value / 100, b = +$('#simBud').value / 100, sg = (x) => (x >= 0 ? '+' : '') + Math.round(x * 100) + '%';
+  $('#simCvrV').textContent = sg(c); $('#simCpcV').textContent = sg(k); $('#simBudV').textContent = sg(b);
+  if (!SIM.visitsMonth) { $('#simOut').innerHTML = '<div class="empty">Chưa có lượt truy cập để mô phỏng.</div>'; return; }
+  // lượt vào tỉ lệ thuận ngân sách, tỉ lệ nghịch giá click (chỉ phần đến từ chi phí)
+  const visits = SIM.visitsMonth * (SIM.costMonth ? (1 + b) / (1 + k) : 1), rate = (SIM.rate || 0) * (1 + c), leads = visits * rate, cost = SIM.costMonth * (1 + b);
+  const cpl = leads ? cost / leads : null, g = SIM.goalLeads;
+  $('#simOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Khách / tháng</div><div class="v">${nf(leads, 0)}</div><div class="small muted">hiện tại ${nf(SIM.leadsMonth, 0)}</div></div>
+    <div class="kpi"><div class="l">Chi phí mỗi khách</div><div class="v">${money(cpl)}</div><div class="small muted">hiện tại ${money(SIM.leadsMonth ? SIM.costMonth / SIM.leadsMonth : null)}</div></div>
+    <div class="kpi"><div class="l">Tỉ lệ ra khách</div><div class="v">${pc(rate)}</div><div class="small muted">hiện tại ${pc(SIM.rate)}</div></div>
+    <div class="kpi"><div class="l">Chi phí quảng cáo / tháng</div><div class="v">${money(cost)}</div></div></div>
+    ${g ? `<div class="lvl ${leads >= g ? 'ok' : 'warn'}" style="margin-top:8px">Mục tiêu tháng (💼 Kinh doanh): <b>${nf(g)} khách</b> — ${leads >= g ? 'đạt ✅' : `còn thiếu ${nf(g - leads)} khách`}.
+      ${SIM.needRate && SIM.rate ? ` Giữ nguyên ngân sách thì cần tỉ lệ ra khách <b>${pc(SIM.needRate)}</b> (${SIM.needRate > SIM.rate ? 'tăng ' + Math.round((SIM.needRate / SIM.rate - 1) * 100) + '%' : 'đã đủ'}).` : ''}</div>`
+      : '<div class="muted small" style="margin-top:8px">Đặt mục tiêu khách / tháng ở 💼 Kinh doanh để xem cần tăng bao nhiêu.</div>'}`;
+}
+['#simCvr', '#simCpc', '#simBud'].forEach((id) => $(id).addEventListener('input', sim));
+loaders['phan-tich'] = () => loadCro();
 
 // ---------- 13–14. Phễu & form ----------
 async function loadFunnel() {
@@ -627,7 +756,9 @@ function renderLp(d) {
   }).join('');
   $('#lpHist').innerHTML = d.history.length ? d.history.map((h) => `<tr><td class="small">${when(h.created_at)}</td><td>${esc(h.url.replace(/^https?:\/\//, ''))}</td><td class="num">${h.score ?? '—'}</td><td class="small muted">${esc(h.error || '')}</td></tr>`).join('') : empty(4, 'Chưa chấm lần nào.');
 }
-loaders['trang-dich'] = async () => renderLp(await api('/api/cv/lp'));
+// Trang đích: số liệu khách có đọc trang + hành trình (chuyển từ Cơ hội tăng trưởng) + AI chấm điểm
+const LP_PART = AGParts.mount('landing', $('#lpPart'), { q: rq }), J_PART = AGParts.mount('journey', $('#jPart'), { q: rq });
+loaders['trang-dich'] = async () => { LP_PART.load(); J_PART.load(); renderLp(await api('/api/cv/lp')); };
 $('#lpRun').onclick = (e) => busy(e.target, async () => {
   toast('Đang chấm điểm (có thể mất 1–3 phút)…');
   const r = await api('/api/cv/lp/run', { url: $('#lpUrl').value.trim() || undefined }); renderLp(r.status); toast('Xong');
@@ -641,7 +772,7 @@ const ST = { running: ['Đang chạy', 'blue'], paused: ['Tạm dừng', 'muted'
 function renderAb(tests) {
   $('#abList').innerHTML = tests.map((t) => {
     const s = t.stats;
-    return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🧪 ${esc(t.name)}</h2>${badge(...ST[t.status])}</div>
+    return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t.name)}</h2>${badge(...ST[t.status])}</div>
       <p class="muted small">Trang <code>${esc(t.page)}</code> · vị trí <code>${esc(t.selector)}</code> · mục tiêu: ${esc(GOALS[t.goal])} · ${s.days} ngày${t.winner != null ? ` · áp dụng: <b>${t.winner ? 'bản ' + String.fromCharCode(65 + t.winner) : 'bản gốc'}</b>` : ''}</p>
       <div class="tbl"><table><thead><tr><th>Phiên bản</th><th class="num">Khách xem</th><th class="num">Chuyển đổi</th><th class="num">Tỷ lệ</th><th class="num">So với gốc</th><th class="num">Khả năng tốt hơn gốc</th><th></th></tr></thead><tbody>
       ${s.variants.map((v) => `<tr><td>${s.leader === v.i ? '🏆 ' : ''}<b>${v.i ? String.fromCharCode(65 + v.i) : 'Gốc'}</b> <span class="muted">${v.text ? '"' + esc(v.text) + '"' : '(chữ đang có trên web)'}</span></td>
@@ -697,7 +828,7 @@ document.addEventListener('change', (e) => { if (e.target.closest?.('#tab-nut'))
 function renderWidget(d) {
   const c = d.config;
   for (const f of WF) { const el = $('#w' + f); if (el.type === 'checkbox') el.checked = !!c[wKey(f)]; else el.value = c[wKey(f)] ?? ''; }
-  $('#wWork').textContent = `Giờ làm việc: ${d.work.start}h–${d.work.end}h, ${d.work.days.map((i) => DAYN[i]).join(' ')} (đổi ở tab Sale).`;
+  $('#wWork').innerHTML = `Giờ làm việc: ${d.work.start}h–${d.work.end}h, ${d.work.days.map((i) => DAYN[i]).join(' ')} (đổi ở <a href="${BASEP()}/leads#goi-khach">Khách liên hệ → Gọi khách</a>).`;
   $('#wStats').innerHTML = d.stats.buttons.map((b) => `<tr><td>${esc(b.label)}</td><td class="num">${b.clicks}</td><td class="num">${b.leads}</td><td class="num">${b.won}</td></tr>`).join('');
   const cb = d.stats.callback;
   $('#wCb').textContent = cb.n ? `Form "gọi lại sáng mai" ngoài giờ: ${cb.n} lead (${cb.valid || 0} hợp lệ, ${cb.won || 0} chốt, ${money(cb.revenue)}).` : '';
@@ -802,9 +933,9 @@ $('#rvSync').onclick = (e) => busy(e.target, async () => {
 });
 $('#rvMaps').addEventListener('change', () => api('/api/cv/revenue', { map: rvMapVals() }).then(renderRevenue).catch((er) => toast(er.message)));
 
-RANGE = AGRange.mount($('#range'), { onChange: () => { for (const t of RANGED) loaded[t] = false; showTab(location.hash.slice(1) || 'sale'); } });
-showTab(location.hash.slice(1) || 'sale');
-window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'sale'));
+RANGE = AGRange.mount($('#range'), { onChange: () => { for (const t of RANGED) loaded[t] = false; showTab(location.hash.slice(1) || 'trang-dich'); } });
+showTab(location.hash.slice(1) || 'trang-dich');
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'trang-dich'));
 </script>
 </body>
 </html>

@@ -57,7 +57,7 @@ test('Việc cần làm (agency): gom việc gấp / nên làm của mọi khác
   assert.equal((await fetch(base + '/api/tasks/today')).status, 401);
 });
 
-test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm thành tab; Việc cần làm có lọc', async (t) => {
+test('[UI] menu gọn: 7 nhóm cho khách + 3 mục agency; trang cùng nhóm thành tab; Việc cần làm có lọc', async (t) => {
   await uiRun(t, async (newPage) => {
     const page = await newPage({ viewport: { width: 1280, height: 860 } });
     const [name, value] = owner.split('=');
@@ -66,9 +66,9 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.goto(base + pre + '/optimize');
     await page.waitForSelector('.ag-side .ag-link');
     const side = await page.locator('.ag-scroll .ag-link').allInnerTexts();
-    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Chuyển đổi website', 'Chiến dịch', 'Chống click ảo', 'Kết nối & cài đặt']);
+    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Website', 'Chống click ảo', 'Thiết lập']);
     assert.equal((await page.locator('.ag-scroll [aria-current="page"]').innerText()).trim(), 'Tối ưu');
-    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc tuần này', 'Cơ hội tăng trưởng', 'Tối ưu tự động', 'Ads nâng cao']);
+    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc cần làm', 'Tối ưu tự động', 'Chiến dịch', 'Ads nâng cao']);
     assert.equal(await page.locator('.ag-sub a[aria-current="page"]').innerText(), 'Tối ưu tự động');
     // Người mới: dòng "Trang này để…" dưới tiêu đề, ẩn được và nhớ lại; tab trùng chủ đề có liên kết sang trang kia
     assert.match(await page.locator('.ag-desc').innerText(), /Trang này để:/);
@@ -78,11 +78,12 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     assert.equal(await page.locator('.ag-desc').count(), 0);
     await page.goto(base + pre + '/optimize#ngan-sach');
     await page.waitForSelector('#tab-ngan-sach .ag-rel a');
-    assert.match(await page.locator('#tab-ngan-sach .ag-rel').innerText(), /Nên dồn tiền vào chiến dịch nào/);
+    assert.match(await page.locator('#tab-ngan-sach .ag-rel').innerText(), /Tính ngân sách cho chiến dịch mới/);
+    await page.waitForSelector('#allocPart h2'); // Dồn tiền vào đâu (chuyển từ Lợi nhuận & mục tiêu) nằm cùng tab Ngân sách
     // Đo lường chuyển đổi gộp về 1 trang (Kết nối & cài đặt); đường dẫn cũ tự chuyển sang
     await page.goto(base + pre + '/measure');
     await page.waitForSelector('#trk .chk');
-    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Kết nối', 'Đo lường chuyển đổi', 'Cài đặt', 'Tích hợp nâng cao']);
+    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Kết nối', 'Đo lường chuyển đổi', 'Cài đặt', 'Dựng chiến dịch mới', 'Tích hợp nâng cao']);
     assert.deepEqual((await page.locator('#tabs button').allInnerTexts()).map((s) => s.split('\n')[0].trim()), ['① Cài đặt & chạy thử', '② Số có khớp không', '③ Chất lượng dữ liệu']);
     for (const old of ['/adsplus#diag', '/growth#do-luong']) {
       await page.goto(base + pre + old);
@@ -97,21 +98,35 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.click('.ag-sub a:has-text("Ads nâng cao")');
     await page.waitForURL(/\/adsplus$/);
 
-    // Tổng quan: hộp việc có bộ lọc, bấm "Được giao" chỉ còn việc được giao
+    // Tổng quan: tối đa 5 việc + liên kết sang trang Việc cần làm (danh sách đầy đủ)
     await req(owner, '/api/tasks', { ws_id: A.id, title: 'Gọi lại khách cũ' });
     await req(owner, '/api/tasks', { ws_id: A.id, title: 'Kiểm tra trang đích' });
     await page.goto(base + pre + '/');
     await page.waitForSelector('#today .todo li');
-    await page.click('#todayF [data-f="task"]');
-    const li = await page.locator('#today .todo li').allInnerTexts();
-    assert.equal(li.length, 2); assert.ok(li.every((x) => /Được giao/.test(x)));
-    await page.locator('#today [data-task]').first().click();
-    await page.waitForFunction(() => document.querySelectorAll('#today .todo li').length === 1);
+    assert.ok((await page.locator('#today .todo li').count()) <= 5);
+    assert.match(await page.locator('#todayAll').getAttribute('href'), /\/coach$/);
+    // Việc cần làm: 1 danh sách, lọc Gấp, việc được giao bấm Xong, hoãn 7 ngày rồi hiện lại
+    await page.goto(base + pre + '/coach');
+    await page.waitForSelector('#list .it');
+    const tasksN = () => page.locator('#list .it:has-text("Việc được giao")').count();
+    assert.equal(await tasksN(), 2);
+    await page.click('#flt [data-f="critical"]');
+    assert.ok((await page.locator('#list .it').allInnerTexts()).every((x) => /^Gấp/.test(x.trim())), 'lọc Gấp');
+    await page.click('#flt [data-f="all"]');
+    await page.locator('#list .it:has-text("Gọi lại khách cũ") [data-a="done"]').click();
+    await page.waitForFunction(() => ![...document.querySelectorAll('#list .it')].some((x) => /Gọi lại khách cũ/.test(x.textContent)));
+    const first = (await page.locator('#list .it:not(:has-text("Việc được giao")) .t').first().innerText()).trim();
+    await page.locator('#list .it:not(:has-text("Việc được giao")) [data-a="snooze"]').first().click();
+    await page.waitForSelector('#unhide');
+    assert.ok(!(await page.locator('#list .it .t').allInnerTexts()).some((t) => t.trim() === first), 'đã hoãn');
+    await page.click('#unhide');
+    await page.waitForFunction((t) => [...document.querySelectorAll('#list .it .t')].some((x) => x.textContent.trim() === t), first);
 
     // Tab dài có ô "Đi tới phần…"
-    await page.goto(base + pre + '/kpi#cro');
-    await page.waitForSelector('#tab-cro .ag-toc select', { timeout: 5000 });
-    assert.ok(await page.locator('#tab-cro .ag-toc option').count() >= 7);
+    await page.goto(base + pre + '/kpi#cro'); // đường dẫn cũ → trang Website
+    await page.waitForURL(/\/convert#phan-tich$/);
+    await page.waitForSelector('#tab-phan-tich .ag-toc select', { timeout: 5000 });
+    assert.ok(await page.locator('#tab-phan-tich .ag-toc option').count() >= 7);
 
     // Agency: Việc cần làm gom việc gấp mọi khách, có nút Giao việc
     await page.goto(base + '/tasks');
@@ -124,7 +139,7 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(base + pre + '/');
     await page.waitForSelector('.ag-bottom a span');
-    assert.deepEqual((await page.locator('.ag-bottom a span, .ag-bottom button span').allInnerTexts()).map((s) => s.trim()), ['Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Thêm']);
+    assert.deepEqual((await page.locator('.ag-bottom a span, .ag-bottom button span').allInnerTexts()).map((s) => s.trim()), ['Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Việc cần làm', 'Thêm']);
     assert.deepEqual(errs, []);
   });
 });
@@ -169,7 +184,7 @@ test('[UI] Kết nối từng bước: tài khoản mới đi tới số liệu 
     assert.equal(await page.locator('#sec-wz-google').evaluate((s) => s.classList.contains('wz-col')), false);
     assert.equal(await page.locator('#sec-tracking').evaluate((s) => s.classList.contains('wz-col')), true);
     assert.equal(await page.locator('#sec-fraud').isVisible(), false);
-    assert.equal(await page.locator('#sec-zalo').isVisible(), false);
+    assert.equal(await page.locator('#sec-zalo-moved').isVisible(), false);
     // Bấm 1 bước để mở
     await page.locator('#sec-tracking .wz-sum [data-wz]').click();
     assert.equal(await page.locator('#sec-tracking').evaluate((s) => s.classList.contains('wz-col')), false);
@@ -203,6 +218,126 @@ test('[UI] Kết nối từng bước: tài khoản mới đi tới số liệu 
     await page.reload(); await page.waitForSelector('.ag-sub a');
     await page.waitForTimeout(300);
     assert.equal(await page.locator('.ag-start').count(), 0);
+    assert.deepEqual(errs, []);
+  });
+});
+
+test('[UI] Giai đoạn 0: Zalo OA nằm ở Zalo sale, tiêu đề không emoji', async (t) => {
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 860 } });
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(base + pre + '/settings#sec-zalo');
+    await page.waitForURL(/\/zalo#oa$/);
+    await page.waitForSelector('#zApp');
+    assert.equal(await page.locator('[data-z]').count(), 2);
+    assert.equal(await page.locator('#tabs button.active').innerText(), 'Zalo OA');
+    await page.locator('#zApp').fill('1234567890');
+    await page.locator('[data-z=lead] .zOn').check();
+    await page.locator('#zSave').click();
+    await page.waitForSelector('#toast', { state: 'visible' });
+    assert.match(await page.locator('#toast').innerText(), /mẫu|Template/i, 'bật mà chưa có mẫu → báo lỗi rõ');
+    for (const p of ['/', '/settings', '/kpi', '/protect']) {
+      await page.goto(base + pre + p);
+      await page.waitForSelector('header h1');
+      assert.doesNotMatch(await page.locator('header h1').innerText(), /\p{Extended_Pictographic}/u, p);
+    }
+    assert.deepEqual(errs, []);
+  });
+});
+
+test('Việc cần làm (/api/actions): 1 danh sách mọi nguồn, lọc quyền, hoãn / bỏ qua, không trùng', async () => {
+  const D = await (await req(owner, pre + '/api/actions')).json();
+  assert.ok(D.health && 'score' in D.health, 'kèm điểm sức khỏe');
+  assert.equal(D.wsId, A.id);
+  assert.ok(D.items.length && D.items.every((x) => x.id && x.srcLabel && ['critical', 'warning', 'info'].includes(x.level)));
+  assert.equal(new Set(D.items.map((x) => x.id)).size, D.items.length, 'không trùng khoá');
+  assert.equal(new Set(D.items.map((x) => x.title.toLowerCase())).size, D.items.length, 'không trùng tiêu đề');
+  const L = { critical: 0, warning: 1, info: 2 };
+  assert.deepEqual(D.items.map((x) => L[x.level]), D.items.map((x) => L[x.level]).sort(), 'gấp lên trước');
+  const x = D.items.find((i) => i.src !== 'task');
+  assert.equal((await req(sale, pre + '/api/actions/hide', { id: x.id, days: 7 })).status, 403, 'sale không hoãn việc chung');
+  assert.equal((await req(owner, pre + '/api/actions/hide', { id: x.id, days: 3 })).status, 400);
+  assert.equal((await req(owner, pre + '/api/actions/hide', { id: x.id, days: 30 })).status, 200);
+  const D2 = await (await req(owner, pre + '/api/actions')).json();
+  assert.ok(!D2.items.some((i) => i.id === x.id)); assert.equal(D2.hidden, 1);
+  assert.equal((await req(owner, pre + '/api/actions/unhide-all', {})).status, 200);
+  assert.ok((await (await req(owner, pre + '/api/actions')).json()).items.some((i) => i.id === x.id));
+  // Sale: chỉ việc thuộc quyền (khách liên hệ), không có việc tối ưu Ads
+  const S = await (await req(sale, pre + '/api/actions')).json();
+  assert.ok(S.items.every((i) => !['optimize.view', 'dashboard.view'].includes(i.perm)));
+  // Bản nhanh cho Tổng quan giữ dạng cũ
+  const T = await (await req(owner, pre + '/api/today')).json();
+  assert.ok(T.items.every((i) => i.src !== 'opp' && i.src !== 'idea' && i.src !== 'cro'), 'Tổng quan không gọi nguồn chậm');
+});
+
+test('[UI] Tổng quan ≤ 6 khối; liên kết tới IP chờ duyệt / sức khỏe website mở đúng chỗ', async (t) => {
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 860 } });
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(base + pre + '/');
+    await page.waitForSelector('#statusBar .sdot');
+    const blocks = await page.evaluate(() => [...document.querySelectorAll('main > *')].filter((x) => x.offsetHeight > 0 && !['cmpNote', 'moreKpis'].includes(x.id)).map((x) => x.id || x.className));
+    assert.ok(blocks.length <= 6, JSON.stringify(blocks));
+    assert.equal(await page.locator('#alertsCard').count(), 0, 'cảnh báo đã nằm trong Việc cần làm');
+    assert.equal(await page.locator('#sMore').evaluate((d) => d.open), false, 'số liệu phụ thu gọn');
+    await page.goto(base + pre + '/#flagsCard');
+    await page.waitForSelector('#flagsCard', { state: 'visible' });
+    assert.equal(await page.locator('#wasteCard').isVisible(), false);
+    await page.goto(base + pre + '/#healthCard');
+    await page.waitForSelector('#healthCard', { state: 'visible' });
+    assert.deepEqual(errs, []);
+  });
+});
+
+test('[UI] Giai đoạn 4: mỗi chủ đề một chỗ — Cơ hội tăng trưởng chia về đúng trang, Gọi khách & Chất lượng ở Khách liên hệ, ngân sách một chỗ', async (t) => {
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 860 } });
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    // Khách liên hệ: 3 tab, Gọi khách (từ Chuyển đổi website) và Chất lượng (từ Cơ hội tăng trưởng)
+    await page.goto(base + pre + '/leads#goi-khach');
+    await page.waitForSelector('#salesPart h2');
+    assert.deepEqual((await page.locator('#pageTabs button:visible').allInnerTexts()).map((s) => s.trim()), ['Danh sách', 'Gọi khách', 'Chất lượng']);
+    assert.equal(await page.locator('#pg-ds').isVisible(), false, 'chỉ hiện tab đang chọn');
+    assert.match(await page.locator('#salesPart').innerText(), /Lead đang chờ gọi/);
+    await page.click('#pageTabs [data-p="chat-luong"]');
+    await page.waitForSelector('#qualityPart [data-r=kpi] .p-kpi');
+    assert.match(await page.locator('#qualityPart h2').innerText(), /Từ khóa nào ra khách thật/);
+    await page.click('#pageTabs [data-p="ds"]');
+    assert.equal(await page.locator('#pg-ds').isVisible(), true);
+    // Đường dẫn cũ tự chuyển tới chỗ mới
+    for (const [old, now, sel] of [['/convert#sale', /\/leads#goi-khach$/, '#salesPart h2'], ['/growth#chat-luong', /\/leads#chat-luong$/, '#qualityPart h2'],
+      ['/growth#seo', /\/analytics#seo$/, '#partSeo h2'], ['/growth#da-kenh', /\/analytics#da-kenh$/, '#partCh h2'], ['/growth#pheu', /\/kpi#pheu$/, '#funPart h2'],
+      ['/growth#trang-dich', /\/convert#trang-dich$/, '#lpPart h2'], ['/growth', /\/coach$/, '#list'], ['/business#ngan-sach', /\/optimize#ngan-sach$/, '#allocPart h2'], ['/kpi#cro', /\/convert#phan-tich$/, '#croFunnel']]) {
+      await page.goto(base + pre + old);
+      await page.waitForURL(now);
+      await page.waitForSelector(sel, { state: 'visible' });
+    }
+    // Website: tab đầu là Trang đích (số liệu đọc trang + hành trình + AI chấm điểm), không còn tab Sale
+    await page.goto(base + pre + '/convert');
+    await page.waitForSelector('#jPart h2');
+    assert.equal(await page.locator('#tabs [data-t="sale"]').count(), 0);
+    assert.equal((await page.locator('#tabs button.active').innerText()).trim(), 'Trang đích');
+    assert.equal((await page.locator('h1').first().innerText()).trim(), 'Website');
+    // Chỉ số chính: không còn phần tối ưu website
+    await page.goto(base + pre + '/kpi');
+    await page.waitForSelector('#tabs button');
+    assert.equal(await page.locator('#tabs [data-t="cro"]').count(), 0);
+    // Ngân sách: Dựng chiến dịch → điền sẵn ngân sách tháng ở Tối ưu → Ngân sách
+    await page.goto(base + pre + '/optimize?monthly=12000000#ngan-sach');
+    await page.waitForSelector('#allocPart h2');
+    await page.waitForFunction(() => document.querySelector('#pMonthly').value.replace(/\D/g, '') === '12000000');
+    assert.equal(await page.locator('#tabs [data-t="ngan-sach"]').innerText().then((s) => s.trim().startsWith('Ngân sách')), true);
+    // Tìm nhanh bằng tên cũ vẫn ra chỗ mới
+    await page.keyboard.press('Control+k');
+    await page.fill('.ag-pal input', 'gọi khách đúng hạn');
+    await page.waitForSelector('.ag-pal li');
+    assert.match(await page.locator('.ag-pal li').first().innerText(), /Gọi khách đúng hạn/);
     assert.deepEqual(errs, []);
   });
 });

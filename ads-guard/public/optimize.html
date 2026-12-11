@@ -85,10 +85,9 @@
 </head>
 <body>
 <header>
-  <h1>🎯 Tối ưu tự động</h1>
+  <h1>Tối ưu tự động</h1>
   <div class="row">
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
-    <a href="/growth" style="text-decoration:none"><button>🔎 Cơ hội</button></a>
     <a href="/business" style="text-decoration:none"><button>💼 Kinh doanh</button></a>
     <a href="/kpi" style="text-decoration:none"><button>📐 Chỉ số</button></a>
     <a href="/settings" style="text-decoration:none"><button>⚙️ Cài đặt</button></a>
@@ -97,7 +96,7 @@
 <main>
   <div class="tabs" id="tabs">
     <button data-t="quy-tac" class="active">⚙️ Quy tắc tự động <span id="pendBadge"></span></button>
-    <button data-t="ngan-sach">💰 Giữ ngân sách tháng <span id="paceBadge"></span></button>
+    <button data-t="ngan-sach">💰 Ngân sách <span id="paceBadge"></span></button>
     <button data-t="suc-khoe">🩺 Sức khỏe quảng cáo <span id="healthBadge"></span></button>
     <button data-t="bien-dong">📈 Bất thường & thay đổi <span id="anomBadge"></span></button>
     <button data-t="mau-qc">✍️ AI viết quảng cáo</button>
@@ -114,8 +113,8 @@
     </div>
 
     <div class="card" style="margin-top:16px" id="nlCard">
-      <h2>✍️ Viết quy tắc bằng lời</h2>
-      <p class="muted small" style="margin-top:-4px">Gõ điều Sếp muốn, AI đổi thành cài đặt quy tắc bên dưới. <b>Chưa có gì thay đổi</b> cho tới khi Sếp xem bảng "trước → sau" và bấm <b>Áp dụng</b>. Cần API key Claude trong tab Trợ lý AI.</p>
+      <h2>Viết quy tắc bằng lời</h2>
+      <p class="muted small" style="margin-top:-4px">Gõ điều bạn muốn, AI đổi thành cài đặt quy tắc bên dưới. <b>Chưa có gì thay đổi</b> cho tới khi bạn xem bảng "trước → sau" và bấm <b>Áp dụng</b>. Cần API key Claude trong tab Trợ lý AI.</p>
       <textarea id="nlText" rows="2" placeholder="Ví dụ: Chiến dịch nào CPA trên 300k trong 7 ngày thì tự tạm dừng. Không bao giờ tự động đụng chiến dịch Thương hiệu."></textarea>
       <div class="row" style="margin-top:8px"><button class="primary" id="nlGo">✨ Soạn quy tắc</button></div>
       <div id="nlOut" style="margin-top:10px"></div>
@@ -145,7 +144,7 @@
           <label>trong <input type="number" data-r="fraud.days" min="7" max="60"> ngày</label>
           <label>Giảm giá thầu <input type="number" data-r="fraud.cut" min="10" max="90"> %</label>
           <p class="muted small" style="margin:6px 0 0" id="fraudNow"></p>
-          <p class="note warn small" style="margin:8px 0 0">Lưu ý: chiến dịch dùng giá thầu tự động (Tối đa hóa chuyển đổi, CPA/ROAS mục tiêu) thì Google <b>bỏ qua</b> điều chỉnh giá thầu theo giờ/thiết bị (chỉ áp dụng mức −100%). Chiến dịch đã có lịch quảng cáo riêng sẽ được bỏ qua để không làm hỏng lịch của Sếp.</p>
+          <p class="note warn small" style="margin:8px 0 0">Lưu ý: chiến dịch dùng giá thầu tự động (Tối đa hóa chuyển đổi, CPA/ROAS mục tiêu) thì Google <b>bỏ qua</b> điều chỉnh giá thầu theo giờ/thiết bị (chỉ áp dụng mức −100%). Chiến dịch đã có lịch quảng cáo riêng sẽ được bỏ qua để không làm hỏng lịch của bạn.</p>
         </div>
         <div class="rule">
           <div class="head"><h3>4. Chiến dịch lãi nhưng hết ngân sách → tăng ngân sách</h3><select data-r="scale.mode"></select></div>
@@ -161,7 +160,7 @@
           <label>Tỷ lệ ra lead ≥ <input type="number" data-r="golden.lift" min="120" max="500"> % trung bình</label>
           <label>tối thiểu <input type="number" data-r="golden.minLeads" min="3" max="1000"> lead/giờ</label>
           <label>Tăng giá thầu <input type="number" data-r="golden.boost" min="5" max="50"> %</label>
-          <p class="muted small" style="margin:6px 0 0">Gộp chung 1 lịch với quy tắc 3: giờ vàng tăng giá thầu, giờ nhiều click ảo giảm giá thầu, các giờ khác giữ nguyên. Lịch được cập nhật tối đa 1 lần/tuần khi giờ vàng thay đổi; chỉ thay lịch do Ads Guard đặt, không đụng lịch Sếp tự đặt. Cần Google Ads Script bản 5 hoặc Google Ads API.</p>
+          <p class="muted small" style="margin:6px 0 0">Gộp chung 1 lịch với quy tắc 3: giờ vàng tăng giá thầu, giờ nhiều click ảo giảm giá thầu, các giờ khác giữ nguyên. Lịch được cập nhật tối đa 1 lần/tuần khi giờ vàng thay đổi; chỉ thay lịch do Ads Guard đặt, không đụng lịch bạn tự đặt. Cần Google Ads Script bản 5 hoặc Google Ads API.</p>
         </div>
         <div class="rule">
           <div class="head"><h3>6. Cụm từ đang ra đơn nhưng chưa là từ khóa → thêm từ khóa</h3><select data-r="harvest.mode"></select></div>
@@ -198,7 +197,7 @@
         </div>
       </div>
       <div class="rule" style="margin-top:12px;border-color:var(--amber)">
-        <div class="head"><h3>🛡️ Giới hạn cho chế độ "Tự động làm"</h3><span class="muted small" id="autoToday"></span></div>
+        <div class="head"><h3>Giới hạn cho chế độ "Tự động làm"</h3><span class="muted small" id="autoToday"></span></div>
         <label class="row" style="gap:6px"><input type="checkbox" data-r="guard.stop"> <b>Dừng mọi thao tác tự động</b> (khẩn cấp — mọi việc chuyển thành đề xuất chờ duyệt)</label>
         <label>Tối đa <input type="number" data-r="guard.maxPerDay" min="0" max="100" style="width:70px"> thao tác tự động mỗi ngày</label>
         <label>Tổng ngân sách tăng tự động mỗi ngày không quá <input type="number" data-r="guard.maxBudgetUp" min="0" max="200" style="width:70px"> % ngân sách ngày của tài khoản</label>
@@ -264,6 +263,7 @@
       <details style="margin-top:10px"><summary class="small">Nhiều mức ngân sách (đường cong lợi nhuận giảm dần)</summary><div class="tbl"><table><thead><tr><th>Thay đổi/tháng</th><th class="num">Kết quả thêm</th><th class="num">Tổng/tháng</th><th class="num">Chi phí cho mỗi kết quả thêm</th></tr></thead><tbody id="simCurve"></tbody></table></div></details>
       <p class="note small" style="margin-top:10px">Cách tính: tiền thêm được rót vào chỗ rẻ nhất trước — (1) chiến dịch đang <b>mất hiển thị do hết ngân sách</b> (CPA gần như hiện tại), (2) phần mất do xếp hạng (phải trả giá cao hơn, CPA ~1,6×), (3) vượt nữa thì bão hòa (CPA ~2,5×). Đây là <b>ước lượng</b> từ số liệu 30 ngày, không phải cam kết; nên tăng từng bước 15–20%/tuần rồi xem lại.</p>
     </div>
+    <div class="card" style="margin-top:16px" id="allocPart"></div>
   </section>
 
   <!-- ===== Sức khỏe quảng cáo ===== -->
@@ -319,7 +319,7 @@
   <section id="tab-mau-qc" class="tab" hidden>
     <div class="card">
       <h2>AI viết mẫu quảng cáo từ từ khóa đang ra đơn</h2>
-      <p class="muted small" style="margin-top:-4px">AI đọc các cụm từ khách <b>thật sự đã tìm và ra đơn</b> trong nhóm quảng cáo + nội dung trang đích, viết 15 tiêu đề và 4 mô tả. Sếp sửa tùy ý rồi bấm đẩy lên: quảng cáo được tạo ở trạng thái <b>TẠM DỪNG</b>, Sếp xem lại trong Google Ads rồi bật.</p>
+      <p class="muted small" style="margin-top:-4px">AI đọc các cụm từ khách <b>thật sự đã tìm và ra đơn</b> trong nhóm quảng cáo + nội dung trang đích, viết 15 tiêu đề và 4 mô tả. Bạn sửa tùy ý rồi bấm đẩy lên: quảng cáo được tạo ở trạng thái <b>TẠM DỪNG</b>, bạn xem lại trong Google Ads rồi bật.</p>
       <p class="note warn small" id="rsaWarn" hidden></p>
       <div class="row" style="margin-top:8px">
         <label class="row" style="gap:6px;flex:1 1 100%;min-width:0;flex-wrap:nowrap">Nhóm quảng cáo <select id="rsaGroup" style="flex:1;min-width:0;width:100%"></select></label>
@@ -342,14 +342,14 @@
         <div><h2 style="margin:0">Đối thủ cùng đấu giá <span class="muted small" id="compPeriod"></span></h2></div>
         <select id="scopeSel" hidden></select>
       </div>
-      <div class="tbl" style="margin-top:8px"><table><thead><tr><th>Tên miền</th><th class="num">Tỷ lệ hiển thị</th><th class="num">So với kỳ trước</th><th class="num">Trùng với Sếp</th><th class="num">Hiển thị trên Sếp</th><th class="num">Ở đầu trang</th><th class="num">Sếp xếp trên họ</th></tr></thead><tbody id="compRows"></tbody></table></div>
-      <p class="muted small">"Trùng với Sếp": % số lần quảng cáo của Sếp hiển thị mà họ cũng hiển thị. "Hiển thị trên Sếp": khi cùng hiển thị, % số lần họ đứng trên.</p>
+      <div class="tbl" style="margin-top:8px"><table><thead><tr><th>Tên miền</th><th class="num">Tỷ lệ hiển thị</th><th class="num">So với kỳ trước</th><th class="num">Trùng với bạn</th><th class="num">Hiển thị trên bạn</th><th class="num">Ở đầu trang</th><th class="num">Bạn xếp trên họ</th></tr></thead><tbody id="compRows"></tbody></table></div>
+      <p class="muted small">"Trùng với bạn": % số lần quảng cáo của bạn hiển thị mà họ cũng hiển thị. "Hiển thị trên bạn": khi cùng hiển thị, % số lần họ đứng trên.</p>
     </div>
     <div class="card" style="margin-top:16px" id="trendCard" hidden><h2>Tỷ lệ hiển thị theo kỳ</h2><div class="chart"><canvas id="cTrend"></canvas></div></div>
 
     <div class="card" style="margin-top:16px">
       <h2>Tải báo cáo phiên đấu giá lên</h2>
-      <p class="muted small" style="margin-top:-4px">Google chưa cho phép lấy dữ liệu đối thủ tự động, nên Sếp tải file từ Google Ads (mất khoảng 1 phút, mỗi tháng 1 lần là đủ):</p>
+      <p class="muted small" style="margin-top:-4px">Google chưa cho phép lấy dữ liệu đối thủ tự động, nên bạn tải file từ Google Ads (mất khoảng 1 phút, mỗi tháng 1 lần là đủ):</p>
       <ol class="steps small">
         <li>Mở Google Ads → <b>Chiến dịch</b> → <b>Thông tin chi tiết và báo cáo</b> → <b>Thông tin chi tiết về phiên đấu giá</b>.</li>
         <li>Chọn khoảng thời gian (ví dụ <b>Tháng trước</b>). Muốn xem xu hướng: bấm <b>Phân đoạn → Thời gian → Tuần</b>.</li>
@@ -366,7 +366,7 @@
     </div>
 
     <div class="card" style="margin-top:16px">
-      <h2>Mức cạnh tranh của Sếp (tự động, 7 ngày so với 7 ngày trước)</h2>
+      <h2>Mức cạnh tranh của bạn (tự động, 7 ngày so với 7 ngày trước)</h2>
       <div class="tbl"><table><thead><tr><th>Chiến dịch Search</th><th class="num">Tỷ lệ hiển thị</th><th class="num">Mất do xếp hạng</th><th class="num">Mất do ngân sách</th><th class="num">CPC</th><th>Tín hiệu</th></tr></thead><tbody id="pressure"></tbody></table></div>
       <p class="muted small">"Mất do xếp hạng" tăng = đối thủ trả giá cao hơn hoặc quảng cáo tốt hơn. Số liệu lấy tự động qua Google Ads Script (bản 4 trở lên) hoặc Google Ads API.</p>
     </div>
@@ -398,6 +398,7 @@
   </section>
 </main>
 <div id="toast"></div>
+<script src="/parts/core.js"></script><script src="/parts/budget.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -415,6 +416,12 @@ async function api(path, body) {
 }
 async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') toast(e.message); } finally { btn.disabled = false; } }
 
+// Chia lại ngân sách giữa chiến dịch (chuyển từ Lợi nhuận & mục tiêu, public/parts/budget.js)
+const ALLOC = AGParts.mount('alloc', $('#allocPart'));
+// Từ Dựng chiến dịch mới: ?monthly=… → điền sẵn ngân sách tháng, người dùng xem lại rồi bấm Lưu
+const PREFILL = Number(new URLSearchParams(location.search).get('monthly')) || 0;
+if (PREFILL) setTimeout(() => { $('#pMonthly').value = moneyIn(PREFILL); toast('Đã điền ngân sách gợi ý — kiểm tra rồi bấm Lưu'); }, 0);
+
 // ---------- Tabs ----------
 function showTab(t) {
   if (!document.getElementById('tab-' + t)) t = 'quy-tac';
@@ -422,7 +429,7 @@ function showTab(t) {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   if (t === 'doi-thu' && !loaded.comp) loadComp();
   if (t === 'ai' && !loaded.ai) loadAi();
-  if (t === 'ngan-sach' && !loaded.budget) loadBudget();
+  if (t === 'ngan-sach' && !loaded.budget) { loadBudget(); ALLOC.load(); }
   if (t === 'suc-khoe' && !loaded.health) loadHealth();
   if (t === 'bien-dong' && !loaded.watch) loadWatch();
   if (t === 'mau-qc' && !loaded.rsa) loadRsa();
@@ -465,7 +472,7 @@ function renderRules(d) {
       <div class="muted why">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}
       ${a.need2 && a.status === 'pending' ? `<div class="small" style="color:var(--amber)">🔐 ${a.approved1_by ? `Đã duyệt bước 1: <b>${esc(a.approved1_by)}</b> — cần 1 người khác duyệt bước 2` : 'Cần 2 người khác nhau duyệt'}</div>` : ''}
       <div class="row small muted">${when(a.created_at)}${a.status === 'pending' ? `<span style="flex:1"></span><button class="ok sm" data-a="approve" data-id="${a.id}">✅ ${a.need2 ? (a.approved1_by ? 'Duyệt bước 2' : 'Duyệt bước 1') : 'Áp dụng'}</button><button class="sm" data-a="reject" data-id="${a.id}">Bỏ qua</button>` : ''}</div>
-    </div>`).join('') : '<div class="empty">Không có đề xuất nào. Hệ thống sẽ báo Telegram khi có việc cần Sếp duyệt.</div>';
+    </div>`).join('') : '<div class="empty">Không có đề xuất nào. Hệ thống sẽ báo Telegram khi có việc cần bạn duyệt.</div>';
   $('#history').innerHTML = d.history.length ? d.history.map((a) => `<tr><td class="small">${when(a.done_at || a.decided_at || a.created_at)}</td><td>${esc(KIND[a.kind] || a.kind)}${a.auto ? ' 🤖' : ''}</td>
       <td>${esc(a.campaign_name)}<div class="muted small why">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}${reviewHtml(a)}</td><td>${badge(a.status)}${a.decided_by ? `<div class="muted small">${esc(a.decided_by)}</div>` : ''}</td><td class="small">${esc(a.result || '')}</td></tr>`).join('')
     : '<tr><td colspan="5" class="empty">Chưa có</td></tr>';
@@ -546,11 +553,11 @@ function renderComp(d) {
   $('#compAlerts').innerHTML = d.alerts.map((a) => `<div class="alert ${a.level}">${a.level === 'critical' ? '🔴' : '🟡'} ${esc(a.msg)}</div>`).join('');
   const fmtD = (s) => s.split('-').reverse().join('/');
   $('#compPeriod').textContent = d.latest ? `· ${fmtD(d.latest.period_start)} – ${fmtD(d.latest.period_end)}${d.prev ? ` (so với ${fmtD(d.prev.period_start)} – ${fmtD(d.prev.period_end)})` : ''}` : '';
-  // Đối thủ tăng = xấu (đỏ); Sếp tăng = tốt (xanh)
+  // Đối thủ tăng = xấu (đỏ); bạn tăng = tốt (xanh)
   const delta = (x, upGood) => x === null ? '<span class="muted">–</span>' : `<span style="color:var(--${Math.abs(x) < 0.005 ? 'muted' : (x > 0) === upGood ? 'green' : 'red'})">${x > 0 ? '+' : ''}${Math.round(x * 100)} điểm</span>`;
   $('#compRows').innerHTML = d.competitors.length ? d.competitors.map((c) => {
     const me = c.domain === '__me__';
-    return `<tr${me ? ' style="background:var(--blue-bg)"' : ''}><td><b>${me ? 'Sếp' : esc(c.domain)}</b> ${c.isNew ? '<span class="badge b-red">mới</span>' : ''}</td>
+    return `<tr${me ? ' style="background:var(--blue-bg)"' : ''}><td><b>${me ? 'Bạn' : esc(c.domain)}</b> ${c.isNew ? '<span class="badge b-red">mới</span>' : ''}</td>
       <td class="num"><b>${pct(c.impression_share)}</b></td><td class="num">${delta(c.delta, me)}</td>
       <td class="num">${me ? '' : pct(c.overlap_rate)}</td><td class="num">${me ? '' : pct(c.position_above)}</td><td class="num">${pct(c.top_of_page)}</td><td class="num">${me ? '' : pct(c.outranking)}</td></tr>`;
   }).join('') : '<tr><td colspan="7" class="empty">Chưa có dữ liệu — tải báo cáo phiên đấu giá lên ở bên dưới.</td></tr>';
@@ -560,7 +567,7 @@ function renderComp(d) {
     const colors = ['#2f6fdf', '#d93a3a', '#c98a00', '#12a38a', '#8a4fd8', '#e06c9f', '#5f6b7a'];
     trendChart?.destroy();
     trendChart = new Chart($('#cTrend'), { type: 'line', data: { labels: d.trend.map((t) => t.label),
-      datasets: d.domains.map((dom, i) => ({ label: dom === '__me__' ? 'Sếp' : dom, data: d.trend.map((t) => t.values[dom] === null ? null : Math.round(t.values[dom] * 100)),
+      datasets: d.domains.map((dom, i) => ({ label: dom === '__me__' ? 'Bạn' : dom, data: d.trend.map((t) => t.values[dom] === null ? null : Math.round(t.values[dom] * 100)),
         borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], borderWidth: dom === '__me__' ? 3 : 2, spanGaps: true, tension: .25 })) },
       options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { callback: (v) => v + '%' } } }, plugins: { legend: { position: 'bottom' } } } });
   }
@@ -673,7 +680,7 @@ function renderBudget(d) {
   $('#paceMonth').textContent = `· tháng ${p.month.slice(5)}/${p.month.slice(0, 4)}, ngày ${p.day}/${p.daysInMonth}`;
   $('#paceState').innerHTML = `<span class="badge ${PACE[p.status][1]}">${PACE[p.status][0]}</span>`;
   $('#paceBadge').innerHTML = p.status === 'over' || p.status === 'under' ? `<span class="badge ${PACE[p.status][1]}">!</span>` : '';
-  if (document.activeElement !== $('#pMonthly')) $('#pMonthly').value = moneyIn(pl.monthly);
+  if (document.activeElement !== $('#pMonthly') && !PREFILL) $('#pMonthly').value = moneyIn(pl.monthly);
   $('#pTol').value = pl.tolerance; $('#pAlert').checked = pl.alert;
   const k = (l, v, sub = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div>`;
   $('#paceKpis').innerHTML = [
@@ -857,7 +864,7 @@ $('#rsaDrafts').onclick = (e) => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const card = b.closest('[data-draft]'), id = card.dataset.draft;
   if (b.dataset.act === 'delete' && !confirm('Xóa bản nháp này?')) return;
-  if (b.dataset.act === 'push' && !confirm('Đẩy mẫu này lên Google Ads? Quảng cáo sẽ được tạo ở trạng thái TẠM DỪNG — Sếp xem lại trong Google Ads rồi bật.')) return;
+  if (b.dataset.act === 'push' && !confirm('Đẩy mẫu này lên Google Ads? Quảng cáo sẽ được tạo ở trạng thái TẠM DỪNG — bạn xem lại trong Google Ads rồi bật.')) return;
   busy(b, async () => {
     const r = await api(`/api/opt/rsa/${id}/${b.dataset.act}`, b.dataset.act === 'delete' ? {} : collect(card));
     renderRsa(r.status); toast(r.message || (b.dataset.act === 'save' ? 'Đã lưu nháp' : 'Đã xóa'));

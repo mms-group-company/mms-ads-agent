@@ -673,14 +673,14 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     if (!db.prepare("SELECT 1 FROM alerts_sent WHERE key LIKE 'cro-alert|%' AND at > ?").get(now - 3 * DAY)) {
       try { cro = cvr.alertCheck(now); } catch { cro = null; }
       db.prepare('INSERT OR REPLACE INTO alerts_sent (key, at) VALUES (?, ?)').run(`cro-alert|${today}`, now);
-      if (cro) { const url = dashUrl(); await telegram.send(cro.text + `\nNên xem: phễu, tốc độ tải, trang đích vừa sửa.` + (url ? `\n\nXem: ${url}/kpi#cro` : '')); }
+      if (cro) { const url = dashUrl(); await telegram.send(cro.text + `\nNên xem: phễu, tốc độ tải, trang đích vừa sửa.` + (url ? `\n\nXem: ${url}/convert#phan-tich` : '')); }
     }
     // Bản tin tối ưu chuyển đổi: sáng thứ Hai
     const wkey = `cro-week|${today}`;
     if (new Date(now + 7 * 3600_000).getUTCDay() === 1 && !db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(wkey)) {
       db.prepare('INSERT OR REPLACE INTO alerts_sent (key, at) VALUES (?, ?)').run(wkey, now);
       let w = null; try { w = cvr.weekly(now); } catch { w = null; }
-      if (w) { const url = dashUrl(); await telegram.send(w + (url ? `\n\nXem: ${url}/kpi#cro` : '')); }
+      if (w) { const url = dashUrl(); await telegram.send(w + (url ? `\n\nXem: ${url}/convert#phan-tich` : '')); }
     }
     if (db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key)) return cro ? { sent: true, cro: true } : null;
     const R = makeRange(vnDate(now - 7 * DAY), vnDate(now - DAY));

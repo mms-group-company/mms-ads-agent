@@ -163,7 +163,7 @@ function build(ctx, R) {
     const extra = B.cost > 0 && P.leads >= 3 && P.cpl > 0 ? Math.max(0, B.cost * 0.5 * (1 / (P.cpl * 1.15) - B.leads / B.cost)) : 0;
     opportunities.push({ kind: 'matchtype', sure, title: 'Thu hẹp từ khóa đối sánh rộng',
       detail: `Rộng: ${nf(B.clicks)} click, ra khách ${pc(B.leadRate)}, rác ${pc(B.junkRate ?? 0)}, ${B.cpl != null ? `${money(B.cpl)}/khách` : 'chưa ra khách nào'}; Cụm từ + chính xác cùng chiến dịch: ${pc(P.leadRate)}, ${money(P.cpl)}/khách (${brand.length ? 'đã bỏ từ khóa thương hiệu' : 'chưa bỏ từ khóa thương hiệu vì chưa nhập tên thương hiệu'})${sure ? ' — rộng kém hơn thật (chắc chắn ≥ 95%)' : ' — chưa chắc chắn, theo dõi thêm'}.`,
-      extra: Number.isFinite(extra) ? extra : 0, how: HOW, link: '/kpi#cro' });
+      extra: Number.isFinite(extra) ? extra : 0, how: HOW, link: '/convert#phan-tich' });
   }
   return { ready, coverage, paired, kwClicks, brandSet: brand.length > 0, rows, cmp: { broad: B, pe: P, O, E, ratio }, sure, z, verdict, camps, broadKw, advice, notes, opportunities };
 }

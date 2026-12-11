@@ -1,4 +1,4 @@
-// 📡 Google báo vs khách thật theo chiến dịch: học sai / lệch cả tài khoản / lệch click cuối / thiếu mã click / ít dữ liệu
+// Google báo vs khách thật theo chiến dịch: học sai / lệch cả tài khoản / lệch click cuối / thiếu mã click / ít dữ liệu
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -95,7 +95,7 @@ test('chiến dịch: PMax Google học sai, Search ổn, gộp theo loại, cơ
   assert.match(o.detail, /Google báo 120 chuyển đổi/);
   assert.match(o.how, /^Bước 1: bật gửi chuyển đổi/, 'P chưa gửi được chuyển đổi → làm bước gửi trước');
   assert.match(o.how, /chuyển 30% ngân sách sang "S", 2 tuần/);
-  assert.equal(o.link, '/kpi#cro');
+  assert.equal(o.link, '/convert#phan-tich');
   assert.equal(c.opportunities, undefined, 'cơ hội không lặp trong dữ liệu mục');
   // KPI
   const v = kpi.values(R).v;

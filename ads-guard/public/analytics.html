@@ -90,7 +90,7 @@
 </head>
 <body>
 <header>
-  <h1>📊 Số liệu chi tiết</h1>
+  <h1>Số liệu chi tiết</h1>
   <div class="row"><div id="range"></div><button id="csv" title="Tải bảng đang xem (Excel)">⬇ Excel</button></div>
 </header>
 <main>
@@ -98,7 +98,6 @@
   <section class="card">
     <div class="tabs" id="tabs">
       <button data-t="tong-quan" class="active">📈 Theo ngày</button>
-      <button data-t="y-tuong">💡 Gợi ý nhanh <span id="ideaN"></span></button>
       <button data-t="chien-dich">🎯 Chiến dịch</button>
       <button data-t="tu-khoa">🔑 Từ khóa</button>
       <button data-t="cum-tu">🔎 Cụm từ tìm kiếm</button>
@@ -107,12 +106,17 @@
       <button data-t="thoi-gian">🕘 Giờ &amp; thứ</button>
       <button data-t="trang-dich">📄 Trang đích</button>
       <button data-t="khu-vuc">📍 Khu vực</button>
+      <button data-t="seo">Quảng cáo × SEO</button>
+      <button data-t="da-kenh">Đa kênh</button>
     </div>
     <div id="body" style="margin-top:12px"></div>
+    <div id="partSeo" style="margin-top:12px" hidden></div>
+    <div id="partCh" style="margin-top:12px" hidden></div>
   </section>
 </main>
 <dialog id="negDlg"><form method="dialog" class="in" id="negForm"></form></dialog>
 <div id="toast"></div>
+<script src="/parts/core.js"></script><script src="/parts/growth.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -171,8 +175,6 @@ function kpis() {
   if (T.value) K.push(['ROAS', T.roas == null ? '–' : T.roas.toFixed(2), delta(T.roas, P.roas), 'Google']);
   if (T.invalidRate != null) K.push(['Click không hợp lệ', pc(T.invalidRate), delta(T.invalidRate, null), 'Google']);
   $('#kpis').innerHTML = K.map(([l, v, s, src]) => `<div class="kpi"><div class="src">${src}</div><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s || '&nbsp;'}</div></div>`).join('');
-  const bad = D.ideas.filter((x) => x.level === 'bad' || x.level === 'warn').length;
-  $('#ideaN').innerHTML = bad ? `<span class="badge b-red">${bad}</span>` : '';
 }
 const name = (v) => esc(v);
 // ----- Chặn cụm từ (từ khóa phủ định) -----
@@ -328,8 +330,6 @@ document.addEventListener('click', (e) => {
 const VIEW = {
   'tong-quan': () => `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Theo ngày</h2><select id="metric">${[['cost', 'Chi phí & chuyển đổi'], ['clicks', 'Hiển thị & click'], ['cpa', 'CPA & CPC'], ['ctr', 'CTR & tỷ lệ chuyển đổi']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div class="chartbox"><canvas id="ch"></canvas></div>${table('daily', D.daily, ['date', 'Ngày', (v) => `<span style="white-space:nowrap">${v.slice(8)}/${v.slice(5, 7)}</span>`], STD, { def: 'date' })}`,
-  'y-tuong': () => D.ideas.length ? `<p class="hint">Tự tìm từ số liệu khoảng đang chọn. Làm từ trên xuống: đỏ = mất tiền rõ, vàng = nên xem, xanh dương = cơ hội.</p>` + D.ideas.map((x) => `<div class="idea ${x.level}"><div class="ar">${esc(x.area)}</div><div class="x"><b>${esc(x.title)}</b><div>${esc(x.detail)}</div></div></div>`).join('')
-    : '<p class="empty">Chưa thấy điểm bất thường. Cần thêm số liệu (Google Ads + lượt vào website) để gợi ý.</p>',
   'chien-dich': () => table('camp', D.campaigns, ['name', 'Chiến dịch', (v, r) => `${name(v)}<div class="sub">${esc(r.channel || '')}</div>`], [...STD, ['roas', 'ROAS', (v) => v == null ? '–' : v.toFixed(2), 'g']]),
   'tu-khoa': () => `<p class="hint">Hiển thị / click / chi phí / chuyển đổi Google: 30 ngày gần nhất${D.keywordsAsOf ? ' (cập nhật ' + D.keywordsAsOf.split('-').reverse().join('/') + ')' : ' — chưa có (cần đồng bộ Điểm chất lượng ở Ads nâng cao)'}. Lượt vào web, chuyển đổi web, khách: theo khoảng đang chọn, tính theo từ khóa khách đã bấm (gclid).</p>`
     + table('kw', D.keywords, ['keyword', 'Từ khóa', (v, r) => `${name(v)}<div class="sub">${esc(r.match || '')}${r.campaign ? ' · ' + esc(r.campaign) : ''}</div>`], [['qs', 'Điểm CL', (v) => v ?? '–', 'g'], ...STD]),
@@ -363,17 +363,29 @@ function drawChart() {
     backgroundColor: t === 'bar' ? 'rgba(47,111,223,.35)' : colors[i], borderColor: colors[i], borderWidth: 2, pointRadius: 2, spanGaps: true, tension: .25 })) },
     options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true, position: 'left' }, y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } } } } });
 }
+// Quảng cáo × SEO và Đa kênh: chuyển từ Cơ hội tăng trưởng (public/parts/growth.js), tải riêng khi mở tab
+const PART_TAB = { seo: ['#partSeo', 'seo'], 'da-kenh': ['#partCh', 'channels'] }, PARTS = {}, PLOADED = {};
 function render() {
-  if (!D) return;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === TAB));
+  for (const [t, [sel]] of Object.entries(PART_TAB)) $(sel).hidden = t !== TAB;
+  $('#body').hidden = !!PART_TAB[TAB];
+  if (PART_TAB[TAB]) {
+    const [sel, name] = PART_TAB[TAB];
+    PARTS[TAB] = PARTS[TAB] || AGParts.mount(name, $(sel), { q: () => RP.query() });
+    if (!PLOADED[TAB]) { PLOADED[TAB] = true; PARTS[TAB].load(); }
+    $('#csv').disabled = true; return;
+  }
+  if (!D) return;
   const keep = $('#metric')?.value;
   $('#body').innerHTML = (VIEW[TAB] || VIEW['tong-quan'])();
   if ($('#metric')) { if (keep) $('#metric').value = keep; $('#metric').onchange = drawChart; drawChart(); }
   $('#csv').disabled = !CSV[TAB];
 }
-async function load() { D = await api('/api/analytics?' + RP.query()); SEL = new Set(); kpis(); render(); }
+async function load() { for (const k in PLOADED) PLOADED[k] = false; if (PART_TAB[TAB]) render(); D = await api('/api/analytics?' + RP.query()); SEL = new Set(); kpis(); render(); }
 $('#csv').onclick = () => { if (CSV[TAB]) location.href = B() + '/api/analytics.csv?dim=' + CSV[TAB] + '&' + RP.query(); };
-if (VIEW[location.hash.slice(1)]) TAB = location.hash.slice(1);
+if (location.hash === '#y-tuong') location.replace((window.BASE || '') + '/coach'); // Gợi ý nhanh đã gộp vào Việc cần làm
+if (VIEW[location.hash.slice(1)] || PART_TAB[location.hash.slice(1)]) TAB = location.hash.slice(1);
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (VIEW[h] || PART_TAB[h]) { TAB = h; render(); } });
 RP = AGRange.mount($('#range'), { compare: true, onChange: () => load().catch((e) => e.message !== 'login' && toast(e.message)) });
 load().catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>

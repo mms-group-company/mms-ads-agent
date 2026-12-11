@@ -106,7 +106,7 @@ function render(d) {
     <div class="row"><a class="btn sm" href="${esc(x.reports.week)}" target="_blank">📑 Báo cáo tuần</a><a class="btn sm" href="${esc(x.reports.month)}" target="_blank">📑 Báo cáo tháng</a><a class="btn sm" href="${esc(x.reports.last30)}" target="_blank">30 ngày qua</a>${x.reports.review ? `<a class="btn sm" href="${esc(x.reports.review)}" target="_blank">🖥 Báo cáo họp tháng</a>` : ''}</div></section>`;
   if (x.kpi && x.kpi.items.length) {
     const ST = { ok: ['b-green', 'Đạt'], warn: ['badge', 'Gần đạt'], bad: ['b-red', 'Chưa đạt'] };
-    h += `<section class="card"><h2>📐 Chỉ số theo dõi chính</h2><div class="muted small">30 ngày qua, so với 30 ngày trước đó${x.kpi.score != null ? ` · Điểm sức khỏe marketing: <b>${x.kpi.score}/100</b>` : ''}</div>
+    h += `<section class="card"><h2>Chỉ số theo dõi chính</h2><div class="muted small">30 ngày qua, so với 30 ngày trước đó${x.kpi.score != null ? ` · Điểm sức khỏe marketing: <b>${x.kpi.score}/100</b>` : ''}</div>
       <div class="kpis">${x.kpi.items.map((m) => `<div class="kpi"><div class="l">${esc(m.label)}</div><div class="v">${esc(m.text)}</div>
         <div class="small muted">${m.change == null ? '' : `<span style="color:${m.better == null ? 'var(--muted)' : m.better ? 'var(--green)' : 'var(--red)'}">${m.change >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(m.change * 100))}%</span> · `}trước ${esc(m.prevText)}</div>
         ${m.targetText && ST[m.status] ? `<div class="small" style="margin-top:4px"><span class="badge ${ST[m.status][0]}">${ST[m.status][1]}</span> <span class="muted">mục tiêu ${esc(m.targetText)}</span></div>` : ''}</div>`).join('')}</div></section>`;
