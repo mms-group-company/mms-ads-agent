@@ -35,9 +35,9 @@ export function makeCheckup({ rootDb, rootSettings, clients, auth, backup, billi
       else ads = { status: 'todo', detail: 'Chưa kết nối Google Ads (Script hoặc API)' };
       items.push({ key: 'ads', label: 'Google Ads', ...ads, fix: { text: 'Cài Google Ads Script', href: set('sec-ads') } });
       // 3. Telegram
-      const tg = ws.telegram.enabled(), own = ws.settings.get('_tgChatInherited') !== '1';
+      const tg = ws.telegram.enabled(), own = ws.settings.get('_tgChatInherited') !== '1', dm = ws.settings.get('_tgChatDm') === '1';
       items.push({ key: 'telegram', label: 'Cảnh báo Telegram', status: tg ? (own || !row.slug ? 'ok' : 'warn') : 'todo',
-        detail: tg ? (own || !row.slug ? `Gửi vào ${ws.settings.get('_tgChatTitle') || 'nhóm đã chọn'}` : 'Đang gửi chung vào nhóm của agency — nên tạo nhóm riêng cho khách này') : 'Chưa kết nối',
+        detail: tg ? (dm && !row.slug ? 'Gửi vào chat riêng của Agency (chưa chọn nhóm chung)' : own && !dm ? `Gửi vào ${ws.settings.get('_tgChatTitle') || 'nhóm đã chọn'}` : dm ? 'Đang gửi vào chat riêng của Agency — nên tạo nhóm riêng cho khách này' : 'Đang gửi chung vào nhóm của agency — nên tạo nhóm riêng cho khách này') : 'Chưa kết nối',
         fix: { text: 'Cài Telegram', href: set('sec-telegram') }, test: tg });
       // 4. Báo cáo cho khách
       const err = rootDb.prepare('SELECT message, at FROM sync_log WHERE source = ? ORDER BY id DESC LIMIT 1').get(`report_${row.id}`);
@@ -142,25 +142,25 @@ export function makeCheckup({ rootDb, rootSettings, clients, auth, backup, billi
     const add = (id, title) => { if (id && !chats.has(String(id))) chats.set(String(id), { id: String(id), title: title || String(id) }); };
     const projects = list.map((e) => {
       const s = tgStatus(e);
-      if (!s.chatInherited) add(s.chatId, s.chatTitle);
+      if (!s.chatInherited && !s.chatDm) add(s.chatId, s.chatTitle);
       for (const g of s.routes || []) add(g.id, g.title);
-      return { id: e.row.id, name: e.row.name, root: !e.row.slug, chatId: s.chatInherited ? '' : String(s.chatId || ''), title: s.chatTitle || '', inherited: !!s.chatInherited, extra: (s.routes || []).length, settings: `${e.ws.prefix}/settings#sec-telegram` };
+      return { id: e.row.id, name: e.row.name, root: !e.row.slug, chatId: s.chatInherited || s.chatDm ? '' : String(s.chatId || ''), title: s.chatTitle || '', inherited: !!s.chatInherited, dm: !!s.chatDm, extra: (s.routes || []).length, settings: `${e.ws.prefix}/settings#sec-telegram` };
     });
     for (const c of (root || list[0])?.ws.telegram.knownChats() || []) add(c.id, c.title);
     const rs = root ? tgStatus(root) : null;
-    return { bot: rs?.botUsername || '', hasToken: !!rs?.hasToken, common: rs ? { id: String(rs.chatId || ''), title: rs.chatTitle || '' } : null, chats: [...chats.values()], projects };
+    return { bot: rs?.botUsername || '', hasToken: !!rs?.hasToken, common: rs ? { id: rs.chatDm ? '' : String(rs.chatId || ''), title: rs.chatDm ? '' : rs.chatTitle || '' } : null, dm: rs?.dm?.title || '', chats: [...chats.values()], projects };
   }
   async function assignChat(e, chatId, list) {
     const ws = e.ws, s = tgStatus(e);
     if (!s.hasToken) throw new Error('Chưa kết nối bot Telegram — vào Cài đặt → Telegram của website chính');
     if (!chatId) {
-      if (!e.row.slug) throw new Error('Website chính chính là nhóm chung — chọn 1 nhóm cụ thể');
+      if (!e.row.slug) throw new Error('Website chính: chọn 1 nhóm cụ thể');
       ws.settings.set({ 'telegram.chatId': null, _tgChatTitle: null });
-      return `${e.row.name}: dùng lại nhóm chung`;
+      return `${e.row.name}: ${ws.settings.get('_tgChatDm') === '1' ? 'gửi vào chat riêng của Agency' : 'dùng lại nhóm chung'}`;
     }
     const chat = tgMap(list).chats.find((c) => c.id === chatId);
     if (!chat) throw new Error('Không thấy nhóm này — thêm bot vào nhóm và gõ /start@tên_bot trong nhóm trước');
-    const prev = s.chatInherited ? null : { id: String(s.chatId || ''), title: s.chatTitle || '' };
+    const prev = s.chatInherited || s.chatDm ? null : { id: String(s.chatId || ''), title: s.chatTitle || '' };
     ws.settings.set({ 'telegram.chatId': chat.id, _tgChatTitle: chat.title });
     try {
       await ws.run(() => ws.telegram.send(`✅ Nhóm này sẽ nhận thông báo của <b>${String(e.row.name).replace(/[<>&]/g, '')}</b>.`));

@@ -18,7 +18,7 @@ function chatOf(u) {
   if (!m?.chat?.id) return null;
   if (u.my_chat_member && ['left', 'kicked'].includes(u.my_chat_member.new_chat_member?.status)) return null;
   const c = m.chat;
-  return { id: c.id, title: c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || String(c.id), at: Date.now() };
+  return { id: c.id, type: c.type, title: c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || String(c.id), at: Date.now() };
 }
 
 // tag: tiền tố nút bấm để biết thuộc khách hàng nào ("12~"); prefix: đường dẫn dashboard của khách ("/c/ten-khach")
@@ -78,14 +78,14 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       if (String(config.telegram.chatId) !== before) add('warn', 'Nhóm đã được Telegram nâng cấp thành siêu nhóm — đã tự chuyển sang mã nhóm mới', `Mã cũ ${before} → mã mới ${config.telegram.chatId}. Tin báo từ giờ gửi bình thường.`);
       if (chat) {
         const title = chat.title || [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.username || String(chat.id);
-        const own = settings.get('_tgChatInherited') !== '1';
+        const own = settings.get('_tgChatInherited') !== '1' && settings.get('_tgChatDm') !== '1';
         if (own && title !== settings.get('_tgChatTitle')) settings.set({ _tgChatTitle: title });
         let member = null;
         if (chat.type !== 'private') { try { member = await call('getChatMember', { chat_id: config.telegram.chatId, user_id: me.id }); } catch { /* bỏ qua */ } }
         if (member && (member.status === 'left' || member.status === 'kicked')) add('bad', `Bot đã bị xoá khỏi nhóm "${title}"`, 'Thêm lại bot vào nhóm, gửi 1 tin trong nhóm rồi bấm "Lấy Chat tự động".');
         else if (member && member.status === 'restricted' && member.can_send_messages === false) add('bad', `Bot bị cấm gửi tin trong nhóm "${title}"`, 'Vào cài đặt nhóm → Quyền thành viên → cho bot quyền gửi tin.');
         else if (chat.type === 'channel' && member && member.status !== 'administrator' && member.status !== 'creator') add('bad', `Bot chưa là quản trị viên kênh "${title}"`, 'Kênh chỉ nhận tin từ quản trị viên — thêm bot làm quản trị viên.');
-        else add('ok', `Gửi tin vào ${chat.type === 'private' ? 'chat riêng' : chat.type === 'channel' ? 'kênh' : 'nhóm'} "${title}"`, settings.get('_tgChatInherited') === '1' ? 'Dự án này dùng nhóm chung của agency.' : '');
+        else add('ok', `Gửi tin vào ${chat.type === 'private' ? 'chat riêng' : chat.type === 'channel' ? 'kênh' : 'nhóm'} "${title}"`, settings.get('_tgChatDm') === '1' ? (settings.parent ? 'Dự án này chưa có nhóm riêng → gửi vào chat riêng của Agency.' : 'Chưa chọn nhóm → gửi vào chat riêng của Agency.') : settings.get('_tgChatInherited') === '1' ? 'Dự án này dùng nhóm chung của agency.' : '');
       }
     }
     // Nhóm khác của dự án (mỗi nhóm nhận một số loại thông báo)
@@ -196,6 +196,33 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     await call('sendMessage', { chat_id: id, parse_mode: 'HTML', text: `✅ Bạn sẽ nhận thông báo của <b>${esc(name)}</b> tại đây: ${esc(names)}.\nGõ /stop để ngừng nhận.` }).catch(() => {});
     return true;
   }
+  // ---- Chat riêng của Agency: người phụ trách bấm Start với bot 1 lần → dự án chưa có nhóm riêng gửi vào đây ----
+  function dmLink({ renew = false } = {}) {
+    if (!config.telegram.botToken || !settings.get('_tgBotUsername')) throw new Error('Chưa kết nối bot Telegram');
+    let code = settings.get('_tgDmCode');
+    if (!code || renew) { code = 'dm' + crypto.randomBytes(12).toString('base64url'); settings.set({ _tgDmCode: code }); }
+    return `https://t.me/${settings.get('_tgBotUsername')}?start=${code}`;
+  }
+  async function joinDm(code, chat) {
+    if (!code || code !== settings.get('_tgDmCode')) return false;
+    if (chat.type && chat.type !== 'private') { await sendTo(chat.id, 'Link này dùng trong chat riêng với bot: mở @' + (settings.get('_tgBotUsername') || 'bot') + ' rồi bấm Start.').catch(() => {}); return true; }
+    settings.set({ _tgDmId: String(chat.id), _tgDmTitle: chat.title || 'Chat riêng' });
+    await call('sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: `✅ Đã kết nối chat riêng của Agency.\nDự án nào <b>chưa có nhóm Telegram riêng</b> sẽ gửi thông báo vào đây (mỗi tin ghi tên dự án ở đầu).${config.telegram.chatId && settings.get('_tgChatDm') !== '1' ? '' : '\nThông báo chung của Agency cũng gửi vào đây cho tới khi chọn nhóm chung.'}\nGõ /stop để ngừng.` }).catch(() => {});
+    return true;
+  }
+  const dropDm = () => settings.set({ _tgDmId: null, _tgDmTitle: null });
+  // /stop hoặc chặn bot trong chat riêng của agency → ngừng gửi vào đó (dự án quay về nhóm chung)
+  function leaveDm(chatId) {
+    if (!settings.get('_tgDmId') || String(settings.get('_tgDmId')) !== String(chatId)) return 0;
+    dropDm();
+    return 1;
+  }
+  async function testDm() {
+    const id = settings.get('_tgDmId');
+    if (!id) throw new Error('Chưa kết nối chat riêng');
+    await call('sendMessage', { chat_id: id, parse_mode: 'HTML', text: '🧪 <b>Tin thử</b> — dự án chưa có nhóm riêng sẽ gửi thông báo vào chat này.' });
+  }
+
   function setRoute(id, kinds) {
     const rs = routes(), g = rs.find((x) => x.id === String(id));
     if (!g) throw new Error('Không thấy nhóm này');
@@ -214,7 +241,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   async function connectBot(token) {
     const me = await call('getMe', {}, token);
     const same = me.username && me.username === settings.get('_tgBotUsername'); // lưu lại token của cùng bot → giữ nhóm đã chọn
-    settings.set({ 'telegram.botToken': token, _tgBotUsername: me.username, ...(same ? {} : { 'telegram.chatId': '', _tgLastChat: null }) });
+    settings.set({ 'telegram.botToken': token, _tgBotUsername: me.username, ...(same ? {} : { 'telegram.chatId': '', _tgLastChat: null, _tgDmId: null, _tgDmTitle: null }) });
     return me.username;
   }
 
@@ -274,7 +301,8 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   function status() {
     return {
       hasToken: !!config.telegram.botToken, botUsername: settings.get('_tgBotUsername') || '',
-      chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', chatInherited: settings.get('_tgChatInherited') === '1', dailyHour: config.telegram.dailyHour, mute: [...(config.telegram.mute || [])], routes: routes(), invite: inviteLink(), inviteKinds: inviteKinds(),
+      chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', chatInherited: settings.get('_tgChatInherited') === '1', chatDm: settings.get('_tgChatDm') === '1',
+      dm: settings.parent ? null : { title: settings.get('_tgDmId') ? settings.get('_tgDmTitle') || 'Chat riêng' : '', link: settings.get('_tgDmCode') && settings.get('_tgBotUsername') ? `https://t.me/${settings.get('_tgBotUsername')}?start=${settings.get('_tgDmCode')}` : '' }, dailyHour: config.telegram.dailyHour, mute: [...(config.telegram.mute || [])], routes: routes(), invite: inviteLink(), inviteKinds: inviteKinds(),
       buttons: !!settings.get('_tgWebhook'), enabled: enabled(), leadAlerts: config.leadAlerts,
     };
   }
@@ -552,6 +580,6 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     return [h];
   }
 
-  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, knownChats, rememberChats, addRoute, setRoute, removeRoute, testRoute, invite, joinByInvite, inviteMap, reply: (chatId, text) => call('sendMessage', { chat_id: chatId, text }), dailyText, tick, start, flushFlags, flushLeads, flushRules, flushContacts,
+  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, knownChats, rememberChats, addRoute, setRoute, removeRoute, testRoute, invite, joinByInvite, inviteMap, dmLink, joinDm, dropDm, leaveDm, testDm, reply: (chatId, text) => call('sendMessage', { chat_id: chatId, text }), dailyText, tick, start, flushFlags, flushLeads, flushRules, flushContacts,
     dashUrl, setRules: (r) => { rules = r; }, setSales: (s) => { sales = s; }, setContacts: (c) => { contacts = c; } };
 }

@@ -358,6 +358,11 @@
         </li>
       </ol>
     </div>
+    <div class="tginv" id="tgDmBox" hidden>
+      <b>📱 Chat riêng của Agency — cho dự án chưa có nhóm</b>
+      <div class="muted small">Bấm Start với bot 1 lần. Từ đó dự án nào <b>chưa có nhóm Telegram riêng</b> sẽ gửi vào chat riêng này thay vì nhóm chung (mỗi tin ghi tên dự án ở đầu); nhóm chung chỉ còn tin của Agency. Website chính chưa chọn nhóm cũng gửi vào đây.</div>
+      <div class="row" style="margin-top:6px" id="tgDmRow"></div>
+    </div>
     <div class="msg" id="tgMsg"></div>
     <div id="tgDiagOut"></div>
   </section>
@@ -545,11 +550,17 @@ function render() {
   $('#tgConnected').hidden = !tg.enabled; $('#tgSetup').hidden = tg.enabled;
   $('#tgNum').classList.toggle('done', tg.enabled); $('#tgNum').textContent = tg.enabled ? '✓' : '7';
   $('#tgChat').textContent = tg.chatTitle || tg.chatId; $('#tgBot').textContent = '@' + tg.botUsername;
-  $('#tgButtons').textContent = (tg.chatInherited && S.tenant ? ' (nhóm chung — mỗi tin ghi rõ tên khách)' : '') + (tg.buttons ? '' : ' (nút Chặn trong Telegram cần địa chỉ https)');
+  $('#tgButtons').textContent = (tg.chatDm ? (S.tenant ? ' (chat riêng của Agency — mỗi tin ghi rõ tên khách)' : ' (chat riêng — chưa chọn nhóm chung)') : tg.chatInherited && S.tenant ? ' (nhóm chung — mỗi tin ghi rõ tên khách)' : '') + (tg.buttons ? '' : ' (nút Chặn trong Telegram cần địa chỉ https)');
   if (S.tenant) {
     $('#tgDisconnect').textContent = 'Dùng lại nhóm chung'; $('#tgDisconnect').hidden = tg.chatInherited;
     $('#tgOwn').hidden = !tg.chatInherited;
-  }
+  } else { $('#tgOwn').textContent = 'Chọn nhóm chung cho Agency'; $('#tgOwn').hidden = !tg.chatDm; }
+  $('#tgDmBox').hidden = !!S.tenant || !tg.hasToken || !tg.dm;
+  if (tg.dm) $('#tgDmRow').innerHTML = tg.dm.title
+    ? `<span class="ok" style="margin:0">✓ Đang nhận: <b>${esc(tg.dm.title)}</b></span><button class="btn sm" id="tgDmTest">Gửi thử</button><button class="btn sm" id="tgDmOff">Ngắt chat riêng</button>`
+    : tg.dm.link ? `<a class="btn primary sm" id="tgDmOpen" href="${esc(tg.dm.link)}" target="_blank" rel="noopener">Mở @${esc(tg.botUsername)} và bấm Start →</a><button class="btn sm" id="tgDmCheck">↻ Đã bấm Start</button>`
+    : `<button class="btn primary sm" id="tgDmMake">Kết nối chat riêng</button>`;
+  $('#tgKindsFor').textContent = S.tenant ? (tg.chatDm ? '(của khách này, trong chat riêng của Agency)' : tg.chatInherited ? '(của khách này, trong nhóm chung)' : '(của khách này)') : '';
   $('#tgStep2').style.opacity = tg.hasToken ? 1 : .45;
   $('#tgDiag2').hidden = !tg.hasToken;
   $('#tgBotLink').textContent = tg.botUsername ? '@' + tg.botUsername : '(lưu token trước)';
@@ -566,7 +577,6 @@ function render() {
       <div class="tgkinds tgkinds-sm">${TG_KIND_LIST.map(([k, t]) => `<label><input type="checkbox" value="${k}" ${g.kinds.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
       <div class="row" style="margin-top:6px"><button class="btn primary sm" data-rt="save">Lưu</button><button class="btn sm" data-rt="test">Gửi thử</button><button class="btn sm" data-rt="remove">Bỏ nhóm này</button></div>
     </div>`).join('') || '<div class="muted">Chưa có nhóm nào khác.</div>';
-  $('#tgKindsFor').textContent = S.tenant ? (tg.chatInherited ? '(của khách này, trong nhóm chung)' : '(của khách này)') : '';
   if (!$('#tgKinds').contains(document.activeElement)) document.querySelectorAll('#tgKinds input').forEach((i) => { i.checked = !(tg.mute || []).includes(i.value); });
 
   // Ưu tiên Google Ads API; khách dùng thử (gói tự đăng ký) chỉ dùng Script
@@ -765,6 +775,20 @@ const tgDiag = (path) => async (e) => busy(e.target, async () => {
 $('#tgDiag').onclick = tgDiag('/api/telegram/diagnose');
 $('#tgDiag2').onclick = tgDiag('/api/telegram/diagnose');
 $('#tgDiagOut').addEventListener('click', (e) => { if (e.target.dataset.tgfix === 'webhook') tgDiag('/api/telegram/webhook')(e); });
+// Chat riêng của Agency: tạo link → mở bot, bấm Start → tự kiểm tra vài lần cho tới khi thấy đã kết nối
+let dmPoll = 0;
+async function dmRefresh() { S = await api('/api/settings'); render(); return !!S.telegram.dm?.title; }
+$('#tgDmRow').addEventListener('click', (e) => {
+  const id = e.target.id;
+  if (id === 'tgDmMake') tgDo('/api/telegram/dm', null, 'Bấm "Mở bot và bấm Start" — Telegram mở chat với bot, bấm Start là xong.')(e);
+  if (id === 'tgDmTest') tgDo('/api/telegram/dm/test', null, '✓ Đã gửi tin thử vào chat riêng.')(e);
+  if (id === 'tgDmOff' && confirm('Ngắt chat riêng? Dự án chưa có nhóm riêng sẽ quay về gửi vào nhóm chung.')) tgDo('/api/telegram/dm/remove', null, '✓ Đã ngắt chat riêng.')(e);
+  if (id === 'tgDmCheck') busy(e.target, async () => { msg('#tgMsg', ...(await dmRefresh() ? ['ok', '✓ Đã kết nối chat riêng — kiểm tra Telegram, có tin xác nhận.'] : ['warn', 'Chưa thấy bấm Start. Mở bot, bấm Start (hoặc gửi lại link) rồi bấm nút này.'])); });
+  if (id === 'tgDmOpen') {
+    clearInterval(dmPoll); let n = 0;
+    dmPoll = setInterval(async () => { if (++n > 40 || (await dmRefresh().catch(() => false))) { clearInterval(dmPoll); if (S.telegram.dm?.title) msg('#tgMsg', 'ok', '✓ Đã kết nối chat riêng — kiểm tra Telegram, có tin xác nhận.'); } }, 3000);
+  }
+});
 $('#tgOwn').onclick = () => { $('#tgSetup').hidden = false; $('#tgSetup li').hidden = true; $('#tgStep2').scrollIntoView({ block: 'center' }); };
 
 // ---------- 10. Sao lưu ----------

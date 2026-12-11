@@ -4,7 +4,8 @@ import { applySettings, SETTING_KEYS, SHARED_KEYS, rootConfig } from './config.j
 import { isSecretKey, secretsKey, oldSecretsKeys, seal, unseal, isSealed } from './secrets.js';
 
 // Khóa nội bộ chỉ lưu ở hệ thống gốc (đăng nhập, bot Telegram, địa chỉ web)
-const ROOT_ONLY = ['_adminUser', '_adminHash', '_sessionSecret', '_publicUrl', '_tgSecret', '_tgWebhook', '_tgBotUsername', '_tgLastChat', '_tgChats', '_tgInvites', '_googleScopes', 'backup'];
+const ROOT_ONLY = ['_adminUser', '_adminHash', '_sessionSecret', '_publicUrl', '_tgSecret', '_tgWebhook', '_tgBotUsername', '_tgLastChat', '_tgChats', '_tgInvites', '_tgDmId', '_tgDmTitle', '_tgDmCode', '_googleScopes', 'backup'];
+const TG_VIEW = ['_tgChatTitle', '_tgChatInherited', '_tgChatDm']; // tính từ nhóm riêng / nhóm chung / chat riêng agency
 const isShared = (k) => SHARED_KEYS.includes(k) || ROOT_ONLY.includes(k) || k.startsWith('agency.');
 
 // parent: cài đặt gốc — khi có, đây là cài đặt của 1 khách hàng: dùng chung Google/Telegram với gốc,
@@ -29,19 +30,27 @@ export function makeSettings(db, { parent = null, target = parent ? null : rootC
   const listeners = [];
   function getAll() {
     const m = own();
-    if (!parent) return m;
+    if (!parent) { // website chính chưa có nhóm → gửi vào chat riêng của agency (nếu đã kết nối)
+      if (!m['telegram.chatId'] && m._tgDmId) { m['telegram.chatId'] = m._tgDmId; m._tgChatTitle = m._tgDmTitle || 'Chat riêng'; m._tgChatDm = '1'; }
+      return m;
+    }
     const p = parent.getAll();
     for (const k of SHARED_KEYS) m[k] = p[k] ?? null;
     // Khách hàng mới: không lấy mã tài khoản từ biến môi trường của hệ thống gốc
     for (const k of ['ga4PropertyId', 'gscSiteUrl', 'ads.customerId', 'ads.loginCustomerId', 'ads.conversionAction', 'allowedOrigins', 'monitorUrls']) m[k] ??= '';
-    if (!m['telegram.chatId']) { m['telegram.chatId'] = p['telegram.chatId'] ?? null; m._tgChatTitle = p._tgChatTitle ?? null; m._tgChatInherited = '1'; }
+    // Dự án chưa có nhóm riêng: ưu tiên chat riêng của agency với bot, không có thì dùng nhóm chung
+    if (!m['telegram.chatId']) {
+      if (p._tgDmId) { m['telegram.chatId'] = p._tgDmId; m._tgChatTitle = p._tgDmTitle || 'Chat riêng của Agency'; m._tgChatDm = '1'; }
+      else { m['telegram.chatId'] = p['telegram.chatId'] ?? null; m._tgChatTitle = p._tgChatTitle ?? null; m._tgChatDm = p._tgChatDm ?? null; }
+      m._tgChatInherited = '1';
+    }
     return m;
   }
   const reload = () => { applySettings(getAll(), target); };
 
   function get(key) {
-    if (parent && (isShared(key) || key === '_tgChatTitle' || key === '_tgChatInherited')) {
-      if (key === '_tgChatTitle' || key === '_tgChatInherited') return getAll()[key] ?? null;
+    if (TG_VIEW.includes(key)) return getAll()[key] ?? null;
+    if (parent && isShared(key)) {
       return parent.get(key);
     }
     return dec(key, db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null);

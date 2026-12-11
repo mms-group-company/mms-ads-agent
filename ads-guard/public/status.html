@@ -119,12 +119,14 @@ function renderTg(t) {
   const box = $('#tgMap'); if (!box) return;
   if (!t.hasToken) { box.innerHTML = '<h2>📨 Nhóm Telegram theo dự án</h2><div class="muted small">Chưa kết nối bot Telegram. <a href="/settings#sec-telegram">Kết nối ở Cài đặt →</a></div>'; return; }
   const shared = t.projects.filter((p) => !p.root && p.inherited).length;
-  const opt = (p) => `${p.root ? '' : `<option value="" ${p.inherited ? 'selected' : ''}>Nhóm chung${t.common?.title ? ` (${esc(t.common.title)})` : ''}</option>`}`
+  const def = t.dm ? `Chat riêng của Agency (${esc(t.dm)})` : `Nhóm chung${t.common?.title ? ` (${esc(t.common.title)})` : ''}`;
+  const opt = (p) => `${p.root ? (p.dm ? `<option value="" selected>Chưa chọn nhóm — đang gửi vào chat riêng</option>` : '') : `<option value="" ${p.inherited ? 'selected' : ''}>${def}</option>`}`
     + t.chats.map((c) => `<option value="${esc(c.id)}" ${!p.inherited && p.chatId === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('');
   box.innerHTML = `<h2>📨 Nhóm Telegram theo dự án</h2>
-    <div class="muted small">${shared ? `<b>${shared}</b> dự án đang gửi chung vào nhóm của agency (mỗi tin ghi tên dự án ở đầu).` : 'Mỗi dự án đã có nhóm riêng.'}
+    <div class="muted small">${shared ? `<b>${shared}</b> dự án chưa có nhóm riêng → đang gửi vào ${t.dm ? 'chat riêng của Agency' : 'nhóm chung của agency'} (mỗi tin ghi tên dự án ở đầu).` : 'Mỗi dự án đã có nhóm riêng.'}
+      ${t.dm ? '' : 'Muốn nhận qua chat riêng với bot thay vì nhóm chung: <a href="/settings#sec-telegram">Cài đặt → Telegram → Chat riêng của Agency</a>.'}
       Muốn tách: tạo nhóm cho dự án → thêm bot <b>@${esc(t.bot)}</b> → gõ <code>/start@${esc(t.bot)}</code> trong nhóm → bấm ↻ rồi chọn nhóm cho dự án.</div>
-    ${t.projects.map((p) => `<div class="tgp"><div class="tgp-n"><b>${esc(p.name)}</b>${p.root ? ' <span class="badge">website chính</span>' : p.inherited ? ' <span class="badge b-amber">đang gửi chung</span>' : ''}${p.extra ? ` <span class="muted small">+${p.extra} nhóm khác</span>` : ''}</div>
+    ${t.projects.map((p) => `<div class="tgp"><div class="tgp-n"><b>${esc(p.name)}</b>${p.root ? ' <span class="badge">website chính</span>' : p.inherited ? ` <span class="badge b-amber">${p.dm ? 'chat riêng Agency' : 'đang gửi chung'}</span>` : ''}${p.extra ? ` <span class="muted small">+${p.extra} nhóm khác</span>` : ''}</div>
       <div class="tgp-f"><select data-tgsel="${p.id}">${opt(p)}</select><button class="btn sm primary" data-tgsave="${p.id}">Lưu</button><a class="btn sm" href="${esc(p.settings)}">Loại tin →</a></div></div>`).join('')}
     <div class="row"><button class="btn sm" id="tgReload">↻ Tải lại danh sách nhóm</button></div>`;
   $('#tgReload').onclick = loadTg;
