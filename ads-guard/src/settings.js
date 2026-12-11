@@ -61,7 +61,8 @@ export function makeSettings(db, { parent = null, target = parent ? null : rootC
     for (const fn of listeners) fn();
   }
   const onChange = (fn) => listeners.push(fn);
-  if (parent) parent.onChange(reload);
+  // Khách đã đóng (lưu trữ / thùng rác) thì bỏ qua — tránh lỗi "database is not open" khi gốc lưu cài đặt
+  if (parent) parent.onChange(() => { if (db.isOpen !== false) reload(); });
 
   // Khóa ký cookie đăng nhập, tạo 1 lần và lưu lại
   function secret() {
