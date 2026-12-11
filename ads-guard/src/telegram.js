@@ -10,6 +10,15 @@ const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<'
 const money = (v) => `${Math.round(v || 0).toLocaleString('vi-VN')} ₫`;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
 const vnHour = (ms = Date.now()) => new Date(ms + 7 * 3600_000).getUTCHours();
+const CHAT_UPDATES = ['message', 'my_chat_member', 'channel_post'];
+// Lấy nhóm / chat từ 1 cập nhật Telegram (bỏ qua lúc bot bị xoá khỏi nhóm)
+function chatOf(u) {
+  const m = u.message || u.channel_post || u.my_chat_member;
+  if (!m?.chat?.id) return null;
+  if (u.my_chat_member && ['left', 'kicked'].includes(u.my_chat_member.new_chat_member?.status)) return null;
+  const c = m.chat;
+  return { id: c.id, title: c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || String(c.id), at: Date.now() };
+}
 
 // tag: tiền tố nút bấm để biết thuộc khách hàng nào ("12~"); prefix: đường dẫn dashboard của khách ("/c/ten-khach")
 export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = '', label = '' }) {
@@ -58,7 +67,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     if (me.username && me.username !== settings.get('_tgBotUsername')) settings.set({ _tgBotUsername: me.username });
     // Nhóm nhận tin
     const before = String(config.telegram.chatId || '');
-    if (!before) add('bad', 'Chưa chọn nhóm / chat nhận tin', 'Mở bot (hoặc thêm bot vào nhóm), gửi 1 tin bất kỳ rồi bấm "Lấy Chat tự động".');
+    if (!before) add('bad', 'Chưa chọn nhóm / chat nhận tin', `Chat riêng: mở bot, bấm Start. Nhóm: thêm bot vào nhóm rồi gõ /start@${settings.get('_tgBotUsername') || 'tên_bot'} trong nhóm. Sau đó bấm "Lấy Chat tự động".`);
     else {
       let chat = null;
       try { chat = await call('getChat', { chat_id: before }); }
@@ -86,6 +95,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       else if (!wh.url) add('warn', 'Nút bấm (Chặn / Duyệt) trong Telegram đang tắt', 'Tin vẫn gửi được nhưng bấm nút không có tác dụng. Bấm "Nối lại nút bấm".', 'webhook');
       else if (wh.url !== want) add('bad', 'Nút bấm trong Telegram đang gửi về địa chỉ khác', `Telegram đang gọi ${wh.url}, đúng ra là ${want}. Thường do đổi tên miền / dịch vụ Railway, hoặc một phần mềm khác đang dùng chung bot này (nên tạo bot riêng cho Ads Guard). Bấm "Nối lại nút bấm".`, 'webhook');
       else if (wh.last_error_date && now / 1000 - wh.last_error_date < 86400) add('warn', 'Telegram báo lỗi khi gọi nút bấm trong 24 giờ qua', `${wh.last_error_message || 'lỗi không rõ'} (lúc ${when(wh.last_error_date)})${wh.pending_update_count ? ` · ${wh.pending_update_count} lượt bấm đang chờ` : ''}. Nếu lỗi vẫn lặp lại sau khi bấm "Nối lại nút bấm", kiểm tra máy chủ Railway có đang chạy không.`, 'webhook');
+      else if (Array.isArray(wh.allowed_updates) && !wh.allowed_updates.includes('message')) add('warn', 'Cài đặt nút bấm đã cũ', 'Bot chưa nhận được tin nhắn để tự lấy nhóm. Bấm "Nối lại nút bấm" để cập nhật.', 'webhook');
       else add('ok', 'Nút bấm trong Telegram hoạt động', want);
     }
     return done();
@@ -104,18 +114,25 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   // ---- Cài đặt ----
   async function connectBot(token) {
     const me = await call('getMe', {}, token);
-    settings.set({ 'telegram.botToken': token, _tgBotUsername: me.username, 'telegram.chatId': '' });
+    const same = me.username && me.username === settings.get('_tgBotUsername'); // lưu lại token của cùng bot → giữ nhóm đã chọn
+    settings.set({ 'telegram.botToken': token, _tgBotUsername: me.username, ...(same ? {} : { 'telegram.chatId': '', _tgLastChat: null }) });
     return me.username;
   }
 
+  // Tin nhắn mới nhất bot nhận qua webhook (khi nút bấm đang bật, getUpdates không đọc được)
+  const lastChat = () => { try { const c = JSON.parse(settings.get('_tgLastChat') || 'null'); return c && Date.now() - c.at < 7 * 86400_000 ? c : null; } catch { return null; } };
   async function detectChat() {
+    const saved = lastChat();
     await call('deleteWebhook', {});
-    const ups = await call('getUpdates', { limit: 50, timeout: 0 });
-    const msgs = ups.map((u) => u.message || u.my_chat_member || u.channel_post).filter(Boolean).reverse();
-    const m = msgs[0];
-    if (!m) throw new Error('Chưa thấy tin nhắn nào. Mở bot trên Telegram, bấm Start (hoặc gửi 1 tin bất kỳ), rồi bấm lại.');
-    const chat = m.chat;
-    const title = chat.title || [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.username || String(chat.id);
+    // allowed_updates phải ghi rõ: nếu bỏ trống, Telegram dùng lại bộ lọc cũ của webhook (chỉ lượt bấm nút) → không thấy tin nhắn
+    const ups = await call('getUpdates', { limit: 100, timeout: 0, allowed_updates: CHAT_UPDATES });
+    const m = ups.map(chatOf).filter(Boolean).reverse()[0];
+    const chat = m || saved;
+    if (!chat) {
+      await setupWebhook().catch(() => {}); // bật lại nút bấm; từ giờ webhook cũng ghi nhận tin nhắn mới
+      throw new Error(`Chưa thấy tin nhắn nào gửi tới bot. Chat riêng: mở bot, bấm Start hoặc gửi 1 tin. Nhóm: gõ /start@${settings.get('_tgBotUsername') || 'tên_bot'} trong nhóm (bot không đọc được tin thường trong nhóm), hoặc xoá bot khỏi nhóm rồi thêm lại. Sau đó bấm lại nút này.`);
+    }
+    const title = chat.title;
     settings.set({ 'telegram.chatId': String(chat.id), _tgChatTitle: title });
     await setupWebhook();
     return title;
@@ -126,7 +143,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     if (!base.startsWith('https://')) return false; // Telegram chỉ gọi được địa chỉ https
     let secret = settings.get('_tgSecret');
     if (!secret) { secret = crypto.randomBytes(24).toString('hex'); settings.set({ _tgSecret: secret }); }
-    await call('setWebhook', { url: `${base}/tg/webhook`, secret_token: secret, allowed_updates: ['callback_query'] });
+    await call('setWebhook', { url: `${base}/tg/webhook`, secret_token: secret, allowed_updates: ['callback_query', ...CHAT_UPDATES] });
     settings.set({ _tgWebhook: base });
     return true;
   }
@@ -149,7 +166,11 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     let body = ''; for await (const c of req) { body += c; if (body.length > 100_000) break; }
     let u; try { u = JSON.parse(body); } catch { return ok(); }
     const q = u.callback_query;
-    if (!q) return ok();
+    if (!q) { // tin nhắn thường: chỉ ghi nhận nhóm gần nhất cho "Lấy Chat tự động" (nhóm đông tin → ghi tối đa 1 lần/phút)
+      const c = chatOf(u), old = lastChat();
+      if (c && (!old || old.id !== c.id || c.at - old.at > 60_000)) settings.set({ _tgLastChat: JSON.stringify(c) });
+      return ok();
+    }
     const m = /^(\d+)~(.*)$/s.exec(String(q.data || ''));
     if (m && route) {
       const h = route(Number(m[1]));
