@@ -347,7 +347,8 @@ async function loadUnique() {
   $('#uniqCard').hidden = !U.ads.contacts;
   const cpa = (v) => v == null ? '–' : money(v);
   $('#uniqSum').innerHTML = `Từ quảng cáo: <b>${nf.format(U.ads.contacts)}</b> lượt liên hệ thật của <b>${nf.format(U.ads.unique)}</b> khách → chi phí / lượt <b>${cpa(U.ads.cpa_contact)}</b>, chi phí / khách thật <b>${cpa(U.ads.cpa_unique)}</b>`
-    + (U.ads.contacts > U.ads.unique ? ` <span class="muted">(${nf.format(U.ads.contacts - U.ads.unique)} lượt là cùng khách liên hệ lại)</span>` : '');
+    + (U.ads.contacts > U.ads.unique ? ` <span class="muted">(${nf.format(U.ads.contacts - U.ads.unique)} lượt là cùng khách liên hệ lại)</span>` : '')
+    + (U.tracking ? `<br><span class="muted">Ghi nhận liên hệ từ ${U.tracking.since.split('-').reverse().join('/')}: chi phí chỉ tính từ ngày đó (bỏ ${money(U.tracking.costBefore)} trước khi gắn mã).</span>` : '');
   $('#uniqRows').innerHTML = U.byCampaign.map((x) => `<tr><td>${esc(x.campaign)}</td><td class="num">${x.cost == null ? '–' : money(x.cost)}</td><td class="num">${nf.format(x.contacts)}</td>
     <td class="num">${nf.format(x.unique)}</td><td class="num">${cpa(x.cpa_contact)}</td><td class="num"><b>${cpa(x.cpa_unique)}</b></td></tr>`).join('');
 }

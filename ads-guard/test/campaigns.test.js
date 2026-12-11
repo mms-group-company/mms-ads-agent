@@ -25,6 +25,8 @@ function seed(db) {
   const st = db.prepare('INSERT INTO search_terms (term, campaign_id, campaign_name, ad_group_id, ad_group_name, impressions, clicks, cost, conversions, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)');
   st.run('niềng răng tại nhà', '11', 'Niềng răng HN', '901', 'Niềng răng', 100, 30, 900000, 0, T);
   st.run('giá niềng răng mắc cài', '11', 'Niềng răng HN', '901', 'Niềng răng', 100, 20, 300000, 5, T);
+  // Mã theo dõi đã chạy từ trước cả kỳ 30 ngày → chi phí / lead tính trên cả kỳ (xem src/tracking.js)
+  db.prepare("INSERT INTO sessions (id, ip, started_at) VALUES ('s-old', '2.2.2.2', ?)").run(T - 40 * DAY);
   for (let i = 0; i < 6; i++) {
     db.prepare("INSERT INTO gclid_map (gclid, date, campaign_id, campaign_name, keyword) VALUES (?, ?, '11', 'Niềng răng HN', 'niềng răng')").run('g' + i, vn(T - DAY));
     db.prepare("INSERT INTO sessions (id, ip, gclid, started_at) VALUES (?, '1.1.1.1', ?, ?)").run('s' + i, 'g' + i, T - DAY - i * 3600_000);

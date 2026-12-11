@@ -239,17 +239,23 @@ function kpi(label, val, sub, d = '', trend) { return `<div class="card kpi"><di
 
 function render() {
   const k = data.kpi, L = data.leadStats || {}, P = data.compare?.kpi || {}, PL = data.compare?.leadStats || {};
-  $('#cmpNote').innerHTML = data.compare ? `So với ${fmtD(data.compare.range.from)} – ${fmtD(data.compare.range.to)} (▲▼ màu xanh = tốt hơn, đỏ = kém hơn)` : '';
+  const since = data.tracking?.since, tn = data.tracking?.note;
+  $('#cmpNote').innerHTML = [
+    data.compare ? `So với ${fmtD(data.compare.range.from)} – ${fmtD(data.compare.range.to)} (▲▼ màu xanh = tốt hơn, đỏ = kém hơn)` : '',
+    data.compare?.leadsSkipped ? `Số khách không so với kỳ trước: ${esc(data.compare.leadsSkipped.reason)}.` : '',
+    tn ? `Ghi nhận khách từ ${fmtD(tn.since)}: chi phí / khách và ROAS không tính ${money(tn.costBefore)} chi phí trước ngày đó.` : '',
+  ].filter(Boolean).join('<br>');
   if ($('#freshBadge')) $('#freshBadge').innerHTML = L.fresh ? ` <span class="badge b-red">${n(L.fresh)}</span>` : '';
   renderHealth();
   const T = data.trend || [];
-  const cpl = T.map((d, i) => { // trung bình 7 ngày gần nhất cho đường mượt, không đứt quãng
-    const w = T.slice(Math.max(0, i - 6), i + 1), c = w.reduce((a, x) => a + x.cost, 0), l = w.reduce((a, x) => a + x.adsLeads, 0);
+  const cpl = T.map((d, i) => { // trung bình 7 ngày gần nhất cho đường mượt, không đứt quãng; bỏ ngày chưa ghi nhận khách
+    if (!since || d.date < since) return null;
+    const w = T.slice(Math.max(0, i - 6), i + 1).filter((x) => x.date >= since), c = w.reduce((a, x) => a + x.cost, 0), l = w.reduce((a, x) => a + x.adsLeads, 0);
     return l ? c / l : null; });
   $('#kpis').innerHTML = [
     kpi('Chi phí quảng cáo', money(k.cost), `${n(k.clicks)} click · CPC ${money(k.avgCpc)}`, delta(k.cost, P.cost, 0), T.map((d) => d.cost)),
     kpi('Khách hàng hợp lệ', n(L.valid), `${n(L.spam)} rác/ảo${L.fresh ? ` · <b>${n(L.fresh)} chưa liên hệ</b>` : ''}`, delta(L.valid, PL.valid, 1), T.map((d) => d.leads)),
-    kpi('Chi phí / khách từ quảng cáo', L.costPerLead ? money(L.costPerLead) : '–', `${n(L.ads_valid)} khách hợp lệ từ Google Ads`, delta(L.costPerLead, PL.costPerLead, -1), cpl),
+    kpi('Chi phí / khách từ quảng cáo', L.costPerLead ? money(L.costPerLead) : '–', `${n(L.ads_valid)} khách hợp lệ từ Google Ads${tn ? ` · tính từ ${fmtD(tn.since)}` : ''}`, delta(L.costPerLead, PL.costPerLead, -1), cpl),
     kpi('Doanh thu chốt', money(L.revenue), `${n(L.won)} đơn${L.roas ? ` · ROAS Google Ads ${n(L.roas, 2)}` : ''}`, delta(L.revenue, PL.revenue, 1), T.map((d) => d.revenue)),
   ].join('');
   $('#kpis2').innerHTML = [

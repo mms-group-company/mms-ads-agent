@@ -41,8 +41,9 @@ export function makeBenchmark({ clients, canSee = () => true }) {
     const tracksWon = entry.ws.db.prepare("SELECT 1 FROM leads WHERE status = 'won' LIMIT 1").get();
     const m = {};
     if (t.cost > 0 && t.clicks >= 30) { m.cpc = t.cost / t.clicks; if (t.impressions >= 300) m.ctr = t.clicks / t.impressions; }
-    if (t.clicks >= 30 && t.adSessions >= 20) m.cvr = t.valid / t.clicks;
-    if (t.cost > 0 && t.valid >= 3) m.cpl = t.cost / t.valid;
+    // Khoảng có ngày trước khi bắt đầu ghi nhận khách: click có mà khách chưa đo → không so tỉ lệ ra khách; chi phí / khách chỉ tính từ ngày ghi nhận
+    if (!t.tracking && t.clicks >= 30 && t.adSessions >= 20) m.cvr = t.valid / t.clicks;
+    if (t.trackedCost > 0 && t.valid >= 3) m.cpl = t.trackedCost / t.valid;
     if (tracksWon && t.valid >= 5) m.close = t.won / t.valid;
     if (t.adSessions >= 30) m.invalid = t.badSessions / t.adSessions;
     else if (t.clicks + t.invalid >= 30) m.invalid = t.invalid / (t.clicks + t.invalid);

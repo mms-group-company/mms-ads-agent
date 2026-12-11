@@ -9,6 +9,7 @@
 import crypto from 'node:crypto';
 import { safeEqual } from './safeeq.js';
 import { normalizePhone } from './leads.js';
+import { trackedCost, trackedCostBy, trackingNote } from './tracking.js';
 
 const MIN = 60_000, HOUR = 3600_000, DAY = 86400_000;
 const VN = 7 * HOUR;
@@ -274,7 +275,9 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
       const e = camp.get(name) || { campaign: name, contacts: 0, people: new Set() };
       e.contacts++; e.people.add(k); camp.set(name, e);
     }
-    const cost = new Map(db.prepare('SELECT campaign_name n, SUM(cost) c FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY campaign_name').all(range.from, range.to).map((x) => [x.n, x.c || 0]));
+    // Chi phí từ ngày bắt đầu ghi nhận (trước đó có chi phí Google Ads nhưng chưa đo được liên hệ)
+    const tc = trackedCost(db, range.from, range.to);
+    const cost = trackedCostBy(db, range.from, range.to, 'campaign_name', tc.since);
     const totalCost = [...cost.values()].reduce((a, b) => a + b, 0);
     const r0 = (v) => (v == null ? null : Math.round(v));
     const byCampaign = [...camp.values()].map((e) => {
@@ -284,7 +287,7 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     return {
       contacts: rows.length, unique: all.size,
       ads: { contacts: adsContacts, unique: ads.size, cost: r0(totalCost), cpa_contact: adsContacts && totalCost ? r0(totalCost / adsContacts) : null, cpa_unique: ads.size && totalCost ? r0(totalCost / ads.size) : null },
-      byCampaign,
+      byCampaign, tracking: trackingNote(tc),
     };
   }
 
