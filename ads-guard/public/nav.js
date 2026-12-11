@@ -129,8 +129,11 @@
     }
   }
 
-  function render(me) {
+  function render(me, st) {
     if (!me || me.role === 'client') return; // cổng khách hàng: giữ giao diện riêng
+    // Tài khoản không có quyền sửa gì (Chỉ xem): ẩn nút thay đổi trên mọi trang làm việc (trang Tài khoản vẫn đổi được mật khẩu)
+    var EDIT_PERMS = ['ads.edit', 'leads.edit', 'convert.edit', 'settings', 'clients.manage', 'tasks.manage', 'system'];
+    if (me.perms && !EDIT_PERMS.some(function (p) { return me.perms.indexOf(p) >= 0; }) && !/\/team$/.test(location.pathname) && window.UI && UI.readOnly) UI.readOnly();
     var pages = me.pages || {};
     var allowed = (me.clients || []).map(function (c) { return c.prefix; });
     if (!B && allowed.length && allowed.indexOf(wsBase) < 0) wsBase = allowed[0]; // khách hàng được giao đầu tiên
@@ -296,21 +299,17 @@
         ' <a href="' + e(B) + '/subscribe">' + (k === 'paid' ? 'Gia hạn' : 'Chọn gói & thanh toán') + ' →</a>']);
     }
     var perms = me.perms || [];
-    if (inWs && perms.indexOf('ads.edit') < 0 && perms.indexOf('convert.edit') < 0 && perms.indexOf('leads.edit') < 0) notes.push(['ro', 'Chế độ chỉ xem: các nút thay đổi sẽ không có tác dụng.']);
+    if (inWs && perms.indexOf('ads.edit') < 0 && perms.indexOf('convert.edit') < 0 && perms.indexOf('leads.edit') < 0) notes.push(['ro', 'Chế độ chỉ xem: bạn xem được mọi số liệu; các nút thay đổi đã được ẩn.']);
     notes.reverse().forEach(function (n) { var d = doc.createElement('div'); d.className = 'ag-note ' + n[0]; d.setAttribute('role', 'status'); d.innerHTML = n[1]; doc.body.insertBefore(d, shell.nextSibling); });
 
     // --- Còn bước kết nối chưa xong → dải nhắc trên mọi trang của khách hàng (ẩn được trong phiên) ---
-    var skipKey = 'agStartOff:' + B, skip = false;
-    try { skip = sessionStorage.getItem(skipKey) === '1'; } catch (x) { /* bỏ qua */ }
-    if (inWs && pages['/start'] && cur !== '/start' && !skip) {
-      fetch(B + '/api/start').then(function (r) { return r.ok ? r.json() : null; }).then(function (st) {
-        if (!st || !st.left) return;
-        var d = doc.createElement('div'); d.className = 'ag-note warn ag-start'; d.setAttribute('role', 'status');
-        d.innerHTML = '<span>Còn <b>' + st.left + ' bước</b> để có số liệu thật (đã xong ' + st.done + '/' + st.total + ').</span> <a href="' + e(B) + '/start">Tiếp tục kết nối →</a>' +
-          '<button type="button" aria-label="Ẩn nhắc kết nối" title="Ẩn đến lần mở sau">×</button>';
-        d.querySelector('button').onclick = function () { try { sessionStorage.setItem(skipKey, '1'); } catch (x) { /* bỏ qua */ } d.remove(); };
-        doc.body.insertBefore(d, shell.nextSibling);
-      }).catch(function () { /* không chặn trang */ });
+    // Vẽ cùng lúc với menu (st lấy song song với /api/me) — chèn sau sẽ đẩy thanh tab xuống đúng lúc người dùng bấm
+    if (inWs && pages['/start'] && st && st.left) {
+      var d = doc.createElement('div'); d.className = 'ag-note warn ag-start'; d.setAttribute('role', 'status');
+      d.innerHTML = '<span>Còn <b>' + st.left + ' bước</b> để có số liệu thật (đã xong ' + st.done + '/' + st.total + ').</span> <a href="' + e(B) + '/start">Tiếp tục kết nối →</a>' +
+        '<button type="button" aria-label="Ẩn nhắc kết nối" title="Ẩn đến lần mở sau">×</button>';
+      d.querySelector('button').onclick = function () { try { sessionStorage.setItem(START_SKIP, '1'); } catch (x) { /* bỏ qua */ } d.remove(); };
+      doc.body.insertBefore(d, shell.nextSibling);
     }
   }
 
@@ -579,9 +578,15 @@
 
   window.UI = Object.assign(window.UI || {}, { icon: ico, compact: compact, search: function () { openPal(); } });
 
-  fetch('/api/me?ws=' + encodeURIComponent(B.replace(/^\/c\//, ''))).then(function (r) { return r.ok ? r.json() : null; }).then(function (me) {
+  // Còn bước kết nối chưa xong → dải nhắc trên mọi trang của khách hàng (ẩn được trong phiên). Lấy song song với /api/me
+  var START_SKIP = 'agStartOff:' + B, startSkip = false;
+  try { startSkip = sessionStorage.getItem(START_SKIP) === '1'; } catch (x) { /* bỏ qua */ }
+  var startP = (B || !AG.agency) && cur !== '/start' && !startSkip
+    ? fetch(B + '/api/start').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) : Promise.resolve(null);
+  Promise.all([fetch('/api/me?ws=' + encodeURIComponent(B.replace(/^\/c\//, ''))).then(function (r) { return r.ok ? r.json() : null; }), startP]).then(function (res) {
+    var me = res[0];
     if (!me) return;
-    try { render(me); } catch (x) { if (window.console) console.error(x); }
+    try { render(me, res[1]); } catch (x) { if (window.console) console.error(x); }
     applyPerms(me);
   }).catch(function () {});
 })();

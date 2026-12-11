@@ -78,7 +78,7 @@ test('quản lý: chỉ khách được giao, không đụng phần hệ thống
   assert.equal(await code(c, nw.dashboard + 'api/summary'), 200);
   // trang không được phép → chuyển về trang được phép
   const r = await call(c, '/settings');
-  assert.equal(r.status, 302); assert.match(r.headers.get('location'), new RegExp(`/c/${A.slug}/`));
+  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/tasks', 'quản lý có 2 khách → trang đầu là Việc cần làm của mọi khách');
 });
 
 test('nhân viên quảng cáo: duyệt / chặn được, không vào Cài đặt, không tải danh sách khách', async () => {

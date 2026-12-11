@@ -169,14 +169,35 @@
       } else if (!scroll && el.dataset.uiScroll) { el.removeAttribute('tabindex'); el.removeAttribute('role'); el.removeAttribute('aria-label'); delete el.dataset.uiScroll; }
     });
   }
-  const queueScan = () => { if (!scanQ) scanQ = requestAnimationFrame(scanScroll); };
+  // ---------- Tài khoản chỉ xem (kế hoạch UX mục 7): ẩn hẳn nút thay đổi thay vì để bấm rồi báo "không có quyền" ----------
+  // Trang có thể đánh dấu rõ: data-edit (luôn ẩn khi chỉ xem) / data-view (luôn giữ). Còn lại đoán theo chữ trên nút.
+  const EDIT = /^(lưu|áp dụng|bỏ qua|bỏ chặn|phủ định|hoãn|giao việc|tạo|đã làm|xong|kiểm tra ngay|chấm điểm|gửi|soạn|khôi phục|bắt đầu chạy thử|chạy thử|quét lại|mô phỏng|xo[aá]|xóa|chặn|duyệt|thêm|bật|tắt|sửa|đẩy|đổi|ghi|nhập|kết nối|ngắt|đánh dấu|chia|hoàn tác|dừng|tạm dừng|đồng bộ)/i;
+  const KEEP = '.ag-side, .ag-top, .ag-mtop, .ag-bottom, .ag-sub, .ag-pal, .ag-desc, .ag-note, .tabs, [role=tablist], .steps-bar, .seg, .ui-dlg, #toast, a, [data-f], [data-view]';
+  let ro = false;
+  function scanRo() {
+    if (!ro) return;
+    document.querySelectorAll('button:not([data-ro]), input[type=submit]:not([data-ro]), [data-edit]:not([data-ro])').forEach((b) => {
+      if (!b.hasAttribute('data-edit') && b.closest(KEEP)) return;
+      const t = (b.textContent || b.value || '').replace(/^[^\p{L}]+/u, '').trim();
+      if (!b.hasAttribute('data-edit') && !EDIT.test(t)) return;
+      b.dataset.ro = '1'; b.hidden = true;
+      // Nút Lưu ẩn → khoá luôn các ô nhập cùng khung, để không gõ được mà không lưu được
+      if (/^lưu/i.test(t)) b.closest('form, .card, section, details')?.querySelectorAll('input:not([type=search]), select, textarea').forEach((i) => { if (!i.closest(KEEP)) i.disabled = true; });
+    });
+  }
+  function readOnly() {
+    if (ro) return; ro = true;
+    document.documentElement.classList.add('ag-ro');
+    scanRo();
+  }
+  const queueScan = () => { if (!scanQ) scanQ = requestAnimationFrame(() => { scanScroll(); scanRo(); }); };
   document.addEventListener('DOMContentLoaded', () => {
     queueScan();
     new MutationObserver(queueScan).observe(document.body, { childList: true, subtree: true });
     window.addEventListener('resize', queueScan);
   });
 
-  window.UI = { api, toast, busy, confirm: confirmBox, track, empty, kpi, trend, num, money, pct, esc, nf };
+  window.UI = { api, toast, busy, confirm: confirmBox, track, readOnly, empty, kpi, trend, num, money, pct, esc, nf };
   // Tên ngắn cho mã của từng trang (trang nào tự khai báo lại thì bản của trang được dùng)
   window.api = api; window.toast = toast; window.busy = busy;
 })();
