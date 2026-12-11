@@ -226,4 +226,14 @@ test('đổi tên + xóa dự án: vào thùng rác 7 ngày (khôi phục đư�
   // website chính cũng đổi tên được
   const rootId = (await (await get('/api/clients')).json()).items.find((x) => x.isRoot).id;
   assert.equal((await post(`/api/clients/${rootId}`, { name: 'MMS GROUP' })).ok, true);
+  // Đổi website chính: lưu địa chỉ mới; danh sách tên miền đang trống (nhận mọi web) thì giữ nguyên
+  assert.equal((await post(`/api/clients/${rootId}`, { website: 'mmsgroup.vn/gioi-thieu' })).ok, true);
+  assert.equal((await (await get('/api/clients')).json()).items.find((x) => x.isRoot).website, 'https://mmsgroup.vn');
+  assert.equal((await (await get('/api/settings')).json()).tracking.allowedOrigins, '');
+  // Đã giới hạn tên miền → thêm tên miền mới, giữ tên miền cũ
+  await post('/api/settings', { allowedOrigins: 'https://cu.vn' });
+  await post(`/api/clients/${rootId}`, { website: 'https://www.moi.vn' });
+  assert.equal((await (await get('/api/settings')).json()).tracking.allowedOrigins, 'https://cu.vn, https://www.cu.vn, https://www.moi.vn, https://moi.vn');
+  assert.match((await post(`/api/clients/${rootId}`, { website: 'http://' })).error, /Website không hợp lệ/);
+  await post('/api/settings', { allowedOrigins: '' });
 });

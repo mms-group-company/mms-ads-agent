@@ -186,7 +186,7 @@ function card(c) {
   const stat = (l, v) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div></div>`;
   return `<section class="card" style="margin-bottom:16px" data-id="${c.id}">
     <div class="client-head">
-      <div><h2>${esc(c.name)} ${c.isRoot ? '<span class="chip">Website chính</span>' : ''} <button class="btn sm" data-act="rename" data-name="${esc(c.name)}" title="Đổi tên">✏️ Đổi tên</button>${!c.isRoot ? ` <button class="btn sm" data-act="delete" data-name="${esc(c.name)}" title="Xóa dự án / khách hàng" style="color:#c0392b">🗑 Xóa</button>` : ''}</h2>
+      <div><h2>${esc(c.name)} ${c.isRoot ? '<span class="chip">Website chính</span>' : ''} <button class="btn sm" data-act="rename" data-name="${esc(c.name)}" title="Đổi tên">✏️ Đổi tên</button> <button class="btn sm" data-act="site" data-site="${esc(c.website || '')}" data-root="${c.isRoot ? 1 : ''}" title="Đổi địa chỉ website">🌐 Đổi website</button>${!c.isRoot ? ` <button class="btn sm" data-act="delete" data-name="${esc(c.name)}" title="Xóa dự án / khách hàng" style="color:#c0392b">🗑 Xóa</button>` : ''}</h2>
         ${c.website ? `<a class="small" href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\//, ''))}</a>` : ''}
         <div class="chips">${chips}</div></div>
       <div class="row"><a class="btn primary" href="${esc(c.dashboard)}">Mở dashboard</a><a class="btn" href="${esc(c.dashboard)}settings">Cài đặt</a><a class="btn" href="${esc(c.reportLink)}" target="_blank" rel="noopener">📑 Báo cáo</a><a class="btn" href="${esc(String(c.reportLink).split('?')[0])}/review" target="_blank" rel="noopener" title="Trang trình chiếu 16:9 cho buổi họp tháng">🖥 Họp tháng</a></div>
@@ -233,6 +233,12 @@ $('#list').addEventListener('click', (e) => {
   if (act === 'rename') {
     const name = prompt('Tên mới:', b.dataset.name);
     if (name !== null && name.trim() && name.trim() !== b.dataset.name) busy(b, async () => { await api(`/api/clients/${id}`, { name: name.trim() }); toast('Đã đổi tên'); load(); });
+    return;
+  }
+  if (act === 'site') {
+    const cur = b.dataset.site;
+    const site = prompt(`Địa chỉ website mới${b.dataset.root ? ' của website chính' : ''} (VD: mmsgroup.vn):\nTên miền mới được thêm vào danh sách gửi dữ liệu theo dõi; tên miền cũ vẫn giữ để không mất dữ liệu trong lúc chuyển.`, cur);
+    if (site !== null && site.trim() && site.trim() !== cur) busy(b, async () => { await api(`/api/clients/${id}`, { website: site.trim() }); toast('Đã đổi website'); load(); });
     return;
   }
   if (act === 'send') busy(b, async () => { const r = await api(`/api/clients/${id}/send-report`, { period: b.dataset.p }); toast(r.message); });
