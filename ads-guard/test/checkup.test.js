@@ -125,3 +125,60 @@ test('📨 Nhóm Telegram theo dự án: thấy dự án gửi chung, chọn nh�
     assert.equal(e.ws.run(() => e.ws.telegram.status().chatId), '-100');
   } finally { globalThis.fetch = real; }
 });
+
+test('👤 Khách không có nhóm: link t.me/<bot>?start=<mã> → khách bấm Start là nhận tin dự án (chỉ xem), /stop để ngừng, đổi link thì link cũ hết hạn', async () => {
+  const owner = (await post('/api/auth/login', { user: 'admin', password: 'matkhau-test-1' })).cookie;
+  const c = await post('/api/clients', { name: 'Thẩm mỹ Ngọc Lan' }, owner);
+  const all = server.clients.all(), root = all.find((x) => !x.row.slug), e = all.find((x) => x.row.id === c.id);
+  const real = globalThis.fetch, sent = [], answers = [];
+  globalThis.fetch = async (url, o) => {
+    if (!String(url).includes('api.telegram.org')) return real(url, o);
+    const b = JSON.parse(o.body || '{}');
+    if (/sendMessage$/.test(url)) sent.push(b);
+    if (/answerCallbackQuery$/.test(url)) answers.push(b.text);
+    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+  };
+  const hook = (u) => real(base + '/tg/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': root.ws.settings.get('_tgSecret') }, body: JSON.stringify(u) });
+  try {
+    root.ws.settings.set({ 'telegram.botToken': '1:AAA', 'telegram.chatId': '-100', _tgBotUsername: 'mms_bot', _tgSecret: 'b'.repeat(48) });
+    const slug = e.row.slug;
+    const inv = await post(`/c/${slug}/api/telegram/invite`, { kinds: ['leads', 'reports'] }, owner);
+    assert.equal(inv.code, 200);
+    const link = inv.telegram.invite, code = link.split('start=')[1];
+    assert.match(link, /^https:\/\/t\.me\/mms_bot\?start=[A-Za-z0-9_-]{16}$/);
+    assert.equal((await post(`/c/${slug}/api/telegram/invite`, { kinds: [] }, owner)).code, 400);
+
+    // Khách bấm Start
+    assert.equal((await hook({ update_id: 1, message: { chat: { id: 555, type: 'private', first_name: 'Chị', last_name: 'Lan' }, text: `/start ${code}` } })).status, 200);
+    assert.deepEqual(e.ws.run(() => e.ws.telegram.status().routes), [{ id: '555', title: 'Chị Lan', kinds: ['leads', 'reports'], viewer: true }]);
+    assert.match(sent.at(-1).text, /Bạn sẽ nhận thông báo của <b>Thẩm mỹ Ngọc Lan<\/b>.*lead, báo cáo/);
+    await hook({ update_id: 2, message: { chat: { id: 555, type: 'private', first_name: 'Chị' }, text: `/start ${code}` } }); // bấm lại không thêm trùng
+    assert.equal(e.ws.run(() => e.ws.telegram.status().routes.length), 1);
+
+    // Tin lead đến cả nhóm chung (có nút) và khách (không nút); khách không bấm nút được
+    sent.length = 0;
+    await e.ws.run(() => e.ws.telegram.sendAs('leads')('🆕 Lead mới', { reply_markup: { inline_keyboard: [[{ text: 'x', callback_data: 'y' }]] } }));
+    assert.deepEqual(sent.map((b) => [String(b.chat_id), !!b.reply_markup]), [['-100', true], ['555', false]]);
+    await e.ws.run(() => e.ws.telegram.sendAs('fraud')('click ảo'));
+    assert.equal(sent.filter((b) => String(b.chat_id) === '555').length, 1, 'khách không nhận loại không chọn');
+    await e.ws.run(() => e.ws.telegram.handleCallback({ id: 'q', message: { chat: { id: 555 } } }, 'ap|1.1.1.1'));
+    assert.equal(answers.at(-1), 'Không có quyền');
+
+    // /stop → ngừng
+    await hook({ update_id: 3, message: { chat: { id: 555, type: 'private' }, text: '/stop' } });
+    assert.equal(e.ws.run(() => e.ws.telegram.status().routes.length), 0);
+    assert.match(sent.at(-1).text, /Đã ngừng gửi/);
+
+    // Đổi link → mã cũ hết hạn
+    const inv2 = await post(`/c/${slug}/api/telegram/invite`, { renew: true }, owner);
+    assert.notEqual(inv2.telegram.invite, link);
+    await hook({ update_id: 4, message: { chat: { id: 777, type: 'private', first_name: 'B' }, text: `/start ${code}` } });
+    assert.match(sent.at(-1).text, /không còn hiệu lực/);
+    assert.equal(e.ws.run(() => e.ws.telegram.status().routes.length), 0);
+    // Khách chặn bot → bỏ khỏi danh sách
+    await hook({ update_id: 5, message: { chat: { id: 888, type: 'private', first_name: 'C' }, text: `/start ${inv2.telegram.invite.split('start=')[1]}` } });
+    assert.equal(e.ws.run(() => e.ws.telegram.status().routes.length), 1);
+    await hook({ update_id: 6, my_chat_member: { chat: { id: 888, type: 'private' }, new_chat_member: { status: 'kicked' } } });
+    assert.equal(e.ws.run(() => e.ws.telegram.status().routes.length), 0);
+  } finally { globalThis.fetch = real; }
+});

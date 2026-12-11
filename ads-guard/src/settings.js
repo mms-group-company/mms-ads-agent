@@ -4,7 +4,7 @@ import { applySettings, SETTING_KEYS, SHARED_KEYS, rootConfig } from './config.j
 import { isSecretKey, secretsKey, oldSecretsKeys, seal, unseal, isSealed } from './secrets.js';
 
 // Khóa nội bộ chỉ lưu ở hệ thống gốc (đăng nhập, bot Telegram, địa chỉ web)
-const ROOT_ONLY = ['_adminUser', '_adminHash', '_sessionSecret', '_publicUrl', '_tgSecret', '_tgWebhook', '_tgBotUsername', '_tgLastChat', '_tgChats', '_googleScopes', 'backup'];
+const ROOT_ONLY = ['_adminUser', '_adminHash', '_sessionSecret', '_publicUrl', '_tgSecret', '_tgWebhook', '_tgBotUsername', '_tgLastChat', '_tgChats', '_tgInvites', '_googleScopes', 'backup'];
 const isShared = (k) => SHARED_KEYS.includes(k) || ROOT_ONLY.includes(k) || k.startsWith('agency.');
 
 // parent: cài đặt gốc — khi có, đây là cài đặt của 1 khách hàng: dùng chung Google/Telegram với gốc,
