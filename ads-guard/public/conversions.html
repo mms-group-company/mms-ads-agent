@@ -208,7 +208,7 @@ const QS = new URLSearchParams(location.search);
 const F = {}; KEYS.forEach((k) => { F[k] = QS.get(k) || ''; });
 $('#q').value = QS.get('q') || '';
 let data = null, items = [], offset = 0;
-const RANGE = AGRange.mount($('#range'), { key: 'conv', onChange: () => load(), ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
+const RANGE = AGRange.mount($('#range'), { key: 'conv', includeToday: true, onChange: () => load(), ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
 if (matchMedia('(max-width:640px)').matches) $('#fBox').open = false;
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }

@@ -128,3 +128,18 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     assert.deepEqual(errs, []);
   });
 });
+
+test('[UI] Khách liên hệ: mặc định "30 ngày qua" tính cả hôm nay — khách vừa để lại thông tin hiện ngay', async (t) => {
+  A.db.prepare("INSERT INTO leads (name, phone, created_at, status, quality) VALUES ('Khách Hôm Nay', '0911000777', ?, 'new', 'ok')").run(Date.now() - 60_000);
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 860 } });
+    const [name, value] = owner.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(base + pre + '/leads');
+    await page.waitForSelector('text=Khách Hôm Nay');
+    const today = new Date(Date.now() + 7 * H).toISOString().slice(0, 10).split('-').reverse().join('/');
+    assert.match(await page.locator('#range .agr-btn').innerText(), new RegExp(`30 ngày qua \\(gồm hôm nay\\)[\\s\\S]*– ${today}`));
+    assert.deepEqual(errs, []);
+  });
+});

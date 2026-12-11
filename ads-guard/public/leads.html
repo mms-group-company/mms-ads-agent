@@ -137,7 +137,7 @@ const QUAL = { ok: ['Tốt', 'b-green'], suspect: ['Nghi ngờ', 'b-amber'], spa
 // Link từ trang khác: ?status=contacted&range=all&order=old (vd 🔬 ⏳ lead "Đã liên hệ" treo lâu)
 const QS = new URLSearchParams(location.search), OLD = QS.get('order') === 'old';
 let status = ['new', 'contacted', 'won', 'lost', 'junk'].includes(QS.get('status')) ? QS.get('status') : '', data = null;
-const RANGE = AGRange.mount($('#range'), { onChange: () => load(), ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
+const RANGE = AGRange.mount($('#range'), { includeToday: true, onChange: () => load(), ...(AGRange.PRESETS.some((p) => p[0] === QS.get('range')) ? { once: QS.get('range') } : {}) });
 if (QS.get('q')) $('#q').value = QS.get('q'); // vd. ?q=%23123 từ Danh sách chuyển đổi
 if (status) document.querySelectorAll('#statusTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === status));
 
