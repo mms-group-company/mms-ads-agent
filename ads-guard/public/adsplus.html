@@ -241,7 +241,7 @@ $('#tabs').addEventListener('click', (e) => { if (e.target.dataset.t) tab(e.targ
 async function loadStatus() {
   S = await api('/api/adsplus');
   const st = S.state || {};
-  $('#modeNote').innerHTML = !S.on ? `<div class="lvl warn">⚠️ Trang này cần kết nối <b>Google Ads API</b> (Cài đặt → Google Ads → Cách 1). ${S.scriptOnly ? 'Gói dùng thử chạy bằng Google Ads Script nên chưa dùng được các tính năng này.' : ''}</div>`
+  $('#modeNote').innerHTML = !S.on ? `<div class="lvl warn">⚠️ Trang này cần kết nối <b>Google Ads API</b> (Kết nối → Google Ads → Cách 1). ${S.scriptOnly ? 'Gói dùng thử chạy bằng Google Ads Script nên chưa dùng được các tính năng này.' : ''}</div>`
     : `<div class="muted small">Cập nhật từ Google lần cuối: ${dt(st.at)}${(st.errors || []).length ? ` · <span class="down">Lỗi: ${esc(st.errors.join(' · '))}</span>` : ''}</div>`;
   $('#cQsAlert').checked = !!S.cfg.qsAlert; $('#cQsDrop').value = String(S.cfg.qsDrop || 2);
 }

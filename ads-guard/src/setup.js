@@ -337,7 +337,7 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
       const won = api ? !!config.ads.wonConversionAction : settings.get('wonViaScript') === '1';
       add('won', 'Đẩy đơn chốt kèm doanh thu thật về Google Ads', won ? 'ok' : 'warn',
         won ? 'Đang bật — lead chuyển "Chốt đơn" kèm giá trị được gửi thành chuyển đổi "Chốt đơn"' : 'Chưa bật — Google không biết lượt liên hệ nào thành đơn hàng, không dùng được giá thầu theo doanh thu',
-        api ? null : '/settings#ads', api && !won ? [{ what: 'won', label: 'Tạo chuyển đổi "Chốt đơn"' }] : []);
+        api ? null : '/start#sec-ads', api && !won ? [{ what: 'won', label: 'Tạo chuyển đổi "Chốt đơn"' }] : []);
       if (api) {
         let tr = null; try { tr = JSON.parse(settings.get('_adsTracking') || 'null'); } catch { tr = null; }
         const on = !!config.ads.ecl;

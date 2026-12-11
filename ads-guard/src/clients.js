@@ -123,7 +123,7 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
     const cols = Object.keys(set);
     if (cols.length) rootDb.prepare(`UPDATE clients SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...cols.map((c) => set[c]), id);
     // Đổi website (kể cả website chính) → thêm tên miền mới vào danh sách được gửi dữ liệu theo dõi.
-    // Giữ tên miền cũ để không mất dữ liệu trong lúc chuyển; muốn bỏ thì xóa ở Cài đặt → Mã theo dõi.
+    // Giữ tên miền cũ để không mất dữ liệu trong lúc chuyển; muốn bỏ thì xóa ở Kết nối → Mã theo dõi.
     // Danh sách đang trống (nhận mọi website) thì để nguyên.
     if (set.website && set.website !== r.website) {
       const ws = !r.slug ? root : (!r.archived && live.has(id) ? live.get(id) : null);

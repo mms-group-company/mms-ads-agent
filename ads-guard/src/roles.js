@@ -43,7 +43,7 @@ export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
   if (p === '/subscribe' || p === '/api/subscribe' || p.startsWith('/api/subscribe/')) return 'login';
-  const page = { '/coach': 'optimize.view', '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/conversions': 'dashboard.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/analytics': 'dashboard.view', '/protect': 'dashboard.view', '/zalo': 'convert.view', '/adsplus': 'optimize.view', '/setup': 'optimize.view', '/measure': 'optimize.view', '/campaigns': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
+  const page = { '/coach': 'optimize.view', '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/conversions': 'dashboard.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/analytics': 'dashboard.view', '/protect': 'dashboard.view', '/zalo': 'convert.view', '/adsplus': 'optimize.view', '/setup': 'optimize.view', '/measure': 'optimize.view', '/start': 'settings', '/campaigns': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
@@ -89,6 +89,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/zrot/check' || p === '/api/zrot/simulate') return 'convert.view'; // chỉ kiểm tra / mô phỏng, không đổi gì
   if (p === '/api/zrot' || p.startsWith('/api/zrot/')) return GET ? 'convert.view' : 'convert.edit';
   if (p.startsWith('/api/zalo')) return 'settings';
+  if (p === '/api/start') return 'dashboard.view';
   if (p.startsWith('/api/settings') || p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p.startsWith('/api/telegram/') || p === '/api/script-key/rotate') return 'settings';
   return 'system';
 }

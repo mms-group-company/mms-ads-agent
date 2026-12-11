@@ -355,7 +355,7 @@ function renderWaste() {
   document.querySelectorAll('#wasteTabs button').forEach((b) => b.classList.toggle('active', b.dataset.w === wasteTab));
   const P = w.period || {};
   $('#wasteSum').textContent = w.terms.length ? `— ${money(w.totalWasted)} ${P.daily ? 'trong khoảng đã chọn' : 'trong 30 ngày gần nhất'}${w.cpa ? ` · CPA TB của các cụm từ ${money(w.cpa)}` : ''}` : '';
-  $('#wasteNote').innerHTML = !w.updatedAt ? '' : !P.daily ? '⚠️ Đang dùng số liệu tổng 30 ngày gần nhất (không đổi theo khoảng ngày). Dán lại <b>Google Ads Script bản mới nhất</b> (Cài đặt → mục 5) để xem theo khoảng ngày bất kỳ.'
+  $('#wasteNote').innerHTML = !w.updatedAt ? '' : !P.daily ? '⚠️ Đang dùng số liệu tổng 30 ngày gần nhất (không đổi theo khoảng ngày). Dán lại <b>Google Ads Script bản mới nhất</b> (Kết nối → Google Ads) để xem theo khoảng ngày bất kỳ.'
     : P.since && P.since > P.from ? `ℹ️ Số liệu cụm từ theo ngày mới có từ ${fmtD(P.since)}, phần trước ngày đó chưa có.` : '';
   const body = $('#wasteBody');
   if (!w.updatedAt && wasteTab !== 'queue') { body.innerHTML = '<div class="empty">Chưa có dữ liệu cụm từ tìm kiếm. Kết nối Google Ads (API hoặc Script bản mới) để phân tích.</div>'; return; }
@@ -445,8 +445,8 @@ function renderIpb() {
   const d = ipb, src = d.source === 'api' ? 'Google Ads API' : d.source === 'script' ? 'Google Ads Script' : '';
   $('#ipbSum').textContent = d.total ? `· ${n(d.ips.length)} IP trên ${n(d.campaigns.length)} chiến dịch${d.at ? ` · cập nhật ${dt(d.at)}${src ? ` (${src})` : ''}` : ''}` : '';
   const notes = [];
-  if (d.mode === 'none') notes.push(['warning', 'Chưa kết nối Google Ads — vào <a href="/settings" style="color:inherit;font-weight:600">Cài đặt → Google Ads</a> để xem và bỏ chặn IP.']);
-  if (d.mode === 'script_old') notes.push(['warning', `Google Ads Script đang ở bản ${n(d.scriptVersion)} — dán lại bản mới (bản ${d.need}) ở <a href="/settings" style="color:inherit;font-weight:600">Cài đặt → Google Ads</a> để xem danh sách và bỏ chặn IP.`]);
+  if (d.mode === 'none') notes.push(['warning', 'Chưa kết nối Google Ads — vào <a href="/start" style="color:inherit;font-weight:600">Kết nối → Google Ads</a> để xem và bỏ chặn IP.']);
+  if (d.mode === 'script_old') notes.push(['warning', `Google Ads Script đang ở bản ${n(d.scriptVersion)} — dán lại bản mới (bản ${d.need}) ở <a href="/start" style="color:inherit;font-weight:600">Kết nối → Google Ads</a> để xem danh sách và bỏ chặn IP.`]);
   if (d.mode === 'script') notes.push(['', 'Kết nối bằng Google Ads Script: danh sách cập nhật mỗi lần Script chạy (mỗi giờ); lệnh bỏ chặn được thực hiện trong lần chạy tới.']);
   if (d.warn) notes.push(['warning', esc(d.warn)]);
   const rot = d.rotate || {};

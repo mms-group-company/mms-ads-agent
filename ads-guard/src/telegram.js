@@ -183,7 +183,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     if (rs.length >= 10) throw new Error('Tối đa 10 nhóm khác cho 1 dự án.');
     rs.push({ id, title: chat.title, kinds: ['leads'] });
     saveRoutes(rs);
-    await sendTo(id, '✅ Đã thêm nhóm này vào Ads Guard. Mặc định nhận <b>lead mới</b>; đổi loại thông báo ở Cài đặt → Telegram.').catch(() => {});
+    await sendTo(id, '✅ Đã thêm nhóm này vào Ads Guard. Mặc định nhận <b>lead mới</b>; đổi loại thông báo ở Kết nối → Telegram.').catch(() => {});
     return chat.title;
   }
   // ---- Link cho khách tự nhận tin (không cần nhóm): t.me/<bot>?start=<mã> → khách bấm Start là nhận tin của dự án ----

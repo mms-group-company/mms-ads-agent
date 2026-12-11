@@ -220,8 +220,8 @@ export function makeIpBlocks({ db, settings, adsScript }) {
       if (!done && !errs.length) return { ok: false, message: 'Các IP này không còn bị chặn trên Google Ads' };
       return { ok: done > 0, done, message: `${done ? `Đã bỏ chặn ${done} IP (${camps} lượt chiến dịch) trên Google Ads.` : 'Chưa bỏ chặn được IP nào.'}${errs.length ? ` Lỗi: ${errs.slice(0, 3).join(' | ')}` : ''}${cut}` };
     }
-    if (m === 'none') return { ok: false, message: 'Chưa kết nối Google Ads — vào Cài đặt → Google Ads' };
-    if (m === 'script_old') return { ok: false, message: `Cần dán lại Google Ads Script bản mới (bản ${UNBLOCK_SCRIPT_VERSION}) ở Cài đặt → Google Ads để bỏ chặn IP` };
+    if (m === 'none') return { ok: false, message: 'Chưa kết nối Google Ads — vào Kết nối → Google Ads' };
+    if (m === 'script_old') return { ok: false, message: `Cần dán lại Google Ads Script bản mới (bản ${UNBLOCK_SCRIPT_VERSION}) ở Kết nối → Google Ads để bỏ chặn IP` };
     const has = db.prepare("SELECT 1 FROM ip_unblock_queue WHERE ip = ? AND COALESCE(campaign_id, '') = ? AND status = 'queued'");
     const ins = db.prepare("INSERT INTO ip_unblock_queue (ip, campaign_id, status, by, prev, created_at) VALUES (?,?,'queued',?,?,?)");
     const flagOf = db.prepare('SELECT status FROM ip_flags WHERE ip = ?');
@@ -249,7 +249,7 @@ export function makeIpBlocks({ db, settings, adsScript }) {
   // 🗑 Bỏ chặn TẤT CẢ IP (mọi chiến dịch, hoặc 1 chiến dịch) — không giới hạn số IP, không cần chọn từng IP
   async function unblockAll({ campaignId = null, by = '' } = {}) {
     const cid = campaignId ? String(campaignId).replace(/\D/g, '') : null, m = mode();
-    if (m === 'none') return { ok: false, message: 'Chưa kết nối Google Ads — vào Cài đặt → Google Ads' };
+    if (m === 'none') return { ok: false, message: 'Chưa kết nối Google Ads — vào Kết nối → Google Ads' };
     if (m === 'api') {
       try { await refresh(); } catch { /* dùng ảnh chụp cũ */ }
       const rows = cid ? db.prepare('SELECT * FROM ads_ip_blocks WHERE campaign_id = ?').all(cid) : db.prepare('SELECT * FROM ads_ip_blocks').all();
@@ -268,7 +268,7 @@ export function makeIpBlocks({ db, settings, adsScript }) {
       try { await refresh(); } catch { /* giữ ảnh chụp cũ */ }
       return { ok: done > 0, done, message: `Đã bỏ chặn ${n0(ok.size)} IP (${n0(done)} lượt chiến dịch) trên Google Ads.${errs.length ? ` Lỗi: ${errs.slice(0, 3).join(' | ')}` : ''}` };
     }
-    if (scriptVer() < UNBLOCK_ALL_VERSION) return { ok: false, message: `Cần dán lại Google Ads Script bản mới (bản ${UNBLOCK_ALL_VERSION}) ở Cài đặt → Google Ads để bỏ chặn tất cả IP` };
+    if (scriptVer() < UNBLOCK_ALL_VERSION) return { ok: false, message: `Cần dán lại Google Ads Script bản mới (bản ${UNBLOCK_ALL_VERSION}) ở Kết nối → Google Ads để bỏ chặn tất cả IP` };
     if (db.prepare("SELECT 1 FROM ip_unblock_queue WHERE ip = '*' AND COALESCE(campaign_id, '') = ? AND status = 'queued'").get(cid || '')) return { ok: false, message: 'Lệnh bỏ chặn tất cả đang chờ Script chạy' };
     const { total, ips } = cid ? db.prepare('SELECT COUNT(*) total, COUNT(DISTINCT ip) ips FROM ads_ip_blocks WHERE campaign_id = ?').get(cid) : db.prepare('SELECT COUNT(*) total, COUNT(DISTINCT ip) ips FROM ads_ip_blocks').get();
     if (!total) return { ok: false, message: 'Không còn IP nào bị chặn' };

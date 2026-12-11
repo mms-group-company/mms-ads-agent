@@ -252,7 +252,7 @@ function sources(s) {
   if (!s.gsc) miss.push('<b>Google Search Console</b> (để so sánh từ khóa quảng cáo với kết quả tự nhiên)');
   if (!s.ga4) miss.push('<b>Google Analytics 4</b> (thêm cột tương tác, sự kiện chính)');
   if (!s.ads) miss.push('<b>Google Ads</b> (API hoặc Google Ads Script)');
-  $('#srcNote').innerHTML = miss.length ? `<div class="note">Chưa kết nối: ${miss.join(', ')}. Vào <a href="/settings">⚙️ Cài đặt</a> để kết nối — các phần còn lại vẫn chạy bằng dữ liệu website.</div>` : '';
+  $('#srcNote').innerHTML = miss.length ? `<div class="note">Chưa kết nối: ${miss.join(', ')}. Vào <a href="/start">Kết nối</a> để kết nối — các phần còn lại vẫn chạy bằng dữ liệu website.</div>` : '';
 }
 
 // ---------- 66. Cơ hội ----------
@@ -315,7 +315,7 @@ let SEO;
 async function loadSeo() {
   const d = SEO = await api('/api/growth/seo?' + q());
   sources(d.connected);
-  const needGsc = !d.overlap.ready.gsc ? '<div class="note">Cần kết nối Google Search Console trong <a href="/settings">⚙️ Cài đặt</a> (dữ liệu được lấy theo ngày, tối đa 16 tháng).</div>' : '';
+  const needGsc = !d.overlap.ready.gsc ? '<div class="note">Cần kết nối Google Search Console trong <a href="/start">Kết nối</a> (dữ liệu được lấy theo ngày, tối đa 16 tháng).</div>' : '';
   $('#ovList').innerHTML = needGsc || (d.overlap.items.length ? `<div class="muted small" style="margin-bottom:6px">Tổng có thể tiết kiệm ≈ <b>${money(d.overlap.total)}</b>/tháng</div><div class="tbl"><table>
     <tr><th>Từ khóa</th><th class="num">Vị trí tự nhiên</th><th class="num">Click tự nhiên</th><th class="num">Click QC</th><th class="num">Chi phí QC</th><th class="num">Chuyển đổi</th><th class="num">Tiết kiệm/tháng</th><th>Gợi ý</th><th></th></tr>
     ${d.overlap.items.map((x, i) => `<tr><td class="wrap"><b>${esc(x.query)}</b><div class="small muted">${esc(x.campaigns.join(', '))}</div></td><td class="num">${x.pos}</td><td class="num">${num(x.orgClicks)}</td><td class="num">${num(x.paidClicks)}</td><td class="num">${money(x.cost)}</td><td class="num">${num(x.conv)}</td><td class="num"><b>${money(x.saveMonthly)}</b></td><td class="small">${esc(x.advice)}</td>

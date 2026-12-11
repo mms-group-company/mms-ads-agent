@@ -239,7 +239,7 @@ let S = null, RF = null;
 
 function render() {
   const s = S, c = s.cfg;
-  $('#modeNote').innerHTML = s.mode === 'none' ? lvl('warn', 'Chưa kết nối Google Ads — vào <a href="/settings">Cài đặt → Google Ads</a>. Các mục cần Google Ads sẽ chạy khi đã kết nối.')
+  $('#modeNote').innerHTML = s.mode === 'none' ? lvl('warn', 'Chưa kết nối Google Ads — vào <a href="/start">Kết nối → Google Ads</a>. Các mục cần Google Ads sẽ chạy khi đã kết nối.')
     : s.mode === 'script' ? lvl('info', 'Đang kết nối bằng <b>Google Ads Script</b>: các việc trên Google Ads chạy mỗi lần Script chạy (mỗi giờ). Cần Script <b>bản 14</b> trở lên — dán lại ở Cài đặt nếu đang dùng bản cũ.') : '';
   $('#preset').innerHTML = s.presets.map((p) => `<option value="${esc(p.key)}"${p.key === (c.preset || 'default') ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
   showPreset();

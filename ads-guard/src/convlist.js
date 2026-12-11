@@ -225,7 +225,7 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
     return L.join('\n');
   }
   async function weekly(at = now(), { force = false } = {}) {
-    if (!telegram?.enabled?.()) return { ok: false, message: 'Chưa kết nối Telegram (Cài đặt → Telegram)' };
+    if (!telegram?.enabled?.()) return { ok: false, message: 'Chưa kết nối Telegram (Kết nối → Telegram)' };
     if (!force) {
       const vn = new Date(at + 7 * 3600_000);
       if (!opt('conv.weekly') || vn.getUTCDay() !== 1 || vn.getUTCHours() < 9) return { ok: false };

@@ -8,7 +8,7 @@
     if (!d || !d.ready) {
       return head + `<div class="note warn">${esc((d && d.advice) || 'Chưa có dữ liệu click theo từ khóa — cần Google Ads Script bản mới (gửi click_view).')}</div>`
         + (d && d.coverage != null ? `<p class="muted small">Độ phủ: Script đã gửi về ${pc(d.coverage)} số click Search trong khoảng này (cần ≥ 50%) · ${nf(d.kwClicks || 0)} click có từ khóa (cần ≥ 100).</p>` : '')
-        + '<p class="muted small">Cần: Google Ads Script bản mới (Cài đặt → Google Ads Script) để gửi về từng click kèm từ khóa và kiểu khớp, và mã theo dõi trên website để ghép click với khách để lại thông tin.</p></div>';
+        + '<p class="muted small">Cần: Google Ads Script bản mới (Kết nối → Google Ads Script) để gửi về từng click kèm từ khóa và kiểu khớp, và mã theo dõi trên website để ghép click với khách để lại thông tin.</p></div>';
     }
     const c = d.cmp || {}, b = c.broad || {}, p = c.pe || {};
     const sure = d.sure ? ' <span class="badge b-blue" title="Chênh lệch đủ lớn so với số click — chắc chắn ≥ 95% không phải ngẫu nhiên">chắc chắn ≥ 95%</span>' : '';

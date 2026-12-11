@@ -156,7 +156,7 @@ export function makeCheckup({ rootDb, rootSettings, clients, auth, backup, billi
       const s = tgStatus(e), own = !s.chatInherited;
       if (own) add(s.chatId, s.chatTitle);
       for (const g of s.routes || []) if (!g.viewer) add(g.id, g.title);
-      return { id: e.row.id, name: e.row.name, main: e.row.id === clients.mainId?.(), chatId: own ? String(s.chatId || '') : '', title: s.chatTitle || '', inherited: !own, dm: !!s.chatDm, extra: (s.routes || []).length, settings: `${e.ws.prefix}/settings#sec-telegram` };
+      return { id: e.row.id, name: e.row.name, main: e.row.id === clients.mainId?.(), chatId: own ? String(s.chatId || '') : '', title: s.chatTitle || '', inherited: !own, dm: !!s.chatDm, extra: (s.routes || []).length, settings: `${e.ws.prefix}/start#sec-telegram` };
     });
     root?.ws.telegram.rememberChats([...chats.values()]); // nhóm đang dùng → nhớ lại, bỏ chọn rồi vẫn chọn lại được
     for (const c of root?.ws.telegram.knownChats() || []) add(c.id, c.title);

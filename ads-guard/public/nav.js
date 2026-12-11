@@ -52,7 +52,7 @@
     { k: 'conv', t: 'Chuyển đổi website', i: 'funnel', items: [['/convert', 'Chuyển đổi website', 'funnel']] },
     { k: 'camp', t: 'Chiến dịch', i: 'list', items: [['/campaigns', 'Quản lý chiến dịch', 'list'], ['/setup', 'Dựng chiến dịch mới', 'wand']] },
     { k: 'prot', t: 'Chống click ảo', i: 'shield', items: [['/protect', 'Chống click ảo', 'shield']] },
-    { k: 'setup', t: 'Kết nối & cài đặt', i: 'gear', items: [['/connect', 'Kết nối', 'plug'], ['/measure', 'Đo lường chuyển đổi', 'check'], ['/settings', 'Cài đặt', 'gear']] }
+    { k: 'setup', t: 'Kết nối & cài đặt', i: 'gear', items: [['/start', 'Kết nối', 'plug'], ['/measure', 'Đo lường chuyển đổi', 'check'], ['/settings', 'Cài đặt', 'gear'], ['/connect', 'Tích hợp nâng cao', 'swap']] }
   ];
   var AGROUPS = [
     { k: 'ag-cli', t: 'Tất cả khách hàng', i: 'building', items: [['/clients', 'Danh sách khách hàng', 'building'], ['/mcc', 'Tài khoản MCC', 'tree'], ['/audits', 'Audit khách mới', 'search']] },
@@ -76,16 +76,19 @@
     '/campaigns': 'Bật / tạm dừng chiến dịch, đổi ngân sách và giá thầu ngay tại đây.',
     '/setup': 'Làm theo từng bước khi tạo chiến dịch mới: tính ngân sách, kiểm tra đo lường, từ khóa, tiện ích, lịch 30 ngày đầu.',
     '/protect': 'Chấm điểm từng click, chặn IP click ảo trên Google Ads và xem số tiền đã tiết kiệm.',
-    '/connect': 'Cách gắn mã theo dõi nhanh (WordPress, Google Tag Manager), khoá dữ liệu, hỏi số liệu bằng trợ lý AI, xuất sang Google Sheets / Looker Studio.',
+    '/start': 'Kết nối từng bước để có số liệu thật: Google, mã theo dõi website, Google Ads, GA4 & Search Console, Telegram, chạy thử.',
+    '/connect': 'Cho người đã kết nối xong: cách gắn mã nhanh (WordPress, Google Tag Manager), khoá dữ liệu, hỏi số liệu bằng trợ lý AI, xuất sang Google Sheets / Looker Studio.',
     '/measure': 'Một chỗ duy nhất để chắc chắn đo chuyển đổi đúng: kiểm tra cài đặt & chạy thử, số Google Ads có khớp khách thật không, Google có nhận đủ không.',
-    '/settings': 'Kết nối Google (Ads, GA4, Search Console) theo từng bước, Telegram, Zalo OA, chống click ảo, giám sát website, dữ liệu cá nhân, sao lưu.',
+    '/settings': 'Tuỳ chỉnh sau khi đã kết nối: Zalo OA, mức chặn click ảo, giám sát website, dữ liệu cá nhân, sao lưu.',
     '/clients': 'Tất cả khách hàng agency đang quản lý — thêm khách mới, mở nhanh từng khách.',
     '/exec': 'Bảng của quản lý agency: khách nào sắp bỏ, lãi lỗ từng khách, hiệu suất nhân viên.',
     '/status': 'Kiểm tra từng khách đã kết nối đủ chưa: mã theo dõi, Google Ads, Telegram, email báo cáo.',
     '/platform': 'Dành cho superadmin: mọi dự án trên toàn hệ thống, kể cả khách thuê phần mềm.'
   };
   // Tên cũ của trang — vẫn tìm được bằng Ctrl K
-  var OLDNAME = { '/kpi': 'chỉ số digital marketing', '/analytics': 'phân tích chỉ số', '/business': 'kinh doanh', '/coach': 'trợ lý tuần', '/growth': 'cơ hội tối ưu', '/convert': 'tối ưu chuyển đổi', '/measure': 'đo lường tracking kiểm tra chuyển đổi', '/setup': 'dựng chiến dịch chuẩn chuyên gia', '/exec': 'điều hành', '/status': 'kiểm tra hệ thống', '/platform': 'tổng quan hệ thống superadmin' };
+  var OLDNAME = { '/kpi': 'chỉ số digital marketing', '/analytics': 'phân tích chỉ số', '/business': 'kinh doanh', '/coach': 'trợ lý tuần', '/growth': 'cơ hội tối ưu', '/convert': 'tối ưu chuyển đổi', '/measure': 'đo lường tracking kiểm tra chuyển đổi', '/setup': 'dựng chiến dịch chuẩn chuyên gia', '/exec': 'điều hành', '/status': 'kiểm tra hệ thống', '/platform': 'tổng quan hệ thống superadmin', '/start': 'cài đặt google ads mã theo dõi telegram ga4 search console bắt đầu', '/connect': 'kết nối wordpress gtm mcp sheets looker' };
+  // Chế độ Cơ bản: ẩn các trang chuyên sâu cho người mới (đổi ở cuối menu trái)
+  var EXPERT_ONLY = { '/adsplus': 1, '/analytics': 1, '/connect': 1, '/mcc': 1, '/saas': 1, '/platform': 1 };
   // Phần trùng chủ đề giữa các trang → gắn dòng "Cùng chủ đề" ở đầu tab để người mới biết nên xem ở đâu.
   var RELATED = {
     '/growth#tab-trang-dich': [['/analytics#trang-dich', 'Số liệu theo trang đích'], ['/convert#trang-dich', 'AI chấm trang đích']],
@@ -135,6 +138,9 @@
     var allowed = (me.clients || []).map(function (c) { return c.prefix; });
     if (!B && allowed.length && allowed.indexOf(wsBase) < 0) wsBase = allowed[0]; // khách hàng được giao đầu tiên
     var ok = function (p) { return !Object.prototype.hasOwnProperty.call(pages, p) || pages[p]; };
+    var mode = ''; try { mode = localStorage.getItem('agMode') || ''; } catch (x) { /* chế độ riêng tư */ }
+    if (mode !== 'basic' && mode !== 'expert') mode = me.role === 'viewer' || me.role === 'subscriber' ? 'basic' : 'expert';
+    var inMode = function (p) { return mode === 'expert' || !EXPERT_ONLY[p] || p === cur; };
     var initials = (me.name || '?').trim().split(/\s+/).slice(-1)[0].charAt(0).toUpperCase();
 
     // --- Ẩn nút chuyển trang cũ ở đầu trang (menu mới đã có) ---
@@ -169,8 +175,8 @@
       if (p === '/exec' || p === '/mcc' || p === '/status' || p === '/audits') return !!pages['/clients'] && ok(p);
       return ok(p);
     };
-    var agGroups = AGROUPS.map(function (g) { return { k: g.k, t: g.t, i: g.i, badge: g.badge, items: g.items.filter(function (it) { return agOk(it[0]); }) }; }).filter(function (g) { return g.items.length; });
-    var wsGroups = GROUPS.map(function (g) { return { k: g.k, t: g.t, i: g.i, m: g.m, badge: g.badge, items: g.items.filter(function (it) { return ok(it[0]); }) }; }).filter(function (g) { return g.items.length; });
+    var agGroups = AGROUPS.map(function (g) { return { k: g.k, t: g.t, i: g.i, badge: g.badge, items: g.items.filter(function (it) { return agOk(it[0]) && inMode(it[0]); }) }; }).filter(function (g) { return g.items.length; });
+    var wsGroups = GROUPS.map(function (g) { return { k: g.k, t: g.t, i: g.i, m: g.m, badge: g.badge, items: g.items.filter(function (it) { return ok(it[0]) && inMode(it[0]); }) }; }).filter(function (g) { return g.items.length; });
     // Sale: khách liên hệ lên đầu (việc chính hằng ngày)
     if (me.role === 'sale') wsGroups.sort(function (a, b) { return (b.k === 'lead') - (a.k === 'lead'); });
     var isAgency = !!pages['/clients'] && agGroups.length > 1;
@@ -194,7 +200,8 @@
       '<div class="ag-ws">' + (isAgency ? wsBox.replace(/^<small>[^<]*<\/small>/, '') : wsBox) + '</div>' + wsHtml + (isAgency ? '' : agencyHtml) + '</nav>' +
       '<div class="ag-foot"><div class="ag-user"><span class="ag-ava">' + e(initials) + '</span><div><b>' + e(me.name) + '</b><small>' + e(me.roleLabel || '') + '</small></div></div>' +
       link('/team', me.role === 'owner' ? 'Tài khoản & nhân viên' : 'Tài khoản của tôi', 'team', cur === '/team') +
-      '<a class="ag-link" href="#" id="agOut">' + ico('out') + '<span>Đăng xuất</span></a></div>';
+      '<a class="ag-link" href="#" id="agOut">' + ico('out') + '<span>Đăng xuất</span></a>' +
+      '<button type="button" class="ag-mode" id="agMode" title="Chế độ Cơ bản ẩn các trang chuyên sâu">Chế độ: <b>' + (mode === 'basic' ? 'Cơ bản' : 'Chuyên gia') + '</b> · đổi sang ' + (mode === 'basic' ? 'Chuyên gia' : 'Cơ bản') + '</button></div>';
 
     var shell = doc.getElementById('agShell') || doc.body.insertBefore(doc.createElement('div'), doc.body.firstChild);
     shell.id = 'agShell'; shell.innerHTML = '';
@@ -263,6 +270,7 @@
       var p = this.value, keep = WS_PATHS[cur] && inWs ? cur : '/';
       location.href = p + (keep === '/' ? '/' : keep);
     };
+    doc.getElementById('agMode').onclick = function () { try { localStorage.setItem('agMode', mode === 'basic' ? 'expert' : 'basic'); } catch (x) { /* bỏ qua */ } location.reload(); };
     doc.getElementById('agOut').onclick = function (ev) { ev.preventDefault(); fetch('/api/auth/logout', { method: 'POST' }).then(function () { location.href = '/login'; }); };
 
     // --- Số trên huy hiệu ---
@@ -284,6 +292,20 @@
     var perms = me.perms || [];
     if (inWs && perms.indexOf('ads.edit') < 0 && perms.indexOf('convert.edit') < 0 && perms.indexOf('leads.edit') < 0) notes.push(['ro', 'Chế độ chỉ xem: các nút thay đổi sẽ không có tác dụng.']);
     notes.reverse().forEach(function (n) { var d = doc.createElement('div'); d.className = 'ag-note ' + n[0]; d.setAttribute('role', 'status'); d.innerHTML = n[1]; doc.body.insertBefore(d, shell.nextSibling); });
+
+    // --- Còn bước kết nối chưa xong → dải nhắc trên mọi trang của khách hàng (ẩn được trong phiên) ---
+    var skipKey = 'agStartOff:' + B, skip = false;
+    try { skip = sessionStorage.getItem(skipKey) === '1'; } catch (x) { /* bỏ qua */ }
+    if (inWs && pages['/start'] && cur !== '/start' && !skip) {
+      fetch(B + '/api/start').then(function (r) { return r.ok ? r.json() : null; }).then(function (st) {
+        if (!st || !st.left) return;
+        var d = doc.createElement('div'); d.className = 'ag-note warn ag-start'; d.setAttribute('role', 'status');
+        d.innerHTML = '<span>Còn <b>' + st.left + ' bước</b> để có số liệu thật (đã xong ' + st.done + '/' + st.total + ').</span> <a href="' + e(B) + '/start">Tiếp tục kết nối →</a>' +
+          '<button type="button" aria-label="Ẩn nhắc kết nối" title="Ẩn đến lần mở sau">×</button>';
+        d.querySelector('button').onclick = function () { try { sessionStorage.setItem(skipKey, '1'); } catch (x) { /* bỏ qua */ } d.remove(); };
+        doc.body.insertBefore(d, shell.nextSibling);
+      }).catch(function () { /* không chặn trang */ });
+    }
   }
 
   function applyPerms(me) {

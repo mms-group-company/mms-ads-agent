@@ -226,9 +226,10 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - **Xong khi**: 0 trang tự khai báo màu, 0 `confirm()`, `api()` chỉ còn 1 bản.
 
 ### Giai đoạn 2 — Kết nối & người mới (1 tuần)
-- [ ] Trình hướng dẫn **Bắt đầu / Kết nối** (mục 5.3). Chuyển bước 1–7 khỏi Cài đặt, chia Cài đặt thành các tab.
-- [ ] Dải nhắc "Còn N bước" toàn app.
-- [ ] Chế độ Cơ bản / Chuyên gia.
+- [x] Trình hướng dẫn **Kết nối** (`/start`, mục 5.3): 6 bước Google → mã theo dõi → Google Ads → GA4 & Search Console (không bắt buộc) → Telegram → chạy thử. Các bước kết nối đã rời Cài đặt; đường dẫn cũ (`/settings#sec-ads`, `#sec-telegram`…) tự chuyển sang. Trang `/connect` cũ đổi tên **Tích hợp nâng cao**.
+- [x] Dải nhắc "Còn N bước" trên mọi trang của khách (ẩn được trong phiên).
+- [x] Chế độ Cơ bản / Chuyên gia (nút ở cuối menu trái; Cơ bản ẩn Ads nâng cao, Số liệu chi tiết, Tích hợp nâng cao, MCC, Bán phần mềm, Mọi dự án).
+- [ ] Còn lại: chia Cài đặt thành các tab (để sang giai đoạn 4 cùng đợt gộp Zalo OA).
 - **Xong khi**: tài khoản mới đi hết từ đăng ký đến số liệu đầu tiên mà không cần mở Cài đặt (có test Playwright cho cả luồng).
 
 ### Giai đoạn 3 — Một danh sách việc (1–2 tuần)

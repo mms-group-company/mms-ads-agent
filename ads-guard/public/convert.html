@@ -542,7 +542,7 @@ function renderValues(d) {
   $('#vSuggest').innerHTML = s.ready ? `💡 <b>Gợi ý từ doanh thu thật:</b> ${esc(s.note)} Lead tốt ≈ <b>${money(s.form_ok)}</b>, lead nghi ngờ ≈ <b>${money(s.form_suspect)}</b>. <button class="sm" id="useSug">Dùng gợi ý</button>` : '💡 ' + esc(s.note);
   if (s.ready) $('#useSug').onclick = () => { $('#v_form_ok').value = moneyIn(s.form_ok); $('#v_form_suspect').value = moneyIn(s.form_suspect); };
   if (d.sync) $('#vSync').innerHTML = d.sync.api || d.sync.script ? `✅ Đang đẩy chuyển đổi về Google Ads qua ${d.sync.api ? 'Google Ads API' : 'Google Ads Script'}.`
-    : '⚠️ Chưa bật đẩy chuyển đổi về Google Ads: vào <a href="/settings">Cài đặt → mục 5</a> bật "Đẩy chuyển đổi website".';
+    : '⚠️ Chưa bật đẩy chuyển đổi về Google Ads: vào <a href="/start">Kết nối → mục 5</a> bật "Đẩy chuyển đổi website".';
 }
 loaders['gia-tri'] = async () => renderValues(await api('/api/cv/values'));
 $('#saveValues').onclick = (e) => busy(e.target, async () => {

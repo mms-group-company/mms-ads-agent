@@ -216,7 +216,7 @@ const M = [
     what: 'Số đường link đích của quảng cáo đang không mở được.', formula: 'Đếm hiện tại', good: '0.', improve: 'Sửa link hoặc tạm dừng quảng cáo trỏ vào trang lỗi.' },
   { id: 'won_upload', g: 'health', label: 'Đơn chốt đã báo về Google', fmt: 'pct', lower: false, src: 'sales', def: { min: 0.8 },
     what: 'Phần trăm đơn chốt (khách đến từ quảng cáo) đã gửi về Google Ads kèm giá trị đơn.', formula: 'Đơn chốt có mã click đã gửi ÷ Đơn chốt có mã click',
-    good: 'Trên 80%. Google biết ai MUA thật thì tìm đúng người mua, không chỉ người để lại số.', improve: 'Sale cập nhật "Đã chốt" + giá trị đơn; bật gửi đơn chốt trong Cài đặt → Google Ads.' },
+    good: 'Trên 80%. Google biết ai MUA thật thì tìm đúng người mua, không chỉ người để lại số.', improve: 'Sale cập nhật "Đã chốt" + giá trị đơn; bật gửi đơn chốt trong Kết nối → Google Ads.' },
   { id: 'conv_volume', g: 'health', label: 'Chuyển đổi Google / tháng', fmt: 'int', lower: false, src: 'ads', def: { min: 30 },
     what: 'Số chuyển đổi Google Ads ghi nhận, quy về 30 ngày — giá thầu tự động cần đủ dữ liệu để học.', formula: 'Chuyển đổi Google Ads × 30 ÷ Số ngày',
     good: 'Từ 30/tháng mỗi chiến dịch dùng giá thầu tự động trở lên.', improve: 'Gộp chiến dịch nhỏ cùng mục tiêu; gửi thêm chuyển đổi gọi điện/Zalo về Google; xem 🔬 Tối ưu chuyển đổi → Tín hiệu cho Google.' },
