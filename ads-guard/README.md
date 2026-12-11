@@ -135,6 +135,9 @@ xem được khoảng dài hơn 30 ngày kể từ lúc dán Script bản 6. Scr
 
 - **Telegram** (Cài đặt → mục 7): báo cáo mỗi sáng (chi phí, CPA, chuyển đổi, click ảo, từ khóa lãng phí, cảnh báo),
   cảnh báo ngay khi có IP/dải IP nghi ảo hoặc chiến dịch bất thường, **bấm nút Chặn ngay trong Telegram**.
+  Nút **🔍 Kiểm tra kết nối** dò từng bước: token bot, nhóm nhận tin, bot còn trong nhóm / có quyền gửi, nút bấm (webhook)
+  có trỏ đúng tên miền hiện tại không; nếu lệch thì bấm **Nối lại nút bấm**. Khi Telegram nâng nhóm thành siêu nhóm (đổi mã nhóm),
+  Ads Guard tự chuyển sang mã mới và gửi lại tin.
 - **Chặn cả dải IP /24** khi ≥3 IP nghi ảo cùng dải trong 7 ngày (đối thủ dùng 4G xoay IP); không đề xuất nếu dải có khách chuyển đổi thật hoặc chứa IP văn phòng.
 - **Nhận diện thiết bị quay lại**: thiết bị (dấu vân tay) từng bị chặn mà click lại bằng IP mới → +40 điểm.
 - **Tự động chặn** khi điểm ≥ 80/90/100 (mặc định tắt).

@@ -17,18 +17,83 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   let rules = null; // quy tắc tự động (gắn sau)
   let sales = null; // đội sale (gắn sau)
 
-  async function call(method, body, token = config.telegram.botToken) {
+  async function call(method, body, token = config.telegram.botToken, retry = true) {
     let res;
     try {
-      res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
-    } catch (e) { throw new Error('Không kết nối được tới Telegram: ' + e.message); }
+      res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(15_000) });
+    } catch (e) { throw new Error('Không kết nối được tới Telegram: ' + (e?.name === 'TimeoutError' ? 'quá 15 giây không trả lời' : e.message)); }
     const j = await res.json().catch(() => ({}));
     if (!j.ok) {
+      // Nhóm thường được Telegram nâng cấp thành siêu nhóm (thêm quản trị viên, bật lịch sử chat, quá 200 người…) → đổi mã nhóm.
+      // Tự chuyển sang mã mới rồi gửi lại, không để mất cảnh báo.
+      const mig = j.parameters?.migrate_to_chat_id;
+      if (mig && retry && body?.chat_id != null && String(body.chat_id) === String(config.telegram.chatId)) {
+        migrateChat(mig);
+        return call(method, { ...body, chat_id: mig }, token, false);
+      }
       if (res.status === 401 || res.status === 404) throw new Error('Bot token không đúng. Kiểm tra lại token từ @BotFather.');
       if (res.status === 403) throw new Error('Bot bị chặn hoặc chưa được thêm vào nhóm. Mở bot và bấm Start (hoặc thêm bot vào nhóm).');
+      if (/chat not found/i.test(j.description || '')) throw new Error('Không tìm thấy nhóm / chat nhận tin: bot đã bị xoá khỏi nhóm hoặc nhóm đã bị xoá. Thêm lại bot vào nhóm rồi bấm "Lấy Chat tự động".');
+      if (res.status === 429) throw new Error(`Gửi quá nhanh, Telegram yêu cầu chờ ${j.parameters?.retry_after || 30} giây.`);
       throw new Error(`Telegram báo lỗi: ${j.description || res.status}`);
     }
     return j.result;
+  }
+  // Ghi mã nhóm mới vào đúng nơi: dự án đang dùng nhóm chung → sửa nhóm chung (mọi dự án dùng chung cùng đổi theo)
+  function migrateChat(newId) {
+    const target = settings.get('_tgChatInherited') === '1' && settings.parent ? settings.parent : settings;
+    target.set({ 'telegram.chatId': String(newId), _tgMigratedAt: String(Date.now()) });
+    console.log('[telegram] nhóm đã nâng cấp thành siêu nhóm → mã mới', newId);
+  }
+
+  // ---- 🔍 Kiểm tra kết nối: hỏi thẳng Telegram, báo đúng nguyên nhân + tự sửa được thì sửa ----
+  async function diagnose(now = Date.now()) {
+    const checks = [];
+    const add = (level, title, detail = '', fix = '') => checks.push({ level, title, detail, ...(fix ? { fix } : {}) });
+    const done = () => ({ checks, ok: !checks.some((c) => c.level === 'bad'), status: status() });
+    if (!config.telegram.botToken) { add('bad', 'Chưa có bot token', 'Làm bước 1: lấy token từ @BotFather rồi bấm Lưu token.'); return done(); }
+    let me;
+    try { me = await call('getMe', {}); add('ok', `Bot @${me.username} đang hoạt động`, 'Token còn đúng.'); }
+    catch (e) { add('bad', 'Bot token không dùng được', `${e.message} Nếu đã đổi token ở @BotFather (lệnh /revoke) thì dán token mới ở bước 1.`); return done(); }
+    if (me.username && me.username !== settings.get('_tgBotUsername')) settings.set({ _tgBotUsername: me.username });
+    // Nhóm nhận tin
+    const before = String(config.telegram.chatId || '');
+    if (!before) add('bad', 'Chưa chọn nhóm / chat nhận tin', 'Mở bot (hoặc thêm bot vào nhóm), gửi 1 tin bất kỳ rồi bấm "Lấy Chat tự động".');
+    else {
+      let chat = null;
+      try { chat = await call('getChat', { chat_id: before }); }
+      catch (e) { add('bad', 'Bot không vào được nhóm nhận tin', e.message); }
+      if (String(config.telegram.chatId) !== before) add('warn', 'Nhóm đã được Telegram nâng cấp thành siêu nhóm — đã tự chuyển sang mã nhóm mới', `Mã cũ ${before} → mã mới ${config.telegram.chatId}. Tin báo từ giờ gửi bình thường.`);
+      if (chat) {
+        const title = chat.title || [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.username || String(chat.id);
+        const own = settings.get('_tgChatInherited') !== '1';
+        if (own && title !== settings.get('_tgChatTitle')) settings.set({ _tgChatTitle: title });
+        let member = null;
+        if (chat.type !== 'private') { try { member = await call('getChatMember', { chat_id: config.telegram.chatId, user_id: me.id }); } catch { /* bỏ qua */ } }
+        if (member && (member.status === 'left' || member.status === 'kicked')) add('bad', `Bot đã bị xoá khỏi nhóm "${title}"`, 'Thêm lại bot vào nhóm, gửi 1 tin trong nhóm rồi bấm "Lấy Chat tự động".');
+        else if (member && member.status === 'restricted' && member.can_send_messages === false) add('bad', `Bot bị cấm gửi tin trong nhóm "${title}"`, 'Vào cài đặt nhóm → Quyền thành viên → cho bot quyền gửi tin.');
+        else if (chat.type === 'channel' && member && member.status !== 'administrator' && member.status !== 'creator') add('bad', `Bot chưa là quản trị viên kênh "${title}"`, 'Kênh chỉ nhận tin từ quản trị viên — thêm bot làm quản trị viên.');
+        else add('ok', `Gửi tin vào ${chat.type === 'private' ? 'chat riêng' : chat.type === 'channel' ? 'kênh' : 'nhóm'} "${title}"`, settings.get('_tgChatInherited') === '1' ? 'Dự án này dùng nhóm chung của agency.' : '');
+      }
+    }
+    // Nút bấm (Chặn / Duyệt) trong Telegram: Telegram gọi về Ads Guard qua webhook
+    const base = settings.get('_publicUrl') || '', want = base ? `${base}/tg/webhook` : '';
+    let wh = null;
+    try { wh = await call('getWebhookInfo', {}); } catch (e) { add('warn', 'Không đọc được thông tin nút bấm', e.message); }
+    if (wh) {
+      const when = (t) => new Date(t * 1000 + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ');
+      if (!base.startsWith('https://')) add('warn', 'Nút bấm trong Telegram chưa dùng được', 'Ads Guard chưa có địa chỉ https công khai. Mở trang Cài đặt bằng tên miền https một lần để hệ thống ghi nhận.');
+      else if (!wh.url) add('warn', 'Nút bấm (Chặn / Duyệt) trong Telegram đang tắt', 'Tin vẫn gửi được nhưng bấm nút không có tác dụng. Bấm "Nối lại nút bấm".', 'webhook');
+      else if (wh.url !== want) add('bad', 'Nút bấm trong Telegram đang gửi về địa chỉ khác', `Telegram đang gọi ${wh.url}, đúng ra là ${want}. Thường do đổi tên miền / dịch vụ Railway, hoặc một phần mềm khác đang dùng chung bot này (nên tạo bot riêng cho Ads Guard). Bấm "Nối lại nút bấm".`, 'webhook');
+      else if (wh.last_error_date && now / 1000 - wh.last_error_date < 86400) add('warn', 'Telegram báo lỗi khi gọi nút bấm trong 24 giờ qua', `${wh.last_error_message || 'lỗi không rõ'} (lúc ${when(wh.last_error_date)})${wh.pending_update_count ? ` · ${wh.pending_update_count} lượt bấm đang chờ` : ''}. Nếu lỗi vẫn lặp lại sau khi bấm "Nối lại nút bấm", kiểm tra máy chủ Railway có đang chạy không.`, 'webhook');
+      else add('ok', 'Nút bấm trong Telegram hoạt động', want);
+    }
+    return done();
+  }
+  async function fixWebhook() {
+    if (!(settings.get('_publicUrl') || '').startsWith('https://')) throw new Error('Cần địa chỉ https: mở trang Cài đặt bằng tên miền https rồi thử lại.');
+    await setupWebhook();
+    return diagnose();
   }
 
   // Nhiều khách hàng dùng chung 1 nhóm Telegram → mỗi tin ghi rõ tên khách
@@ -283,6 +348,6 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     return [h];
   }
 
-  return { enabled, status, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, dailyText, tick, start, flushFlags, flushLeads, flushRules,
+  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, dailyText, tick, start, flushFlags, flushLeads, flushRules,
     dashUrl, setRules: (r) => { rules = r; }, setSales: (s) => { sales = s; } };
 }
