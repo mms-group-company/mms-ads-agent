@@ -8,7 +8,7 @@
 import { config, enabled } from './config.js';
 import { ROTATE_BY, EXPIRE_BY } from './ipblocks.js';
 import * as g from './google.js';
-import { OTHER_AD_SQL } from './fraud.js';
+import { OTHER_AD_SQL, PAID_SQL, evaluateIp, FRAUD_SIGNALS, parseFraudRules, validateFraudRules } from './fraud.js';
 import { ipScoped } from './scope.js';
 import { channelOf, CHANNEL } from './channels.js';
 
@@ -263,6 +263,53 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     };
   }
 
+  // ---- 6. Điểm click ảo: ngưỡng, tự chặn, từng loại điểm (bật/tắt, số điểm, tham số) + mô phỏng 7 ngày ----
+  function scoring() {
+    return { threshold: config.fraudThreshold, auto: config.autoApproveScore, ranges: config.blockRanges, rangeMin: config.rangeMin || 3,
+      rules: config.fraudRules || parseFraudRules({}), defaults: parseFraudRules({}),
+      signals: FRAUD_SIGNALS.map(({ k, g, label, help, minus, p }) => ({ k, g, label, help, minus: !!minus, params: Object.keys(p || {}) })) };
+  }
+  const num = (v, lo, hi, what) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(`${what} phải là số nguyên từ ${lo} đến ${hi}`); return n; };
+  function checkScoring(b = {}) {
+    const threshold = num(b.threshold ?? config.fraudThreshold, 20, 100, 'Ngưỡng nghi ngờ');
+    const auto = num(b.auto ?? config.autoApproveScore, 0, 100, 'Ngưỡng tự chặn');
+    if (auto && auto < 50) throw new Error('Ngưỡng tự chặn phải là 0 (tắt) hoặc từ 50 đến 100');
+    if (auto && auto < threshold) throw new Error('Ngưỡng tự chặn phải lớn hơn hoặc bằng ngưỡng nghi ngờ (hoặc 0 = tắt tự chặn)');
+    const rangeMin = num(b.rangeMin ?? config.rangeMin ?? 3, 2, 20, 'Số IP để chặn cả dải');
+    const rules = b.rules ? validateFraudRules(b.rules) : null;
+    return { threshold, auto, ranges: 'ranges' in b ? !!b.ranges : config.blockRanges, rangeMin, rules };
+  }
+  function saveScoring(b = {}) {
+    const x = checkScoring(b);
+    settings.set({ fraudThreshold: String(x.threshold), autoApproveScore: String(x.auto), blockRanges: x.ranges ? '1' : '0', rangeMin: String(x.rangeMin),
+      ...(x.rules ? { fraudRules: JSON.stringify(x.rules) } : {}) });
+    const c = cfg(); c.preset = ''; settings.set({ protect: JSON.stringify(c) }); // đã chỉnh tay → không còn đúng mẫu ngành
+    return scoring();
+  }
+  // Chấm lại các IP có click quảng cáo trong N ngày qua bằng bộ điểm đang dùng và bộ điểm mới → cho biết đổi xong sẽ chặn thêm / bớt bao nhiêu
+  function preview(b = {}, now = Date.now()) {
+    const x = checkScoring(b), days = Math.min(30, Math.max(1, Number(b.days) || 7));
+    const R1 = config.fraudRules || parseFraudRules({}), R2 = x.rules ? parseFraudRules(x.rules) : R1;
+    const ips = db.prepare(`SELECT ip, MAX(started_at) last FROM sessions WHERE started_at >= ? AND ip IS NOT NULL AND ${PAID_SQL()} GROUP BY ip ORDER BY last DESC LIMIT 3000`).all(now - days * DAY);
+    const white = config.whitelistIps || new Set();
+    const out = { days, ips: ips.length, cur: { flag: 0, auto: 0 }, next: { flag: 0, auto: 0, conv: 0 }, added: 0, removed: 0,
+      buckets: [[0, 20], [20, 40], [40, 60], [60, 80], [80, 101]].map(([lo, hi]) => ({ lo, hi: Math.min(hi, 100), n: 0 })), signals: {}, top: [] };
+    const thr1 = config.fraudThreshold, auto1 = config.autoApproveScore;
+    for (const r of ips) {
+      if (white.has(r.ip)) continue;
+      const at = r.last + 61_000, a = evaluateIp(db, r.ip, at, R1), e = evaluateIp(db, r.ip, at, R2); if (!e) continue;
+      const f1 = !!a && a.score >= thr1, f2 = e.score >= x.threshold;
+      if (f1) { out.cur.flag++; if (auto1 && a.score >= auto1) out.cur.auto++; }
+      if (f2) { out.next.flag++; if (x.auto && e.score >= x.auto) out.next.auto++; if (e.conv) out.next.conv++; }
+      if (f2 && !f1) out.added++; if (f1 && !f2) out.removed++;
+      out.buckets.find((bk) => e.score >= bk.lo && e.score < (bk.hi === 100 ? 101 : bk.hi)).n++;
+      for (const k of e.hits) out.signals[k] = (out.signals[k] || 0) + 1;
+      out.top.push({ ip: r.ip, score: e.score, was: a ? a.score : 0, clicks: e.adClicks, flag: f2, auto: !!x.auto && e.score >= x.auto, conv: e.conv, reasons: e.reasons });
+    }
+    out.top.sort((p, q) => q.score - p.score); out.top = out.top.slice(0, 30);
+    return out;
+  }
+
   async function tick() {
     markRetractions();
     await retractApi().catch((e) => console.error('[retract]', e.message));
@@ -271,7 +318,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     await syncAudienceApi().catch((e) => console.error('[audience]', e.message));
   }
 
-  return { cfg, save, applyPreset, verdict, trackerConfig, accountWant, accountPlan, accountReport, syncAccountApi, audienceReport, syncAudienceApi,
+  return { cfg, save, applyPreset, scoring, saveScoring, preview, verdict, trackerConfig, accountWant, accountPlan, accountReport, syncAccountApi, audienceReport, syncAudienceApi,
     markRetractions, retractQueue, retractApi, retractCsv, retractDone, expireTick, refund, refundCsv, channels, channelIpsCsv, status, tick };
 }
 

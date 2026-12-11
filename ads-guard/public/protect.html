@@ -73,6 +73,17 @@
   .act p { margin: 3px 0; }
   .headline { font-size: 16px; font-weight: 650; margin: 4px 0 6px; }
   details summary { cursor: pointer; }
+  .scale { display: flex; height: 26px; border-radius: 6px; overflow: hidden; font-size: 12px; font-weight: 600; margin: 8px 0 4px; }
+  .scale > div { display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; min-width: 0; padding: 0 4px; }
+  .sig { table-layout: fixed; } .sig th:first-child, .sig td:first-child { width: 34px; } .sig th:last-child, .sig td:last-child { width: 92px; }
+  .sig td { vertical-align: middle; overflow-wrap: anywhere; }
+  @media (max-width: 640px) { .sig th:last-child, .sig td:last-child { width: 74px; } .sig input.pts { width: 52px; padding: 5px 4px; } } .sig tr.off td:not(:first-child) { opacity: .45; }
+  .sig input.pts { width: 64px; text-align: right; } .sig input.pp { width: 64px; padding: 2px 6px; margin: 0 2px; }
+  .sig .lb { font-weight: 600; } .sig .hp { font-size: 12px; color: var(--muted); }
+  .sig tr.grp td { background: var(--soft); font-weight: 600; font-size: 12px; color: var(--muted); }
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .sgrid label.f { display: grid; gap: 4px; }
+  .dirty { color: var(--amber); font-weight: 600; }
   [hidden] { display: none !important; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; max-width: calc(100% - 32px); z-index: 5; }
   @media (max-width: 640px) { main { padding: 12px; } .card { padding: 12px; } }
@@ -110,6 +121,28 @@
 </header>
 <main>
   <div id="modeNote"></div>
+
+  <section class="card" id="sScore">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">🎯 Điểm click ảo &amp; mức chặn</h2><span id="scDirty" class="small"></span></div>
+    <p class="muted small" style="margin:4px 0 10px">Mỗi IP có click quảng cáo được chấm 0–100 điểm từ các dấu hiệu bên dưới (cộng dồn trong 24 giờ). Chọn ngưỡng bắt đầu nghi, ngưỡng tự chặn, và chỉnh từng loại điểm theo ngành của mình. Bấm <b>Xem trước</b> để biết với cài đặt mới, 7 ngày qua sẽ chặn thêm / bớt bao nhiêu IP — trước khi lưu.</p>
+    <div class="sgrid">
+      <label class="f"><span><b>Nghi ngờ từ</b> <span class="muted small">(vào danh sách chờ duyệt)</span></span>
+        <span class="row" style="flex-wrap:nowrap"><input type="range" id="scThrR" min="20" max="100" step="5" style="flex:1"><input type="number" id="scThr" min="20" max="100" step="1" style="width:76px"> điểm</span>
+        <span class="muted small">Thấp = bắt nhiều hơn nhưng dễ nhầm khách thật. Khuyến nghị 50–65.</span></label>
+      <label class="f"><span><b>Tự chặn từ</b> <span class="muted small">(không cần duyệt)</span></span>
+        <span class="row" style="flex-wrap:nowrap"><select id="scAutoSel"><option value="0">Tắt — luôn chờ duyệt</option><option value="80">80 điểm</option><option value="85">85 điểm</option><option value="90">90 điểm (khuyến nghị)</option><option value="95">95 điểm</option><option value="100">100 điểm</option><option value="c">Số khác…</option></select><input type="number" id="scAuto" min="0" max="100" style="width:76px" hidden></span>
+        <span class="muted small">Chỉ dành cho ca chắc chắn; phải ≥ ngưỡng nghi ngờ.</span></label>
+      <label class="f"><span><b>Chặn cả dải IP</b> <span class="muted small">(4G / nhà mạng xoay IP)</span></span>
+        <span class="row"><label class="row"><input type="checkbox" id="scRanges"> Đề xuất chặn dải /24 khi có từ</label><input type="number" id="scRangeMin" min="2" max="20" style="width:64px"> IP nghi ảo cùng dải (7 ngày)</span>
+        <span class="muted small">Không chặn dải có khách chuyển đổi thật hoặc chứa IP văn phòng.</span></label>
+    </div>
+    <div id="scScale"></div>
+    <h3 style="margin-top:14px">Chi tiết các loại điểm</h3>
+    <div class="tbl"><table class="sig"><thead><tr><th>Bật</th><th>Dấu hiệu <span class="muted small">(số IP trúng trong lần xem trước)</span></th><th class="num">Điểm</th></tr></thead><tbody id="scRows"></tbody></table></div>
+    <div class="row" style="margin-top:10px"><button id="scPrev">👁 Xem trước 7 ngày</button><button id="scSave" class="primary">Lưu cài đặt điểm</button><button id="scReset" class="sm">↺ Khôi phục điểm mặc định</button>
+      <select id="scDays" title="Khoảng xem trước"><option value="1">1 ngày</option><option value="7" selected>7 ngày</option><option value="30">30 ngày</option></select></div>
+    <div id="scOut" style="margin-top:10px"></div>
+  </section>
 
   <section class="card" id="sPreset">
     <h2>🏷 Mẫu cấu hình theo ngành</h2>
@@ -230,7 +263,7 @@ function render() {
   $('#expStat').textContent = s.expiry.days ? `30 ngày qua đã tự gỡ ${num(s.expiry.done30)} IP hết hạn.` : '';
 }
 function showPreset() { const p = S.presets.find((x) => x.key === $('#preset').value); $('#presetWhy').innerHTML = p ? `<b>${esc(p.label)}:</b> nghi ngờ từ ${p.threshold} điểm · ${p.auto ? 'tự chặn từ ' + p.auto + ' điểm' : 'không tự chặn'} · ${p.ranges ? 'chặn cả dải IP' : 'không chặn cả dải'} · ${p.expiry ? 'IP hết hạn sau ' + p.expiry + ' ngày' : 'không tự gỡ'}<br><span class="muted">${esc(p.why)}</span>` : ''; }
-async function load() { S = await api('/api/protect'); render(); loadRefund(); loadChannels().catch((e) => toast(e.message)); loadLearn().catch((e) => toast(e.message)); }
+async function load() { S = await api('/api/protect'); render(); scLoad().catch((e) => toast(e.message)); loadRefund(); loadChannels().catch((e) => toast(e.message)); loadLearn().catch((e) => toast(e.message)); }
 async function loadChannels() {
   const d = await api('/api/protect/channels?days=' + $('#chDays').value);
   if (!d.items.length) { $('#chOut').innerHTML = '<div class="empty">Chưa có lượt click quảng cáo nào trong khoảng này.</div>'; return; }
@@ -245,12 +278,13 @@ async function loadLearn() {
   const d = await api('/api/protect/learn?days=' + $('#lDays').value);
   const pc = (v) => (v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%');
   const V = { ok: ['Ngưỡng hiện tại hợp lý', 'b-green'], can_lower: ['Có thể hạ ngưỡng', 'b-amber'], too_strict: ['Đang bắt nhầm khách thật', 'b-red'], no_signal: ['Điểm chưa phân biệt được', 'b-amber'], insufficient: ['Chưa đủ dữ liệu', 'b-muted'] }[d.verdict] || [d.verdict, 'b-muted'];
-  $('#lOut').innerHTML = `<div class="row"><span class="badge ${V[1]}">${V[0]}</span><span>Ngưỡng hiện tại: <b>${d.threshold}</b>${d.suggested != null && d.suggested !== d.threshold ? ` → đề xuất <b>${d.suggested}</b> (đổi ở Cài đặt → Chống click ảo)` : ''}</span></div>
+  $('#lOut').innerHTML = `<div class="row"><span class="badge ${V[1]}">${V[0]}</span><span>Ngưỡng hiện tại: <b>${d.threshold}</b>${d.suggested != null && d.suggested !== d.threshold ? ` → đề xuất <b>${d.suggested}</b> <button class="sm" id="lUse" data-v="${d.suggested}">Dùng ngưỡng này</button>` : ''}</span></div>
     ${d.notes.map((n) => `<p class="small" style="margin:6px 0">${esc(n)}</p>`).join('')}
     <div class="tbl"><table><thead><tr><th>Điểm</th><th class="num">Phiên quảng cáo</th><th class="num">Ra khách tiềm năng</th><th class="num">Tỉ lệ</th><th class="num">Đơn chốt</th></tr></thead><tbody>
     ${d.buckets.map((b) => `<tr${b.lo >= d.threshold ? ' style="background:var(--red-bg, #fff1f1)"' : ''}><td>${b.lo}–${b.hi === 100 ? 100 : b.hi - 1}</td><td class="num">${num(b.n)}</td><td class="num">${num(b.leads)}</td><td class="num">${pc(b.rate)}</td><td class="num">${num(b.won)}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
+document.addEventListener('click', (e) => { if (e.target.id === 'lUse') { $('#scThr').value = $('#scThrR').value = e.target.dataset.v; scChanged(); $('#sScore').scrollIntoView({ behavior: 'smooth' }); toast('Đã điền ngưỡng đề xuất — xem trước rồi bấm Lưu'); } });
 $('#lDays').onchange = () => loadLearn().catch((e) => toast(e.message));
 async function loadRefund() {
   const d = $('#rDays').value; $('#rCsv').href = (window.BASE || '') + '/api/protect/refund.csv?days=' + d;
@@ -261,8 +295,66 @@ async function loadRefund() {
     + (RF.clicks ? `<div class="muted small">Nhiều nhất: ${RF.top.map((t) => `${esc(t.ip)} (${num(t.n)})`).join(' · ')}</div>` : '<div class="empty">Chưa có click ảo nào trong khoảng này.</div>')
     + (RF.byDay.length ? `<div style="display:flex;gap:2px;align-items:flex-end;height:60px;margin-top:8px" title="Số click ảo theo ngày">${RF.byDay.map((x) => `<i title="${esc(x.d)}: ${x.n}" style="flex:1;background:var(--red);opacity:.7;height:${Math.max(4, x.n / max * 60)}px;border-radius:2px"></i>`).join('')}</div>` : '');
 }
+
+// ----- 🎯 Điểm click ảo & mức chặn -----
+let SC = null, SCHITS = null, scTimer = null;
+const hitTxt = (k) => SCHITS ? `${num(SCHITS[k] || 0)} IP` : '';
+const scRulesFromUi = () => { const out = {};
+  for (const tr of document.querySelectorAll('#scRows tr[data-k]')) { const k = tr.dataset.k, r = { on: tr.querySelector('.on').checked, pts: Number(tr.querySelector('.pts').value) };
+    tr.querySelectorAll('.pp').forEach((i) => { r[i.dataset.p] = Number(i.value); }); out[k] = r; }
+  return out; };
+const scAutoVal = () => $('#scAutoSel').value === 'c' ? Number($('#scAuto').value) || 0 : Number($('#scAutoSel').value);
+const scBody = () => ({ threshold: Number($('#scThr').value), auto: scAutoVal(), ranges: $('#scRanges').checked, rangeMin: Number($('#scRangeMin').value), rules: scRulesFromUi(), days: Number($('#scDays').value) });
+function scRender(sc) {
+  SC = sc; $('#scThr').value = $('#scThrR').value = sc.threshold;
+  const preset = ['0', '80', '85', '90', '95', '100'].includes(String(sc.auto)); $('#scAutoSel').value = preset ? String(sc.auto) : 'c'; $('#scAuto').value = sc.auto; $('#scAuto').hidden = preset;
+  $('#scRanges').checked = sc.ranges; $('#scRangeMin').value = sc.rangeMin;
+  const row = (d) => { const r = sc.rules[d.k], def = sc.defaults[d.k];
+    const help = esc(d.help).replace(/\{(\w+)\}/g, (_, p) => `<input type="number" class="pp" data-p="${p}" value="${r[p]}" min="${p === 'from' ? 0 : 1}" title="Mặc định ${def[p]}">`);
+    return `<tr data-k="${d.k}"${r.on ? '' : ' class="off"'}><td><input type="checkbox" class="on"${r.on ? ' checked' : ''} aria-label="Bật ${esc(d.label)}"></td>
+      <td><div class="lb">${esc(d.label)}${d.minus ? ' <span class="badge b-green">trừ điểm</span>' : ''} <span class="badge b-muted hit" data-h="${d.k}" title="Số IP trúng dấu hiệu này trong lần xem trước">${hitTxt(d.k)}</span></div><div class="hp">${help}</div></td>
+      <td class="num" style="white-space:nowrap">${d.minus ? '−' : '+'}<input type="number" class="pts" min="0" max="100" value="${r.pts}" title="Mặc định ${def.pts}"></td></tr>`; };
+  $('#scRows').innerHTML = `<tr class="grp"><td colspan="3">Theo từng lượt click (lấy lượt xấu nhất của IP)</td></tr>${sc.signals.filter((d) => d.g === 'session').map(row).join('')}`
+    + `<tr class="grp"><td colspan="3">Theo IP — gom mọi click trong 24 giờ</td></tr>${sc.signals.filter((d) => d.g === 'ip').map(row).join('')}`;
+  scScale(); scDirty(false);
+}
+function scScale() {
+  const t = Number($('#scThr').value) || 0, a = scAutoVal(), w = (x) => Math.max(0, x) + '%';
+  const a2 = a && a >= t ? a : 101;
+  $('#scScale').innerHTML = `<div class="scale"><div style="width:${w(t)};background:var(--green-bg);color:var(--green)">0–${t - 1} bình thường</div>`
+    + `<div style="width:${w(Math.min(a2, 101) - t)};background:var(--amber-bg);color:var(--amber)">${t}${a2 <= 100 ? '–' + (a2 - 1) : '+'} chờ duyệt</div>`
+    + (a2 <= 100 ? `<div style="flex:1;background:var(--red-bg);color:var(--red)">${a2}+ tự chặn</div>` : '') + '</div>';
+}
+function scDirty(on) { $('#scDirty').innerHTML = on ? '<span class="dirty">● Chưa lưu</span>' : ''; }
+function scChanged() { scScale(); scDirty(true); clearTimeout(scTimer); scTimer = setTimeout(() => scPreview().catch((e) => toast(e.message)), 700); }
+async function scPreview() {
+  $('#scOut').innerHTML = '<div class="empty">Đang chấm lại…</div>';
+  const d = await api('/api/protect/scoring/preview', scBody());
+  SCHITS = d.signals; document.querySelectorAll('.hit').forEach((el) => { el.textContent = hitTxt(el.dataset.h); });
+  if (!d.ips) { $('#scOut').innerHTML = `<div class="empty">Chưa có IP nào click quảng cáo trong ${d.days} ngày qua để xem trước.</div>`; return; }
+  const diff = d.next.flag - d.cur.flag, max = Math.max(1, ...d.buckets.map((b) => b.n)), thr = Number($('#scThr').value);
+  $('#scOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">IP có click quảng cáo (${d.days} ngày)</div><div class="v">${num(d.ips)}</div></div>
+      <div class="kpi"><div class="l">Bị nghi (vào chờ duyệt)</div><div class="v">${num(d.cur.flag)} → ${num(d.next.flag)}</div><div class="small ${diff > 0 ? 'down' : diff < 0 ? 'up' : 'muted'}">${diff ? (diff > 0 ? '+' : '') + diff + ' IP' : 'không đổi'}${d.added || d.removed ? ` (thêm ${d.added}, bỏ ${d.removed})` : ''}</div></div>
+      <div class="kpi"><div class="l">Tự chặn</div><div class="v">${num(d.cur.auto)} → ${num(d.next.auto)}</div></div>
+      <div class="kpi"><div class="l">Bị nghi nhưng có chuyển đổi</div><div class="v ${d.next.conv ? 'down' : ''}">${num(d.next.conv)}</div><div class="small muted">có thể là khách thật</div></div></div>`
+    + (d.next.conv ? lvl('warn', `${d.next.conv} IP bị nghi vẫn có chuyển đổi thật — nếu nhiều, nâng ngưỡng hoặc tăng điểm "Trừ điểm khi có chuyển đổi thật".`) : '')
+    + `<div class="small muted" style="margin:6px 0 2px">Phân bố điểm theo cài đặt mới</div><div style="display:grid;gap:4px">${d.buckets.map((b) => `<div class="row" style="flex-wrap:nowrap"><span style="width:64px" class="small">${b.lo}–${b.hi === 100 ? 100 : b.hi - 1}</span><div class="fbar" style="flex:1;height:18px"><i style="width:${b.n / max * 100}%;background:${b.lo >= thr ? 'var(--red)' : 'var(--accent)'}"></i></div><span class="small" style="width:48px;text-align:right">${num(b.n)}</span></div>`).join('')}</div>`
+    + (d.top.length ? `<details style="margin-top:10px"><summary><b>Xem IP điểm cao nhất</b> (${d.top.length}) — điểm mới, điểm hiện tại, lý do</summary><div class="tbl"><table><tr><th>IP</th><th class="num">Điểm mới</th><th class="num">Hiện tại</th><th class="num">Click</th><th>Kết quả</th><th>Vì sao</th></tr>${d.top.map((x) =>
+      `<tr><td>${esc(x.ip)}</td><td class="num"><b>${x.score}</b></td><td class="num muted">${x.was}</td><td class="num">${num(x.clicks)}</td><td>${x.auto ? '<span class="badge b-red">Tự chặn</span>' : x.flag ? '<span class="badge b-amber">Chờ duyệt</span>' : '<span class="badge b-muted">Bỏ qua</span>'}${x.conv ? ' <span class="badge b-green">có chuyển đổi</span>' : ''}</td><td class="small" style="min-width:240px">${x.reasons.map(esc).join('<br>')}</td></tr>`).join('')}</table></div></details>` : '');
+}
+async function scLoad() { scRender(await api('/api/protect/scoring')); await scPreview(); }
+$('#scThrR').addEventListener('input', () => { $('#scThr').value = $('#scThrR').value; scChanged(); });
+$('#scThr').addEventListener('input', () => { $('#scThrR').value = $('#scThr').value; scChanged(); });
+$('#scAutoSel').addEventListener('change', () => { $('#scAuto').hidden = $('#scAutoSel').value !== 'c'; if ($('#scAutoSel').value !== 'c') $('#scAuto').value = $('#scAutoSel').value; scChanged(); });
+['#scAuto', '#scRanges', '#scRangeMin', '#scDays'].forEach((q) => $(q).addEventListener('change', scChanged));
+$('#scRows').addEventListener('input', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) tr.classList.toggle('off', !tr.querySelector('.on').checked); scChanged(); });
+$('#scPrev').addEventListener('click', (e) => busy(e.target, scPreview));
+$('#scSave').addEventListener('click', (e) => busy(e.target, async () => {
+  const r = await api('/api/protect/scoring', scBody()); scRender(r.scoring); S = r.status; render(); toast('Đã lưu — điểm mới áp dụng ngay cho lượt click tiếp theo'); await scPreview();
+}));
+$('#scReset').addEventListener('click', () => { if (!SC) return; scRender({ ...SC, rules: SC.defaults }); scChanged(); toast('Đã đặt lại điểm mặc định — bấm Lưu để áp dụng'); });
 $('#preset').addEventListener('change', showPreset);
-$('#presetGo').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Áp dụng mẫu này? Ngưỡng nghi ngờ / tự chặn / chặn dải IP / IP hết hạn sẽ thay đổi.')) return; const r = await api('/api/protect/preset', { key: $('#preset').value }); toast(r.message); S = r.status; render(); }));
+$('#presetGo').addEventListener('click', (e) => busy(e.target, async () => { if (!confirm('Áp dụng mẫu này? Ngưỡng nghi ngờ / tự chặn / chặn dải IP / IP hết hạn sẽ thay đổi.')) return; const r = await api('/api/protect/preset', { key: $('#preset').value }); toast(r.message); S = r.status; render(); scLoad().catch((er) => toast(er.message)); }));
 $('#save').addEventListener('click', (e) => busy(e.target, async () => {
   const r = await api('/api/protect/settings', { audience: $('#cAudience').checked, aw: $('#cAw').value, awLoad: $('#cAwLoad').checked, meta: $('#cMeta').checked, tiktok: $('#cTiktok').checked,
     account: $('#cAccount').checked, guard: $('#cGuard').checked, retract: $('#cRetract').checked, expiryDays: Number($('#cExpiry').value || 0) });

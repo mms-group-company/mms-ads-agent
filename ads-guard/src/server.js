@@ -768,6 +768,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && p === '') return json(res, 200, pr.status());
           if (req.method === 'POST' && p === '/settings') return json(res, 200, { ok: true, cfg: pr.save(JSON.parse(await readBody(req, 8192) || '{}')), status: pr.status() });
           if (req.method === 'POST' && p === '/preset') { const r = pr.applyPreset(JSON.parse(await readBody(req, 1024) || '{}').key); return json(res, 200, { ...r, status: pr.status() }); }
+          if (req.method === 'GET' && p === '/scoring') return json(res, 200, pr.scoring());
+          if (req.method === 'POST' && p === '/scoring') return json(res, 200, { ok: true, scoring: pr.saveScoring(JSON.parse(await readBody(req, 16_384) || '{}')), status: pr.status() });
+          if (req.method === 'POST' && p === '/scoring/preview') return json(res, 200, pr.preview(JSON.parse(await readBody(req, 16_384) || '{}')));
           if (req.method === 'POST' && p === '/sync') { await pr.tick(); return json(res, 200, { ok: true, status: pr.status() }); }
           if (req.method === 'GET' && p === '/retract.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="rut-chuyen-doi.csv"' }); return res.end(pr.retractCsv()); }
           if (req.method === 'POST' && p === '/retract-done') return json(res, 200, { ...pr.retractDone(), status: pr.status() });
