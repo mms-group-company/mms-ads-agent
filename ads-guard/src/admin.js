@@ -311,6 +311,10 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
         } else if (p === '/api/telegram/detect') {
           await telegram.detectChat();
           await telegram.send('✅ Ads Guard đã kết nối Telegram. Từ giờ cảnh báo click ảo và báo cáo hằng ngày sẽ gửi vào đây.');
+        } else if (p === '/api/telegram/diagnose') {
+          json(res, 200, await telegram.diagnose()); return true;
+        } else if (p === '/api/telegram/webhook') {
+          json(res, 200, await telegram.fixWebhook()); return true;
         } else if (p === '/api/telegram/test') {
           await telegram.send('🧪 <b>Tin thử</b> — dưới đây là mẫu báo cáo hằng ngày:\n\n' + telegram.dailyText());
         } else if (p === '/api/telegram/disconnect' && ws.id) {

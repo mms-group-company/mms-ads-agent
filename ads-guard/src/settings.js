@@ -73,7 +73,7 @@ export function makeSettings(db, { parent = null, target = parent ? null : rootC
 
   if (!target) throw new Error('target');
   reload();
-  return { get, set, getAll, reload, secret, onChange, target, keys: SETTING_KEYS };
+  return { get, set, getAll, reload, secret, onChange, target, keys: SETTING_KEYS, parent };
 }
 
 // ---------- Mật khẩu (scrypt) ----------

@@ -61,6 +61,7 @@
   .tabs .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   [hidden] { display: none !important; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; max-width: calc(100% - 32px); }
+  select { max-width: 100%; } .tabs .btn { white-space: normal; }
 </style>
 </head>
 <body>
@@ -302,6 +303,7 @@
         <select id="tgHour"></select>
         <button class="btn primary" id="saveTgHour">Lưu</button>
         <button class="btn" id="tgTest">Gửi tin thử</button>
+        <button class="btn" id="tgDiag">🔍 Kiểm tra kết nối</button>
         <button class="btn sm" id="tgDisconnect">Ngắt kết nối</button>
         <button class="btn sm" id="tgOwn" hidden>Gửi vào nhóm riêng của khách này</button>
       </div>
@@ -321,11 +323,12 @@
           <div class="row"><input id="tgToken" type="password" placeholder="Dán token, dạng 123456789:AAE…" autocomplete="off"><button class="btn primary" id="saveTgToken">Lưu token</button></div>
         </li>
         <li id="tgStep2">Mở bot <a id="tgBotLink" target="_blank" rel="noopener"></a> và bấm <b>Start</b>. Muốn cả nhóm cùng nhận: thêm bot vào nhóm Telegram rồi gửi 1 tin bất kỳ trong nhóm.
-          <div class="row"><button class="btn primary" id="tgDetect">Lấy Chat tự động</button></div>
+          <div class="row"><button class="btn primary" id="tgDetect">Lấy Chat tự động</button><button class="btn" id="tgDiag2" hidden>🔍 Kiểm tra kết nối</button></div>
         </li>
       </ol>
     </div>
     <div class="msg" id="tgMsg"></div>
+    <div id="tgDiagOut"></div>
   </section>
 
   <!-- 56. ZALO -->
@@ -515,6 +518,7 @@ function render() {
     $('#tgOwn').hidden = !tg.chatInherited;
   }
   $('#tgStep2').style.opacity = tg.hasToken ? 1 : .45;
+  $('#tgDiag2').hidden = !tg.hasToken;
   $('#tgBotLink').textContent = tg.botUsername ? '@' + tg.botUsername : '(lưu token trước)';
   if (tg.botUsername) $('#tgBotLink').href = 'https://t.me/' + tg.botUsername;
   $('#tgHour').innerHTML = '<option value="-1">Không gửi báo cáo</option>' + Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === tg.dailyHour ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
@@ -682,6 +686,22 @@ $('#saveTgToken').onclick = tgDo('/api/telegram/token', () => ({ token: $('#tgTo
 $('#tgDetect').onclick = tgDo('/api/telegram/detect', null, '✓ Đã kết nối — kiểm tra Telegram, sẽ có tin nhắn xác nhận.');
 $('#tgTest').onclick = tgDo('/api/telegram/test', null, '✓ Đã gửi tin thử.');
 $('#saveTgHour').onclick = tgDo('/api/settings', () => ({ telegramHour: Number($('#tgHour').value) }), '✓ Đã lưu giờ gửi báo cáo.');
+// 🔍 Kiểm tra kết nối Telegram: từng mục ✅ / ⚠️ / ⛔ + nút sửa
+function tgDiagHtml(r) {
+  const ic = { ok: '✅', warn: '⚠️', bad: '⛔' }, bg = { ok: 'var(--green-bg, #e7f6ee)', warn: 'var(--amber-bg, #fff6dc)', bad: 'var(--red-bg, #fdecec)' };
+  return `<div style="margin-top:10px;display:grid;gap:6px">${r.checks.map((c) => `<div style="background:${bg[c.level]};border-radius:8px;padding:8px 10px">
+    <b>${ic[c.level]} ${esc(c.title)}</b>${c.detail ? `<div class="muted" style="font-size:13px;overflow-wrap:anywhere">${esc(c.detail)}</div>` : ''}
+    ${c.fix === 'webhook' ? '<div style="margin-top:6px"><button class="btn sm primary" data-tgfix="webhook">Nối lại nút bấm</button></div>' : ''}</div>`).join('')}
+    <div class="muted" style="font-size:12px">${r.ok ? 'Kết nối ổn. Bấm "Gửi tin thử" để chắc chắn tin tới nơi.' : 'Sửa mục ⛔ rồi bấm Kiểm tra lại.'}</div></div>`;
+}
+const tgDiag = (path) => async (e) => busy(e.target, async () => {
+  $('#tgDiagOut').innerHTML = '<div class="muted" style="margin-top:8px">Đang hỏi Telegram…</div>';
+  try { const r = await api(path, {}); if (r.status) { S.telegram = r.status; render(); } $('#tgDiagOut').innerHTML = tgDiagHtml(r); }
+  catch (err) { $('#tgDiagOut').innerHTML = ''; msg('#tgMsg', 'bad', err.message); }
+});
+$('#tgDiag').onclick = tgDiag('/api/telegram/diagnose');
+$('#tgDiag2').onclick = tgDiag('/api/telegram/diagnose');
+$('#tgDiagOut').addEventListener('click', (e) => { if (e.target.dataset.tgfix === 'webhook') tgDiag('/api/telegram/webhook')(e); });
 $('#tgOwn').onclick = () => { $('#tgSetup').hidden = false; $('#tgSetup li').hidden = true; $('#tgStep2').scrollIntoView({ block: 'center' }); };
 
 // ---------- 10. Sao lưu ----------
