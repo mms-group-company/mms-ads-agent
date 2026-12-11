@@ -55,7 +55,7 @@
 <main>
   <section class="card">
     <div class="row" style="margin:0;justify-content:space-between">
-      <div class="row" style="margin:0"><label style="margin:0">Tháng</label><input type="month" id="month" style="width:auto"></div>
+      <div class="row" style="margin:0"><label style="margin:0">Tháng</label><input type="month" id="month" aria-label="Tháng" style="width:auto"></div>
       <button class="btn primary" id="gen">Lập / tính lại phiếu tháng này</button>
     </div>
     <div class="kpis" id="kpis"></div>
@@ -79,13 +79,13 @@
     <h2>Tài khoản nhận tiền</h2>
     <p class="muted small" style="margin:0">Dùng để tạo mã QR chuyển khoản (VietQR) trên đề nghị thanh toán — khách quét bằng app ngân hàng, số tiền và nội dung tự điền.</p>
     <div class="grid2">
-      <div><label>Ngân hàng</label><select id="bin"><option value="">— Chọn ngân hàng —</option></select></div>
-      <div><label>Số tài khoản</label><input id="acc" inputmode="numeric" autocomplete="off"></div>
-      <div><label>Chủ tài khoản</label><input id="holder" placeholder="CONG TY TNHH ..." autocomplete="off"></div>
-      <div><label>Ký hiệu số phiếu</label><input id="prefix" maxlength="10" placeholder="DNTT"></div>
-      <div><label>Hạn thanh toán (số ngày sau cuối tháng)</label><input id="dueDays" type="number" min="0" max="60"></div>
+      <div><label>Ngân hàng</label><select id="bin" aria-label="Ngân hàng"><option value="">— Chọn ngân hàng —</option></select></div>
+      <div><label>Số tài khoản</label><input id="acc" aria-label="Số tài khoản" inputmode="numeric" autocomplete="off"></div>
+      <div><label>Chủ tài khoản</label><input id="holder" aria-label="Chủ tài khoản" placeholder="CONG TY TNHH ..." autocomplete="off"></div>
+      <div><label>Ký hiệu số phiếu</label><input id="prefix" aria-label="Ký hiệu số phiếu" maxlength="10" placeholder="DNTT"></div>
+      <div><label>Hạn thanh toán (số ngày sau cuối tháng)</label><input id="dueDays" aria-label="Hạn thanh toán (số ngày sau cuối tháng)" type="number" min="0" max="60"></div>
     </div>
-    <label>Ghi chú cuối phiếu <span class="muted">(không bắt buộc — VD: thông tin xuất hoá đơn)</span></label><textarea id="footer" rows="2" maxlength="500"></textarea>
+    <label>Ghi chú cuối phiếu <span class="muted">(không bắt buộc — VD: thông tin xuất hoá đơn)</span></label><textarea id="footer" aria-label="Ghi chú cuối phiếu" rows="2" maxlength="500"></textarea>
     <div class="chk mt-3"><label><input type="checkbox" id="auto"> Tự lập phiếu và gửi kèm báo cáo tháng (sáng ngày 1)</label><label><input type="checkbox" id="remind"> Tự nhắc khách khi quá hạn (email sau 1, 7, 14 ngày) + Telegram tóm tắt công nợ mỗi sáng</label></div>
     <div class="row"><button class="btn primary" id="cfgSave">Lưu</button></div>
     <div class="msg" id="cfgMsg"></div>
@@ -129,14 +129,14 @@ function render() {
     const p = r.plan || { mode: 'none', vat: 0, attach: 1 };
     return `<details class="cl" data-c="${r.clientId}"${r.plan ? '' : ''}><summary><b>${esc(r.name)}</b><span class="small">${how(r.plan)}${r.plan && r.plan.vat ? ` · VAT ${r.plan.vat}%` : ''}</span><span class="btn sm">Sửa</span></summary>
       <div class="plan">
-        <div><label>Cách tính</label><select data-f="mode"><option value="none">Không tính phí</option>${Object.entries(D.modes).map(([k, v]) => `<option value="${k}"${p.mode === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
-        <div data-show="fixed mixed"><label>Phí cố định (₫/tháng)</label><input data-f="fixed" inputmode="numeric" value="${p.fixed ? nf.format(p.fixed) : ''}"></div>
-        <div data-show="percent mixed"><label>% trên chi phí quảng cáo</label><input data-f="percent" inputmode="decimal" value="${p.percent || ''}"></div>
-        <div data-show="percent mixed"><label>Phí tối thiểu (₫)</label><input data-f="min_fee" inputmode="numeric" value="${p.min_fee ? nf.format(p.min_fee) : ''}"></div>
-        <div data-show="fixed percent mixed"><label>Thuế GTGT</label><select data-f="vat">${[0, 5, 8, 10].map((v) => `<option value="${v}"${Number(p.vat) === v ? ' selected' : ''}>${v ? v + '%' : 'Không tính'}</option>`).join('')}</select></div>
+        <div><label>Cách tính</label><select data-f="mode" aria-label="Cách tính phí"><option value="none">Không tính phí</option>${Object.entries(D.modes).map(([k, v]) => `<option value="${k}"${p.mode === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div data-show="fixed mixed"><label>Phí cố định (₫/tháng)</label><input data-f="fixed" aria-label="Phí cố định (₫/tháng)" inputmode="numeric" value="${p.fixed ? nf.format(p.fixed) : ''}"></div>
+        <div data-show="percent mixed"><label>% trên chi phí quảng cáo</label><input data-f="percent" aria-label="% trên chi phí quảng cáo" inputmode="decimal" value="${p.percent || ''}"></div>
+        <div data-show="percent mixed"><label>Phí tối thiểu (₫)</label><input data-f="min_fee" aria-label="Phí tối thiểu (₫)" inputmode="numeric" value="${p.min_fee ? nf.format(p.min_fee) : ''}"></div>
+        <div data-show="fixed percent mixed"><label>Thuế GTGT</label><select data-f="vat" aria-label="Thuế GTGT">${[0, 5, 8, 10].map((v) => `<option value="${v}"${Number(p.vat) === v ? ' selected' : ''}>${v ? v + '%' : 'Không tính'}</option>`).join('')}</select></div>
       </div>
       <div data-show="fixed percent mixed">
-        <label>Thông tin bên nhận (tên công ty, MST, địa chỉ — hiện trên phiếu)</label><textarea data-f="bill_to" rows="2" maxlength="300">${esc(p.bill_to || '')}</textarea>
+        <label>Thông tin bên nhận (tên công ty, MST, địa chỉ — hiện trên phiếu)</label><textarea data-f="bill_to" aria-label="Thông tin bên nhận" rows="2" maxlength="300">${esc(p.bill_to || '')}</textarea>
         <div class="chk mt-2"><label><input type="checkbox" data-f="bill_spend"${p.bill_spend ? ' checked' : ''}> Thu luôn chi phí quảng cáo (agency trả Google hộ khách)</label>
         <label><input type="checkbox" data-f="attach"${p.attach !== 0 ? ' checked' : ''}> Gửi kèm báo cáo tháng</label></div>
       </div>

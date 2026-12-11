@@ -190,12 +190,62 @@
     document.documentElement.classList.add('ag-ro');
     scanRo();
   }
-  const queueScan = () => { if (!scanQ) scanQ = requestAnimationFrame(() => { scanScroll(); scanRo(); }); };
+  // ---------- Tab dài trên điện thoại → ô chọn (kế hoạch UX mục 8) ----------
+  // Thanh .tabs từ 4 nút trở lên có thêm 1 ô chọn; CSS chỉ hiện ô chọn ở màn hình hẹp. Chọn = bấm đúng nút tab đó.
+  function scanTabs() {
+    document.querySelectorAll('.tabs').forEach((bar) => {
+      const btns = [...bar.querySelectorAll('button')].filter((b) => !b.hidden && b.style.display !== 'none');
+      let sel = bar.previousElementSibling && bar.previousElementSibling.classList.contains('ui-tabsel') ? bar.previousElementSibling : null;
+      if (btns.length < 4) { if (sel) { sel.remove(); bar.classList.remove('has-sel'); } return; }
+      const label = (b) => b.textContent.replace(/\s+/g, ' ').trim();
+      const sig = btns.map(label).join('|');
+      if (!sel) {
+        sel = document.createElement('select'); sel.className = 'ui-tabsel';
+        sel.setAttribute('aria-label', bar.getAttribute('aria-label') || 'Chọn mục trong trang');
+        sel.addEventListener('change', () => { const b = sel._btns[sel.selectedIndex]; if (b) b.click(); });
+        bar.before(sel); bar.classList.add('has-sel');
+      }
+      if (sel._sig !== sig) { sel._sig = sig; sel._btns = btns; sel.innerHTML = btns.map((b) => `<option>${esc(label(b))}</option>`).join(''); }
+      const on = btns.findIndex((b) => b.classList.contains('active') || b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true');
+      if (on >= 0 && sel.selectedIndex !== on) sel.selectedIndex = on;
+    });
+  }
+  const queueScan = () => { if (!scanQ) scanQ = requestAnimationFrame(() => { scanScroll(); scanRo(); scanTabs(); }); };
   document.addEventListener('DOMContentLoaded', () => {
     queueScan();
-    new MutationObserver(queueScan).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(queueScan).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected', 'hidden'] });
     window.addEventListener('resize', queueScan);
   });
+
+  // ---------- Biểu đồ trên điện thoại: 1 chỉ số + nút chuyển (kế hoạch UX mục 8) ----------
+  // Plugin Chart.js chung: màn hình ≤ 560px, biểu đồ đường / cột có từ 2 chuỗi số → chỉ hiện 1 chuỗi, bỏ chú giải, thêm hàng nút chọn.
+  const phone = () => window.matchMedia && window.matchMedia('(max-width: 560px)').matches;
+  const ONE = {
+    id: 'agOneMetric',
+    afterInit(chart) {
+      const type = chart.config.type, ds = chart.data.datasets || [];
+      if (!phone() || ds.length < 2 || /pie|doughnut|polar|radar/.test(type || '')) return;
+      let cur = Math.max(0, ds.findIndex((d) => !d.hidden));
+      const show = (i) => { cur = i; ds.forEach((_, k) => chart.setDatasetVisibility(k, k === i)); chart.update('none');
+        sw.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); };
+      const sw = document.createElement('div'); sw.className = 'ui-chartsw'; sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', 'Chọn chỉ số trên biểu đồ');
+      sw.innerHTML = ds.map((d, i) => `<button type="button" data-view aria-pressed="false">${esc(d.label || 'Chuỗi ' + (i + 1))}</button>`).join('');
+      sw.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show([...sw.children].indexOf(b)); });
+      const cv = chart.canvas, box = cv.parentElement && cv.parentElement.children.length === 1 && cv.parentElement !== document.body ? cv.parentElement : cv;
+      box.before(sw); chart.$agSw = sw;
+      if (chart.options.plugins && chart.options.plugins.legend) chart.options.plugins.legend.display = false;
+      // Lần đầu: đặt cờ ẩn trước khi Chart.js vẽ (afterInit chạy trước lần update đầu tiên)
+      ds.forEach((d, k) => { d.hidden = k !== cur; });
+      sw.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === cur)));
+    },
+    afterDestroy(chart) { if (chart.$agSw) { chart.$agSw.remove(); chart.$agSw = null; } },
+  };
+  const hookChart = (C) => { try { C.register(ONE); } catch { /* bản Chart.js lạ: bỏ qua */ } };
+  if (window.Chart) hookChart(window.Chart);
+  else {
+    let C;
+    try { Object.defineProperty(window, 'Chart', { configurable: true, get: () => C, set: (v) => { C = v; Object.defineProperty(window, 'Chart', { value: v, writable: true, configurable: true }); hookChart(v); } }); } catch { /* bỏ qua */ }
+  }
 
   window.UI = { api, toast, busy, confirm: confirmBox, track, readOnly, empty, kpi, trend, num, money, pct, esc, nf };
   // Tên ngắn cho mã của từng trang (trang nào tự khai báo lại thì bản của trang được dùng)

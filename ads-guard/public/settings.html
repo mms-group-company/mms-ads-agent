@@ -136,14 +136,14 @@
 
     <template id="clientForm">
       <label>Client ID</label>
-      <input name="clientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+      <input name="clientId" aria-label="Client ID" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
       <label>Client secret</label>
-      <input name="clientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off">
+      <input name="clientSecret" aria-label="Client secret" type="password" placeholder="GOCSPX-…" autocomplete="off">
       <div class="row"><button class="btn primary" data-save-client>Lưu</button></div>
     </template>
     <div id="devBox" class="needs-google mt-4">
         <label>Developer token Google Ads (dùng chung mọi dự án) <span id="devTokenState" class="muted"></span></label>
-        <div class="row" style="margin-top:0"><input id="devToken" type="password" placeholder="Dán developer token" autocomplete="off"><button class="btn primary" id="saveDevToken">Lưu</button></div>
+        <div class="row" style="margin-top:0"><input id="devToken" aria-label="Developer token Google Ads" type="password" placeholder="Dán developer token" autocomplete="off"><button class="btn primary" id="saveDevToken">Lưu</button></div>
         <details><summary>Lấy Developer token ở đâu?</summary>
           <ol class="steps mt-2">
             <li>Chưa có tài khoản MCC? Tạo miễn phí tại <a href="https://ads.google.com/home/tools/manager-accounts/" target="_blank" rel="noopener">đây</a> rồi liên kết tài khoản quảng cáo vào.</li>
@@ -160,7 +160,7 @@
     <h2><span class="num" data-step="tracking">2</span> Gắn mã theo dõi lên website</h2>
     <p class="desc">Để bắt click quảng cáo, chuyển đổi (form, gọi điện, Zalo, Messenger) và phát hiện click ảo.</p>
     <label>Website chạy quảng cáo (cách nhau dấu phẩy)</label>
-    <div class="row" style="margin-top:0"><input id="origins" placeholder="mmsgroup.vn, shop.mmsgroup.vn"><button class="btn primary" id="saveOrigins">Lưu</button></div>
+    <div class="row" style="margin-top:0"><input id="origins" aria-label="Tên miền website (cách nhau dấu phẩy)" placeholder="mmsgroup.vn, shop.mmsgroup.vn"><button class="btn primary" id="saveOrigins">Lưu</button></div>
     <label>Mã theo dõi</label>
     <div class="copybox"><span class="code" id="snippet"></span><button class="btn sm" data-copy="#snippet">Sao chép</button></div>
     <details open><summary>Cách gắn bằng Google Tag Manager</summary>
@@ -181,7 +181,7 @@
     <h2><span class="num" data-step="ga4">3</span> Google Analytics 4</h2>
     <p class="desc">Chọn thuộc tính GA4 của website.</p>
     <div class="needs-google">
-      <div class="row" style="margin-top:0"><select id="ga4Select"><option>Đang tải…</option></select><button class="btn primary" id="saveGa4">Lưu</button><button class="btn sm" data-reload="ga4">↻</button></div>
+      <div class="row" style="margin-top:0"><select id="ga4Select" aria-label="Thuộc tính Google Analytics 4"><option>Đang tải…</option></select><button class="btn primary" id="saveGa4">Lưu</button><button class="btn sm" data-reload="ga4">↻</button></div>
     </div>
     <div class="msg" id="ga4Msg"></div>
   </section>
@@ -191,7 +191,7 @@
     <h2><span class="num" data-step="gsc">4</span> Google Search Console</h2>
     <p class="desc">Chọn website trong Search Console để theo dõi từ khóa tự nhiên.</p>
     <div class="needs-google">
-      <div class="row" style="margin-top:0"><select id="gscSelect"><option>Đang tải…</option></select><button class="btn primary" id="saveGsc">Lưu</button><button class="btn sm" data-reload="gsc">↻</button></div>
+      <div class="row" style="margin-top:0"><select id="gscSelect" aria-label="Trang web trên Search Console"><option>Đang tải…</option></select><button class="btn primary" id="saveGsc">Lưu</button><button class="btn sm" data-reload="gsc">↻</button></div>
     </div>
     <div class="msg" id="gscMsg"></div>
   </section>
@@ -227,7 +227,7 @@
             <li>Script sẽ tự tải chuyển đổi mỗi giờ (chờ 3 giờ sau khi khách chuyển đổi). Kết quả xem ở <b>Chuyển đổi → Tải lên</b>.</li>
           </ol>
           <label>Tên hành động chuyển đổi trong Google Ads</label>
-          <input id="offlineName">
+          <input id="offlineName" aria-label="Tên hành động chuyển đổi trong Google Ads">
           <p class="muted">Nếu đã có thẻ chuyển đổi Google Ads cho cùng hành động (form, gọi điện), đặt hành động mới là <b>Phụ (Secondary)</b> để không đếm trùng. Lead rác/ảo và lead trùng SĐT tự động <b>không</b> được đẩy.</p>
         </div>
         <label style="display:flex;gap:8px;align-items:center;margin:14px 0 0;color:var(--text)"><input type="checkbox" id="wonViaScript" style="width:auto"> <span><b>Gửi đơn chốt kèm doanh thu về Google Ads</b> — khi sale chuyển lead sang <i>Chốt đơn</i> và nhập giá trị, Google sẽ học tìm khách <b>mua thật</b>, không chỉ khách để lại số</span></label>
@@ -238,7 +238,7 @@
             <li>Cần script <b>phiên bản 3</b> trở lên (sao chép mã mới nếu đang thấy cảnh báo cập nhật).</li>
           </ol>
           <label>Tên hành động chốt đơn trong Google Ads</label>
-          <input id="wonName">
+          <input id="wonName" aria-label="Tên hành động chốt đơn trong Google Ads">
         </div>
         <div class="row"><button class="btn primary" id="saveOffline">Lưu</button></div>
       </div>
@@ -254,14 +254,14 @@
         <p class="muted" id="devTokenInfo" style="margin:0 0 6px"></p>
         <div id="adsAccountBox" hidden>
           <label>Tài khoản quảng cáo</label>
-          <div class="row" style="margin-top:0"><select id="adsSelect"><option>Đang tải…</option></select><button class="btn primary" id="saveAds">Lưu</button><button class="btn sm" data-reload="ads">↻</button></div>
+          <div class="row" style="margin-top:0"><select id="adsSelect" aria-label="Tài khoản Google Ads"><option>Đang tải…</option></select><button class="btn primary" id="saveAds">Lưu</button><button class="btn sm" data-reload="ads">↻</button></div>
         </div>
         <div id="convBox" hidden>
           <label>Đẩy chuyển đổi website về Google Ads <span class="muted">(tùy chọn — giúp Google tối ưu theo khách thật)</span></label>
-          <div class="row" style="margin-top:0"><select id="convSelect"></select><button class="btn primary" id="saveConv">Lưu</button><button class="btn" id="createConv">+ Tạo tự động</button></div>
+          <div class="row" style="margin-top:0"><select id="convSelect" aria-label="Hành động chuyển đổi để đẩy về"></select><button class="btn primary" id="saveConv">Lưu</button><button class="btn" id="createConv">+ Tạo tự động</button></div>
           <p class="muted">Hành động tạo tự động để ở chế độ <b>phụ (Secondary)</b> để không đếm trùng với thẻ chuyển đổi đang có. Muốn Google tối ưu theo nó, vào Google Ads → Mục tiêu → Chuyển đổi và đặt thành Primary.</p>
           <label>Gửi đơn chốt kèm doanh thu về Google Ads <span class="muted">(lead được sale chuyển sang Chốt đơn)</span></label>
-          <div class="row" style="margin-top:0"><select id="wonSelect"></select><button class="btn primary" id="saveWon">Lưu</button><button class="btn" id="createWon">+ Tạo tự động</button></div>
+          <div class="row" style="margin-top:0"><select id="wonSelect" aria-label="Hành động chốt đơn để đẩy về"></select><button class="btn primary" id="saveWon">Lưu</button><button class="btn" id="createWon">+ Tạo tự động</button></div>
         </div>
       </div>
       <div class="msg" id="adsMsg"></div>
@@ -291,9 +291,9 @@
     <h2><span class="num">6</span> Chống click ảo</h2>
     <p class="desc">IP có điểm từ ngưỡng trở lên sẽ vào danh sách <b>Chờ duyệt</b> trên dashboard. Bạn bấm duyệt thì IP mới bị chặn trên Google Ads. Chỉnh <b>chi tiết từng loại điểm</b> và xem trước số IP bị chặn ở trang <a href="/protect#sScore">Chống click ảo</a>.</p>
     <label>Ngưỡng nghi ngờ: <b id="thrVal"></b> điểm <span class="muted">(thấp = bắt nhiều hơn nhưng dễ nhầm; khuyến nghị 60)</span></label>
-    <input type="range" id="thr" min="20" max="100" step="1">
+    <input type="range" id="thr" aria-label="Ngưỡng nghi ngờ (điểm)" min="20" max="100" step="1">
     <label>Tự động chặn khi điểm từ <span class="muted">(không cần bạn duyệt — chỉ dành cho ca chắc chắn)</span></label>
-    <select id="autoApprove">
+    <select id="autoApprove" aria-label="Tự động chặn khi điểm từ">
       <option value="0">Tắt — luôn chờ bạn duyệt</option>
       <option value="100">100 điểm (rất chắc chắn)</option>
       <option value="90">90 điểm (khuyến nghị nếu muốn tự động)</option>
@@ -301,11 +301,11 @@
     </select>
     <label style="display:flex;gap:8px;align-items:center;margin-top:14px;color:var(--text)"><input type="checkbox" id="blockRanges" style="width:auto"> <span>Đề xuất chặn <b>cả dải IP</b> (/24) khi có từ 3 IP nghi ảo cùng dải — chặn đối thủ dùng 4G đổi IP liên tục</span></label>
     <label>IP không bao giờ chặn (văn phòng, nhân viên)</label>
-    <textarea id="whitelist" placeholder="Mỗi IP cách nhau dấu phẩy"></textarea>
+    <textarea id="whitelist" aria-label="IP không bao giờ chặn" placeholder="Mỗi IP cách nhau dấu phẩy"></textarea>
     <div class="row"><button class="btn sm" id="addMyIp"></button></div>
     <details><summary>Nâng cao</summary>
       <label>Múi giờ khách hàng mục tiêu</label>
-      <input id="tz">
+      <input id="tz" aria-label="Múi giờ khách hàng mục tiêu">
     </details>
     <div class="row"><button class="btn primary" id="saveFraud">Lưu</button></div>
     <div class="msg" id="fMsg"></div>
@@ -319,7 +319,7 @@
       <div class="ok">✓ Đang gửi vào <b id="tgChat"></b> qua bot <b id="tgBot"></b><span id="tgButtons"></span></div>
       <label>Gửi báo cáo hằng ngày lúc</label>
       <div class="row" style="margin-top:0">
-        <select id="tgHour"></select>
+        <select id="tgHour" aria-label="Giờ gửi báo cáo Telegram"></select>
         <button class="btn primary" id="saveTgHour">Lưu</button>
         <button class="btn" id="tgTest">Gửi tin thử</button>
         <button class="btn" id="tgDiag">🔍 Kiểm tra kết nối</button>
@@ -328,7 +328,7 @@
       </div>
       <label>Báo lead mới (khách gửi form) cho sale gọi ngay</label>
       <div class="row" style="margin-top:0">
-        <select id="leadAlerts">
+        <select id="leadAlerts" aria-label="Báo Telegram khi có khách liên hệ">
           <option value="good">Báo lead hợp lệ, bỏ qua lead rác/ảo (khuyến nghị)</option>
           <option value="all">Báo tất cả lead</option>
           <option value="off">Không báo lead</option>
@@ -337,7 +337,7 @@
       </div>
       <label>Báo khi khách bấm gọi / bấm Zalo trên website (kèm nút Thành khách / Không phải khách / Rác)</label>
       <div class="row" style="margin-top:0">
-        <select id="contactAlerts">
+        <select id="contactAlerts" aria-label="Báo Telegram khi khách bấm gọi / Zalo">
           <option value="good">Báo ngay, bỏ qua click ảo và bấm gọi trên máy tính / huỷ gọi (khuyến nghị)</option>
           <option value="ads">Chỉ báo khách đến từ Google Ads</option>
           <option value="all">Báo tất cả lượt bấm</option>
@@ -385,7 +385,7 @@
     <label>Trang tự động theo dõi <span class="muted">(các trang đích quảng cáo nhiều lượt nhất 7 ngày qua)</span></label>
     <div id="monTargets" class="muted t-sm"></div>
     <label>Thêm trang cần theo dõi <span class="muted">(mỗi dòng 1 địa chỉ, tối đa 10 — ví dụ trang chủ, trang thanh toán)</span></label>
-    <textarea id="monitorUrls" placeholder="https://www.ten-mien.vn/"></textarea>
+    <textarea id="monitorUrls" aria-label="Trang cần theo dõi (mỗi dòng 1 địa chỉ)" placeholder="https://www.ten-mien.vn/"></textarea>
     <div class="row"><button class="btn primary" id="saveMonitor">Lưu</button></div>
     <div class="msg" id="monMsg"></div>
   </section>
@@ -396,18 +396,18 @@
     <p class="desc">Chỉ giữ chi tiết lượt truy cập (IP, trang đã xem, điểm click) trong thời gian cần thiết — số tổng hợp theo ngày vẫn giữ cho báo cáo. Xử lý yêu cầu xoá dữ liệu của khách và xem ai đã xem / tải danh sách khách.</p>
     <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="pvOn" style="width:auto"> <span>Tự xoá chi tiết cũ mỗi ngày</span></label>
     <label>Giữ chi tiết lượt truy cập trong</label>
-    <select id="pvDays" style="max-width:220px"><option value="90">3 tháng</option><option value="180">6 tháng</option><option value="395">13 tháng (khuyên dùng)</option><option value="730">2 năm</option><option value="1095">3 năm</option></select>
+    <select id="pvDays" aria-label="Giữ chi tiết lượt truy cập trong (ngày)" style="max-width:220px"><option value="90">3 tháng</option><option value="180">6 tháng</option><option value="395">13 tháng (khuyên dùng)</option><option value="730">2 năm</option><option value="1095">3 năm</option></select>
     <label>Ẩn tên / SĐT / email của lead sau <span class="muted">(vẫn giữ trạng thái, giá trị đơn để báo cáo)</span></label>
-    <select id="pvLead" style="max-width:220px"><option value="0">Không ẩn</option><option value="365">1 năm</option><option value="730">2 năm</option><option value="1095">3 năm</option><option value="1825">5 năm</option></select>
+    <select id="pvLead" aria-label="Ẩn tên / SĐT / email của lead sau" style="max-width:220px"><option value="0">Không ẩn</option><option value="365">1 năm</option><option value="730">2 năm</option><option value="1095">3 năm</option><option value="1825">5 năm</option></select>
     <label>Đồng ý thu thập (cookie / consent) <span class="muted">— chưa đồng ý: không tạo dấu vân tay thiết bị, không lấy nội dung form (vẫn đếm chuyển đổi)</span></label>
-    <select id="pvConsent" style="max-width:420px"><option value="off">Luôn thu thập (như trước)</option><option value="gcm">Theo Google Consent Mode của website</option><option value="required">Chỉ khi website gọi adsGuard('consent', true)</option></select>
+    <select id="pvConsent" aria-label="Đồng ý thu thập (cookie / consent)" style="max-width:420px"><option value="off">Luôn thu thập (như trước)</option><option value="gcm">Theo Google Consent Mode của website</option><option value="required">Chỉ khi website gọi adsGuard('consent', true)</option></select>
     <label>Ô form được lấy thêm <span class="muted">(ngoài tên / SĐT / email / nội dung — để trống: tự lấy tối đa 8 ô; gõ <b>-</b>: không lấy ô nào)</span></label>
-    <input id="pvFields" placeholder="vd: dich_vu, chi_nhanh" style="max-width:420px">
+    <input id="pvFields" aria-label="Ô form được lấy thêm" placeholder="vd: dich_vu, chi_nhanh" style="max-width:420px">
     <div class="row"><button class="btn primary" id="pvSave">Lưu</button></div>
     <div class="msg" id="pvMsg"></div>
     <div class="muted t-sm" id="pvStat"></div>
     <h3 style="font-size:15px;margin:20px 0 6px">Yêu cầu xoá dữ liệu của 1 người</h3>
-    <div class="row" style="margin-top:0"><input id="pvQ" placeholder="Số điện thoại hoặc email của khách" style="max-width:300px"><button class="btn sm" id="pvFind">Tìm</button></div>
+    <div class="row" style="margin-top:0"><input id="pvQ" aria-label="Tìm dữ liệu cá nhân theo SĐT / email" placeholder="Số điện thoại hoặc email của khách" style="max-width:300px"><button class="btn sm" id="pvFind">Tìm</button></div>
     <div class="mt-2" id="pvFound"></div>
     <details class="mt-3"><summary>Nhật ký: ai đã xem / tải danh sách khách, đã xoá gì</summary><div id="pvLog" style="font-size:13px;margin-top:8px"></div></details>
   </section>
@@ -416,9 +416,9 @@
   <section class="card" id="sec-account">
     <h2><span class="num">9</span> Tài khoản quản trị</h2>
     <p class="desc">Đổi tên đăng nhập / mật khẩu vào trang này.</p>
-    <label>Tên đăng nhập</label><input id="accUser" autocomplete="username">
-    <label>Mật khẩu hiện tại</label><input id="accCur" type="password" autocomplete="current-password">
-    <label>Mật khẩu mới (tối thiểu 8 ký tự)</label><input id="accNew" type="password" autocomplete="new-password">
+    <label>Tên đăng nhập</label><input id="accUser" aria-label="Tên đăng nhập" autocomplete="username">
+    <label>Mật khẩu hiện tại</label><input id="accCur" aria-label="Mật khẩu hiện tại" type="password" autocomplete="current-password">
+    <label>Mật khẩu mới (tối thiểu 8 ký tự)</label><input id="accNew" aria-label="Mật khẩu mới" type="password" autocomplete="new-password">
     <div class="row"><button class="btn primary" id="saveAcc">Đổi mật khẩu</button></div>
     <div class="msg" id="accMsg"></div>
   </section>
@@ -429,7 +429,7 @@
     <div id="bkScope"></div>
     <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="bkOn" style="width:auto"> <span>Tự sao lưu mỗi đêm</span></label>
     <label>Giữ bản sao lưu trong</label>
-    <select id="bkKeep" style="max-width:220px"><option value="7">7 ngày</option><option value="14">14 ngày</option><option value="30">30 ngày</option><option value="60">60 ngày</option><option value="90">90 ngày</option><option value="180">180 ngày</option><option value="365">365 ngày</option></select>
+    <select id="bkKeep" aria-label="Giữ bản sao lưu trong" style="max-width:220px"><option value="7">7 ngày</option><option value="14">14 ngày</option><option value="30">30 ngày</option><option value="60">60 ngày</option><option value="90">90 ngày</option><option value="180">180 ngày</option><option value="365">365 ngày</option></select>
     <div class="row"><button class="btn primary" id="bkSave">Lưu</button><button class="btn" id="bkRun">Sao lưu ngay</button><a class="btn sm" id="bkFolder" target="_blank" rel="noopener" hidden>Mở thư mục trên Drive</a></div>
     <div class="msg" id="bkMsg"></div>
     <h3 style="font-size:15px;margin:20px 0 6px">Khôi phục</h3>

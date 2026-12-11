@@ -128,7 +128,7 @@ const day = (ms) => ms ? new Date(ms).toLocaleDateString('vi-VN') : '–';
 const KIND = { trial: ['Dùng thử', 'b-blue'], paid: ['Đã trả tiền', 'b-green'], expired: ['Hết hạn', 'b-red'] };
 const OST = { pending: ['Chờ', 'b-amber'], paid: ['Đã nhận', 'b-green'], failed: ['Lỗi / huỷ', 'b-red'] };
 let D = null, P = [];
-const planRow = (p, i) => `<div class="pl" data-i="${i}"><input class="n" value="${esc(p.name)}" placeholder="Tên gói"><input class="p" type="number" min="10000" step="10000" value="${p.price}"><input class="d" value="${esc(p.desc)}" placeholder="Mô tả ngắn"><button class="sm del" title="Xoá gói">✕</button></div>`;
+const planRow = (p, i) => `<div class="pl" data-i="${i}"><input class="n" aria-label="Tên gói" value="${esc(p.name)}" placeholder="Tên gói"><input class="p" aria-label="Giá gói (₫/tháng)" type="number" min="10000" step="10000" value="${p.price}"><input class="d" aria-label="Mô tả gói" value="${esc(p.desc)}" placeholder="Mô tả ngắn"><button class="sm del" title="Xoá gói">✕</button></div>`;
 function readPlans() { return [...document.querySelectorAll('.pl')].map((r, i) => ({ key: P[i]?.key, name: r.querySelector('.n').value, price: Number(r.querySelector('.p').value), desc: r.querySelector('.d').value })); }
 function render() {
   const c = D.cfg, k = D.kpi;

@@ -67,10 +67,10 @@
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Tất cả dự án <span class="muted small" id="cnt"></span></h2></div>
     <div class="filters">
-      <input id="q" placeholder="Tìm dự án, thành viên, người liên hệ…">
-      <select id="kind"><option value="">Mọi loại</option><option value="saas">Khách thuê phần mềm</option><option value="agency">Khách agency</option><option value="root">Website chính</option></select>
-      <select id="sort"><option value="score">Xếp: cần xử lý trước</option><option value="d7">Xếp: chi 7 ngày</option><option value="d30">Xếp: chi 30 ngày</option><option value="today">Xếp: chi hôm nay</option><option value="cpl">Xếp: chi phí/khách thấp</option><option value="name">Xếp: tên</option></select>
-      <select id="only"><option value="">Tất cả</option><option value="issues">Chỉ dự án cần xử lý</option><option value="spend">Chỉ dự án đang chi tiền</option></select>
+      <input id="q" aria-label="Tìm dự án" placeholder="Tìm dự án, thành viên, người liên hệ…">
+      <select id="kind" aria-label="Loại dự án"><option value="">Mọi loại</option><option value="saas">Khách thuê phần mềm</option><option value="agency">Khách agency</option><option value="root">Website chính</option></select>
+      <select id="sort" aria-label="Sắp xếp"><option value="score">Xếp: cần xử lý trước</option><option value="d7">Xếp: chi 7 ngày</option><option value="d30">Xếp: chi 30 ngày</option><option value="today">Xếp: chi hôm nay</option><option value="cpl">Xếp: chi phí/khách thấp</option><option value="name">Xếp: tên</option></select>
+      <select id="only" aria-label="Chỉ hiện"><option value="">Tất cả</option><option value="issues">Chỉ dự án cần xử lý</option><option value="spend">Chỉ dự án đang chi tiền</option></select>
     </div>
     <div class="tbl mt-2"><table id="prj"></table></div>
   </section>

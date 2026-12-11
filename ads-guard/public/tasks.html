@@ -77,8 +77,8 @@
       <button class="btn primary" id="newBtn">+ Thêm việc</button>
     </div>
     <div class="filters">
-      <select id="fWs"><option value="">Tất cả khách hàng</option></select>
-      <select id="fStatus"><option value="open">Đang mở</option><option value="done">Đã xong / huỷ (30 ngày)</option><option value="all">Tất cả</option></select>
+      <select id="fWs" aria-label="Lọc theo khách hàng"><option value="">Tất cả khách hàng</option></select>
+      <select id="fStatus" aria-label="Lọc theo trạng thái"><option value="open">Đang mở</option><option value="done">Đã xong / huỷ (30 ngày)</option><option value="all">Tất cả</option></select>
     </div>
     <div id="summary" class="small muted mt-2"></div>
     <div id="list"></div>
@@ -87,14 +87,14 @@
   <section class="card" id="newBox" hidden>
     <h2>Thêm việc</h2>
     <div class="grid2">
-      <div><label>Khách hàng</label><select id="nWs"></select></div>
-      <div id="nWhoWrap"><label>Giao cho</label><select id="nWho"></select></div>
+      <div><label>Khách hàng</label><select id="nWs" aria-label="Khách hàng"></select></div>
+      <div id="nWhoWrap"><label>Giao cho</label><select id="nWho" aria-label="Giao cho"></select></div>
     </div>
-    <label>Việc cần làm</label><input id="nTitle" maxlength="200" placeholder="VD: Thêm từ khóa phủ định cho chiến dịch Niềng răng">
-    <label>Chi tiết <span class="muted">(không bắt buộc)</span></label><textarea id="nDetail" rows="3" maxlength="2000"></textarea>
+    <label>Việc cần làm</label><input id="nTitle" aria-label="Việc cần làm" maxlength="200" placeholder="VD: Thêm từ khóa phủ định cho chiến dịch Niềng răng">
+    <label>Chi tiết <span class="muted">(không bắt buộc)</span></label><textarea id="nDetail" aria-label="Chi tiết" rows="3" maxlength="2000"></textarea>
     <div class="grid2">
-      <div><label>Mức ưu tiên</label><select id="nPri"><option value="cao">Cao</option><option value="trung bình" selected>Trung bình</option><option value="thấp">Thấp</option></select></div>
-      <div><label>Hạn chót</label><input id="nDue" type="date"></div>
+      <div><label>Mức ưu tiên</label><select id="nPri" aria-label="Mức ưu tiên"><option value="cao">Cao</option><option value="trung bình" selected>Trung bình</option><option value="thấp">Thấp</option></select></div>
+      <div><label>Hạn chót</label><input id="nDue" aria-label="Hạn chót" type="date"></div>
     </div>
     <input type="hidden" id="nLink">
     <div class="row"><button class="btn primary" id="nSave">Lưu & giao việc</button><button class="btn" id="nCancel">Huỷ</button></div>
@@ -119,9 +119,9 @@
     </div>
     <label>Hạn chót mặc định (số ngày)</label>
     <div class="grid2">
-      <div><label>Ưu tiên cao</label><input id="dCao" type="number" min="0" max="60"></div>
-      <div><label>Trung bình</label><input id="dTb" type="number" min="0" max="60"></div>
-      <div><label>Thấp</label><input id="dThap" type="number" min="0" max="60"></div>
+      <div><label>Ưu tiên cao</label><input id="dCao" aria-label="Số ngày hạn cho việc ưu tiên cao" type="number" min="0" max="60"></div>
+      <div><label>Trung bình</label><input id="dTb" aria-label="Số ngày hạn cho việc ưu tiên trung bình" type="number" min="0" max="60"></div>
+      <div><label>Thấp</label><input id="dThap" aria-label="Số ngày hạn cho việc ưu tiên thấp" type="number" min="0" max="60"></div>
     </div>
     <label>Người phụ trách mặc định của từng khách hàng</label>
     <div class="tbl"><table><tbody id="assignBody"></tbody></table></div>
@@ -292,7 +292,7 @@ function fillCfg() {
   const c = D.config; $('cfgBox').hidden = false;
   $('cAi').checked = c.auto.ai; $('cAnomaly').checked = c.auto.anomaly; $('cChange').checked = c.auto.change; $('cHealth').checked = c.auto.health; $('cRemind').checked = c.remind !== false;
   $('dCao').value = c.due.cao; $('dTb').value = c.due['trung bình']; $('dThap').value = c.due.thấp;
-  $('assignBody').innerHTML = D.clients.map((cl) => `<tr><td>${esc(cl.name)}</td><td><select data-ws="${cl.id}">${whoOptions(cl.id, c.assign[cl.id] != null ? Number(c.assign[cl.id]) : null).replace('— Chưa giao —', '— Không tự giao —')}</select></td></tr>`).join('');
+  $('assignBody').innerHTML = D.clients.map((cl) => `<tr><td>${esc(cl.name)}</td><td><select data-ws="${cl.id}" aria-label="Người phụ trách ${esc(cl.name)}">${whoOptions(cl.id, c.assign[cl.id] != null ? Number(c.assign[cl.id]) : null).replace('— Chưa giao —', '— Không tự giao —')}</select></td></tr>`).join('');
 }
 $('cSave').onclick = async () => {
   const assign = {}; document.querySelectorAll('#assignBody select').forEach((s) => { assign[s.dataset.ws] = s.value; });

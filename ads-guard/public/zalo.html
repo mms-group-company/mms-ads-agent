@@ -166,9 +166,9 @@ function settingsHtml() {
     <div class="row"><button id="addLine">＋ Thêm số Zalo</button>${D.cfg.fromSales.length ? `<button id="fromSales" title="Lấy tên + số Zalo đã nhập ở Khách liên hệ → Gọi khách → Cài đặt đội sale">Lấy từ danh sách sale (${D.cfg.fromSales.length})</button>` : ''}</div>
     <h3>Cách chia</h3><div class="modes">${Object.entries(D.cfg.modes).map(([k, t]) => `<label><input type="radio" name="mode" value="${k}"${c.mode === k ? ' checked' : ''}><span>${esc(t)}<small>${MODE_HELP[k]}</small></span></label>`).join('')}</div>
     <h3>Ưu tiên trước khi chia</h3>
-    <label class="row"><input type="checkbox" id="zSticky"${c.sticky ? ' checked' : ''}> Khách cũ quay lại → gặp lại sale cũ trong <input type="number" id="zStickyDays" min="1" max="365" value="${c.stickyDays}" style="width:70px"> ngày</label>
+    <label class="row"><input type="checkbox" id="zSticky"${c.sticky ? ' checked' : ''}> Khách cũ quay lại → gặp lại sale cũ trong <input type="number" id="zStickyDays" aria-label="Số ngày khách cũ gặp lại sale cũ" min="1" max="365" value="${c.stickyDays}" style="width:70px"> ngày</label>
     <label class="row mt-2"><input type="checkbox" id="zShift"${c.shift ? ' checked' : ''}> <span>Chỉ chia cho số đang trong ca · ngoài ca của tất cả:</span>
-      <select id="zOff"><option value="">chia cho mọi số đang bật</option>${names.map((n) => opt(n, c.offLine)).join('')}</select></label>
+      <select id="zOff" aria-label="Ngoài ca: chia khách cho"><option value="">chia cho mọi số đang bật</option>${names.map((n) => opt(n, c.offLine)).join('')}</select></label>
     <div class="mt-3"><b class="small">Quy tắc riêng</b> <span class="small muted">(vd chiến dịch chứa "sỉ" → sale phụ trách khách sỉ)</span>
       <div class="mt-2" id="routes">${c.routes.map((r, i) => `<div class="rt" data-r="${i}"><select data-k="field">${Object.entries(D.cfg.routeFields).map(([k, t]) => `<option value="${k}"${r.field === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
         <input data-k="contains" value="${esc(r.contains)}" placeholder="có chứa chữ"><select data-k="line">${names.map((n) => opt(n, r.line)).join('')}</select><button class="sm" data-rdel="${i}">✕</button></div>`).join('')}</div>
@@ -198,10 +198,10 @@ function rerenderSettings() { $('#body').innerHTML = settingsHtml(); }
 // ---------- Gắn lên website ----------
 function embed() {
   const L = D.link;
-  const cp = (v) => `<div class="copy"><input readonly value="${esc(v)}"><button class="sm" data-copy="${esc(v)}">Chép</button></div>`;
+  const cp = (v) => `<div class="copy"><input readonly aria-label="Đoạn cần chép" value="${esc(v)}"><button class="sm" data-copy="${esc(v)}">Chép</button></div>`;
   const site = localStorage.getItem('ag_zr_site') || D.cfg.site || '';
   return `<h2>Kiểm tra website có đang chia không</h2>
-    <div class="row"><input id="ckUrl" placeholder="https://tenmien.vn/trang-co-nut-zalo" value="${esc(site)}" style="flex:1;min-width:220px" inputmode="url">
+    <div class="row"><input id="ckUrl" aria-label="Địa chỉ trang có nút Zalo cần kiểm tra" placeholder="https://tenmien.vn/trang-co-nut-zalo" value="${esc(site)}" style="flex:1;min-width:220px" inputmode="url">
       <button class="primary" id="ckGo">Kiểm tra</button><button id="ztGo" title="Mở website kèm #ag-zalo-test: đánh dấu từng nút Zalo, bấm thử xem sale nào nhận">🧪 Mở chế độ thử</button></div>
     <p class="hint"><b>Kiểm tra</b>: Ads Guard tải trang về, tìm mã theo dõi và từng link Zalo, báo link nào sẽ được chia. <b>Chế độ thử</b>: mở website trong tab mới, nút Zalo được đánh dấu ✅ / ⚠️; bấm nút chỉ hiện sale nhận lượt đó — không mở Zalo, không tính vào báo cáo, không ảnh hưởng khách thật. Tắt bằng nút trong khung thử.${D.cfg.tests ? ` · 24 giờ qua có ${D.cfg.tests} lượt bấm thử.` : ''}</p>
     <div id="ckOut"></div>
@@ -256,8 +256,8 @@ function zns() {
     </div>`;
   h += Object.entries(ZK).map(([k, [label, ph]]) => `<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px" data-z="${k}">
     <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" class="zOn" ${Z[k].on ? 'checked' : ''}> ${label}</label>
-    <div style="display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:8px;margin-top:8px;align-items:start"><input class="zTpl" placeholder="Template ID" inputmode="numeric" value="${esc(Z[k].template)}"><textarea class="zPar" rows="3" placeholder="${esc(ph)}" style="font:inherit;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text)">${esc(Z[k].params)}</textarea></div>
-    <div class="row mt-2"><input class="zPhone" placeholder="Số nhận tin thử" inputmode="tel" style="max-width:200px"><button class="sm zTest" type="button">Gửi tin thử</button>
+    <div style="display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:8px;margin-top:8px;align-items:start"><input class="zTpl" aria-label="Template ID Zalo OA" placeholder="Template ID" inputmode="numeric" value="${esc(Z[k].template)}"><textarea class="zPar" aria-label="Tham số mẫu tin (mỗi dòng 1 tham số)" rows="3" placeholder="${esc(ph)}" style="font:inherit;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text)">${esc(Z[k].params)}</textarea></div>
+    <div class="row mt-2"><input class="zPhone" aria-label="Số điện thoại nhận tin thử" placeholder="Số nhận tin thử" inputmode="tel" style="max-width:200px"><button class="sm zTest" type="button">Gửi tin thử</button>
     ${Z.stats[k] ? `<span class="muted small">30 ngày: ${Z.stats[k].sent} tin đã gửi${Z.stats[k].failed ? `, <b style="color:var(--red)">${Z.stats[k].failed} lỗi</b>` : ''}</span>` : ''}</div></div>`).join('');
   h += `<p class="hint">Tham số: mỗi dòng <code class="k">ten_tham_so = nội dung</code>, dùng được: ${Object.entries(Z.vars).map(([k, v]) => `<code class="k" title="${esc(v)}">{${k}}</code>`).join(' ')}. Tên tham số phải đúng như trong mẫu Zalo.</p>
     <div class="row"><button class="primary" type="button" id="zSave">Lưu</button>${Z.connected ? '<button class="sm" type="button" id="zOff">Ngắt kết nối Zalo</button>' : ''}</div>`;

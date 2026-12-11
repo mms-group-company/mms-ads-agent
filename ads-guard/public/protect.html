@@ -114,13 +114,13 @@
     <p class="muted small" style="margin:4px 0 10px">Mỗi IP có click quảng cáo được chấm 0–100 điểm từ các dấu hiệu bên dưới (cộng dồn trong 24 giờ). Chọn ngưỡng bắt đầu nghi, ngưỡng tự chặn, và chỉnh từng loại điểm theo ngành của mình. Bấm <b>Xem trước</b> để biết với cài đặt mới, 7 ngày qua sẽ chặn thêm / bớt bao nhiêu IP — trước khi lưu.</p>
     <div class="sgrid">
       <label class="f"><span><b>Nghi ngờ từ</b> <span class="muted small">(vào danh sách chờ duyệt)</span></span>
-        <span class="row" style="flex-wrap:nowrap"><input type="range" id="scThrR" min="20" max="100" step="5" style="flex:1"><input type="number" id="scThr" min="20" max="100" step="1" style="width:76px"> điểm</span>
+        <span class="row" style="flex-wrap:nowrap"><input type="range" id="scThrR" min="20" max="100" step="5" style="flex:1"><input type="number" id="scThr" aria-label="Điểm nghi ngờ từ" min="20" max="100" step="1" style="width:76px"> điểm</span>
         <span class="muted small">Thấp = bắt nhiều hơn nhưng dễ nhầm khách thật. Khuyến nghị 50–65.</span></label>
       <label class="f"><span><b>Tự chặn từ</b> <span class="muted small">(không cần duyệt)</span></span>
-        <span class="row" style="flex-wrap:nowrap"><select id="scAutoSel"><option value="0">Tắt — luôn chờ duyệt</option><option value="80">80 điểm</option><option value="85">85 điểm</option><option value="90">90 điểm (khuyến nghị)</option><option value="95">95 điểm</option><option value="100">100 điểm</option><option value="c">Số khác…</option></select><input type="number" id="scAuto" min="0" max="100" style="width:76px" hidden></span>
+        <span class="row" style="flex-wrap:nowrap"><select id="scAutoSel"><option value="0">Tắt — luôn chờ duyệt</option><option value="80">80 điểm</option><option value="85">85 điểm</option><option value="90">90 điểm (khuyến nghị)</option><option value="95">95 điểm</option><option value="100">100 điểm</option><option value="c">Số khác…</option></select><input type="number" id="scAuto" aria-label="Điểm tự chặn từ" min="0" max="100" style="width:76px" hidden></span>
         <span class="muted small">Chỉ dành cho ca chắc chắn; phải ≥ ngưỡng nghi ngờ.</span></label>
       <label class="f"><span><b>Chặn cả dải IP</b> <span class="muted small">(4G / nhà mạng xoay IP)</span></span>
-        <span class="row"><label class="row"><input type="checkbox" id="scRanges"> Đề xuất chặn dải /24 khi có từ</label><input type="number" id="scRangeMin" min="2" max="20" style="width:64px"> IP nghi ảo cùng dải (7 ngày)</span>
+        <span class="row"><label class="row"><input type="checkbox" id="scRanges"> Đề xuất chặn dải /24 khi có từ</label><input type="number" id="scRangeMin" aria-label="Số IP để đề xuất chặn dải /24" min="2" max="20" style="width:64px"> IP nghi ảo cùng dải (7 ngày)</span>
         <span class="muted small">Không chặn dải có khách chuyển đổi thật hoặc chứa IP văn phòng.</span></label>
     </div>
     <div id="scScale"></div>
@@ -134,7 +134,7 @@
   <section class="card" id="sPreset">
     <h2>Mẫu cấu hình theo ngành</h2>
     <p class="muted small" style="margin:-4px 0 8px">Chọn ngành của khách → hệ thống tự đặt ngưỡng nghi ngờ, ngưỡng tự chặn, có chặn cả dải IP không, và số ngày IP tự hết hạn. Có thể chỉnh lại từng mục ở Cài đặt.</p>
-    <div class="row"><select id="preset"></select><button id="presetGo" class="primary">Áp dụng</button></div>
+    <div class="row"><select id="preset" aria-label="Mẫu cấu hình theo ngành"></select><button id="presetGo" class="primary">Áp dụng</button></div>
     <div id="presetWhy" class="note mt-2"></div>
     <div id="presetCur" class="muted small mt-2"></div>
   </section>
@@ -144,7 +144,7 @@
     <p class="muted small" style="margin:-4px 0 8px">Thiết bị bị nghi click ảo được mã theo dõi đánh dấu vào danh sách <b>"Ads Guard - Click ảo"</b>; danh sách này bị <b>loại trừ</b> khỏi chiến dịch. Dù đổi IP 4G, VPN… thiết bị đó vẫn không thấy quảng cáo nữa. Khách thật đã để lại thông tin tốt không bao giờ bị đánh dấu.</p>
     <label class="row"><input type="checkbox" id="cAudience"> <b>Google Ads</b> — đánh dấu & loại trừ trên chiến dịch Search / Display / Video</label>
     <div class="row" style="margin:6px 0 6px 26px">
-      <span>Mã thẻ Google Ads:</span><input id="cAw" placeholder="AW-123456789" style="width:170px">
+      <span>Mã thẻ Google Ads:</span><input id="cAw" aria-label="Mã thẻ Google Ads" placeholder="AW-123456789" style="width:170px">
       <label class="row"><input type="checkbox" id="cAwLoad"> Website chưa gắn thẻ Google → để Ads Guard tự gắn</label>
     </div>
     <label class="row"><input type="checkbox" id="cMeta"> <b>Meta (Facebook/Instagram)</b> — gửi sự kiện <code>AgFraud</code> vào Pixel của website</label>
@@ -176,7 +176,7 @@
   <section class="card" id="sExpiry">
     <h2>IP tự hết hạn</h2>
     <p class="muted small" style="margin:-4px 0 8px">Gỡ IP do Ads Guard chặn sau N ngày nếu IP đó không còn click quảng cáo — tránh chặn nhầm lâu dài khách dùng chung IP (4G, wifi quán), và giữ chỗ trong giới hạn 500 IP. IP quay lại click ảo sẽ bị phát hiện và chặn lại.</p>
-    <div class="row">Tự gỡ sau <input type="number" id="cExpiry" min="0" max="365" style="width:90px"> ngày <span class="muted small">(0 = không tự gỡ)</span></div>
+    <div class="row">Tự gỡ sau <input type="number" id="cExpiry" aria-label="Số ngày tự gỡ chặn IP" min="0" max="365" style="width:90px"> ngày <span class="muted small">(0 = không tự gỡ)</span></div>
     <div id="expStat" class="muted small mt-2"></div>
   </section>
 
@@ -185,19 +185,19 @@
   <section class="card" id="sRefund">
     <h2>Hồ sơ đòi Google hoàn tiền click ảo</h2>
     <p class="muted small" style="margin:-4px 0 8px">Google tự hoàn tiền một phần click không hợp lệ. Với các click ảo Google bỏ sót, gửi yêu cầu điều tra kèm danh sách chi tiết: Google Ads → <b>Trợ giúp</b> → <b>Liên hệ với chúng tôi</b> → <b>Click không hợp lệ</b>.</p>
-    <div class="row"><select id="rDays"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="60">60 ngày qua</option></select>
+    <div class="row"><select id="rDays" aria-label="Khoảng ngày của hồ sơ hoàn tiền"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="60">60 ngày qua</option></select>
       <a id="rCsv" href="#"><button>⬇ Tải danh sách chi tiết (CSV)</button></a><button id="rCopy">📋 Sao chép nội dung gửi Google</button></div>
     <div class="mt-3" id="rOut"></div>
   </section>
   <section class="card" id="sLearn">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Ngưỡng click ảo học từ kết quả thật</h2>
-      <select id="lDays"><option value="30">30 ngày</option><option value="90" selected>90 ngày</option><option value="180">180 ngày</option></select></div>
+      <select id="lDays" aria-label="Khoảng ngày học ngưỡng"><option value="30">30 ngày</option><option value="90" selected>90 ngày</option><option value="180">180 ngày</option></select></div>
     <p class="muted small">Phiên quảng cáo ở mỗi mức điểm có ra khách tiềm năng / đơn chốt không? Điểm cao mà vẫn ra đơn = đang bắt nhầm khách thật; điểm dưới ngưỡng mà không bao giờ ra khách = có thể hạ ngưỡng.</p>
     <div id="lOut"><div class="empty">Đang tải…</div></div>
   </section>
   <section class="card" id="sChannels">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Click ảo trên các kênh quảng cáo</h2>
-      <select id="chDays"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></div>
+      <select id="chDays" aria-label="Khoảng ngày theo kênh"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></div>
     <p class="muted small">Ads Guard chấm điểm cả lượt click từ Facebook/Instagram, TikTok, Zalo Ads, Cốc Cốc Ads. Để nhận đúng kênh, gắn vào link quảng cáo:
       <code>utm_source=zalo</code> / <code>coccoc</code> / <code>facebook</code> / <code>tiktok</code> và <code>utm_medium=cpc</code> (Facebook, TikTok tự thêm mã click).
       Tiền lãng phí ước tính = số click nghi ảo × giá click trung bình của kênh (cần nhập chi phí kênh ở trang 📈 Tăng trưởng).</p>

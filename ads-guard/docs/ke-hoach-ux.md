@@ -264,7 +264,12 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] 6a. Màn hình đầu tiên theo vai trò: sale → Khách liên hệ · nhân viên quảng cáo → Việc cần làm · khách tự đăng ký → Kết nối (tới khi xong) · chủ agency / quản lý / superadmin có từ 2 khách → Việc cần làm của mọi khách · còn lại → Tổng quan.
 - [x] 6a. Tài khoản Chỉ xem: ẩn hẳn nút thay đổi (Lưu, Áp dụng, Bỏ qua, Duyệt…) và khoá ô nhập đi cùng nút Lưu; tab, lọc, xem, tải, sao chép vẫn dùng được. Trang đánh dấu rõ bằng `data-edit` / `data-view` khi chữ trên nút không đủ rõ.
 - [x] 6a. Sale không nhận số chi phí quảng cáo (chi phí / lead, chi phí / đơn chốt, ROAS) ngay từ API.
-- [ ] 6b. Điện thoại: tab dài thành ô chọn; biểu đồ 1 chỉ số có nút chuyển; 1 nút chính mỗi màn hình, chạm ≥ 44px; nhãn ô nhập thật (bỏ phần nav.js tự gán); ảnh chụp kiểm tra cỡ điện thoại.
+- [x] 6b. Thanh tab từ 4 mục trở lên → trên điện thoại (≤ 560px) thành ô chọn, đổi ô chọn = bấm đúng tab (`core.js` `scanTabs`).
+- [x] 6b. Biểu đồ nhiều chỉ số → trên điện thoại chỉ hiện 1 chỉ số, có hàng nút chuyển thay chú giải (plugin Chart.js `agOneMetric` trong `core.js`).
+- [x] 6b. Chạm ≥ 44px cho nút, ô nhập, ô chọn, nút ⓘ / ghim trên màn hình < 1024px.
+- [x] 6b. Nhãn ô nhập viết thẳng trong HTML từng trang (khoảng 150 ô); bỏ phần `nav.js` tự đoán nhãn (hay đoán sai). `test/a11y.test.js` bấm qua mọi tab của mọi trang, không còn ô nào thiếu nhãn.
+- [x] 6b. Test cỡ iPhone 13 (`test/mobile.test.js`): 7 trang chính không tràn ngang, không nút < 44px, ô chọn tab và nút chuyển biểu đồ hoạt động.
+- [ ] 6b. "1 nút chính mỗi màn hình": đã rà 7 trang chính trên điện thoại, không trang nào có 2 nút chính trong màn hình đầu — mới kiểm tay, chưa có test tự động.
 
 ## 11. Rủi ro & cách giảm
 

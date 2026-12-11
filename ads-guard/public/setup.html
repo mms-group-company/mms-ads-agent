@@ -167,7 +167,7 @@
       <label>Giá mỗi click ước tính (₫)<input name="cpc" inputmode="numeric" id="pfCpc"></label>
       <label>Ngày bắt đầu chạy<input name="start" type="date"></label>
       <div class="full" style="display:grid;gap:4px"><span class="small muted">Giờ chạy quảng cáo <span class="hint">— chỉ chạy lúc có người nghe máy / trả lời tin nhắn</span></span>
-        <div class="row"><select id="hFrom"></select> đến <select id="hTo"></select><div class="days" id="hDays"></div></div>
+        <div class="row"><select id="hFrom" aria-label="Chạy quảng cáo từ giờ"></select> đến <select id="hTo" aria-label="Đến giờ"></select><div class="days" id="hDays"></div></div>
         <div class="hint" id="hHint"></div></div>
       <div class="full row"><button class="primary" type="submit">Lưu &amp; tính lại</button><span class="hint">Để trống ô tỉ lệ / giá click → dùng số thật của tài khoản (nếu đã chạy) hoặc ước tính theo ngành.</span></div>
     </form>
@@ -234,7 +234,7 @@
 
   <section class="tab card" id="t-types" hidden>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Hướng dẫn &amp; theo dõi chuyển đổi theo dạng chiến dịch</h2>
-      <select id="tyDays"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select></div>
+      <select id="tyDays" aria-label="Khoảng ngày"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select></div>
     <p class="hint">Mỗi dạng chiến dịch Google Ads cần cài đặt và đo chuyển đổi khác nhau. Dạng đang chạy trong tài khoản được xếp lên đầu, kèm kiểm tra tự động từ số liệu thật.</p>
     <div id="tySum"></div>
     <div id="types"></div>
@@ -243,7 +243,7 @@
   <section class="tab card" id="t-policy" hidden>
     <h2>Soát chính sách trước khi đăng</h2>
     <p class="hint">Dán tiêu đề / mô tả (mỗi dòng 1 câu). Kiểm tra độ dài, viết hoa, dấu câu, biểu tượng, từ ngữ dễ bị từ chối (y tế, tài chính, cam kết tuyệt đối, so sánh nhất…).</p>
-    <textarea id="polIn" rows="6" placeholder="Niềng răng uy tín Hà Nội&#10;Cam kết hiệu quả 100%"></textarea>
+    <textarea id="polIn" aria-label="Tiêu đề / mô tả cần soát chính sách" rows="6" placeholder="Niềng răng uy tín Hà Nội&#10;Cam kết hiệu quả 100%"></textarea>
     <div class="row mt-2"><button class="primary" id="polBtn">Kiểm tra</button></div>
     <div class="mt-3" id="polOut"></div>
   </section>

@@ -58,12 +58,12 @@
       </ol>
       <div class="small muted mt-1">Nhận cả file tiếng Việt và tiếng Anh. Hệ thống chỉ lưu kết quả phân tích, không lưu file gốc.</div></div>
     <div class="grid2">
-      <div><label>Tên doanh nghiệp *</label><input id="aName" maxlength="100" placeholder="vd: Nha khoa Ánh Dương"></div>
-      <div><label>Website</label><input id="aSite" maxlength="200" placeholder="nhakhoaanhduong.vn"></div>
-      <div><label>Số ngày của báo cáo</label><input id="aDays" type="number" min="7" max="365" value="30"></div>
-      <div><label>File báo cáo CSV (chọn nhiều file) *</label><input id="aFiles" type="file" accept=".csv,.tsv,.txt" multiple></div>
+      <div><label>Tên doanh nghiệp *</label><input id="aName" aria-label="Tên doanh nghiệp" maxlength="100" placeholder="vd: Nha khoa Ánh Dương"></div>
+      <div><label>Website</label><input id="aSite" aria-label="Website" maxlength="200" placeholder="nhakhoaanhduong.vn"></div>
+      <div><label>Số ngày của báo cáo</label><input id="aDays" aria-label="Số ngày của báo cáo" type="number" min="7" max="365" value="30"></div>
+      <div><label>File báo cáo CSV (chọn nhiều file) *</label><input id="aFiles" aria-label="File báo cáo CSV" type="file" accept=".csv,.tsv,.txt" multiple></div>
     </div>
-    <label>Nhận xét của chuyên viên (hiện trên báo cáo, không bắt buộc)</label><textarea id="aNote" rows="3" maxlength="1000"></textarea>
+    <label>Nhận xét của chuyên viên (hiện trên báo cáo, không bắt buộc)</label><textarea id="aNote" aria-label="Nhận xét của chuyên viên" rows="3" maxlength="1000"></textarea>
     <div class="row"><button class="btn primary" id="aGo">Phân tích & tạo báo cáo</button><span class="msg small" id="aMsg"></span></div>
   </section>
   <section class="card">

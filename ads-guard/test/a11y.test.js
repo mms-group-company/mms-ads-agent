@@ -61,3 +61,28 @@ for (const scheme of ['light', 'dark']) {
     });
   });
 }
+
+// Giai đoạn 6b: mọi ô nhập có nhãn viết trong mã nguồn (không còn đoán nhãn lúc chạy). Bấm qua từng tab vì tab ẩn không được axe quét.
+test('[UI] Giai đoạn 6b: mọi ô nhập trên mọi trang, mọi tab đều có nhãn', async (t) => {
+  await uiRun(t, async (newPage) => {
+    const page = await newPage({ viewport: { width: 1280, height: 900 } });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: base }]);
+    const bad = new Set();
+    const scan = (where) => page.evaluate((where) => [...document.querySelectorAll('input:not([type=hidden]), select, textarea')]
+      .filter((f) => !(f.labels && f.labels.length) && !f.getAttribute('aria-label') && !f.getAttribute('aria-labelledby') && !f.title)
+      .map((f) => `${where} ${f.tagName.toLowerCase()}${f.id ? '#' + f.id : ''}${f.className ? '.' + String(f.className).split(' ')[0] : ''} "${f.placeholder || ''}"`), where);
+    for (const u of PAGES) {
+      await page.goto(base + u, { waitUntil: 'networkidle' });
+      (await scan(u)).forEach((x) => bad.add(x));
+      const tabs = page.locator('.tabs button, [role=tablist] [role=tab]');
+      const n = await tabs.count();
+      for (let i = 0; i < n; i++) {
+        try { await tabs.nth(i).click({ timeout: 2000 }); } catch { continue; }
+        await page.waitForTimeout(150);
+        (await scan(u + ' tab ' + (i + 1))).forEach((x) => bad.add(x));
+      }
+    }
+    assert.deepEqual([...bad], [], 'ô nhập chưa có nhãn:\n' + [...bad].join('\n'));
+  });
+});
