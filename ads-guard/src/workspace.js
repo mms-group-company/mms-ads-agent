@@ -63,7 +63,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     let zalo = null;
     const leads = makeLeads(db, { onLead: (lid, q) => { try { sales?.assign(lid, q); } catch (e) { console.error('[sales]', e.message); }
       Promise.resolve().then(() => zalo?.onLead(lid)).catch((e) => console.error('[zalo]', e.message)); } });
-    const telegram = makeTelegram({ db, settings, actions, leads, tag: id ? `${id}~` : '', prefix, label: id ? name : '' });
+    const telegram = makeTelegram({ db, settings, actions, leads, tag: id ? `${id}~` : '', prefix, label: name });
     // Gửi theo loại thông báo (dự án có thể tắt từng loại ở Cài đặt → Telegram)
     const tgAs = (kind) => (t, extra) => (telegram.enabled() ? telegram.sendAs(kind)(t, extra) : null);
     const tgObj = (kind) => ({ enabled: () => telegram.enabled(), send: (t, extra, k = kind) => telegram.sendAs(k)(t, extra) });

@@ -40,7 +40,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       const mig = j.parameters?.migrate_to_chat_id;
       if (mig && retry && body?.chat_id != null) {
         const id = String(body.chat_id), rs = routes(), r = rs.find((x) => x.id === id);
-        if (id === String(config.telegram.chatId)) { migrateChat(mig); return call(method, { ...body, chat_id: mig }, token, false); }
+        if (migrateChat(id, mig)) return call(method, { ...body, chat_id: mig }, token, false);
         if (r) { r.id = String(mig); saveRoutes(rs); return call(method, { ...body, chat_id: mig }, token, false); }
       }
       if (res.status === 401 || res.status === 404) throw new Error('Bot token không đúng. Kiểm tra lại token từ @BotFather.');
@@ -51,11 +51,39 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     }
     return j.result;
   }
-  // Ghi mã nhóm mới vào đúng nơi: dự án đang dùng nhóm chung → sửa nhóm chung (mọi dự án dùng chung cùng đổi theo)
-  function migrateChat(newId) {
-    const target = settings.get('_tgChatInherited') === '1' && settings.parent ? settings.parent : settings;
-    target.set({ 'telegram.chatId': String(newId), _tgMigratedAt: String(Date.now()) });
-    console.log('[telegram] nhóm đã nâng cấp thành siêu nhóm → mã mới', newId);
+  // Ghi mã nhóm mới vào đúng nơi: nhóm chung của Agency (mọi dự án dùng chung cùng đổi theo) và/hoặc nhóm riêng của dự án
+  function migrateChat(oldId, newId) {
+    let hit = false;
+    if (String(rootS.get('_tgAgencyChat') || '') === oldId) { rootS.set({ _tgAgencyChat: String(newId) }); hit = true; }
+    if (settings.get('_tgChatInherited') !== '1' && String(config.telegram.chatId) === oldId) { settings.set({ 'telegram.chatId': String(newId) }); hit = true; }
+    if (hit) { settings.set({ _tgMigratedAt: String(Date.now()) }); console.log('[telegram] nhóm đã nâng cấp thành siêu nhóm → mã mới', newId); }
+    return hit;
+  }
+
+  // ---- Telegram của Agency (👔 Điều hành): nhóm chung nhận tin cấp agency; chat riêng nhận tin dự án chưa có nhóm ----
+  const rootS = settings.parent || settings;
+  const agencyChat = () => String(rootS.get('_tgAgencyChat') || rootS.get('_tgDmId') || '');
+  const agencyEnabled = () => !!(config.telegram.botToken && agencyChat());
+  // Tin cấp agency (bản tin điều hành, công nợ, sao lưu, MCC…): không ghi tên dự án ở đầu
+  async function sendAgency(text, extra = {}) {
+    if (!agencyEnabled()) throw new Error('Chưa cài Telegram cho Agency (👔 Điều hành → Telegram Agency)');
+    return call('sendMessage', { chat_id: agencyChat(), text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
+  }
+  function agencyStatus() {
+    const code = rootS.get('_tgDmCode'), bot = rootS.get('_tgBotUsername') || '';
+    return {
+      hasToken: !!config.telegram.botToken, bot, buttons: !!rootS.get('_tgWebhook'),
+      group: rootS.get('_tgAgencyChat') ? { id: String(rootS.get('_tgAgencyChat')), title: rootS.get('_tgAgencyTitle') || String(rootS.get('_tgAgencyChat')) } : null,
+      dm: { title: rootS.get('_tgDmId') ? rootS.get('_tgDmTitle') || 'Chat riêng' : '', link: code && bot ? `https://t.me/${bot}?start=${code}` : '' },
+    };
+  }
+  // Chọn nhóm chung của Agency; gửi tin xác nhận, gửi lỗi thì giữ nhóm cũ
+  async function setAgencyGroup(chat) {
+    const prev = { _tgAgencyChat: rootS.get('_tgAgencyChat') || null, _tgAgencyTitle: rootS.get('_tgAgencyTitle') || null };
+    if (!chat) { rootS.set({ _tgAgencyChat: null, _tgAgencyTitle: null }); return; }
+    rootS.set({ _tgAgencyChat: String(chat.id), _tgAgencyTitle: chat.title || String(chat.id) });
+    try { await sendAgency('✅ Nhóm này là <b>nhóm chung của Agency</b>: nhận bản tin điều hành, công nợ, sao lưu' + (rootS.get('_tgDmId') ? '.' : ' và tin của các dự án chưa có nhóm riêng.')); }
+    catch (e) { rootS.set(prev); throw new Error(`Không gửi được vào "${chat.title}": ${e.message}`); }
   }
 
   // ---- 🔍 Kiểm tra kết nối: hỏi thẳng Telegram, báo đúng nguyên nhân + tự sửa được thì sửa ----
@@ -199,26 +227,26 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   // ---- Chat riêng của Agency: người phụ trách bấm Start với bot 1 lần → dự án chưa có nhóm riêng gửi vào đây ----
   function dmLink({ renew = false } = {}) {
     if (!config.telegram.botToken || !settings.get('_tgBotUsername')) throw new Error('Chưa kết nối bot Telegram');
-    let code = settings.get('_tgDmCode');
-    if (!code || renew) { code = 'dm' + crypto.randomBytes(12).toString('base64url'); settings.set({ _tgDmCode: code }); }
+    let code = rootS.get('_tgDmCode');
+    if (!code || renew) { code = 'dm' + crypto.randomBytes(12).toString('base64url'); rootS.set({ _tgDmCode: code }); }
     return `https://t.me/${settings.get('_tgBotUsername')}?start=${code}`;
   }
   async function joinDm(code, chat) {
-    if (!code || code !== settings.get('_tgDmCode')) return false;
+    if (!code || code !== rootS.get('_tgDmCode')) return false;
     if (chat.type && chat.type !== 'private') { await sendTo(chat.id, 'Link này dùng trong chat riêng với bot: mở @' + (settings.get('_tgBotUsername') || 'bot') + ' rồi bấm Start.').catch(() => {}); return true; }
-    settings.set({ _tgDmId: String(chat.id), _tgDmTitle: chat.title || 'Chat riêng' });
-    await call('sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: `✅ Đã kết nối chat riêng của Agency.\nDự án nào <b>chưa có nhóm Telegram riêng</b> sẽ gửi thông báo vào đây (mỗi tin ghi tên dự án ở đầu).${config.telegram.chatId && settings.get('_tgChatDm') !== '1' ? '' : '\nThông báo chung của Agency cũng gửi vào đây cho tới khi chọn nhóm chung.'}\nGõ /stop để ngừng.` }).catch(() => {});
+    rootS.set({ _tgDmId: String(chat.id), _tgDmTitle: chat.title || 'Chat riêng' });
+    await call('sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: `✅ Đã kết nối chat riêng của Agency.\nDự án nào <b>chưa có nhóm Telegram riêng</b> sẽ gửi thông báo vào đây (mỗi tin ghi tên dự án ở đầu).${rootS.get('_tgAgencyChat') ? '' : '\nTin chung của Agency cũng gửi vào đây cho tới khi chọn nhóm chung.'}\nGõ /stop để ngừng.` }).catch(() => {});
     return true;
   }
-  const dropDm = () => settings.set({ _tgDmId: null, _tgDmTitle: null });
+  const dropDm = () => rootS.set({ _tgDmId: null, _tgDmTitle: null });
   // /stop hoặc chặn bot trong chat riêng của agency → ngừng gửi vào đó (dự án quay về nhóm chung)
   function leaveDm(chatId) {
-    if (!settings.get('_tgDmId') || String(settings.get('_tgDmId')) !== String(chatId)) return 0;
+    if (!rootS.get('_tgDmId') || String(rootS.get('_tgDmId')) !== String(chatId)) return 0;
     dropDm();
     return 1;
   }
   async function testDm() {
-    const id = settings.get('_tgDmId');
+    const id = rootS.get('_tgDmId');
     if (!id) throw new Error('Chưa kết nối chat riêng');
     await call('sendMessage', { chat_id: id, parse_mode: 'HTML', text: '🧪 <b>Tin thử</b> — dự án chưa có nhóm riêng sẽ gửi thông báo vào chat này.' });
   }
@@ -241,7 +269,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   async function connectBot(token) {
     const me = await call('getMe', {}, token);
     const same = me.username && me.username === settings.get('_tgBotUsername'); // lưu lại token của cùng bot → giữ nhóm đã chọn
-    settings.set({ 'telegram.botToken': token, _tgBotUsername: me.username, ...(same ? {} : { 'telegram.chatId': '', _tgLastChat: null, _tgDmId: null, _tgDmTitle: null }) });
+    settings.set({ 'telegram.botToken': token, _tgBotUsername: me.username, ...(same ? {} : { 'telegram.chatId': '', _tgLastChat: null, _tgDmId: null, _tgDmTitle: null, _tgAgencyChat: null, _tgAgencyTitle: null }) });
     return me.username;
   }
 
@@ -302,7 +330,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     return {
       hasToken: !!config.telegram.botToken, botUsername: settings.get('_tgBotUsername') || '',
       chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', chatInherited: settings.get('_tgChatInherited') === '1', chatDm: settings.get('_tgChatDm') === '1',
-      dm: settings.parent ? null : { title: settings.get('_tgDmId') ? settings.get('_tgDmTitle') || 'Chat riêng' : '', link: settings.get('_tgDmCode') && settings.get('_tgBotUsername') ? `https://t.me/${settings.get('_tgBotUsername')}?start=${settings.get('_tgDmCode')}` : '' }, dailyHour: config.telegram.dailyHour, mute: [...(config.telegram.mute || [])], routes: routes(), invite: inviteLink(), inviteKinds: inviteKinds(),
+      dailyHour: config.telegram.dailyHour, mute: [...(config.telegram.mute || [])], routes: routes(), invite: inviteLink(), inviteKinds: inviteKinds(),
       buttons: !!settings.get('_tgWebhook'), enabled: enabled(), leadAlerts: config.leadAlerts,
     };
   }
@@ -580,6 +608,6 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     return [h];
   }
 
-  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, knownChats, rememberChats, addRoute, setRoute, removeRoute, testRoute, invite, joinByInvite, inviteMap, dmLink, joinDm, dropDm, leaveDm, testDm, reply: (chatId, text) => call('sendMessage', { chat_id: chatId, text }), dailyText, tick, start, flushFlags, flushLeads, flushRules, flushContacts,
+  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, knownChats, rememberChats, addRoute, setRoute, removeRoute, testRoute, invite, joinByInvite, inviteMap, dmLink, joinDm, dropDm, leaveDm, testDm, sendAgency, agencyEnabled, agencyStatus, setAgencyGroup, findChat, reply: (chatId, text) => call('sendMessage', { chat_id: chatId, text }), dailyText, tick, start, flushFlags, flushLeads, flushRules, flushContacts,
     dashUrl, setRules: (r) => { rules = r; }, setSales: (s) => { sales = s; }, setContacts: (c) => { contacts = c; } };
 }

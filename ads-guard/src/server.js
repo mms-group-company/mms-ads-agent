@@ -79,7 +79,13 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   const auth = makeAuth(rootSettings, db);
   onAdsVersionDetected((v) => rootSettings.set({ 'ads.apiVersion': v }));
   const opts = { monitorFetch: monitorFetch || null, aiFetch: aiFetch || null, webFetch: webFetch || null, background: background && !monitorFetch };
-  const root = makeWorkspace({ id: 0, slug: '', db, settings: rootSettings, ...opts });
+  // Tách Telegram của Agency khỏi dự án gốc (1 lần): nhóm dự án gốc đang dùng → thành nhóm chung của Agency; dự án gốc vẫn gửi vào nhóm đó
+  if (!rootSettings.get('_tgAgencySplit')) {
+    const c = rootSettings.get('telegram.chatId') || process.env.TELEGRAM_CHAT_ID || '';
+    rootSettings.set({ _tgAgencySplit: '1', ...(c ? { _tgAgencyChat: String(c), _tgAgencyTitle: rootSettings.get('_tgChatTitle') || null, 'telegram.chatId': String(c) } : {}) });
+  }
+  const rootName = () => { try { return db.prepare("SELECT name FROM clients WHERE slug = ''").get()?.name || ''; } catch { return ''; } };
+  const root = makeWorkspace({ id: 0, slug: '', db, settings: rootSettings, name: rootName, ...opts });
   const clients = makeClients({ rootDb: db, rootDbPath: db.path || ':memory:', root, rootSettings, ...opts, onCreate: (ws) => { if (autoSync) ws.startSync(); } });
   if (autoSync) root.startSync();
   const team = makeTeam({ rootDb: db, auth, clients, pages });
@@ -93,24 +99,24 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   if (background && !monitorFetch) tasks.start();
   const backup = makeBackup({ rootDb: db, rootSettings, clients, auth, ...(drive ? { drive } : {}),
     dataDir: db.path && db.path !== ':memory:' ? path.dirname(path.resolve(db.path)) : null,
-    send: (t) => root.run(() => (root.telegram.enabled() ? root.telegram.send(t) : null)) });
+    send: (t) => root.run(() => (root.telegram.agencyEnabled() ? root.telegram.sendAgency(t) : null)) });
   if (background && !monitorFetch) backup.start();
   const portal = makePortal({ rootDb: db, clients, auth, tasks, billing, brand: brandOf,
-    notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : Promise.resolve()) });
+    notify: (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : Promise.resolve()) });
   const audits = makeAudits({ rootDb: db, auth, brand: brandOf });
   const checkup = makeCheckup({ rootDb: db, rootSettings, clients, auth, backup, billing, tasks, canSee: team.canSee });
   const smtpOf = () => ({ host: rootSettings.get('agency.smtpHost'), port: Number(rootSettings.get('agency.smtpPort')) || 465, user: rootSettings.get('agency.smtpUser'), pass: rootSettings.get('agency.smtpPass'), from: rootSettings.get('agency.smtpFrom') || rootSettings.get('agency.smtpUser'), fromName: rootSettings.get('agency.name') });
   const exec = makeExec({ rootDb: db, rootSettings, clients, auth, billing, tasks, checkup, brand: brandOf, canSee: team.canSee,
     sendMail: (c, m) => (c.user && c.pass ? sendMail(c, m) : Promise.reject(new Error('Chưa cài email gửi (SMTP)'))), smtp: smtpOf,
-    notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : Promise.reject(new Error('Chưa kết nối Telegram cho agency'))) });
+    notify: (t) => root.run(() => root.telegram.sendAgency(t)) });
   if (background && !monitorFetch) exec.start();
   // 🏢 Quản lý cả MCC
   const mcc = makeMcc({ rootDb: db, rootSettings, clients, root, auth,
-    notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : null) });
+    notify: (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : null) });
   if (background && !monitorFetch) mcc.start();
 
   // 12. Bán phần mềm: tự đăng ký, dùng thử, gói, thanh toán VNPay / MoMo / chuyển khoản
-  const saas = makeSaas({ rootDb: db, rootSettings, clients, auth, notify: (t) => (root.telegram.enabled() ? root.run(() => root.telegram.send(t)) : null) });
+  const saas = makeSaas({ rootDb: db, rootSettings, clients, auth, notify: (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : null) });
   const platform = makePlatform({ clients, saas });
   team.extra.saas = (u) => (u.role === 'subscriber' && Array.isArray(u.clients) ? saas.state(u.clients[0]) : null);
   const rate = new Map(); // giới hạn sự kiện mỗi phút để chống spam DB (xoá mỗi phút)

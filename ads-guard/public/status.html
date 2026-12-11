@@ -97,7 +97,7 @@ function renderList(d) {
   const s = d.summary;
   let h = `<section class="card"><h2>Tổng quan</h2><div class="muted small">Kiểm tra lúc ${new Date().toLocaleTimeString('vi-VN')} — mã theo dõi, Google Ads, Telegram, email báo cáo, đồng bộ dữ liệu của từng khách.</div>
     <div class="sum row"><span class="badge b-green">🟢 ${s.ok} ổn</span><span class="badge b-amber">🟡 ${s.warn} cần xem</span><span class="badge b-red">🔴 ${s.bad} có lỗi</span><button class="btn sm" id="reload">↻ Kiểm tra lại</button></div></section>`;
-  h += `<section class="card" id="tgMap"><h2>📨 Nhóm Telegram theo dự án</h2><div class="muted small">Đang tải…</div></section>`;
+  h += `<section class="card" id="tgMap"><h2>📨 Telegram</h2><div class="muted small">Đang tải…</div></section>`;
   if (d.agency.length) h += `<section class="card"><h2>Hệ thống chung của agency</h2>${d.agency.map((x) => itemHtml({}, x)).join('')}</section>`;
   const order = { bad: 0, warn: 1, ok: 2 };
   const cl = [...d.clients].sort((a, b) => order[a.level] - order[b.level] || String(a.name).localeCompare(String(b.name), 'vi'));
@@ -114,32 +114,18 @@ function renderList(d) {
   loadTg();
 }
 
-// Nhóm Telegram theo dự án: dự án nào đang gửi chung → chọn nhóm riêng
+// Telegram: tóm tắt; cài nhóm chung / chat riêng / nhóm từng dự án ở 👔 Điều hành → Telegram Agency
 function renderTg(t) {
   const box = $('#tgMap'); if (!box) return;
-  if (!t.hasToken) { box.innerHTML = '<h2>📨 Nhóm Telegram theo dự án</h2><div class="muted small">Chưa kết nối bot Telegram. <a href="/settings#sec-telegram">Kết nối ở Cài đặt →</a></div>'; return; }
-  const shared = t.projects.filter((p) => !p.root && p.inherited).length;
-  const def = t.dm ? `Chat riêng của Agency (${esc(t.dm)})` : `Nhóm chung${t.common?.title ? ` (${esc(t.common.title)})` : ''}`;
-  const opt = (p) => `${p.root ? (p.dm ? `<option value="" selected>Chưa chọn nhóm — đang gửi vào chat riêng</option>` : '') : `<option value="" ${p.inherited ? 'selected' : ''}>${def}</option>`}`
-    + t.chats.map((c) => `<option value="${esc(c.id)}" ${!p.inherited && p.chatId === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('');
-  box.innerHTML = `<h2>📨 Nhóm Telegram theo dự án</h2>
-    <div class="muted small">${shared ? `<b>${shared}</b> dự án chưa có nhóm riêng → đang gửi vào ${t.dm ? 'chat riêng của Agency' : 'nhóm chung của agency'} (mỗi tin ghi tên dự án ở đầu).` : 'Mỗi dự án đã có nhóm riêng.'}
-      ${t.dm ? '' : 'Muốn nhận qua chat riêng với bot thay vì nhóm chung: <a href="/settings#sec-telegram">Cài đặt → Telegram → Chat riêng của Agency</a>.'}
-      Muốn tách: tạo nhóm cho dự án → thêm bot <b>@${esc(t.bot)}</b> → gõ <code>/start@${esc(t.bot)}</code> trong nhóm → bấm ↻ rồi chọn nhóm cho dự án.</div>
-    ${t.projects.map((p) => `<div class="tgp"><div class="tgp-n"><b>${esc(p.name)}</b>${p.root ? ' <span class="badge">website chính</span>' : p.inherited ? ` <span class="badge b-amber">${p.dm ? 'chat riêng Agency' : 'đang gửi chung'}</span>` : ''}${p.extra ? ` <span class="muted small">+${p.extra} nhóm khác</span>` : ''}</div>
-      <div class="tgp-f"><select data-tgsel="${p.id}">${opt(p)}</select><button class="btn sm primary" data-tgsave="${p.id}">Lưu</button><a class="btn sm" href="${esc(p.settings)}">Loại tin →</a></div></div>`).join('')}
-    <div class="row"><button class="btn sm" id="tgReload">↻ Tải lại danh sách nhóm</button></div>`;
-  $('#tgReload').onclick = loadTg;
+  const shared = t.projects.filter((p) => p.inherited).length;
+  box.innerHTML = `<h2>📨 Telegram</h2><div class="muted small">${!t.hasToken ? 'Chưa kết nối bot Telegram.'
+    : `Bot <b>@${esc(t.bot)}</b> · Nhóm chung Agency: <b>${t.agency ? esc(t.agency.title) : 'chưa chọn'}</b> · Chat riêng Agency: <b>${t.dm ? esc(t.dm) : 'chưa kết nối'}</b><br>`
+      + (shared ? `<b>${shared}</b> dự án chưa có nhóm riêng → gửi vào ${t.dm ? 'chat riêng' : 'nhóm chung'} của Agency.` : 'Mọi dự án đã có nhóm riêng.')}</div>
+    <div class="row"><a class="btn sm primary" href="/exec#telegram">Cài ở 👔 Điều hành → Telegram Agency →</a></div>`;
 }
 async function loadTg() {
-  try { renderTg(await api('/api/status/tg')); } catch (err) { const b = $('#tgMap'); if (b) b.innerHTML = `<h2>📨 Nhóm Telegram theo dự án</h2><div class="warn">${esc(err.message)}</div>`; }
+  try { renderTg(await api('/api/status/tg')); } catch (err) { const b = $('#tgMap'); if (b) b.innerHTML = `<h2>📨 Telegram</h2><div class="warn">${esc(err.message)}</div>`; }
 }
-document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-tgsave]'); if (!b) return;
-  const id = b.dataset.tgsave, sel = document.querySelector(`[data-tgsel="${id}"]`);
-  b.disabled = true;
-  try { const r = await api(`/api/status/${id}/tg-chat`, { chatId: sel.value }); toast(r.message); renderTg(r); } catch (err) { toast(err.message); } finally { b.disabled = false; }
-});
 
 // Các bước nhận khách mới
 function renderOne(d) {

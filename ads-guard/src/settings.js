@@ -4,8 +4,17 @@ import { applySettings, SETTING_KEYS, SHARED_KEYS, rootConfig } from './config.j
 import { isSecretKey, secretsKey, oldSecretsKeys, seal, unseal, isSealed } from './secrets.js';
 
 // Khóa nội bộ chỉ lưu ở hệ thống gốc (đăng nhập, bot Telegram, địa chỉ web)
-const ROOT_ONLY = ['_adminUser', '_adminHash', '_sessionSecret', '_publicUrl', '_tgSecret', '_tgWebhook', '_tgBotUsername', '_tgLastChat', '_tgChats', '_tgInvites', '_tgDmId', '_tgDmTitle', '_tgDmCode', '_googleScopes', 'backup'];
+const ROOT_ONLY = ['_adminUser', '_adminHash', '_sessionSecret', '_publicUrl', '_tgSecret', '_tgWebhook', '_tgBotUsername', '_tgLastChat', '_tgChats', '_tgInvites', '_tgDmId', '_tgDmTitle', '_tgDmCode', '_tgAgencyChat', '_tgAgencyTitle', '_tgAgencySplit', '_googleScopes', 'backup'];
 const TG_VIEW = ['_tgChatTitle', '_tgChatInherited', '_tgChatDm']; // tính từ nhóm riêng / nhóm chung / chat riêng agency
+// Dự án chưa có nhóm Telegram riêng: gửi vào chat riêng của Agency với bot, chưa có thì nhóm chung của Agency
+// (cài ở 👔 Điều hành → Telegram Agency; p = cài đặt của hệ thống gốc)
+function inheritChat(m, p) {
+  if (m['telegram.chatId']) return;
+  if (p._tgDmId) { m['telegram.chatId'] = p._tgDmId; m._tgChatTitle = p._tgDmTitle || 'Chat riêng của Agency'; m._tgChatDm = '1'; }
+  else if (p._tgAgencyChat) { m['telegram.chatId'] = p._tgAgencyChat; m._tgChatTitle = p._tgAgencyTitle || 'Nhóm chung của Agency'; }
+  else return;
+  m._tgChatInherited = '1';
+}
 const isShared = (k) => SHARED_KEYS.includes(k) || ROOT_ONLY.includes(k) || k.startsWith('agency.');
 
 // parent: cài đặt gốc — khi có, đây là cài đặt của 1 khách hàng: dùng chung Google/Telegram với gốc,
@@ -30,20 +39,12 @@ export function makeSettings(db, { parent = null, target = parent ? null : rootC
   const listeners = [];
   function getAll() {
     const m = own();
-    if (!parent) { // website chính chưa có nhóm → gửi vào chat riêng của agency (nếu đã kết nối)
-      if (!m['telegram.chatId'] && m._tgDmId) { m['telegram.chatId'] = m._tgDmId; m._tgChatTitle = m._tgDmTitle || 'Chat riêng'; m._tgChatDm = '1'; }
-      return m;
-    }
+    if (!parent) { inheritChat(m, m); return m; } // dự án gốc cũng là 1 dự án như mọi dự án khác
     const p = parent.getAll();
     for (const k of SHARED_KEYS) m[k] = p[k] ?? null;
     // Khách hàng mới: không lấy mã tài khoản từ biến môi trường của hệ thống gốc
     for (const k of ['ga4PropertyId', 'gscSiteUrl', 'ads.customerId', 'ads.loginCustomerId', 'ads.conversionAction', 'allowedOrigins', 'monitorUrls']) m[k] ??= '';
-    // Dự án chưa có nhóm riêng: ưu tiên chat riêng của agency với bot, không có thì dùng nhóm chung
-    if (!m['telegram.chatId']) {
-      if (p._tgDmId) { m['telegram.chatId'] = p._tgDmId; m._tgChatTitle = p._tgDmTitle || 'Chat riêng của Agency'; m._tgChatDm = '1'; }
-      else { m['telegram.chatId'] = p['telegram.chatId'] ?? null; m._tgChatTitle = p._tgChatTitle ?? null; m._tgChatDm = p._tgChatDm ?? null; }
-      m._tgChatInherited = '1';
-    }
+    inheritChat(m, p);
     return m;
   }
   const reload = () => { applySettings(getAll(), target); };
