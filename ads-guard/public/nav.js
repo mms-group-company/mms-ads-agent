@@ -8,6 +8,7 @@
   // ---------- Icon nét mảnh (24×24) ----------
   var P = {
     home: 'M3 10.5 12 3l9 7.5M5 9.5V20h5v-6h4v6h5V9.5',
+    chat: 'M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5',
     ads: 'M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
     users: 'M16 20v-1.5A3.5 3.5 0 0 0 12.5 15h-5A3.5 3.5 0 0 0 4 18.5V20M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.6a3.5 3.5 0 0 1 0 6.8',
     chart: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
@@ -45,7 +46,7 @@
   // m: hiện ở thanh dưới đáy trên điện thoại.
   var GROUPS = [
     { k: 'home', t: 'Tổng quan', i: 'home', m: 1, items: [['/', 'Tổng quan', 'home']] },
-    { k: 'lead', t: 'Khách liên hệ', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead']] },
+    { k: 'lead', t: 'Khách liên hệ', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead'], ['/zalo', 'Zalo sale', 'chat']] },
     { k: 'conv', t: 'Chuyển đổi', i: 'funnel', items: [['/analytics', 'Phân tích chỉ số', 'chart'], ['/conversions', 'Danh sách chuyển đổi', 'list'], ['/convert', 'Tối ưu chuyển đổi', 'funnel']] },
     { k: 'camp', t: 'Chiến dịch', i: 'list', items: [['/campaigns', 'Quản lý chiến dịch', 'list'], ['/setup', 'Dựng chiến dịch', 'wand']] },
     { k: 'opt', t: 'Tối ưu', i: 'target', m: 1, items: [['/coach', 'Trợ lý tuần', 'target'], ['/optimize', 'Tối ưu tự động', 'target'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/growth', 'Cơ hội', 'bulb']] },

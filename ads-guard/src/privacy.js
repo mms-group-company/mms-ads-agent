@@ -57,6 +57,7 @@ export function makePrivacy({ db, settings }) {
   }
 
   // Chạy mỗi ngày: xoá chi tiết cũ
+  const hasTable = (n) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(n);
   function prune(now = Date.now(), { force = false } = {}) {
     const c = cfg();
     if (!c.on && !force) return { skipped: true };
@@ -76,6 +77,7 @@ export function makePrivacy({ db, settings }) {
       out.sessions = db.prepare('DELETE FROM sessions WHERE started_at < ?').run(cut).changes;
       db.prepare('DELETE FROM number_leases WHERE at < ?').run(cut); // số điện thoại riêng đã cấp cho lượt click (gắn mã click)
       db.prepare('UPDATE conversions SET ip = NULL, visitor_id = NULL WHERE created_at < ? AND ip IS NOT NULL').run(cut);
+      if (hasTable('zalo_rot')) db.prepare('UPDATE zalo_rot SET ip = NULL, visitor_id = NULL, session_id = NULL WHERE at < ? AND (ip IS NOT NULL OR visitor_id IS NOT NULL)').run(cut); // chia khách Zalo
       db.prepare("UPDATE calls SET caller = substr(caller, 1, 3) || '•••' || substr(caller, -2), recording = NULL WHERE started_at < ? AND caller NOT LIKE '%•••%'").run(cut);
       if (c.leadDays) {
         const lc = now - c.leadDays * DAY;
@@ -124,6 +126,7 @@ export function makePrivacy({ db, settings }) {
         db.prepare(`DELETE FROM sessions WHERE visitor_id IN (${ph})`).run(...f.visitors);
         db.prepare(`DELETE FROM conversions WHERE visitor_id IN (${ph})`).run(...f.visitors);
         db.prepare(`DELETE FROM ab_exposures WHERE vid IN (${ph})`).run(...f.visitors);
+        if (hasTable('zalo_rot')) db.prepare(`DELETE FROM zalo_rot WHERE visitor_id IN (${ph})`).run(...f.visitors);
       }
       if (f.phone) { for (const c of db.prepare('SELECT id, caller FROM calls').all()) if (normPhone(c.caller) === f.phone) db.prepare('DELETE FROM calls WHERE id = ?').run(c.id); if (f.hasOrders) db.prepare('DELETE FROM revenue_orders WHERE phone = ?').run(f.phone); }
       if (f.email && f.hasOrders) db.prepare('DELETE FROM revenue_orders WHERE lower(email) = ?').run(f.email);

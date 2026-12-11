@@ -26,6 +26,7 @@ import { makeAdHealth } from './adHealth.js';
 import { makeToday } from './today.js';
 import { makeConvList } from './convlist.js';
 import { makeConvCheck } from './convcheck.js';
+import { makeZaloRot } from './zalorot.js';
 import { makeRsa } from './rsa.js';
 import { makeRevenue } from './revenue.js';
 import { makeChanges } from './changes.js';
@@ -83,7 +84,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const adsplus = makeAdsPlus({ db, settings, rsa, send: tgSend, dashUrl: telegram.dashUrl });
     const today = makeToday({ db, budget, adHealth, adsplus, setup: { calc: () => setup.calc(), learning: () => setup.learning(), lastLanding: () => setup.lastLanding() }, useLeads: () => settings.get('leads.use') === '1' }); // setup tạo ở dưới, gọi lúc chạy;
     const convList = makeConvList({ db, settings, telegram, dashUrl: telegram.dashUrl });
-    const convCheck = makeConvCheck({ db, settings, leads, telegram, dashUrl: telegram.dashUrl });
+    const zaloRot = makeZaloRot({ db, settings });
+    const convCheck = makeConvCheck({ db, settings, leads, telegram, dashUrl: telegram.dashUrl, zaloRot });
     // Việc cần làm: liên hệ gọi / Zalo chưa xử lý + cảnh báo mất đo lường (convcheck.js)
     today.addSource((now) => {
       const out = [], I = convCheck.inbox({ at: now });
@@ -157,7 +159,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, convCheck, zaloRot, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

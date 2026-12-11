@@ -81,7 +81,7 @@ export function decide(db, c, cfg = DEFAULT_CHECK, now = Date.now(), device) {
 const RECHECK = ['Không thấy khách nhắn Zalo%', 'Bấm gọi nhưng không mở trình gọi%', 'Quay lại trang sau%', 'Bấm gọi trên máy tính%'];
 const recheckSql = `(${RECHECK.map(() => 'upload_error LIKE ?').join(' OR ')})`;
 
-export function makeConvCheck({ db, settings, leads = null, telegram = null, dashUrl = () => '', now = () => Date.now() }) {
+export function makeConvCheck({ db, settings, leads = null, telegram = null, dashUrl = () => '', zaloRot = null, now = () => Date.now() }) {
   db.exec(`CREATE TABLE IF NOT EXISTS zalo_msgs (sender TEXT, at INTEGER, event TEXT, conv_id INTEGER);
     CREATE INDEX IF NOT EXISTS idx_zalo_msgs ON zalo_msgs(sender, at);`);
   try { db.exec('ALTER TABLE zalo_msgs ADD COLUMN msg_id TEXT'); } catch { /* đã có */ }
@@ -127,6 +127,17 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     if (!verifyZalo(raw || JSON.stringify(body), body, signature)) throw new Error('Sai chữ ký Zalo');
     settings.set({ _zaloHookAt: String(at) });
     const ev = String(body.event_name || '');
+    // OA trả lời khách → ghi lại để đo thời gian phản hồi (trang Zalo sale), không xác nhận gì
+    if (/^oa_send_/.test(ev)) {
+      const to = String(body.recipient?.id || '');
+      if (!to) return { ok: true, ignored: 'không có người nhận' };
+      let t2 = Number(body.timestamp) || at; if (t2 < 1e12) t2 *= 1000;
+      if (t2 > at + 5 * MIN || t2 < at - DAY) t2 = at;
+      const mid = String(body.message?.msg_id || '').slice(0, 100) || null;
+      if (mid && db.prepare('SELECT 1 FROM zalo_msgs WHERE msg_id = ?').get(mid)) return { ok: true, duplicate: true };
+      db.prepare('INSERT INTO zalo_msgs (sender, at, event, conv_id, msg_id) VALUES (?,?,?,NULL,?)').run(crypto.createHash('sha256').update('zalo|' + to).digest('hex').slice(0, 32), t2, ev.slice(0, 40), mid);
+      return { ok: true, reply: true };
+    }
     if (!/^user_send_/.test(ev)) return { ok: true, ignored: ev || 'không có event_name' };
     const sender = String(body.sender?.id || body.user_id_by_app || '');
     if (!sender) return { ok: true, ignored: 'không có người gửi' };
@@ -142,7 +153,7 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     if (msgId && db.prepare('SELECT 1 FROM zalo_msgs WHERE msg_id = ?').get(msgId)) return { ok: true, duplicate: true };
     const c = cfg();
     // Khách cũ đang nhắn tiếp (đã nhắn trong 7 ngày) → không phải lượt liên hệ mới từ quảng cáo
-    const prev = db.prepare('SELECT 1 FROM zalo_msgs WHERE sender = ? AND at < ? AND at > ? LIMIT 1').get(h, ts - 2 * MIN, ts - 7 * DAY);
+    const prev = db.prepare("SELECT 1 FROM zalo_msgs WHERE sender = ? AND event LIKE 'user_send%' AND at < ? AND at > ? LIMIT 1").get(h, ts - 2 * MIN, ts - 7 * DAY);
     let match = null;
     if (!prev) {
       match = db.prepare(`SELECT id FROM conversions WHERE (name LIKE '%zalo%') AND confirmed_at IS NULL AND suspicious = 0 AND created_at BETWEEN ? AND ?
@@ -172,8 +183,9 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
         c.uploaded_to_ads, c.upload_error, s.device, s.utm_source, s.referrer, m.campaign_name, m.keyword, c.utm_campaign
       FROM conversions c LEFT JOIN sessions s ON s.id = c.session_id LEFT JOIN gclid_map m ON m.gclid = c.gclid
       WHERE ${INBOX_WHERE} ORDER BY c.created_at DESC LIMIT 300`).all(at - days * DAY);
+    const zl = zaloRot ? zaloRot.linesOf(rows.filter((r) => isZalo(r.name)).map((r) => r.id)) : new Map();
     const items = rows.map((r) => ({
-      id: r.id, at: r.created_at, kind: isZalo(r.name) ? 'zalo' : 'call', ads: clickId(r),
+      id: r.id, at: r.created_at, kind: isZalo(r.name) ? 'zalo' : 'call', ads: clickId(r), ...(zl.get(r.id) ? { sale: zl.get(r.id) } : {}),
       campaign: r.campaign_name || r.utm_campaign || (clickId(r) ? '(Google Ads)' : ''), keyword: r.keyword || '',
       device: r.device || '', page: r.page_url ? String(r.page_url).replace(/^https?:\/\/[^/]+/, '').split('?')[0] || '/' : '',
       confirmed: r.confirmed_at ? (r.confirm_src === 'zalo_oa' ? 'Đã nhắn Zalo OA' : 'Sale xác nhận') : '',
@@ -204,7 +216,9 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     const name = String(b.name || '').trim().slice(0, 120);
     const l = leads.addManual({ conv_id: c.id, name: name || (isZalo(c.name) ? 'Khách Zalo' : 'Khách gọi điện'), phone: phone || '', message: String(b.note || '').slice(0, 2000),
       source: isZalo(c.name) ? 'zalo' : 'call' }, at);
-    if (who) leads.update(l.id, { assigned_to: who }, at);
+    // Khách nhắn vào Zalo của sale nào thì lead giao cho sale đó (chia Zalo — zalorot.js); không có thì người bấm xử lý
+    const owner = isZalo(c.name) && zaloRot ? zaloRot.lineOf(c.id) : null;
+    if (owner || who) leads.update(l.id, { assigned_to: owner || who }, at);
     if (action === 'won') leads.update(l.id, { status: 'won', ...(b.value !== undefined && b.value !== '' ? { value: b.value } : {}) }, at);
     else leads.update(l.id, { status: 'contacted' }, at);
     confirm(c.id, 'sale', at);

@@ -401,6 +401,19 @@ Mỗi khách hàng (doanh nghiệp) dùng Zalo OA riêng: **Cài đặt → Zalo
 - **Báo lead mới cho sale** được chia lead: nhập số Zalo của từng sale ở **📈 Chuyển đổi → Sale**.
 - Lead rác / trùng không gửi; mỗi lead mỗi loại tin chỉ gửi 1 lần; có nút gửi thử và danh sách lỗi gần đây.
 
+### 💬 Chia khách Zalo cho nhiều sale (trang Khách liên hệ → Zalo sale, `/zalo`)
+
+Mỗi sale có 1 số Zalo công ty cấp. Zalo cá nhân không có API chính thức để đọc tin nhắn, nên Ads Guard đứng ở giữa lúc khách bấm nút Zalo: chọn số Zalo của 1 sale, ghi lại lượt bấm, rồi chuyển khách sang `zalo.me/<số>`.
+
+- **Số Zalo & cách chia**: tên sale (nên trùng tên ở danh sách sale để lead giao đúng người; có nút *Lấy từ danh sách sale*), số Zalo hoặc link `https://zalo.me/…`, bật/tắt, tỉ lệ 1–10, ca riêng (giờ + thứ).
+  Cách chia: **lần lượt** · **theo tỉ lệ** (7 ngày gần nhất) · **ai ít khách Zalo nhất hôm nay** · **ngẫu nhiên theo tỉ lệ** · **ưu tiên sale chốt tốt** (tỉ lệ chốt 30 ngày, có làm mượt để người mới vẫn có khách).
+  Ưu tiên trước khi chia: khách cũ quay lại → sale cũ (N ngày) · chỉ chia cho số đang trong ca, ngoài ca dồn về 1 số trực hoặc chia cho tất cả · quy tắc theo chiến dịch / từ khóa / trang / nguồn. Nút **Thử chia 20 lượt** xem trước, không ghi gì.
+- **Gắn lên website**: website đã gắn `t.js` thì tự động — mọi link `zalo.me/<số điện thoại>` (kể cả nút Zalo nổi) đi qua `/z`. Giữ nguyên 1 link: thêm `data-ag-nozr`; chỉ chia 1 nút: điền "chỉ đổi link có chứa". Link dán tay cho Facebook / mã QR: `<địa chỉ>/z?s=fb`, `?s=qr`… mỗi lượt mở tạo 1 liên hệ Zalo chờ xử lý (không đẩy về Google Ads). Tắt chia thì link vẫn mở số đầu tiên đang bật.
+- **Báo cáo**: theo sale (lượt bấm, tỉ trọng, nghi click ảo, thành khách, chốt, doanh thu, chưa xử lý, thời gian xử lý trung vị), bản đồ **giờ × thứ khách bấm Zalo** + giờ cao điểm, theo chiến dịch / từ khóa, trang khách bấm, lượt chia gần nhất kèm lý do.
+- **Hộp liên hệ chờ xử lý** (trang Khách liên hệ) hiện "→ tên sale" cho lượt Zalo; bấm Thành khách / Chốt đơn thì lead tự giao cho sale có số Zalo khách đã nhắn (không phải người bấm).
+- **Zalo OA (tuỳ chọn, cho khách có OA)**: nối webhook ở Danh sách chuyển đổi → Xác nhận liên hệ, bật thêm sự kiện `oa_send_*` → tab Zalo OA có giờ khách nhắn thật, số cuộc trò chuyện, tỉ lệ khớp lượt bấm, thời gian OA trả lời, số chưa trả lời.
+- API: `GET /api/zrot?from=&to=` (convert.view), `POST /api/zrot/config`, `POST /api/zrot/simulate` (convert.edit); công khai: `GET /z?sid=&vid=&p=&s=` (giới hạn lượt theo IP).
+
 ## 3p. Dự báo cuối tháng & giới hạn khi tự động
 
 - Trang **Tối ưu → Ngân sách**: **dự báo cuối tháng** số lead, chi phí, chi phí mỗi lead (theo tốc độ 7 ngày), so với tháng trước, kèm 3 kịch bản cho những ngày còn lại: giảm 20%, tăng 20%, tăng 50% ngân sách. Trang Khách hàng có dòng dự báo cho từng khách.
