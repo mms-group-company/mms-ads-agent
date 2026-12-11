@@ -122,6 +122,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   // 12. Bán phần mềm: tự đăng ký, dùng thử, gói, thanh toán VNPay / MoMo / chuyển khoản
   const saas = makeSaas({ rootDb: db, rootSettings, clients, auth, notify: (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : null) });
   const platform = makePlatform({ clients, saas });
+  // Số bước Kết nối bắt buộc còn thiếu của 1 dự án — khách tự đăng ký vào thẳng Kết nối tới khi xong
+  team.extra.startLeft = (wsId) => { const e = clients.all().find((x) => x.ws && x.ws.id === wsId); return e ? e.ws.run(() => adminOf(e.ws).startProgress({ user: { role: 'subscriber' } }).left) : 0; };
   team.extra.saas = (u) => (u.role === 'subscriber' && Array.isArray(u.clients) ? saas.state(u.clients[0]) : null);
   const rate = new Map(); // giới hạn sự kiện mỗi phút để chống spam DB (xoá mỗi phút)
   setInterval(() => rate.clear(), 60_000).unref();
@@ -575,7 +577,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/api/leads') {
         const q = url.searchParams;
         try { ws.privacy.access('view', req.user); } catch { /* không chặn việc xem */ }
-        return json(res, 200, leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100), onlySale: saleOnly(req), old: q.get('order') === 'old', sort: q.get('order') === 'score' ? 'score' : '' }));
+        const out = leads.list({ days: rangeFromQuery(q), status: q.get('status') || '', quality: q.get('quality') || '', q: (q.get('q') || '').slice(0, 100), onlySale: saleOnly(req), old: q.get('order') === 'old', sort: q.get('order') === 'score' ? 'score' : '' });
+        // Sale (không có quyền xem dashboard) không thấy chi phí quảng cáo — kế hoạch UX mục 7. ROAS cũng suy ra được chi phí nên bỏ luôn.
+        if (req.user && !can(req.user, 'dashboard.view')) { const { adsCost, costPerLead, costPerWon, roas, ...rest } = out.stats || {}; out.stats = rest; }
+        return json(res, 200, out);
       }
       if (req.method === 'GET' && url.pathname === '/api/leads.csv') {
         res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"` });

@@ -251,7 +251,7 @@ test('chọn dự án làm website chính của agency: đứng đầu, mở m�
   assert.equal(items[0].isMain, true);
   assert.equal(items.find((x) => x.isRoot).isMain, false);
   const me = await (await get('/api/me')).json();
-  assert.equal(me.home, '/c/mms-group-site/', 'đăng nhập mở website chính');
+  assert.equal(me.home, '/tasks', 'chủ agency có từ 2 khách: đăng nhập vào Việc cần làm của mọi khách (kế hoạch UX mục 7)');
   assert.equal(me.clients[0].slug, 'mms-group-site', 'thanh chọn khách: website chính đứng đầu');
   const ag = await (await get('/api/agency')).json();
   assert.equal(ag.brand.website, 'https://mmsgroup-site.vn', 'chưa nhập website công ty → dùng website chính');

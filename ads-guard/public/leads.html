@@ -174,7 +174,7 @@ function render() {
     kpi('Rác / ảo', n(s.spam), `${n(s.dup)} trùng SĐT`),
     kpi('Chốt đơn', n(s.won), `Tỷ lệ chốt ${pct(s.closeRate)}`),
     kpi('Doanh thu', money(s.revenue), s.roas ? `ROAS Google Ads ${n(s.roas, 2)} <span class="ui-help" title="Chỉ tính doanh thu từ khách đến qua quảng cáo Google (có GCLID) ÷ chi phí quảng cáo">?</span>` : ''),
-    kpi('Chi phí / lead QC', s.costPerLead ? money(s.costPerLead) : '–', s.costPerWon ? `${money(s.costPerWon)} / đơn chốt` : ''),
+    'adsCost' in s ? kpi('Chi phí / lead QC', s.costPerLead ? money(s.costPerLead) : '–', s.costPerWon ? `${money(s.costPerWon)} / đơn chốt` : '') : '', // sale không có số chi phí
   ].join('');
 
   $('#leads').innerHTML = data.items.length ? data.items.map((l) => {

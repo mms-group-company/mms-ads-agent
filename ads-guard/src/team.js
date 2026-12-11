@@ -20,13 +20,21 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
 
   // Các khách hàng (workspace) nhân viên được vào
   const wsList = (u) => clients.all().filter((e) => e.ws && canWs(u, e.ws.id)).map((e) => ({ id: e.ws.id, slug: e.row.slug, name: e.row.name, prefix: e.ws.prefix }));
+  // Màn hình đầu tiên theo vai trò (kế hoạch UX mục 7):
+  //   sale → Khách liên hệ · nhân viên quảng cáo → Việc cần làm · khách tự đăng ký → Kết nối (tới khi xong) rồi Tổng quan
+  //   chủ agency / quản lý / superadmin có từ 2 khách → Việc cần làm của mọi khách · còn lại → Tổng quan
   function home(u) {
     const page = homePage(u);
-    const ws = wsList(u)[0];
+    const list = wsList(u), ws = list[0];
     if (u.mustChange || u.needs2fa) return '/team';
     if (page === '/portal') return page;
-    return page && ws ? ws.prefix + page : '/team';
+    if (!page || !ws) return '/team';
+    if (u.role === 'ads' && can(u, 'optimize.view')) return ws.prefix + '/coach';
+    if (u.role === 'subscriber' && can(u, 'settings') && extra.startLeft && safe(() => extra.startLeft(ws.id), 0) > 0) return ws.prefix + '/start';
+    if (['owner', 'manager', 'superadmin'].includes(u.role) && can(u, 'tasks.manage') && list.length > 1) return '/tasks';
+    return ws.prefix + page;
   }
+  const safe = (f, d) => { try { return f(); } catch { return d; } };
 
   function deny(req, res, u, path, why) {
     if (path.startsWith('/api/')) return json(res, 403, { error: why || 'Tài khoản của bạn không có quyền làm việc này. Liên hệ chủ agency nếu cần.', code: 'FORBIDDEN' }), true;
