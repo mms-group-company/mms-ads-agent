@@ -8,7 +8,8 @@ const { openDb } = await import('../src/db.js');
 const { createServer } = await import('../src/server.js');
 const { uiRun } = await import('./ui.js');
 
-let server, base, owner, A;
+let server, base, owner, A, homeSingle;
+const cookies = {};
 const call = (cookie, p, body) => fetch(base + p, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 const login = async (user, password) => (await call('', '/api/auth/login', { user, password })).headers.get('set-cookie')?.split(';')[0];
 // Tạo nhân viên rồi đổi mật khẩu lần đầu (không thì mọi trang dẫn về /team)
@@ -26,17 +27,20 @@ before(async () => {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   base = `http://127.0.0.1:${server.address().port}`;
   owner = await login('admin', 'matkhau-test-1');
+  // Chuẩn bị đủ trong before(): CI chạy riêng các test [UI] nên không dựa vào test khác đã tạo dữ liệu
+  homeSingle = await home(owner);
+  A = server.clients.create({ name: 'Khách A', website: 'a.vn' });
+  for (const [u, role] of [['nv.ads', 'ads'], ['nv.sale', 'sale'], ['nv.xem', 'viewer'], ['nv.ql1', 'manager']]) cookies[u] = await staff(u, role, [A.id]);
 });
 after(() => server?.close());
 
 test('màn hình đầu tiên theo vai trò', async () => {
-  assert.equal(await home(owner), '/', 'chủ agency 1 website → Tổng quan');
-  A = server.clients.create({ name: 'Khách A', website: 'a.vn' });
+  assert.equal(homeSingle, '/', 'chủ agency 1 website → Tổng quan');
   assert.equal(await home(owner), '/tasks', 'chủ agency từ 2 khách → Việc cần làm của mọi khách');
-  assert.equal(await home(await staff('nv.ads', 'ads', [A.id])), `${A.prefix}/coach`, 'nhân viên quảng cáo → Việc cần làm');
-  assert.equal(await home(await staff('nv.sale', 'sale', [A.id])), `${A.prefix}/leads`, 'sale → Khách liên hệ');
-  assert.equal(await home(await staff('nv.xem', 'viewer', [A.id])), `${A.prefix}/`, 'chỉ xem → Tổng quan');
-  assert.equal(await home(await staff('nv.ql1', 'manager', [A.id])), `${A.prefix}/`, 'quản lý 1 khách → Tổng quan của khách đó');
+  assert.equal(await home(cookies['nv.ads']), `${A.prefix}/coach`, 'nhân viên quảng cáo → Việc cần làm');
+  assert.equal(await home(cookies['nv.sale']), `${A.prefix}/leads`, 'sale → Khách liên hệ');
+  assert.equal(await home(cookies['nv.xem']), `${A.prefix}/`, 'chỉ xem → Tổng quan');
+  assert.equal(await home(cookies['nv.ql1']), `${A.prefix}/`, 'quản lý 1 khách → Tổng quan của khách đó');
 });
 
 test('khách tự đăng ký: vào Kết nối tới khi xong', async () => {
@@ -50,7 +54,7 @@ test('khách tự đăng ký: vào Kết nối tới khi xong', async () => {
 });
 
 test('sale không nhận số chi phí quảng cáo; người có quyền dashboard vẫn nhận', async () => {
-  const sale = await login('nv.sale', 'mat-khau-moi-1');
+  const sale = cookies['nv.sale'];
   const s = (await (await call(sale, `${A.prefix}/api/leads`)).json()).stats;
   for (const k of ['adsCost', 'costPerLead', 'costPerWon', 'roas']) assert.ok(!(k in s), 'sale không có ' + k);
   assert.ok('total' in s && 'revenue' in s, 'vẫn có số lead và doanh thu');
@@ -60,7 +64,7 @@ test('sale không nhận số chi phí quảng cáo; người có quyền dashbo
 
 test('[UI] tài khoản Chỉ xem: ẩn nút thay đổi, khoá ô nhập; chủ vẫn thấy đủ', async (t) => {
   await uiRun(t, async (newPage) => {
-    const view = await login('nv.xem', 'mat-khau-moi-1');
+    const view = cookies['nv.xem'];
     const look = async (cookie, path) => {
       const page = await newPage({ viewport: { width: 1280, height: 900 } });
       const [name, value] = cookie.split('=');
