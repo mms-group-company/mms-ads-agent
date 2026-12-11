@@ -19,7 +19,6 @@
   .btn:disabled { opacity: .55; cursor: wait; }
   input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); width: 100%; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
   .chip.ok { background: var(--green-bg); color: var(--green); } .chip.warn { background: var(--amber-bg); color: var(--amber); } .chip.bad { background: var(--red-bg); color: var(--red); }
@@ -68,12 +67,12 @@
         <div><label>Tên ứng dụng <span class="muted">(trùng tên trên màn hình đồng ý Google)</span></label><input id="bApp" placeholder="MMS ADS GUARD"></div>
       </div>
       <label>Địa chỉ công ty</label><input id="bAddr" placeholder="Số…, đường…, TP. Hồ Chí Minh">
-      <div class="info" style="margin-top:8px">Trang công khai cho Google xác minh: <a href="/home" target="_blank">/home</a> · <a href="/privacy" target="_blank">/privacy</a> · <a href="/terms" target="_blank">/terms</a>
+      <div class="info mt-2">Trang công khai cho Google xác minh: <a href="/home" target="_blank">/home</a> · <a href="/privacy" target="_blank">/privacy</a> · <a href="/terms" target="_blank">/terms</a>
       </div>
       <label>Logo <span class="muted">(PNG/JPG/SVG, nền trong suốt càng đẹp)</span></label>
       <div class="row"><img id="logoPrev" class="logo-prev" alt="" hidden><input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="width:auto"><button class="btn sm" id="logoDel" hidden>Xóa logo</button></div>
 
-      <h2 style="margin-top:18px">Máy chủ gửi email</h2>
+      <h2 class="mt-4">Máy chủ gửi email</h2>
       <div class="info">Dùng Gmail / Google Workspace: bật <b>Xác minh 2 bước</b> cho tài khoản, rồi tạo <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Mật khẩu ứng dụng</a> (16 ký tự) và dán vào ô bên dưới. Máy chủ <code>smtp.gmail.com</code>, cổng <code>465</code>.</div>
       <div class="grid2">
         <div><label>Máy chủ SMTP</label><input id="sHost" placeholder="smtp.gmail.com"></div>
@@ -82,7 +81,7 @@
         <div><label>Mật khẩu ứng dụng <span class="muted" id="sPassState"></span></label><input id="sPass" type="password" autocomplete="new-password" placeholder="xxxx xxxx xxxx xxxx"></div>
         <div><label>Email người gửi <span class="muted">(để trống = email đăng nhập)</span></label><input id="sFrom"></div>
       </div>
-      <div class="row" style="margin-top:12px"><button class="btn primary" id="saveAgency">Lưu</button></div>
+      <div class="row mt-3"><button class="btn primary" id="saveAgency">Lưu</button></div>
       <label>Gửi thử báo cáo tới</label>
       <div class="row" style="margin-top:0"><input id="testTo" type="email" placeholder="email của bạn" style="flex:1 1 220px;width:auto"><button class="btn" id="testMail">Gửi thử</button></div>
       <div id="agencyMsg"></div>
@@ -102,7 +101,7 @@ let items = [], A = null, logoData;
 
 let ARCH = [];
 function renderArchived() {
-  $('#archived').innerHTML = ARCH.map((a) => `<div class="row" style="margin-top:6px"><span>${esc(a.name)}</span><button class="btn sm" data-restore="${a.id}">Khôi phục</button>${window.ME?.role === 'owner' ? `<button class="btn sm" data-del="${a.id}" data-name="${esc(a.name)}" style="color:#c0392b">🗑 Xóa</button>` : ''}</div>`).join('');
+  $('#archived').innerHTML = ARCH.map((a) => `<div class="row mt-2"><span>${esc(a.name)}</span><button class="btn sm" data-restore="${a.id}">Khôi phục</button>${window.ME?.role === 'owner' ? `<button class="btn sm" data-del="${a.id}" data-name="${esc(a.name)}" style="color:#c0392b">🗑 Xóa</button>` : ''}</div>`).join('');
 }
 async function load() {
   const j = await api('/api/clients');
@@ -117,7 +116,7 @@ let TRASH = [];
 const dmy = (ms) => new Date(ms).toLocaleDateString('vi-VN');
 function renderTrash() {
   $('#trashCard').hidden = !TRASH.length;
-  $('#trash').innerHTML = TRASH.map((a) => `<div class="row" style="margin-top:6px"><span><b>${esc(a.name)}</b> <span class="small muted">xóa ngày ${dmy(a.deletedAt)} · tự xóa hẳn ${a.daysLeft ? `sau ${a.daysLeft} ngày (${dmy(a.purgeAt)})` : 'trong hôm nay'}</span></span>
+  $('#trash').innerHTML = TRASH.map((a) => `<div class="row mt-2"><span><b>${esc(a.name)}</b> <span class="small muted">xóa ngày ${dmy(a.deletedAt)} · tự xóa hẳn ${a.daysLeft ? `sau ${a.daysLeft} ngày (${dmy(a.purgeAt)})` : 'trong hôm nay'}</span></span>
     <button class="btn sm" data-restore="${a.id}">↩ Khôi phục</button>${window.ME?.role === 'owner' ? `<button class="btn sm" data-purge="${a.id}" data-name="${esc(a.name)}" style="color:#c0392b">Xóa hẳn ngay</button>` : ''}</div>`).join('');
 }
 $('#trash').addEventListener('click', (e) => {
@@ -147,9 +146,9 @@ async function loadBench() {
     const note = !it.industry ? 'Chọn ngành nghề (trong phần Báo cáo cho khách) để so với khách cùng ngành.'
       : sameInd < B.minPeers ? `Ngành ${esc(IND[it.industry])} mới có ${sameInd} khách — cần ít nhất ${B.minPeers} để so trong ngành; đang so với toàn agency.` : '';
     el.innerHTML = rows.length || note ? `<details class="rep"><summary class="small">📊 So với mặt bằng ${it.scope === 'industry' ? 'ngành ' + esc(it.industryLabel) : 'toàn agency'}${rows.length ? ': ' + rows.filter(([, x]) => x.verdict && x.verdict.startsWith('bad')).length + ' chỉ số kém hơn' : ''}</summary>
-      ${note ? `<div class="small muted" style="margin:6px 0">${note}</div>` : ''}
+      ${note ? `<div class="small muted my-2">${note}</div>` : ''}
       ${rows.length ? `<div class="tbl"><table class="small" style="width:100%"><tr><th style="text-align:left">Chỉ số (30 ngày)</th><th>Khách này</th><th>Trung vị</th><th class="bench-r">Khoảng phổ biến</th><th></th></tr>${rows.map(([k, x]) => `<tr><td>${esc(B.metrics[k].label)}</td><td><b>${fv(k, x.value)}</b></td><td>${fv(k, x.median)}</td><td class="muted bench-r">${fv(k, x.p25)} – ${fv(k, x.p75)}</td><td><span class="chip ${V[x.verdict]?.[1] || ''}">${V[x.verdict]?.[0] || ''}</span></td></tr>`).join('')}</table></div>
-      <div class="small muted" style="margin-top:4px">So với ${rows[0][1].n} khách ${rows[0][1].scope === 'industry' ? 'cùng ngành' : 'của agency'} có đủ dữ liệu. Chỉ hiện trung vị, không hiện tên hay số liệu riêng của khách khác.</div>` : '<div class="small muted">Chưa đủ dữ liệu (cần ≥ 3 khách có số liệu 30 ngày).</div>'}</details>` : '';
+      <div class="small muted mt-1">So với ${rows[0][1].n} khách ${rows[0][1].scope === 'industry' ? 'cùng ngành' : 'của agency'} có đủ dữ liệu. Chỉ hiện trung vị, không hiện tên hay số liệu riêng của khách khác.</div>` : '<div class="small muted">Chưa đủ dữ liệu (cần ≥ 3 khách có số liệu 30 ngày).</div>'}</details>` : '';
   }
 }
 
@@ -164,7 +163,7 @@ function card(c) {
     s.fresh ? `<span class="chip warn">${s.fresh} lead chưa liên hệ</span>` : '',
   ].join('');
   const stat = (l, v) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div></div>`;
-  return `<section class="card" style="margin-bottom:16px" data-id="${c.id}">
+  return `<section class="card mb-4" data-id="${c.id}">
     <div class="client-head">
       <div><h2>${esc(c.name)} ${c.isMain ? '<span class="chip ok">⭐ Website chính</span>' : ''} <button class="btn sm" data-act="rename" data-name="${esc(c.name)}" title="Đổi tên">✏️ Đổi tên</button> <button class="btn sm" data-act="site" data-site="${esc(c.website || '')}" data-main="${c.isMain ? 1 : ''}" title="Đổi địa chỉ website">🌐 Đổi website</button>${!c.isMain && window.ME?.role === 'owner' ? ` <button class="btn sm" data-act="main" data-name="${esc(c.name)}" title="Chọn dự án này làm website chính của agency">⭐ Đặt làm website chính</button>` : ''}${!c.isRoot ? ` <button class="btn sm" data-act="delete" data-name="${esc(c.name)}" title="Xóa dự án / khách hàng" style="color:#c0392b">🗑 Xóa</button>` : ''}</h2>
         ${c.website ? `<a class="small" href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\//, ''))}</a>` : ''}
@@ -176,7 +175,7 @@ function card(c) {
       ${stat('Chi phí / lead', s.cpl ? money(s.cpl) : '–')}${stat('Chuyển đổi Ads', nf.format(Math.round(s.conv * 10) / 10))}
       ${stat('Doanh thu chốt', money(s.revenue))}${stat('Click nghi ảo', pct(s.suspiciousRate))}
     </div>
-    ${c.forecast ? `<div class="small" style="margin-top:8px">📈 Dự báo cuối tháng: <b>${nf.format(c.forecast.leads)} lead</b>${c.forecast.prevLeads ? ` <span class="muted">(tháng trước ${nf.format(c.forecast.prevLeads)})</span>` : ''} · chi <b>${money(c.forecast.cost)}</b>${c.forecast.plan ? ` / ${money(c.forecast.plan)} kế hoạch` : ''}${c.forecast.cpl ? ` · ${money(c.forecast.cpl)}/lead` : ''} <a href="${esc(c.dashboard)}optimize#ngan-sach">Chi tiết</a></div>` : ''}
+    ${c.forecast ? `<div class="small mt-2">📈 Dự báo cuối tháng: <b>${nf.format(c.forecast.leads)} lead</b>${c.forecast.prevLeads ? ` <span class="muted">(tháng trước ${nf.format(c.forecast.prevLeads)})</span>` : ''} · chi <b>${money(c.forecast.cost)}</b>${c.forecast.plan ? ` / ${money(c.forecast.plan)} kế hoạch` : ''}${c.forecast.cpl ? ` · ${money(c.forecast.cpl)}/lead` : ''} <a href="${esc(c.dashboard)}optimize#ngan-sach">Chi tiết</a></div>` : ''}
     <div data-bench></div>
     <details class="rep"><summary class="small">Báo cáo cho khách: ${c.reportEmails ? `gửi ${[c.weekly && 'hằng tuần', c.monthly && 'hằng tháng'].filter(Boolean).join(' + ') || '(đang tắt)'} tới ${esc(c.reportEmails)}` : 'chưa có email nhận'}</summary>
       ${c.reportError ? `<div class="err">Lần gửi gần nhất bị lỗi: ${esc(c.reportError)}</div>` : ''}
@@ -190,7 +189,7 @@ function card(c) {
       <select data-f="industry"><option value="">— Chưa chọn —</option>${Object.entries(IND).map(([k, v]) => `<option value="${k}"${c.industry === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
       <label class="check"><input type="checkbox" data-f="bench" ${c.benchReport !== false ? 'checked' : ''}> Hiện phần "So với mặt bằng ngành" trong báo cáo gửi khách</label>
       ${!c.isRoot ? `<label>Tên khách hàng</label><div class="grid2"><input data-f="name" value="${esc(c.name)}"><input data-f="website" value="${esc(c.website)}" placeholder="Website"></div>` : ''}
-      <div class="row" style="margin-top:12px">
+      <div class="row mt-3">
         <button class="btn primary sm" data-act="save">Lưu</button>
         <button class="btn sm" data-act="send" data-p="week">Gửi báo cáo tuần ngay</button>
         <button class="btn sm" data-act="send" data-p="month">Gửi báo cáo tháng ngay</button>

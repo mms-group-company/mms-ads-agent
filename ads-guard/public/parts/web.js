@@ -16,11 +16,11 @@
   P.def('web', {
     html: `<h2>Google Analytics 4 theo kênh</h2>
       <div data-r="ga4"></div>
-      <div class="p-grid2" style="margin-top:18px">
+      <div class="p-grid2 mt-4">
         <div><h2>Search Console — click & hiển thị</h2><div data-r="gscBox" style="position:relative;height:240px"><canvas data-r="gsc"></canvas></div></div>
         <div><h2>Từ khóa tự nhiên hàng đầu (28 ngày)</h2><div class="tbl" data-r="gscq"></div></div>
       </div>
-      <h2 style="margin-top:18px">Click quảng cáo về web theo khung giờ</h2>
+      <h2 class="mt-4">Click quảng cáo về web theo khung giờ</h2>
       <p class="small muted" style="margin-top:-4px">Khung giờ có nhiều click nghi ảo: cân nhắc giảm giá thầu hoặc tắt quảng cáo theo lịch (tab Giờ & thứ).</p>
       <div style="position:relative;height:240px"><canvas data-r="hour"></canvas></div>`,
     async load(root, ctx) {

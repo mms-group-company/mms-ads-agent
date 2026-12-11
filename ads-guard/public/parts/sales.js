@@ -18,7 +18,7 @@
       <h2>Gọi đúng hạn (SLA) <span class="muted small" data-r="rlabel"></span></h2>
       <p class="muted small" style="margin-top:-4px">Cam kết gọi khách trong <b data-r="slaTxt"></b> phút làm việc. Lead đã chốt / rác mà chưa bấm "Đã liên hệ" không tính trễ.</p>
       <div data-r="slaKpi" class="row" style="gap:18px"></div>
-      <div class="p-grid2" style="margin-top:8px">
+      <div class="p-grid2 mt-2">
         <div><h3>Theo sale</h3><div class="tbl"><table><thead><tr><th>Sale</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Tỉ lệ</th></tr></thead><tbody data-r="slaReps"></tbody></table></div></div>
         <div><h3>Đang trễ cam kết</h3><div class="tbl"><table><thead><tr><th>#</th><th>Khách</th><th>Giao cho</th><th class="num">Đã chờ</th></tr></thead><tbody data-r="slaLate"></tbody></table></div></div>
       </div>
@@ -30,20 +30,20 @@
     </div>
     <details class="card" data-r="cfg">
       <summary><b>Cài đặt đội sale</b> <span class="muted small">— danh sách sale, chia lead, nhắc gọi, giờ làm việc, chăm sóc lại</span></summary>
-      <div class="p-rules" style="margin-top:12px">
+      <div class="p-rules mt-3">
         <div class="p-rule">
           <h3>Danh sách sale (chia lead lần lượt)</h3>
           <div data-r="reps"></div>
-          <div class="row" style="margin-top:8px"><button data-r="addRep">+ Thêm sale</button>
+          <div class="row mt-2"><button data-r="addRep">+ Thêm sale</button>
             <label class="row">Chia lead <select data-r="sAssign"><option value="round">Lần lượt cho từng sale</option><option value="load">Cho sale đang ít lead mở nhất</option><option value="off">Không chia</option></select></label></div>
           <p class="muted small">Nhập tên Telegram (dạng @ten) để hệ thống gọi tên sale trong nhóm khi có lead / nhắc gọi. "Tối đa": số lead đang mở (mới / đã liên hệ chưa chốt) — đủ thì tạm không chia thêm cho sale đó.</p>
         </div>
         <div class="p-rule">
           <h3>Quy tắc chia riêng (ưu tiên trước khi chia đều)</h3>
           <div data-r="routes"></div>
-          <button data-r="addRoute" style="margin-top:6px">+ Thêm quy tắc</button>
-          <p class="muted small" style="margin:4px 0 0">Ví dụ: chiến dịch chứa "Hà Nội" → sale Hà Nội; trang chứa "/bao-gia" → sale giỏi chốt. Sale nghỉ hoặc đã đủ giới hạn thì chia đều như bình thường.</p>
-          <label style="margin-top:8px">Quá <input type="number" data-r="sReassign" min="0" max="1440" style="width:70px"> phút làm việc chưa gọi → <b>chuyển cho sale khác</b> (0 = tắt; mỗi lead chuyển 1 lần)</label>
+          <button class="mt-2" data-r="addRoute">+ Thêm quy tắc</button>
+          <p class="muted small mt-1 mb-0">Ví dụ: chiến dịch chứa "Hà Nội" → sale Hà Nội; trang chứa "/bao-gia" → sale giỏi chốt. Sale nghỉ hoặc đã đủ giới hạn thì chia đều như bình thường.</p>
+          <label class="mt-2">Quá <input type="number" data-r="sReassign" min="0" max="1440" style="width:70px"> phút làm việc chưa gọi → <b>chuyển cho sale khác</b> (0 = tắt; mỗi lead chuyển 1 lần)</label>
         </div>
         <div class="p-rule">
           <h3>Nhắc gọi ngay</h3>
@@ -53,22 +53,22 @@
           <label>Quản lý (Telegram) <input data-r="sManager" placeholder="@quanly" style="width:140px"></label><br>
           <label>Giờ làm việc từ <input type="number" data-r="sStart" min="0" max="23" style="width:70px"> h đến <input type="number" data-r="sEnd" min="1" max="24" style="width:70px"> h</label>
           <span data-r="sDays"></span>
-          <p class="muted small" style="margin:4px 0 0">Giờ làm việc cũng dùng cho Nút liên hệ nổi trên website (ngoài giờ hiện "Để lại SĐT, sáng mai gọi lại").</p>
+          <p class="muted small mt-1 mb-0">Giờ làm việc cũng dùng cho Nút liên hệ nổi trên website (ngoài giờ hiện "Để lại SĐT, sáng mai gọi lại").</p>
         </div>
         <div class="p-rule">
           <h3>Chăm sóc lại lead chưa chốt</h3>
           <label><input type="checkbox" data-r="fuOn"> Nhắc sale gọi lại sau</label>
           <label><input data-r="fuDays" style="width:110px" placeholder="1,3,7"> ngày (tính từ lần gọi đầu)</label>
-          <p class="muted small" style="margin:4px 0 0">Mỗi lần nhắc kèm gợi ý câu nói theo nhu cầu khách đã ghi. Lead chuyển sang Chốt đơn / Không mua thì tự dừng nhắc.</p>
-          <label style="margin-top:8px"><input type="checkbox" data-r="emOn"> Gửi email cảm ơn cho khách (1 lần, sau lần gọi đầu, nếu khách để lại email)</label>
+          <p class="muted small mt-1 mb-0">Mỗi lần nhắc kèm gợi ý câu nói theo nhu cầu khách đã ghi. Lead chuyển sang Chốt đơn / Không mua thì tự dừng nhắc.</p>
+          <label class="mt-2"><input type="checkbox" data-r="emOn"> Gửi email cảm ơn cho khách (1 lần, sau lần gọi đầu, nếu khách để lại email)</label>
           <div>
             <input data-r="emSubject" style="width:100%;margin:6px 0" placeholder="Tiêu đề" aria-label="Tiêu đề email">
             <textarea data-r="emBody" rows="7" aria-label="Nội dung email" style="width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)"></textarea>
-            <p class="muted small" style="margin:4px 0 0">Dùng được: {ten} {nhu_cau} {cong_ty} {sale}. Email tự thêm dòng "trả lời KHÔNG NHẬN để từ chối" theo quy định chống thư rác. <span data-r="smtpNote"></span></p>
+            <p class="muted small mt-1 mb-0">Dùng được: {ten} {nhu_cau} {cong_ty} {sale}. Email tự thêm dòng "trả lời KHÔNG NHẬN để từ chối" theo quy định chống thư rác. <span data-r="smtpNote"></span></p>
           </div>
         </div>
       </div>
-      <div class="row" style="margin-top:12px"><button class="primary" data-r="save">Lưu cài đặt</button></div>
+      <div class="row mt-3"><button class="primary" data-r="save">Lưu cài đặt</button></div>
     </details>
     <div class="card"><h2>Nhật ký chăm sóc <span class="muted small" data-r="rlabel"></span></h2><div class="tbl"><table><thead><tr><th>Lúc</th><th>Lead</th><th>Việc</th><th>Ai</th></tr></thead><tbody data-r="fuLog"></tbody></table></div></div>`,
     init(root, ctx, st) {

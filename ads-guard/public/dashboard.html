@@ -38,7 +38,6 @@
   .b-muted { background: var(--line); color: var(--muted); }
   .alert { padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; }
   .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
-  .muted { color: var(--muted); }
   ul.reasons { margin: 0; padding-left: 16px; font-size: 12px; }
   .score { font-weight: 700; }
   .tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -109,7 +108,7 @@
 </header>
 <main>
   <div class="sbar" id="statusBar" role="status"><span class="muted">Đang kiểm tra dữ liệu…</span></div>
-  <div id="cmpNote" class="muted small" style="font-size:12px"></div>
+  <div id="cmpNote" class="muted small t-xs"></div>
   <section class="hero" id="kpis" aria-label="Số liệu chính"></section>
   <details class="more-kpis" id="moreKpis"><summary>Xem thêm chỉ số</summary><section class="kpis" id="kpis2"></section></details>
   <section class="card" id="todayCard" aria-labelledby="todayH">
@@ -147,8 +146,8 @@
       <input type="checkbox" id="ipbRot" style="margin-top:3px">
       <span><b>🔄 Tự xoay vòng khi chiến dịch đủ 500 IP</b><br><span class="muted" id="ipbRotNote"></span></span>
     </label>
-    <div class="row" id="ipbCamps" style="margin-bottom:8px"></div>
-    <div class="row" style="margin-bottom:8px">
+    <div class="row mb-2" id="ipbCamps"></div>
+    <div class="row mb-2">
       <select id="ipbCamp" aria-label="Chiến dịch"><option value="">Mọi chiến dịch</option></select>
       <input id="ipbQ" type="search" autocomplete="off" placeholder="Tìm IP…" style="font:inherit;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);width:150px">
       <button id="ipbSelAll">Chọn tất cả</button>
@@ -176,7 +175,7 @@
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Website & mã theo dõi</h2><button id="checkNow">Kiểm tra ngay</button></div>
     <div id="healthIssues"></div>
     <div class="tbl"><table><thead><tr><th>Trang theo dõi</th><th>Trạng thái</th><th class="num">Hoạt động 24h</th><th class="num">Tốc độ TB</th><th>Kiểm tra lúc</th></tr></thead><tbody id="healthSites"></tbody></table></div>
-    <h2 style="margin-top:18px">Đối chiếu chuyển đổi: Google Ads ↔ GA4 ↔ website</h2>
+    <h2 class="mt-4">Đối chiếu chuyển đổi: Google Ads ↔ GA4 ↔ website</h2>
     <div id="recVerdicts"></div>
     <details><summary class="muted" style="cursor:pointer">Xem chi tiết từng ngày</summary>
       <div class="tbl"><table><thead><tr><th>Ngày</th><th class="num">Click Ads</th><th class="num">Click về web</th><th class="num">CĐ Google Ads</th><th class="num">CĐ web từ Ads</th><th class="num">CĐ web (tất cả)</th><th class="num">Sự kiện chính GA4</th><th class="num">Lead hợp lệ</th><th class="num">Lead rác</th></tr></thead><tbody id="recRows"></tbody></table></div>
@@ -317,7 +316,7 @@ function render() {
 function renderHealth() {
   const h = data.health; if (!h) return;
   $('#healthIssues').innerHTML = h.issues.map((i) => `<div class="alert ${i.level}">${i.level === 'critical' ? '🔴' : '🟡'} <b>${esc(i.title)}</b>: ${esc(i.msg)}</div>`).join('')
-    || (h.sites.some((x) => !x.up) ? '' : '<div class="badge b-green" style="margin-bottom:8px">🟢 Tracking hoạt động bình thường</div>');
+    || (h.sites.some((x) => !x.up) ? '' : '<div class="badge b-green mb-2">🟢 Tracking hoạt động bình thường</div>');
   $('#healthSites').innerHTML = !h.on ? '<tr><td colspan="5" class="empty">Đã tắt giám sát website (bật lại trong Cài đặt).</td></tr>'
     : h.sites.length ? h.sites.map((x) => `<tr><td class="wrap">${esc(x.url)}</td>
       <td>${x.up ? (x.last_ms > 8000 ? '<span class="badge b-amber">Chậm</span>' : '<span class="badge b-green">Hoạt động</span>') : `<span class="badge b-red">Lỗi</span> <span class="muted">${esc(x.last_error || '')} · từ ${dt(x.since)}</span>`}</td>
@@ -325,7 +324,7 @@ function renderHealth() {
     : '<tr><td colspan="5" class="empty">Chưa có trang nào để kiểm tra — hệ thống tự lấy trang đích quảng cáo sau khi có khách truy cập, hoặc thêm trong Cài đặt.</td></tr>';
   const r = h.reconcile;
   $('#recVerdicts').innerHTML = r.verdicts.length ? r.verdicts.map((v) => `<div class="alert ${v.level === 'ok' ? '' : 'warning'}" ${v.level === 'ok' ? 'style="background:var(--green-bg);color:var(--green)"' : ''}>${v.level === 'ok' ? '🟢' : '🟡'} ${esc(v.msg)}</div>`).join('')
-    : '<div class="muted" style="margin-bottom:8px">Chưa đủ dữ liệu để đối chiếu (cần ≥ 5 chuyển đổi trong 7 ngày).</div>';
+    : '<div class="muted mb-2">Chưa đủ dữ liệu để đối chiếu (cần ≥ 5 chuyển đổi trong 7 ngày).</div>';
   $('#recRows').innerHTML = r.rows.map((x) => `<tr><td>${x.date.split('-').reverse().slice(0, 2).join('/')}</td><td class="num">${n(x.ads_clicks)}</td><td class="num">${n(x.ad_sessions)}</td>
     <td class="num">${n(x.ads_conv, 1)}</td><td class="num">${n(x.site_ads_conv)}</td><td class="num">${n(x.site_conv)}</td><td class="num">${x.ga4_conv == null ? '–' : n(x.ga4_conv)}</td>
     <td class="num">${n(x.leads)}</td><td class="num">${x.spam_leads ? `<span class="badge b-red">${n(x.spam_leads)}</span>` : '0'}</td></tr>`).join('');
@@ -357,7 +356,7 @@ function renderWaste() {
     const st = { approved: '<span class="badge b-amber">Chờ đẩy</span>', pushed: '<span class="badge b-green">Đã thêm</span>', push_failed: '<span class="badge b-red">Lỗi</span>' };
     body.innerHTML = w.queue.length ? `<table><thead><tr><th>Từ khóa phủ định</th><th>Kiểu</th><th>Chiến dịch</th><th>Trạng thái</th><th>Thời gian</th></tr></thead><tbody>${w.queue.map((q) => `<tr>
       <td><b>${esc(q.match_type === 'EXACT' ? `[${q.text}]` : `"${q.text}"`)}</b></td><td>${q.match_type === 'EXACT' ? 'Chính xác' : 'Cụm từ'}</td><td>${esc(q.campaign_name)}</td>
-      <td>${st[q.status] || esc(q.status)}${q.result && q.status === 'push_failed' ? `<div class="muted" style="font-size:12px">${esc(q.result)}</div>` : ''}</td><td>${dt(q.created_at)}</td></tr>`).join('')}</tbody></table>`
+      <td>${st[q.status] || esc(q.status)}${q.result && q.status === 'push_failed' ? `<div class="muted t-xs">${esc(q.result)}</div>` : ''}</td><td>${dt(q.created_at)}</td></tr>`).join('')}</tbody></table>`
       : '<div class="empty">Chưa thêm từ khóa phủ định nào.</div>';
   }
 }
@@ -433,7 +432,7 @@ function renderIpb() {
   const full = d.campaigns.filter((c) => c.n >= d.limit).length, near = d.campaigns.filter((c) => c.n >= 450 && c.n < d.limit).length;
   // nhiều chiến dịch (vd. 99) → 1 dòng tóm tắt + 8 chiến dịch đầy nhất
   $('#ipbCamps').innerHTML = d.campaigns.length > 10
-    ? `<span class="muted" style="font-size:13px">${n(d.campaigns.length)} chiến dịch có chặn IP${full ? ` · <b style="color:var(--red)">${n(full)} đã đủ ${d.limit} IP</b> ${d.rotate?.on ? '(tự xoay vòng đang bật — IP cũ sẽ được gỡ khi cần chỗ)' : '(không chặn thêm được — bật tự xoay vòng hoặc dọn IP cũ)'}` : ''}${near ? ` · ${n(near)} gần đủ (≥ 450)` : ''}:</span> ${d.campaigns.slice(0, 8).map(chip).join(' ')} <span class="muted" style="font-size:12px">… xem từng chiến dịch ở ô chọn bên dưới</span>`
+    ? `<span class="muted t-sm">${n(d.campaigns.length)} chiến dịch có chặn IP${full ? ` · <b style="color:var(--red)">${n(full)} đã đủ ${d.limit} IP</b> ${d.rotate?.on ? '(tự xoay vòng đang bật — IP cũ sẽ được gỡ khi cần chỗ)' : '(không chặn thêm được — bật tự xoay vòng hoặc dọn IP cũ)'}` : ''}${near ? ` · ${n(near)} gần đủ (≥ 450)` : ''}:</span> ${d.campaigns.slice(0, 8).map(chip).join(' ')} <span class="muted t-xs">… xem từng chiến dịch ở ô chọn bên dưới</span>`
     : d.campaigns.map(chip).join(' ');
   const cur = $('#ipbCamp').value;
   $('#ipbCamp').innerHTML = '<option value="">Mọi chiến dịch</option>' + d.campaigns.map((c) => `<option value="${esc(c.id)}"${c.id === cur ? ' selected' : ''}>${esc(c.name)} (${n(c.n)})</option>`).join('');
@@ -446,14 +445,14 @@ function renderIpb() {
   const rows = ipbRows(), show = rows.slice(0, ipbShow), camp = $('#ipbCamp').value;
   $('#ipbBody').innerHTML = show.length ? show.map((x) => {
     const names = x.campaigns.map((k) => k.name);
-    const who = x.by === 'adsguard' ? `<span class="badge b-green">Ads Guard</span>${x.score != null ? ` <span class="muted" style="font-size:12px">điểm ${n(x.score)}${x.blockedAt ? ` · ${dt(x.blockedAt).split(' ').pop()}` : ''}</span>` : ''}` : '<span class="badge b-muted">Thêm tay / công cụ khác</span>';
+    const who = x.by === 'adsguard' ? `<span class="badge b-green">Ads Guard</span>${x.score != null ? ` <span class="muted t-xs">điểm ${n(x.score)}${x.blockedAt ? ` · ${dt(x.blockedAt).split(' ').pop()}` : ''}</span>` : ''}` : '<span class="badge b-muted">Thêm tay / công cụ khác</span>';
     const act = x.pending ? `<span class="badge b-amber">Chờ Script bỏ chặn</span>` : can ? `<button data-unb="${esc(x.ip)}">Bỏ chặn${camp ? ' ở chiến dịch này' : ''}</button>` : '';
     return `<tr><td><input type="checkbox" data-sel="${esc(x.ip)}"${ipbSel.has(x.ip) ? ' checked' : ''}${!can || x.pending ? ' disabled' : ''} aria-label="Chọn ${esc(x.ip)}"></td>
       <td><b>${esc(x.ip)}</b>${x.kind === 'range' ? ' <span class="badge b-amber">Cả dải IP</span>' : ''}</td>
       <td title="${esc(names.join(', '))}">${names.length === 1 ? esc(names[0]) : `${n(names.length)} chiến dịch`}</td>
       <td>${who}</td><td class="num">${x.adClicks30 ? n(x.adClicks30) : '<span class="muted">0</span>'}</td><td>${x.lastAdClick ? dt(x.lastAdClick) : '<span class="muted">–</span>'}</td><td>${act}</td></tr>`;
   }).join('') : `<tr><td colspan="7" class="empty">${d.total ? 'Không có IP nào khớp.' : d.at ? 'Chưa có IP nào bị chặn trên Google Ads.' : 'Chưa có danh sách từ Google Ads.'}</td></tr>`;
-  $('#ipbMore').innerHTML = rows.length > show.length ? `<button id="ipbMoreBtn" style="margin-top:8px">Hiện thêm (${n(rows.length - show.length)} IP)</button>` : '';
+  $('#ipbMore').innerHTML = rows.length > show.length ? `<button class="mt-2" id="ipbMoreBtn">Hiện thêm (${n(rows.length - show.length)} IP)</button>` : '';
   const eff = ipbPicked(), aq = d.allQueued;
   const pick = rows.filter((x) => !x.pending), allOn = pick.length > 0 && pick.every((x) => ipbSel.has(x.ip));
   $('#ipbAll').checked = allOn;
@@ -475,7 +474,7 @@ function renderIpb() {
   $('#ipbGo').textContent = eff.length ? `Bỏ chặn ${n(eff.length)} IP đã chọn${camp ? ' ở chiến dịch này' : ''}` : 'Bỏ chặn IP đã chọn';
   const st = { queued: '<span class="badge b-amber">Chờ Script</span>', done: '<span class="badge b-green">Đã bỏ chặn</span>', failed: '<span class="badge b-red">Lỗi</span>', cancelled: '<span class="badge b-muted">Đã huỷ</span>' };
   const qs = d.queue;
-  $('#ipbQueue').innerHTML = qs.length ? `<details style="margin-top:10px"${qs.some((q) => q.status === 'queued') ? ' open' : ''}><summary class="muted" style="cursor:pointer">Lệnh bỏ chặn gần đây (${n(qs.length)})</summary><div class="tbl"><table><thead><tr><th>IP</th><th>Phạm vi</th><th>Trạng thái</th><th>Người bấm</th><th>Lúc</th><th></th></tr></thead><tbody>${qs.map((q) => `<tr>
+  $('#ipbQueue').innerHTML = qs.length ? `<details class="mt-3"${qs.some((q) => q.status === 'queued') ? ' open' : ''}><summary class="muted" style="cursor:pointer">Lệnh bỏ chặn gần đây (${n(qs.length)})</summary><div class="tbl"><table><thead><tr><th>IP</th><th>Phạm vi</th><th>Trạng thái</th><th>Người bấm</th><th>Lúc</th><th></th></tr></thead><tbody>${qs.map((q) => `<tr>
     <td>${q.ip === '*' ? '<b>TẤT CẢ IP</b>' : esc(q.ip)}</td><td>${q.campaign_id ? esc(d.campaigns.find((c) => c.id === q.campaign_id)?.name || 'Chiến dịch ' + q.campaign_id) : 'Mọi chiến dịch'}</td>
     <td>${st[q.status] || esc(q.status)}${q.result ? `<div class="muted" style="font-size:12px;white-space:normal">${esc(q.result)}</div>` : ''}</td><td>${esc(q.by || '–')}</td><td>${dt(q.created_at)}</td>
     <td>${q.status === 'queued' ? `<button data-cancel="${q.id}">Huỷ</button>` : ''}</td></tr>`).join('')}</tbody></table></div></details>` : '';

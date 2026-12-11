@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -126,19 +124,19 @@
         <span class="muted small">Không chặn dải có khách chuyển đổi thật hoặc chứa IP văn phòng.</span></label>
     </div>
     <div id="scScale"></div>
-    <h3 style="margin-top:14px">Chi tiết các loại điểm</h3>
+    <h3 class="mt-4">Chi tiết các loại điểm</h3>
     <div class="tbl"><table class="sig"><thead><tr><th>Bật</th><th>Dấu hiệu <span class="muted small">(số IP trúng trong lần xem trước)</span></th><th class="num">Điểm</th></tr></thead><tbody id="scRows"></tbody></table></div>
-    <div class="row" style="margin-top:10px"><button id="scPrev">👁 Xem trước 7 ngày</button><button id="scSave" class="primary">Lưu cài đặt điểm</button><button id="scReset" class="sm">↺ Khôi phục điểm mặc định</button>
+    <div class="row mt-3"><button id="scPrev">👁 Xem trước 7 ngày</button><button id="scSave" class="primary">Lưu cài đặt điểm</button><button id="scReset" class="sm">↺ Khôi phục điểm mặc định</button>
       <select id="scDays" title="Khoảng xem trước"><option value="1">1 ngày</option><option value="7" selected>7 ngày</option><option value="30">30 ngày</option></select></div>
-    <div id="scOut" style="margin-top:10px"></div>
+    <div class="mt-3" id="scOut"></div>
   </section>
 
   <section class="card" id="sPreset">
     <h2>Mẫu cấu hình theo ngành</h2>
     <p class="muted small" style="margin:-4px 0 8px">Chọn ngành của khách → hệ thống tự đặt ngưỡng nghi ngờ, ngưỡng tự chặn, có chặn cả dải IP không, và số ngày IP tự hết hạn. Có thể chỉnh lại từng mục ở Cài đặt.</p>
     <div class="row"><select id="preset"></select><button id="presetGo" class="primary">Áp dụng</button></div>
-    <div id="presetWhy" class="note" style="margin-top:8px"></div>
-    <div id="presetCur" class="muted small" style="margin-top:6px"></div>
+    <div id="presetWhy" class="note mt-2"></div>
+    <div id="presetCur" class="muted small mt-2"></div>
   </section>
 
   <section class="card" id="sAudience">
@@ -151,8 +149,8 @@
     </div>
     <label class="row"><input type="checkbox" id="cMeta"> <b>Meta (Facebook/Instagram)</b> — gửi sự kiện <code>AgFraud</code> vào Pixel của website</label>
     <label class="row"><input type="checkbox" id="cTiktok"> <b>TikTok</b> — gửi sự kiện <code>AgFraud</code> vào TikTok Pixel</label>
-    <div id="audStat" style="margin-top:8px"></div>
-    <details style="margin-top:8px"><summary>Cách loại trừ trên Meta / TikTok (làm 1 lần)</summary>
+    <div class="mt-2" id="audStat"></div>
+    <details class="mt-2"><summary>Cách loại trừ trên Meta / TikTok (làm 1 lần)</summary>
       <ol class="steps small">
         <li><b>Meta:</b> Trình quản lý quảng cáo → Đối tượng → Tạo đối tượng tùy chỉnh → Website → Sự kiện <b>AgFraud</b>, 180 ngày → đặt tên "Ads Guard - Click ảo". Ở mỗi nhóm quảng cáo: Đối tượng → <b>Loại trừ</b> → chọn danh sách này.</li>
         <li><b>TikTok:</b> Assets → Audiences → Create → Custom Audience → Website traffic → sự kiện <b>AgFraud</b> → ở nhóm quảng cáo chọn <b>Exclude</b> danh sách này.</li>
@@ -164,7 +162,7 @@
     <h2>Bảo vệ Performance Max / YouTube / Shopping</h2>
     <p class="muted small" style="margin:-4px 0 8px">Loại trừ IP ở <b>cấp tài khoản</b> — áp cho mọi chiến dịch, kể cả loại không chặn IP được từng chiến dịch. Google cho tối đa 500 IP: Ads Guard giữ 500 IP bị chặn gần nhất và không đụng tới IP bạn tự thêm.</p>
     <label class="row"><input type="checkbox" id="cAccount"> Bật loại trừ IP cấp tài khoản</label>
-    <div id="acctStat" style="margin-top:8px"></div>
+    <div class="mt-2" id="acctStat"></div>
   </section>
 
   <section class="card" id="sClean">
@@ -179,7 +177,7 @@
     <h2>IP tự hết hạn</h2>
     <p class="muted small" style="margin:-4px 0 8px">Gỡ IP do Ads Guard chặn sau N ngày nếu IP đó không còn click quảng cáo — tránh chặn nhầm lâu dài khách dùng chung IP (4G, wifi quán), và giữ chỗ trong giới hạn 500 IP. IP quay lại click ảo sẽ bị phát hiện và chặn lại.</p>
     <div class="row">Tự gỡ sau <input type="number" id="cExpiry" min="0" max="365" style="width:90px"> ngày <span class="muted small">(0 = không tự gỡ)</span></div>
-    <div id="expStat" class="muted small" style="margin-top:6px"></div>
+    <div id="expStat" class="muted small mt-2"></div>
   </section>
 
   <div class="row"><button id="save" class="primary">💾 Lưu cài đặt bảo vệ</button><span id="saveNote" class="muted small"></span></div>
@@ -189,7 +187,7 @@
     <p class="muted small" style="margin:-4px 0 8px">Google tự hoàn tiền một phần click không hợp lệ. Với các click ảo Google bỏ sót, gửi yêu cầu điều tra kèm danh sách chi tiết: Google Ads → <b>Trợ giúp</b> → <b>Liên hệ với chúng tôi</b> → <b>Click không hợp lệ</b>.</p>
     <div class="row"><select id="rDays"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="60">60 ngày qua</option></select>
       <a id="rCsv" href="#"><button>⬇ Tải danh sách chi tiết (CSV)</button></a><button id="rCopy">📋 Sao chép nội dung gửi Google</button></div>
-    <div id="rOut" style="margin-top:10px"></div>
+    <div class="mt-3" id="rOut"></div>
   </section>
   <section class="card" id="sLearn">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Ngưỡng click ảo học từ kết quả thật</h2>
@@ -239,7 +237,7 @@ function render() {
   const r = s.retract;
   $('#retStat').innerHTML = c.retract ? `<div class="muted small">Chờ rút: <b>${num(r.queued)}</b> · đã rút: ${num(r.done)}${r.failed ? ` · <span class="down">lỗi: ${num(r.failed)}</span>` : ''}</div>`
     + (r.auto ? '<div class="muted small">Google Ads API: tự rút mỗi 10 phút.</div>'
-      : r.queued ? `<div class="row" style="margin-top:6px"><a href="${(window.BASE || '')}/api/protect/retract.csv"><button class="sm">⬇ Tải file rút chuyển đổi</button></a><button class="sm" id="retDone">✓ Đã tải lên Google Ads</button></div><div class="muted small">Google Ads → Mục tiêu → Chuyển đổi → <b>Tải lên</b> → chọn file → Áp dụng. (Google Ads Script chưa tự rút được chuyển đổi.)</div>` : '') : '';
+      : r.queued ? `<div class="row mt-2"><a href="${(window.BASE || '')}/api/protect/retract.csv"><button class="sm">⬇ Tải file rút chuyển đổi</button></a><button class="sm" id="retDone">✓ Đã tải lên Google Ads</button></div><div class="muted small">Google Ads → Mục tiêu → Chuyển đổi → <b>Tải lên</b> → chọn file → Áp dụng. (Google Ads Script chưa tự rút được chuyển đổi.)</div>` : '') : '';
   $('#expStat').textContent = s.expiry.days ? `30 ngày qua đã tự gỡ ${num(s.expiry.done30)} IP hết hạn.` : '';
 }
 function showPreset() { const p = S.presets.find((x) => x.key === $('#preset').value); $('#presetWhy').innerHTML = p ? `<b>${esc(p.label)}:</b> nghi ngờ từ ${p.threshold} điểm · ${p.auto ? 'tự chặn từ ' + p.auto + ' điểm' : 'không tự chặn'} · ${p.ranges ? 'chặn cả dải IP' : 'không chặn cả dải'} · ${p.expiry ? 'IP hết hạn sau ' + p.expiry + ' ngày' : 'không tự gỡ'}<br><span class="muted">${esc(p.why)}</span>` : ''; }
@@ -259,7 +257,7 @@ async function loadLearn() {
   const pc = (v) => (v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%');
   const V = { ok: ['Ngưỡng hiện tại hợp lý', 'b-green'], can_lower: ['Có thể hạ ngưỡng', 'b-amber'], too_strict: ['Đang bắt nhầm khách thật', 'b-red'], no_signal: ['Điểm chưa phân biệt được', 'b-amber'], insufficient: ['Chưa đủ dữ liệu', 'b-muted'] }[d.verdict] || [d.verdict, 'b-muted'];
   $('#lOut').innerHTML = `<div class="row"><span class="badge ${V[1]}">${V[0]}</span><span>Ngưỡng hiện tại: <b>${d.threshold}</b>${d.suggested != null && d.suggested !== d.threshold ? ` → đề xuất <b>${d.suggested}</b> <button class="sm" id="lUse" data-v="${d.suggested}">Dùng ngưỡng này</button>` : ''}</span></div>
-    ${d.notes.map((n) => `<p class="small" style="margin:6px 0">${esc(n)}</p>`).join('')}
+    ${d.notes.map((n) => `<p class="small my-2">${esc(n)}</p>`).join('')}
     <div class="tbl"><table><thead><tr><th>Điểm</th><th class="num">Phiên quảng cáo</th><th class="num">Ra khách tiềm năng</th><th class="num">Tỉ lệ</th><th class="num">Đơn chốt</th></tr></thead><tbody>
     ${d.buckets.map((b) => `<tr${b.lo >= d.threshold ? ' style="background:var(--red-bg, #fff1f1)"' : ''}><td>${b.lo}–${b.hi === 100 ? 100 : b.hi - 1}</td><td class="num">${num(b.n)}</td><td class="num">${num(b.leads)}</td><td class="num">${pc(b.rate)}</td><td class="num">${num(b.won)}</td></tr>`).join('')}
     </tbody></table></div>`;
@@ -319,7 +317,7 @@ async function scPreview() {
       <div class="kpi"><div class="l">Bị nghi nhưng có chuyển đổi</div><div class="v ${d.next.conv ? 'down' : ''}">${num(d.next.conv)}</div><div class="small muted">có thể là khách thật</div></div></div>`
     + (d.next.conv ? lvl('warn', `${d.next.conv} IP bị nghi vẫn có chuyển đổi thật — nếu nhiều, nâng ngưỡng hoặc tăng điểm "Trừ điểm khi có chuyển đổi thật".`) : '')
     + `<div class="small muted" style="margin:6px 0 2px">Phân bố điểm theo cài đặt mới</div><div style="display:grid;gap:4px">${d.buckets.map((b) => `<div class="row" style="flex-wrap:nowrap"><span style="width:64px" class="small">${b.lo}–${b.hi === 100 ? 100 : b.hi - 1}</span><div class="fbar" style="flex:1;height:18px"><i style="width:${b.n / max * 100}%;background:${b.lo >= thr ? 'var(--red)' : 'var(--accent)'}"></i></div><span class="small" style="width:48px;text-align:right">${num(b.n)}</span></div>`).join('')}</div>`
-    + (d.top.length ? `<details style="margin-top:10px"><summary><b>Xem IP điểm cao nhất</b> (${d.top.length}) — điểm mới, điểm hiện tại, lý do</summary><div class="tbl"><table><tr><th>IP</th><th class="num">Điểm mới</th><th class="num">Hiện tại</th><th class="num">Click</th><th>Kết quả</th><th>Vì sao</th></tr>${d.top.map((x) =>
+    + (d.top.length ? `<details class="mt-3"><summary><b>Xem IP điểm cao nhất</b> (${d.top.length}) — điểm mới, điểm hiện tại, lý do</summary><div class="tbl"><table><tr><th>IP</th><th class="num">Điểm mới</th><th class="num">Hiện tại</th><th class="num">Click</th><th>Kết quả</th><th>Vì sao</th></tr>${d.top.map((x) =>
       `<tr><td>${esc(x.ip)}</td><td class="num"><b>${x.score}</b></td><td class="num muted">${x.was}</td><td class="num">${num(x.clicks)}</td><td>${x.auto ? '<span class="badge b-red">Tự chặn</span>' : x.flag ? '<span class="badge b-amber">Chờ duyệt</span>' : '<span class="badge b-muted">Bỏ qua</span>'}${x.conv ? ' <span class="badge b-green">có chuyển đổi</span>' : ''}</td><td class="small" style="min-width:240px">${x.reasons.map(esc).join('<br>')}</td></tr>`).join('')}</table></div></details>` : '');
 }
 async function scLoad() { scRender(await api('/api/protect/scoring')); await scPreview(); }

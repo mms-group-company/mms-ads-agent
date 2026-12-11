@@ -42,7 +42,7 @@
       if (s.gsc === false) miss.push('<b>Google Search Console</b>');
       if (s.ga4 === false) miss.push('<b>Google Analytics 4</b>');
       if (s.ads === false) miss.push('<b>Google Ads</b>');
-      el.innerHTML = miss.length ? `<div class="note small" style="margin-bottom:10px">Chưa kết nối: ${miss.join(', ')}. Vào <a href="${H.base()}/start">Kết nối</a> — phần còn lại vẫn chạy bằng dữ liệu website.</div>` : '';
+      el.innerHTML = miss.length ? `<div class="note small mb-3">Chưa kết nối: ${miss.join(', ')}. Vào <a href="${H.base()}/start">Kết nối</a> — phần còn lại vẫn chạy bằng dữ liệu website.</div>` : '';
     },
   };
 

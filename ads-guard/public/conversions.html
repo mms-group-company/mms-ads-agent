@@ -46,7 +46,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
   .url { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
   .empty { color: var(--muted); padding: 16px 0; }
   .more { display: flex; justify-content: center; margin-top: 12px; }
@@ -104,13 +103,13 @@
 
   <section class="card">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Theo loại chuyển đổi</h2><span class="small muted">Bấm để lọc</span></div>
-    <div class="chips" id="names" style="margin-top:10px"></div>
+    <div class="chips mt-3" id="names"></div>
   </section>
 
   <section class="card" id="uniqCard" hidden>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Chi phí cho mỗi khách thật (khách duy nhất)</h2>
       <span class="small muted">Gộp nhiều lần gọi / Zalo / form của cùng 1 người (theo SĐT, thiết bị) thành 1 khách; bỏ lượt đáng ngờ, trùng, bấm gọi không gọi được.</span></div>
-    <div id="uniqSum" class="small" style="margin:8px 0"></div>
+    <div id="uniqSum" class="small my-2"></div>
     <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th class="num">Chi phí</th><th class="num">Lượt liên hệ</th><th class="num">Khách duy nhất</th><th class="num">Chi phí / lượt</th><th class="num">Chi phí / khách thật</th></tr></thead>
       <tbody id="uniqRows"></tbody></table></div>
   </section>
@@ -137,7 +136,7 @@
   <section class="card">
     <div class="row" style="justify-content:space-between"><div><h2 style="margin:0" id="listTitle">Chuyển đổi</h2><span class="small muted">Bấm một dòng để xem chi tiết</span></div>
       <details class="colpick" id="colPick"><summary>☰ Chọn cột <span id="colN" class="small muted"></span></summary><div class="colbox" id="colBox"></div></details></div>
-    <div class="tbl" style="margin-top:8px"><table>
+    <div class="tbl mt-2"><table>
       <thead><tr id="head"></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
@@ -148,7 +147,7 @@
     <h2>Tự động</h2>
     <label><input type="checkbox" id="cfgDedupe"><span><b>Tự bỏ chuyển đổi trùng khi đẩy về Google Ads</b><br><span class="small muted">Khi thẻ đo trên web bắn 2 lần trong cùng một lượt truy cập (cùng loại, cách nhau dưới 30 phút), chỉ bản đầu được đẩy về Google Ads — tránh số chuyển đổi trong Ads cao hơn thật. Bản trùng vẫn hiện trong danh sách, ghi rõ "Trùng".</span></span></label>
     <label><input type="checkbox" id="cfgWeekly"><span><b>Báo cáo chuyển đổi đáng ngờ & trùng mỗi thứ Hai (9 giờ) qua Telegram</b><br><span class="small muted" id="cfgWeeklyNote">Tổng chuyển đổi tuần trước, số đáng ngờ và chiến dịch bị nhiều nhất, số trùng và số đã lỡ đẩy về Ads, IP lặp lại, lỗi đẩy về Google Ads.</span></span></label>
-    <div class="row" style="margin-top:8px"><button id="cfgTest">Gửi thử báo cáo ngay</button><span class="small muted" id="cfgMsg"></span></div>
+    <div class="row mt-2"><button id="cfgTest">Gửi thử báo cáo ngay</button><span class="small muted" id="cfgMsg"></span></div>
   </section>
 
   <section class="card cfg" id="xac-nhan" hidden>
@@ -156,19 +155,19 @@
     <p class="small muted" style="margin-top:-6px">Bấm nút gọi / Zalo chưa chắc là khách liên hệ. Đẩy lượt bấm "ảo" về Google làm Google đi tìm thêm người bấm nhầm.</p>
     <label><input type="checkbox" id="ccCall"><span><b>Lọc lượt bấm gọi không thành cuộc gọi</b><br><span class="small muted">Không đẩy: bấm gọi trên máy tính (không gọi được), bấm mà không mở trình gọi, hoặc quay lại trang ngay (huỷ gọi). Áp dụng cho lượt bấm từ bản mã theo dõi mới.</span></span></label>
     <div id="ccStats" class="small" style="margin:6px 0 10px 26px"></div>
-    <h3 style="margin-top:14px">Xác nhận Zalo bằng Zalo OA</h3>
+    <h3 class="mt-4">Xác nhận Zalo bằng Zalo OA</h3>
     <p class="small muted">Nếu nút Zalo trên website mở <b>Zalo OA</b> (trang doanh nghiệp), nối webhook để Ads Guard biết khách có thật sự nhắn tin: tin nhắn tới OA trong 15 phút sau lượt bấm → "Đã nhắn Zalo OA". Nút Zalo mở số cá nhân thì sale xác nhận ở hộp "Liên hệ chờ xử lý" (trang Khách tiềm năng).</p>
     <ol class="small" style="margin:6px 0 10px 18px;padding:0">
       <li>Zalo for Developers → ứng dụng của OA → <b>Xác thực tên miền</b>: chọn cách "file HTML", chép mã (phần sau <code>zalo_verifier</code>) vào ô dưới, bấm Lưu, rồi bấm Xác thực bên Zalo.
-        <div class="row" style="margin-top:4px"><input id="ccVerifier" placeholder="Mã xác thực tên miền" style="width:260px"><button id="ccVerifierSave">Lưu</button><span id="ccVerifierList" class="muted"></span></div></li>
+        <div class="row mt-1"><input id="ccVerifier" placeholder="Mã xác thực tên miền" style="width:260px"><button id="ccVerifierSave">Lưu</button><span id="ccVerifierList" class="muted"></span></div></li>
       <li>Webhook → dán đường dẫn này, bật sự kiện <b>"Người dùng gửi tin nhắn"</b>:
-        <div class="row" style="margin-top:4px"><code id="ccUrl" style="overflow-wrap:anywhere">—</code><button id="ccKey">Tạo đường dẫn</button></div></li>
+        <div class="row mt-1"><code id="ccUrl" style="overflow-wrap:anywhere">—</code><button id="ccKey">Tạo đường dẫn</button></div></li>
       <li>(Nên làm) Chép <b>OA Secret Key</b> của webhook vào đây để Ads Guard kiểm tra chữ ký của Zalo:
-        <div class="row" style="margin-top:4px"><input id="ccSecret" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="OA Secret Key" style="width:260px;-webkit-text-security:disc"><button id="ccSecretSave">Lưu</button><span id="ccSigned" class="muted"></span></div></li>
+        <div class="row mt-1"><input id="ccSecret" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="OA Secret Key" style="width:260px;-webkit-text-security:disc"><button id="ccSecretSave">Lưu</button><span id="ccSigned" class="muted"></span></div></li>
     </ol>
     <div id="ccZalo" class="small"></div>
-    <label style="margin-top:8px"><input type="checkbox" id="ccZaloOnly"><span><b>Chỉ đẩy lượt bấm Zalo đã nhắn tin tới OA</b><br><span class="small muted">Lượt bấm không có tin nhắn trong 60 phút sẽ không đẩy (sale vẫn xác nhận tay được). Chỉ bật khi nút Zalo trên website mở Zalo OA.</span></span></label>
-    <h3 style="margin-top:14px">Nhắc & cảnh báo qua Telegram</h3>
+    <label class="mt-2"><input type="checkbox" id="ccZaloOnly"><span><b>Chỉ đẩy lượt bấm Zalo đã nhắn tin tới OA</b><br><span class="small muted">Lượt bấm không có tin nhắn trong 60 phút sẽ không đẩy (sale vẫn xác nhận tay được). Chỉ bật khi nút Zalo trên website mở Zalo OA.</span></span></label>
+    <h3 class="mt-4">Nhắc & cảnh báo qua Telegram</h3>
     <label><input type="checkbox" id="ccInbox"><span><b>Nhắc liên hệ gọi / Zalo chưa xử lý quá 24 giờ</b> <span class="small muted">(1 lần / ngày)</span></span></label>
     <label><input type="checkbox" id="ccHealth"><span><b>Cảnh báo mất đo lường trong ngày</b><br><span class="small muted">Có click quảng cáo mà 3 giờ không có chuyển đổi nào, Google báo click nhưng website không nhận lượt nào, hoặc website ngừng gửi lượt truy cập.</span></span></label>
   </section>
@@ -393,27 +392,27 @@ async function openDetail(id) {
   $('#pBody').innerHTML = `
     <div><div class="row"><b style="font-size:16px">${esc(d.label)}</b>${d.value ? `<span>${money(d.value)}</span>` : ''}${d.suspicious ? '<span class="badge b-red">Đáng ngờ</span>' : ''}</div>
       <div class="small muted">${dt(d.at)} · mã #${d.id}</div></div>
-    <div><h3>Đẩy về Google Ads</h3><span class="badge ${u[1]}">${u[0]}</span>${d.upload_error ? `<div class="small" style="margin-top:4px">${esc(d.upload_error)}</div>` : ''}
-      ${d.check ? `<div class="small" style="margin-top:4px">Xác nhận liên hệ: <b>${esc(d.check)}</b></div>` : ''}${d.click_id && d.click_id !== 'gclid' ? `<div class="small muted" style="margin-top:4px">Mã click: ${esc(d.click_id)}</div>` : ''}
-      ${d.upload === 'none' ? '<div class="small muted" style="margin-top:4px">Khách không đến từ quảng cáo Google (không có mã click), nên không cần đẩy.</div>' : ''}
-      ${d.upload === 'pending' ? '<div class="small muted" style="margin-top:4px">Sẽ gửi ở lần đồng bộ tới (giữ lại vài giờ để lọc lead rác / trùng trước khi gửi).</div>' : ''}</div>
+    <div><h3>Đẩy về Google Ads</h3><span class="badge ${u[1]}">${u[0]}</span>${d.upload_error ? `<div class="small mt-1">${esc(d.upload_error)}</div>` : ''}
+      ${d.check ? `<div class="small mt-1">Xác nhận liên hệ: <b>${esc(d.check)}</b></div>` : ''}${d.click_id && d.click_id !== 'gclid' ? `<div class="small muted mt-1">Mã click: ${esc(d.click_id)}</div>` : ''}
+      ${d.upload === 'none' ? '<div class="small muted mt-1">Khách không đến từ quảng cáo Google (không có mã click), nên không cần đẩy.</div>' : ''}
+      ${d.upload === 'pending' ? '<div class="small muted mt-1">Sẽ gửi ở lần đồng bộ tới (giữ lại vài giờ để lọc lead rác / trùng trước khi gửi).</div>' : ''}</div>
     <div><h3>Nguồn</h3><dl>
       ${d.ads ? row('Chiến dịch', esc(d.ads.campaign)) + row('Nhóm QC', esc(d.ads.ad_group)) + row('Từ khóa', d.ads.keyword ? `“${esc(d.ads.keyword)}” <span class="small muted">${esc(d.ads.match || '')}</span>` : '') : d.gclid ? row('Nguồn', 'Google Ads <span class="small muted">(chưa tra được chiến dịch / từ khóa)</span>') : ''}
       ${s ? row('Trang vào đầu', `<span class="small">${esc(path(s.landing))}</span>`) + row('Đến từ', esc(hostOf(s.referrer))) + row('UTM', esc([s.utm.source, s.utm.medium, s.utm.campaign, s.utm.term].filter(Boolean).join(' / '))) : ''}
       ${row('Trang chuyển đổi', `<span class="small">${esc(path(d.page))}</span>`)}
     </dl></div>
     ${s ? `<div><h3>Hành vi trên web</h3><dl>${row('Thiết bị', esc(s.device))}${row('Thời gian xem', Math.round((s.duration_ms || 0) / 1000) + ' giây')}${row('Số trang', s.pageviews)}${row('Điểm click ảo', `${s.fraud}/100`)}</dl>
-      ${s.reasons.length ? `<div class="small" style="margin-top:6px"><b>Dấu hiệu đáng ngờ:</b><ul style="margin:4px 0 0;padding-left:18px">${s.reasons.map((x) => `<li>${esc(typeof x === 'string' ? x : x.msg || JSON.stringify(x))}</li>`).join('')}</ul></div>` : ''}</div>` : ''}
+      ${s.reasons.length ? `<div class="small mt-2"><b>Dấu hiệu đáng ngờ:</b><ul style="margin:4px 0 0;padding-left:18px">${s.reasons.map((x) => `<li>${esc(typeof x === 'string' ? x : x.msg || JSON.stringify(x))}</li>`).join('')}</ul></div>` : ''}</div>` : ''}
     ${d.pages.length ? `<div><h3>Hành trình (${d.pages.length} trang)</h3><ol class="small">${d.pages.map((p) => `<li>${esc(path(p.url))} <span class="muted">· ${p.sec}s · cuộn ${p.scroll || 0}%</span></li>`).join('')}</ol></div>` : ''}
     <div><h3>Kiểm tra trùng</h3>
-      ${d.dup ? `<div class="row" style="margin-bottom:6px"><span class="badge ${d.dup.pushed ? 'b-red' : 'b-amber'}">Trùng</span><span class="small">${esc(d.dup.label)}${d.dup.of ? ` — bản gốc <a href="#" data-open="${d.dup.of}">#${d.dup.of}</a>, cách ${ago(d.dup.sec)}` : ''}</span></div>
-        ${d.dup.pushed ? '<div class="small" style="color:var(--red)">Bản trùng này đã được đẩy về Google Ads → số chuyển đổi trong Ads cao hơn thật. Bật "Tự bỏ chuyển đổi trùng" ở cuối trang để tránh lần sau.</div>' : ''}` : '<div class="small" style="margin-bottom:4px">✓ Không trùng với chuyển đổi nào trước đó.</div>'}
-      ${d.copies?.length ? `<div class="small" style="margin-bottom:4px">Bản lặp sau nó: ${d.copies.map((x) => `<a href="#" data-open="${x}">#${x}</a>`).join(', ')}</div>` : ''}
+      ${d.dup ? `<div class="row mb-2"><span class="badge ${d.dup.pushed ? 'b-red' : 'b-amber'}">Trùng</span><span class="small">${esc(d.dup.label)}${d.dup.of ? ` — bản gốc <a href="#" data-open="${d.dup.of}">#${d.dup.of}</a>, cách ${ago(d.dup.sec)}` : ''}</span></div>
+        ${d.dup.pushed ? '<div class="small" style="color:var(--red)">Bản trùng này đã được đẩy về Google Ads → số chuyển đổi trong Ads cao hơn thật. Bật "Tự bỏ chuyển đổi trùng" ở cuối trang để tránh lần sau.</div>' : ''}` : '<div class="small mb-1">✓ Không trùng với chuyển đổi nào trước đó.</div>'}
+      ${d.copies?.length ? `<div class="small mb-1">Bản lặp sau nó: ${d.copies.map((x) => `<a href="#" data-open="${x}">#${x}</a>`).join(', ')}</div>` : ''}
       <div class="small">${d.ip ? `IP ${esc(d.ip)} · ${d.sameIp30d ? `<b>${d.sameIp30d}</b> chuyển đổi khác trong 30 ngày` : 'không có chuyển đổi khác trong 30 ngày'}` : 'Không có IP'}</div></div>
     ${d.lead ? `<div><h3>Lead đi kèm</h3><div class="row"><b>#${d.lead.id}</b><span class="badge ${(LST[d.lead.status] || ['', 'b-muted'])[1]}">${(LST[d.lead.status] || [d.lead.status])[0]}</span><span class="badge b-muted">${LQ[d.lead.quality] || d.lead.quality}</span>${d.lead.value ? money(d.lead.value) : ''}</div>
       ${d.lead.reasons.length ? `<ul class="small muted" style="margin:6px 0 0;padding-left:18px">${d.lead.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       <a class="small" href="${(window.BASE || '')}/leads?range=all&q=%23${d.lead.id}">Mở ở trang Khách hàng →</a></div>`
-      : `<div><h3>Khách đi kèm</h3><div class="small muted" style="margin-bottom:6px">Chưa có. Sau khi gọi lại / nhắn Zalo, ghi tên + SĐT để biết chiến dịch, từ khóa nào ra khách và đẩy được đơn chốt về Google.</div>
+      : `<div><h3>Khách đi kèm</h3><div class="small muted mb-2">Chưa có. Sau khi gọi lại / nhắn Zalo, ghi tên + SĐT để biết chiến dịch, từ khóa nào ra khách và đẩy được đơn chốt về Google.</div>
         <div class="row"><input id="nlName" placeholder="Tên khách" style="flex:1 1 140px"><input id="nlPhone" placeholder="Số điện thoại" inputmode="tel" style="flex:1 1 140px"><button class="primary" id="nlBtn" data-conv="${d.id}">Tạo khách</button></div></div>`}
     ${d.meta && Object.keys(d.meta).length ? `<div><h3>Thông tin thêm</h3><dl>${Object.entries(d.meta).map(([k, v]) => row(esc(k), esc(typeof v === 'object' ? JSON.stringify(v) : v))).join('')}</dl></div>` : ''}`;
 }

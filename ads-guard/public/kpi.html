@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -173,24 +171,24 @@
       <div class="score">
         <div class="ring" id="ring"><span id="scoreV">–</span></div>
         <div style="flex:1 1 220px;min-width:0">
-          <h2 style="margin-bottom:4px">Điểm đạt mục tiêu</h2>
+          <h2 class="mb-1">Điểm đạt mục tiêu</h2>
           <div class="muted small" id="scoreNote">Tỉ lệ chỉ số đạt mục tiêu (đạt = 1, gần đạt = ½). Chỉ tính chỉ số có mục tiêu và có dữ liệu.</div>
         </div>
         <div class="gchips" id="gchips"></div>
       </div>
-      <div id="attention" style="margin-top:12px"></div>
-      <div id="unusual" style="margin-top:8px"></div>
+      <div class="mt-3" id="attention"></div>
+      <div class="mt-2" id="unusual"></div>
     </div>
-    <div class="card" style="margin-top:16px">
+    <div class="card mt-4">
       <div class="row" style="justify-content:space-between"><h2>Chỉ số ghim</h2><span class="muted small">Bấm ☆ trên thẻ để ghim / bỏ ghim (tối đa 12)</span></div>
       <div class="mgrid" id="pinned"></div>
     </div>
-    <div class="card" style="margin-top:16px">
+    <div class="card mt-4">
       <div class="row" style="justify-content:space-between">
         <h2 style="margin:0">Toàn bộ chỉ số theo phễu</h2>
         <span class="row small" style="gap:12px"><label><input type="checkbox" id="hideEmpty"> Ẩn chỉ số chưa có dữ liệu</label><button class="sm" id="openAll" type="button">Mở tất cả</button><button class="sm" id="closeAll" type="button">Thu gọn tất cả</button></span>
       </div>
-      <p class="muted small" style="margin:6px 0 0">Mũi tên xanh = tốt hơn kỳ trước, đỏ = xấu hơn. Đường nhỏ = 8 tuần gần nhất. Bấm ⓘ để xem chỉ số là gì và cách cải thiện.</p>
+      <p class="muted small mt-2 mb-0">Mũi tên xanh = tốt hơn kỳ trước, đỏ = xấu hơn. Đường nhỏ = 8 tuần gần nhất. Bấm ⓘ để xem chỉ số là gì và cách cải thiện.</p>
       <div id="groups"></div>
     </div>
   </section>
@@ -222,12 +220,12 @@
 
   <section class="tab card" id="tab-muc-tieu" hidden>
     <h2>Mục tiêu & cảnh báo</h2>
-    <div class="note" style="margin-bottom:10px">
+    <div class="note mb-3">
       Để trống = dùng <b>mức khuyến nghị</b> (hoặc mục tiêu tháng ở 💼 Kinh doanh cho khách, chi phí/khách, đơn, doanh thu — quy theo số ngày đang xem).
       Chỉ số theo % thì nhập số phần trăm (ví dụ 5 = 5%).
     </div>
-    <label class="row" style="margin-bottom:12px"><input type="checkbox" id="alertOn"> <span>Báo Telegram lúc 9h sáng khi chỉ số ghim / có mục tiêu / lỗi kỹ thuật <b>chưa đạt</b> (tính 7 ngày qua)</span></label>
-    <div class="row" style="margin-bottom:12px"><label for="brand" class="small"><b>Tên thương hiệu</b> (cách nhau dấu phẩy, không cần dấu tiếng Việt — dùng cho chỉ số "Lượt tìm tên thương hiệu" và "Chi phí cho từ khóa thương hiệu"):</label>
+    <label class="row mb-3"><input type="checkbox" id="alertOn"> <span>Báo Telegram lúc 9h sáng khi chỉ số ghim / có mục tiêu / lỗi kỹ thuật <b>chưa đạt</b> (tính 7 ngày qua)</span></label>
+    <div class="row mb-3"><label for="brand" class="small"><b>Tên thương hiệu</b> (cách nhau dấu phẩy, không cần dấu tiếng Việt — dùng cho chỉ số "Lượt tìm tên thương hiệu" và "Chi phí cho từ khóa thương hiệu"):</label>
       <input id="brand" class="text" placeholder="vd: binh minh, nha khoa binh minh, bmdental"><button id="brandSave" class="sm">Lưu</button></div>
     <div class="tbl tg"><table>
       <thead><tr><th>Ghim</th><th>Chỉ số</th><th class="num">Hiện tại</th><th>Mục tiêu đang dùng</th><th>Thấp nhất</th><th>Cao nhất</th><th></th></tr></thead>
@@ -306,7 +304,7 @@ function renderDrivers() {
       return `<div class="fac"><span>${esc(x.label)}</span><div class="bar">${bar}<span class="mid"></span></div><span class="muted">${pc(x.change)}</span></div>`;
     }).join('');
     return `<div class="drv"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(t.label)}</h3><span class="badge ${t.change == null ? 'b-muted' : t.good ? 'b-green' : 'b-red'}">${pc(t.change)}</span></div>
-      <p style="margin:6px 0">${esc(t.text)}</p>${items}${t.advice ? `<div class="note" style="margin-top:10px">💡 ${esc(t.advice)}</div>` : ''}</div>`;
+      <p class="my-2">${esc(t.text)}</p>${items}${t.advice ? `<div class="note mt-3">💡 ${esc(t.advice)}</div>` : ''}</div>`;
   }).join('');
 }
 function renderTargets() {
@@ -369,7 +367,7 @@ function renderWhy(w) {
     if (!part) return '';
     const rows = [...part.worse, ...part.better];
     if (!rows.length) return '';
-    return `<h3 style="margin-top:16px">${title}</h3><div class="tbl"><table><tr><th>Tên</th><th class="num">${unit}</th><th>Vì sao</th><th class="num">CPA trước → nay</th><th class="num">Chi phí nay</th></tr>` +
+    return `<h3 class="mt-4">${title}</h3><div class="tbl"><table><tr><th>Tên</th><th class="num">${unit}</th><th>Vì sao</th><th class="num">CPA trước → nay</th><th class="num">Chi phí nay</th></tr>` +
       rows.map((x) => `<tr><td class="wrap">${esc(x.name)}${x.camp ? `<div class="muted small">${esc(x.camp)}</div>` : ''}</td><td class="num">${sg(x.impact)}</td><td style="min-width:170px">${esc(x.why)}</td>
         <td class="num">${mn(x.prev.cpa)} → ${mn(x.cur.cpa)}</td><td class="num">${mn(x.cur.cost)}</td></tr>`).join('') + '</table></div>';
   };
