@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -112,11 +110,11 @@
       <h2>Kiểm tra cài đặt đo lường</h2>
       <p class="hint">Sửa hết mục ❌ trước khi bật quảng cáo. Nút bên phải mỗi dòng sửa ngay hoặc dẫn tới chỗ cần sửa.</p>
       <div id="trk"><p class="muted small">Đang tải…</p></div>
-      <div class="note" style="margin-top:12px">
+      <div class="note mt-3">
         <b>🚦 Chạy thử toàn bộ luồng (làm trước khi nhận khách / bật quảng cáo)</b>: bấm nút, mở <b>link thử</b> trên điện thoại (có mã <code>?ag_test=…</code> để không lẫn với khách thật), <b>gửi form</b> hoặc bấm nút gọi / Zalo. Hệ thống tự kiểm tra từng bước: ghi nhận lượt vào, nhận khách, báo Telegram, gửi chuyển đổi về Google Ads.
-        <div class="row" style="margin-top:8px"><button class="primary" id="testBtn">Bắt đầu chạy thử</button><a id="testLink" target="_blank" rel="noopener" hidden>Mở link thử ↗</a><span id="testState" class="small"></span></div>
-        <div id="golive" style="margin-top:8px"></div>
-        <div class="row" style="margin-top:6px"><button class="small" id="testClean" hidden>Dọn dữ liệu thử (khách thử → rác, không đẩy Google Ads)</button></div>
+        <div class="row mt-2"><button class="primary" id="testBtn">Bắt đầu chạy thử</button><a id="testLink" target="_blank" rel="noopener" hidden>Mở link thử ↗</a><span id="testState" class="small"></span></div>
+        <div class="mt-2" id="golive"></div>
+        <div class="row mt-2"><button class="small" id="testClean" hidden>Dọn dữ liệu thử (khách thử → rác, không đẩy Google Ads)</button></div>
       </div>
     </div>
     <div class="part">
@@ -131,11 +129,11 @@
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Số chuyển đổi ở từng nơi</h2><div id="range"></div></div>
       <p class="hint">Google Ads · GA4 · website · khách thật nên gần bằng nhau. Lệch nhiều = đo trùng, đếm sai hoặc mất mã click.</p>
       <div id="srcBox" class="src"></div>
-      <div id="msIssues" style="margin-top:10px"></div>
+      <div class="mt-3" id="msIssues"></div>
     </div>
     <div class="part">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Google có nhận đủ chuyển đổi Ads Guard gửi lên không?</h2><button class="sm" id="dgRefresh">🔄 Hỏi lại Google</button></div>
-      <div id="dgOut" style="margin-top:10px"><div class="empty">Đang tải…</div></div>
+      <div class="mt-3" id="dgOut"><div class="empty">Đang tải…</div></div>
     </div>
     <div class="part">
       <h2>Hành động chuyển đổi trong Google Ads</h2>
@@ -145,8 +143,8 @@
     <div class="part">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Biết khách đến từ từ khóa nào</h2><span id="kwBadge"></span></div>
       <div class="small">Hệ thống ghép mã click Google (gclid) của từng khách với từ khóa đã khớp; khách gửi form vài ngày sau khi bấm quảng cáo cũng được tra lại (tối đa 90 ngày). Gắn thêm từ khóa vào đuôi link quảng cáo để vẫn biết từ khóa khi mã click bị mất (form chuyển trang, trình duyệt chặn cookie…).</div>
-      <div id="kwOut" class="small" style="margin-top:6px"><span class="muted">Đang tải…</span></div>
-      <div class="row" style="margin-top:6px"><button class="primary" id="kwOn">🔑 Gắn từ khóa vào link quảng cáo</button><button class="sm" id="kwOff" hidden>Gỡ</button></div>
+      <div id="kwOut" class="small mt-2"><span class="muted">Đang tải…</span></div>
+      <div class="row mt-2"><button class="primary" id="kwOn">🔑 Gắn từ khóa vào link quảng cáo</button><button class="sm" id="kwOff" hidden>Gỡ</button></div>
     </div>
   </section>
 
@@ -185,7 +183,7 @@ async function loadSetup() { renderTracking(await api('/api/setup/tracking')); }
 function renderGolive(G) {
   if (!G) { $('#golive').innerHTML = ''; $('#testClean').hidden = true; return; }
   $('#golive').innerHTML = `${G.code ? `<div class="small muted">Mã thử: <b>${esc(G.code)}</b></div>` : ''}` + G.steps.map((s) => `<div class="chk"><div class="ic">${ICON[s.status] || '•'}</div><div><div class="t">${esc(s.label)}</div><div class="d">${esc(s.detail)}</div></div></div>`).join('')
-    + (G.passed ? `<div class="lvl ok" style="margin-top:6px">✅ Đạt — luồng đo lường & chăm sóc khách sẵn sàng${G.cleaned ? ' · đã dọn dữ liệu thử' : ''}</div>` : G.done ? '<div class="lvl bad" style="margin-top:6px">Chưa đạt — sửa các mục đỏ rồi chạy thử lại</div>' : '');
+    + (G.passed ? `<div class="lvl ok mt-2">✅ Đạt — luồng đo lường & chăm sóc khách sẵn sàng${G.cleaned ? ' · đã dọn dữ liệu thử' : ''}</div>` : G.done ? '<div class="lvl bad mt-2">Chưa đạt — sửa các mục đỏ rồi chạy thử lại</div>' : '');
   $('#testClean').hidden = !G.done || G.cleaned;
 }
 // Nút "sửa ngay" (bật giá trị chuyển đổi, ECL, đơn chốt, lọc liên hệ thật, đổi chuyển đổi chính) — POST /api/setup/enable
@@ -233,7 +231,7 @@ async function loadMeasure() {
   const c = d.conv;
   $('#convBox').innerHTML = !c.ready ? `<div class="note">${c.can ? 'Đang chờ lần đồng bộ tiếp theo để lấy danh sách hành động chuyển đổi.' : 'Cần kết nối Google Ads API ở <a href="/start">Kết nối</a>, <b>hoặc dán lại Google Ads Script bản mới nhất</b> (Kết nối → Google Ads Script) để hệ thống đọc cài đặt chuyển đổi.'}</div>`
     : c.issues.map((i) => `<div class="lvl ${esc(i.level)}"><b>${esc(i.title)}</b><div>${esc(i.detail)}</div>${(i.fix || []).length ? `<ol class="fix">${i.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}</div>`).join('')
-      + `<div class="tbl" style="margin-top:10px"><table><tr><th>Hành động chuyển đổi</th><th>Loại</th><th>Mục tiêu</th><th>Đếm</th><th class="num">Thời gian tính</th><th class="num">Chuyển đổi 30 ngày</th><th>Trạng thái</th></tr>
+      + `<div class="tbl mt-3"><table><tr><th>Hành động chuyển đổi</th><th>Loại</th><th>Mục tiêu</th><th>Đếm</th><th class="num">Thời gian tính</th><th class="num">Chuyển đổi 30 ngày</th><th>Trạng thái</th></tr>
       ${c.actions.map((a) => `<tr><td class="wrap"><b>${esc(a.name)}</b><div class="small muted">${esc(a.type)}</div></td><td>${esc(a.category)}</td><td>${a.primary ? '<span class="badge b-blue">Chính</span>' : '<span class="badge b-muted">Phụ</span>'}</td><td>${esc(a.counting)}</td><td class="num">${a.lookback ? a.lookback + ' ngày' : '–'}</td><td class="num">${num(a.allConv)}</td><td>${a.status === 'ENABLED' ? 'Đang bật' : esc(a.status)}</td></tr>`).join('')}</table></div>`;
 }
 
@@ -242,8 +240,8 @@ async function loadDiag(refresh) {
   const lv = { red: 'bad', amber: 'warn' };
   const FIXL = { secondary: 'Đổi thành Hành động phụ', once: 'Đổi sang đếm Một lần' };
   const fixes = R.issues.filter((i) => i.fixId);
-  const issues = R.issues.length ? (fixes.length > 1 ? `<div class="row" style="margin-bottom:8px"><button class="primary" id="fixAll">🛠 Sửa tất cả ${fixes.length} mục bằng 1 nút</button><span class="small muted">Google Ads sẽ học lại 1–2 tuần sau khi đổi.</span></div>` : '')
-    + R.issues.map((i) => `<div class="lvl ${lv[i.level] || 'info'}"><b>${esc(i.text)}</b><div>👉 ${esc(i.fix)}</div>${i.fixId ? `<div style="margin-top:6px"><button class="sm primary" data-fix="${esc(i.fixId)}" data-kind="${i.fixKind}" data-name="${esc(i.action || '')}">🛠 ${FIXL[i.fixKind]}</button></div>` : ''}</div>`).join('') : '<div class="lvl ok">✅ Chưa thấy vấn đề đo lường nào.</div>';
+  const issues = R.issues.length ? (fixes.length > 1 ? `<div class="row mb-2"><button class="primary" id="fixAll">🛠 Sửa tất cả ${fixes.length} mục bằng 1 nút</button><span class="small muted">Google Ads sẽ học lại 1–2 tuần sau khi đổi.</span></div>` : '')
+    + R.issues.map((i) => `<div class="lvl ${lv[i.level] || 'info'}"><b>${esc(i.text)}</b><div>👉 ${esc(i.fix)}</div>${i.fixId ? `<div class="mt-2"><button class="sm primary" data-fix="${esc(i.fixId)}" data-kind="${i.fixKind}" data-name="${esc(i.action || '')}">🛠 ${FIXL[i.fixKind]}</button></div>` : ''}</div>`).join('') : '<div class="lvl ok">✅ Chưa thấy vấn đề đo lường nào.</div>';
   const g = R.google;
   const st = { EXCELLENT: ['b-green', 'Rất tốt'], GOOD: ['b-green', 'Tốt'], NEEDS_ATTENTION: ['b-amber', 'Cần xem'], NO_RECENT_UPLOAD: ['b-muted', 'Chưa gửi gần đây'] };
   const gHtml = R.googleError ? `<div class="lvl warn">Không hỏi được Google: ${esc(R.googleError)}</div>` : !g ? '<div class="muted small">Cần Google Ads API để xem phía Google.</div>'
@@ -293,7 +291,7 @@ async function loadQuality() {
   const Q = await api('/api/setup/quality');
   const val = (x) => x.value == null ? '' : `<b>${esc(DQ_FMT[x.key] ? DQ_FMT[x.key](x.value) : String(x.value))}</b>`;
   $('#dq').innerHTML = Q.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || (x.status === 'off' ? '⚪' : '•')}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div><div style="text-align:right">${val(x)}</div></div>`).join('')
-    + (Q.flagged.length ? `<p class="small muted" style="margin-top:8px">Ghi chú khi nhận chuyển đổi: ${Q.flagged.map((r) => `${esc(r.label)}: ${r.n}`).join(' · ')}</p>` : '');
+    + (Q.flagged.length ? `<p class="small muted mt-2">Ghi chú khi nhận chuyển đổi: ${Q.flagged.map((r) => `${esc(r.label)}: ${r.n}`).join(' · ')}</p>` : '');
 }
 
 RP = AGRange.mount($('#range'), { onChange: () => { if (loaded['doi-chieu']) loadMeasure().catch((e) => toast(e.message)); } });

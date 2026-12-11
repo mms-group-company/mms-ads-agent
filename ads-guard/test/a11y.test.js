@@ -50,6 +50,9 @@ for (const scheme of ['light', 'dark']) {
       const bad = [];
       for (const u of [...PAGES, '/login']) {
         await page.goto(base + u, { waitUntil: 'networkidle' });
+        // Mở trang không được hiện thông báo lỗi JS (lỗi bắt trong try/catch rồi toast(e.message) không hiện ở pageerror)
+        const toast = await page.evaluate(() => { const t = document.getElementById('toast'); return t && t.style.display !== 'none' ? t.textContent.trim() : ''; });
+        if (/Cannot read|is not a function|is not defined|undefined|null|NaN|TypeError|ReferenceError/.test(toast)) bad.push(`${u} thông báo lỗi khi mở trang: ${toast}`);
         await page.addScriptTag({ content: axe.source });
         const r = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] }));
         for (const v of r.violations) for (const n of v.nodes.slice(0, 3)) bad.push(`${u} ${v.id}: ${n.target.join(' ')} — ${(n.failureSummary || '').split('\n').slice(1, 2).join('').trim()}`);

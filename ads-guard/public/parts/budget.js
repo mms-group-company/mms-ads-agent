@@ -15,11 +15,11 @@
     },
     async load(root) {
       const d = await api(P.H.base() + '/api/biz/allocation');
-      root.querySelector('[data-r=moves]').innerHTML = d.moves.length ? d.moves.map((m, i) => `<div class="p-rule" style="margin-bottom:8px"><div><b>${esc(m.text)}</b></div>
+      root.querySelector('[data-r=moves]').innerHTML = d.moves.length ? d.moves.map((m, i) => `<div class="p-rule mb-2"><div><b>${esc(m.text)}</b></div>
         <div class="small p-up">${m.gainMonthly > 0 ? `≈ +${m.gainMonthly} chuyển đổi / tháng với cùng tổng tiền` : ''}</div>
-        <div class="row" style="margin-top:6px"><button class="ok sm" data-move="${i}">Tạo đề xuất đổi ngân sách</button></div></div>`).join('')
+        <div class="row mt-2"><button class="ok sm" data-move="${i}">Tạo đề xuất đổi ngân sách</button></div></div>`).join('')
         : '<div class="note">Chưa có đề xuất chuyển tiền: cần ít nhất 2 chiến dịch đang chạy có ≥ 20 ngày chi tiêu và chênh lệch chi phí biên rõ rệt.</div>';
-      root.querySelector('[data-r=tbl]').innerHTML = d.items.length ? `<table style="margin-top:12px"><tr><th>Chiến dịch</th><th class="num">Tiêu / ngày</th><th class="num">Chuyển đổi / ngày</th><th class="num">CPA trung bình</th><th class="num">Chi phí biên</th><th class="num">Mất do hết NS</th><th>Nhận xét</th></tr>
+      root.querySelector('[data-r=tbl]').innerHTML = d.items.length ? `<table class="mt-3"><tr><th>Chiến dịch</th><th class="num">Tiêu / ngày</th><th class="num">Chuyển đổi / ngày</th><th class="num">CPA trung bình</th><th class="num">Chi phí biên</th><th class="num">Mất do hết NS</th><th>Nhận xét</th></tr>
         ${d.items.map((x) => `<tr><td class="wrap">${esc(x.name)}${x.status === 'PAUSED' ? ' <span class="badge b-muted">tạm dừng</span>' : ''}</td><td class="num">${money(x.dailyCost)}</td><td class="num">${(x.dailyConv || 0).toFixed(1)}</td><td class="num">${money(x.cpa)}</td>
           <td class="num">${x.saturated ? '<span class="badge b-red">bão hòa</span>' : x.marginal != null ? money(x.marginal) + `<div class="small muted">độ tin ${esc(x.confidence)}</div>` : '–'}</td><td class="num">${x.budgetLost != null ? pct(x.budgetLost) : '–'}</td><td class="small">${esc(x.advice)}</td></tr>`).join('')}</table>`
         : '<div class="empty">Chưa có số liệu chiến dịch (cần Google Ads API hoặc Script).</div>';

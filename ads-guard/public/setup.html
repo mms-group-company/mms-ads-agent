@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -173,22 +171,22 @@
         <div class="hint" id="hHint"></div></div>
       <div class="full row"><button class="primary" type="submit">Lưu &amp; tính lại</button><span class="hint">Để trống ô tỉ lệ / giá click → dùng số thật của tài khoản (nếu đã chạy) hoặc ước tính theo ngành.</span></div>
     </form>
-    <div id="calc" style="margin-top:16px"></div>
+    <div class="mt-4" id="calc"></div>
   </section>
 
   <section class="tab card" id="t-tracking" hidden>
     <h2>Kiểm tra đo lường trước khi chi tiền</h2>
     <p class="hint">Đo sai thì Google học sai và mọi tối ưu sau đều sai. Sửa hết mục đỏ và chạy thử toàn bộ luồng trước khi bật quảng cáo.</p>
     <div id="trk"><p class="muted small">Đang tải…</p></div>
-    <div class="row" style="margin-top:12px"><a id="trkGo" href="/measure#cai-dat" style="text-decoration:none"><button class="primary">Mở trang Đo lường chuyển đổi →</button></a><span class="hint">Kiểm tra, sửa từng mục, chạy thử, đối chiếu số Google Ads với khách thật — tất cả ở 1 chỗ.</span></div>
+    <div class="row mt-3"><a id="trkGo" href="/measure#cai-dat" style="text-decoration:none"><button class="primary">Mở trang Đo lường chuyển đổi →</button></a><span class="hint">Kiểm tra, sửa từng mục, chạy thử, đối chiếu số Google Ads với khách thật — tất cả ở 1 chỗ.</span></div>
   </section>
 
   <section class="tab card" id="t-landing" hidden>
     <h2>Kiểm tra trang đích trước khi chạy</h2>
     <p class="hint">Mở trang như khách bấm quảng cáo (kèm mã click Google thử) để xem: trang có lỗi không, có chậm không, chuyển hướng có làm mất mã click không, có nút gọi / form / Zalo, có mã theo dõi Ads Guard, tiêu đề có khớp dịch vụ.</p>
     <label class="small muted">Link trang đích (mỗi dòng 1 link, tối đa 5 — để trống dùng Website ở bước 1)<textarea id="lpUrls" rows="3" placeholder="https://…"></textarea></label>
-    <div class="row" style="margin-top:8px"><button class="primary" id="lpBtn">Kiểm tra trang đích</button><span class="hint" id="lpAt"></span></div>
-    <div id="lp" style="margin-top:12px"></div>
+    <div class="row mt-2"><button class="primary" id="lpBtn">Kiểm tra trang đích</button><span class="hint" id="lpAt"></span></div>
+    <div class="mt-3" id="lp"></div>
     <p class="hint">Muốn chấm sâu hơn (tốc độ PageSpeed, AI đề xuất sửa nội dung): <a href="#" data-href="/convert#trang-dich">Website → Trang đích</a>.</p>
   </section>
 
@@ -196,7 +194,7 @@
     <h2>Từ khóa, cấu trúc nhóm &amp; phủ định ban đầu</h2>
     <p class="hint">Mỗi dịch vụ 1 nhóm quảng cáo, từ khóa theo ý định mua (giá, báo giá, địa chỉ, uy tín) với kiểu khớp Cụm từ / Chính xác. Bỏ tích từ không muốn, sửa tiêu đề cho đúng thực tế rồi tạo.</p>
     <div class="row"><button class="primary" id="buildBtn">Dựng cấu trúc từ hồ sơ</button><span class="hint" id="buildNote"></span></div>
-    <div id="build" style="margin-top:12px"></div>
+    <div class="mt-3" id="build"></div>
   </section>
 
   <section class="tab card" id="t-assets" hidden>
@@ -208,7 +206,7 @@
   <section class="tab card" id="t-audit" hidden>
     <h2>Soát cài đặt chiến dịch — "bẫy mặc định" của Google</h2>
     <div class="row"><button id="auditBtn">Đọc lại từ Google Ads</button><span class="hint" id="auditAt"></span></div>
-    <div id="audit" style="margin-top:10px"></div>
+    <div class="mt-3" id="audit"></div>
   </section>
 
   <section class="tab card" id="t-launch" hidden>
@@ -221,7 +219,7 @@
     <h2>Giai đoạn học</h2>
     <p class="hint">Chiến dịch mới hoặc vừa đổi lớn cần ~1–2 tuần để Google học. Sửa liên tục trong thời gian này làm chi phí thất thường và kéo dài thời gian học.</p>
     <div id="learn"></div>
-    <h2 style="margin-top:18px">Lộ trình nâng cấp giá thầu</h2>
+    <h2 class="mt-4">Lộ trình nâng cấp giá thầu</h2>
     <ol class="steps" id="bidSteps"></ol>
     <div id="bid"></div>
   </section>
@@ -230,8 +228,8 @@
     <h2>Lịch việc 30 ngày đầu</h2>
     <div class="row" style="justify-content:space-between"><div style="flex:1;min-width:200px"><div class="progress"><i id="planBar"></i></div><div class="hint" id="planInfo"></div></div>
       <label class="row small"><input type="checkbox" id="remind"> Nhắc việc qua Telegram 9 giờ sáng</label><button class="sm" id="remindTest">Gửi thử</button></div>
-    <div class="note" id="planOld" hidden style="margin-top:8px">Tài khoản đã chạy hơn 1 tháng — lịch này dành cho giai đoạn đầu. Nếu vừa dựng chiến dịch mới, bấm <button class="sm" id="planRestart">Bắt đầu lại từ hôm nay</button></div>
-    <div class="plan" id="plan" style="margin-top:8px"></div>
+    <div class="note mt-2" id="planOld" hidden>Tài khoản đã chạy hơn 1 tháng — lịch này dành cho giai đoạn đầu. Nếu vừa dựng chiến dịch mới, bấm <button class="sm" id="planRestart">Bắt đầu lại từ hôm nay</button></div>
+    <div class="plan mt-2" id="plan"></div>
   </section>
 
   <section class="tab card" id="t-types" hidden>
@@ -246,8 +244,8 @@
     <h2>Soát chính sách trước khi đăng</h2>
     <p class="hint">Dán tiêu đề / mô tả (mỗi dòng 1 câu). Kiểm tra độ dài, viết hoa, dấu câu, biểu tượng, từ ngữ dễ bị từ chối (y tế, tài chính, cam kết tuyệt đối, so sánh nhất…).</p>
     <textarea id="polIn" rows="6" placeholder="Niềng răng uy tín Hà Nội&#10;Cam kết hiệu quả 100%"></textarea>
-    <div class="row" style="margin-top:8px"><button class="primary" id="polBtn">Kiểm tra</button></div>
-    <div id="polOut" style="margin-top:10px"></div>
+    <div class="row mt-2"><button class="primary" id="polBtn">Kiểm tra</button></div>
+    <div class="mt-3" id="polOut"></div>
   </section>
 </main>
 <div id="toast"></div>
@@ -325,17 +323,17 @@ function renderBuild() {
       <label>Ngân sách / ngày (₫) <span class="hint">mức "Đủ để Google học"</span><input id="bBudget" inputmode="numeric" value="${S.budget}"></label>
       <label>Giới hạn giá click (₫)<input id="bCpc" inputmode="numeric" value="${S.maxCpc}"></label>
       <label>Vùng (cách nhau bằng dấu phẩy)<input id="bArea" value="${esc(S.area || '')}" placeholder="Hà Nội, Bắc Ninh"></label></div>
-    ${S.groups.map((gp, gi) => `<div class="grp" data-g="${gi}" style="margin-top:12px"><div class="row" style="justify-content:space-between"><b>Nhóm: <input data-f="name" value="${esc(gp.name)}" style="width:220px"></b>
+    ${S.groups.map((gp, gi) => `<div class="grp mt-3" data-g="${gi}"><div class="row" style="justify-content:space-between"><b>Nhóm: <input data-f="name" value="${esc(gp.name)}" style="width:220px"></b>
         <label class="small" style="flex:1;min-width:220px">Trang đích <input data-f="url" value="${esc(gp.final_url)}" placeholder="https://…" style="width:100%"></label></div>
       <div class="kwl">${gp.keywords.map((k, ki) => `<label class="kw"><input type="checkbox" data-k="${ki}" ${k.on ? 'checked' : ''}> <span>${esc(k.text)}</span> <span class="m muted">${MATCH[k.match]}</span>${k.searches != null ? ` <span class="m muted">${nf.format(k.searches)}/th</span>` : ''}</label>`).join('')}</div>
       <details><summary>Mẫu quảng cáo (${gp.ad.headlines.length} tiêu đề, ${gp.ad.descriptions.length} mô tả) — bản nháp, sửa cho đúng thực tế</summary>
-        <div class="ed" style="margin-top:8px">${gp.ad.headlines.map((h) => `<div class="line"><input data-h value="${esc(h)}" maxlength="30"></div>`).join('')}
+        <div class="ed mt-2">${gp.ad.headlines.map((h) => `<div class="line"><input data-h value="${esc(h)}" maxlength="30"></div>`).join('')}
         ${gp.ad.descriptions.map((d) => `<div class="line"><input data-d value="${esc(d)}" maxlength="90"></div>`).join('')}</div></details>
       <div class="str" data-str></div><div data-pol></div></div>`).join('')}
-    <div class="grp" style="margin-top:12px"><b>Từ phủ định ban đầu (${S.negatives.length})</b><textarea id="bNeg" rows="4">${esc(S.negatives.join(', '))}</textarea>
+    <div class="grp mt-3"><b>Từ phủ định ban đầu (${S.negatives.length})</b><textarea id="bNeg" rows="4">${esc(S.negatives.join(', '))}</textarea>
       <div class="hint">Người tìm các cụm này hầu như không phải khách mua (tìm việc, đồ miễn phí, tự học, chỉ tìm thông tin + riêng theo ngành).</div></div>
     <p class="small">Lịch chạy: <b>${esc(S.schedule)}</b> <a href="#" data-tab="budget">đổi ở bước 1</a></p>
-    <div class="row" style="margin-top:12px">${S.api ? '<button class="primary" id="createBtn">Tạo chiến dịch trên Google Ads (TẠM DỪNG)</button>' : ''}<button id="csvBtn">Tải file Google Ads Editor</button><button id="polAllBtn">Soát chính sách</button></div>
+    <div class="row mt-3">${S.api ? '<button class="primary" id="createBtn">Tạo chiến dịch trên Google Ads (TẠM DỪNG)</button>' : ''}<button id="csvBtn">Tải file Google Ads Editor</button><button id="polAllBtn">Soát chính sách</button></div>
     <p class="hint">${S.api ? 'Chiến dịch được tạo ở trạng thái TẠM DỪNG với cài đặt chuẩn: chỉ Tìm kiếm, tắt Hiển thị & đối tác, vùng "Hiện diện", tiếng Việt, Tối đa hoá lượt click có giới hạn CPC. Xem lại trong Google Ads rồi bật.' : 'Google Ads Editor: Tài khoản → Nhập → Từ tệp… → chọn file vừa tải → Xem lại → Đăng.'}</p>`;
   showPol(S.issues);
   S.groups.forEach((gp, gi) => showStrength(gi, gp.strength));
@@ -384,12 +382,12 @@ async function loadAssets() {
   const miss = (A.issues || []).filter((x) => x.key === 'assets');
   $('#assets').innerHTML = `${miss.length ? miss.map((x) => `<div class="lvl warn"><b>${esc(x.campaign)}</b>: ${esc(x.text)}</div>`).join('') : A.fresh ? '<div class="lvl ok">Các chiến dịch Tìm kiếm đã đủ tiện ích cơ bản.</div>' : ''}
     <div class="grid2"><div><h3>Chú thích (≤ 25 ký tự)</h3><div class="ed">${D.callouts.concat(['', '']).slice(0, 8).map((t) => `<div class="line"><input data-co value="${esc(t)}" maxlength="25"></div>`).join('')}</div>
-      <h3 style="margin-top:10px">Đoạn nội dung có cấu trúc — Dịch vụ</h3><input id="snip" value="${esc(D.snippet.values.join(', '))}" style="width:100%"><div class="hint">Ít nhất 3 mục, cách nhau dấu phẩy</div>
-      <h3 style="margin-top:10px">Số điện thoại</h3><input id="aPhone" value="${esc(D.phone || '')}" inputmode="tel"></div>
+      <h3 class="mt-3">Đoạn nội dung có cấu trúc — Dịch vụ</h3><input id="snip" value="${esc(D.snippet.values.join(', '))}" style="width:100%"><div class="hint">Ít nhất 3 mục, cách nhau dấu phẩy</div>
+      <h3 class="mt-3">Số điện thoại</h3><input id="aPhone" value="${esc(D.phone || '')}" inputmode="tel"></div>
     <div><h3>Đường liên kết trang web (mỗi link 1 trang khác nhau)</h3>${D.sitelinks.map((s) => `<div class="grp" data-sl><input data-t value="${esc(s.text)}" maxlength="25" placeholder="Tên link"> <input data-u value="${esc(s.url)}" placeholder="https://…" style="width:100%">
       <div class="row"><input data-d1 value="${esc(s.d1)}" maxlength="35" placeholder="Mô tả dòng 1"><input data-d2 value="${esc(s.d2)}" maxlength="35" placeholder="Mô tả dòng 2"></div></div>`).join('')}</div></div>
-    ${O.api ? `<h3 style="margin-top:12px">Thêm vào chiến dịch</h3><div class="row">${camps.length ? camps.map((c) => `<label class="kw"><input type="checkbox" data-camp="${c.id}" checked> ${esc(c.name)}</label>`).join('') : '<span class="hint">Chưa đọc được chiến dịch — mở bước 6 bấm "Đọc lại từ Google Ads"</span>'}</div>
-      <div class="row" style="margin-top:8px"><button class="primary" id="assetBtn" ${camps.length ? '' : 'disabled'}>Thêm tiện ích lên Google Ads</button></div>`
+    ${O.api ? `<h3 class="mt-3">Thêm vào chiến dịch</h3><div class="row">${camps.length ? camps.map((c) => `<label class="kw"><input type="checkbox" data-camp="${c.id}" checked> ${esc(c.name)}</label>`).join('') : '<span class="hint">Chưa đọc được chiến dịch — mở bước 6 bấm "Đọc lại từ Google Ads"</span>'}</div>
+      <div class="row mt-2"><button class="primary" id="assetBtn" ${camps.length ? '' : 'disabled'}>Thêm tiện ích lên Google Ads</button></div>`
       : '<div class="note">Tài khoản chạy bằng Script: vào Google Ads → Quảng cáo → Thành phần → dấu + → chọn loại tiện ích, dán nội dung ở trên.</div>'}`;
 }
 document.addEventListener('click', async (e) => { if (e.target.id !== 'assetBtn') return;
@@ -410,7 +408,7 @@ function renderAudit() {
   $('#audit').innerHTML = (A.fresh ? (issues.length ? issues.map((x) => `<div class="chk"><div class="ic">${ICON[x.level]}</div><div><div class="t">${esc(x.campaign)}</div><div class="d">${esc(x.text)}${x.how ? `<br><span class="small">Cách sửa: ${esc(x.how)}</span>` : ''}</div></div>
         <div>${x.fix === 'assets' ? `<a href="#assets" data-tab="assets">${FIXN.assets}</a>` : x.fix ? `<button class="sm" data-fix="${x.fix}" data-c="${esc(x.campaign_id)}">${FIXN[x.fix]}</button>` : ''}</div></div>`).join('')
         : '<div class="lvl ok">Không thấy lỗi cài đặt nào ở các chiến dịch đang chạy.</div>') + (A.warnings?.length ? `<p class="hint">Không đọc được: ${esc(A.warnings.join(' · '))}</p>` : '') : '')
-    + `<h3 style="margin-top:14px">${A.mode === 'api' ? 'Danh sách tự kiểm tra (những mục Google không cho đọc qua API)' : 'Danh sách tự kiểm tra trong Google Ads'}</h3>`
+    + `<h3 class="mt-4">${A.mode === 'api' ? 'Danh sách tự kiểm tra (những mục Google không cho đọc qua API)' : 'Danh sách tự kiểm tra trong Google Ads'}</h3>`
     + A.manual.map((m) => `<label class="chk"><div class="ic"><input type="checkbox" data-tick="${m.key}" ${m.done ? 'checked' : ''}></div><div><div class="t">${esc(m.label)}</div><div class="d">${esc(m.how)}</div></div><div></div></label>`).join('');
 }
 async function loadAudit() { AUD = await api('/api/setup/audit'); renderAudit(); if (AUD.mode === 'api' && !AUD.fresh) $('#auditBtn').click(); }
@@ -447,7 +445,7 @@ async function loadLaunch() {
     return;
   }
   if (!L.campaigns.length) { $('#launch').innerHTML = '<p class="empty">Không có chiến dịch Tìm kiếm nào đang tạm dừng. Tạo chiến dịch ở <a href="#" data-tab="build">bước 4</a>.</p>'; return; }
-  $('#launch').innerHTML = `<div class="row"><select id="lcSel">${L.campaigns.map((c) => `<option value="${c.id}">${esc(c.name)}${c.fromSetup ? ' (tạo ở đây)' : ''}</option>`).join('')}</select><button id="lcBtn">Kiểm tra</button></div><div id="lcOut" style="margin-top:12px"></div>`;
+  $('#launch').innerHTML = `<div class="row"><select id="lcSel">${L.campaigns.map((c) => `<option value="${c.id}">${esc(c.name)}${c.fromSetup ? ' (tạo ở đây)' : ''}</option>`).join('')}</select><button id="lcBtn">Kiểm tra</button></div><div class="mt-3" id="lcOut"></div>`;
   $('#lcBtn').click();
 }
 const LFIX = { tracking: 'Sửa đo lường →', landing: 'Kiểm tra trang đích →', build: 'Xem →', assets: 'Thêm tiện ích →' };
@@ -458,7 +456,7 @@ function renderLaunch() {
     ${R.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.level] || LVL[x.level] || '•'}</div><div><div class="t">${esc(x.title)}</div>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
       <div>${x.fix?.startsWith('fix:') ? `<button class="sm" data-lfix="${x.fix.slice(4)}">${FIXN[x.fix.slice(4)]}</button>` : x.fix ? `<a href="#" data-tab="${x.fix}">${LFIX[x.fix] || 'Sửa →'}</a>` : ''}</div></div>`).join('')}
     ${R.warnings?.length ? `<p class="hint">Không đọc được: ${esc(R.warnings.join(' · '))}</p>` : ''}
-    <div class="row" style="margin-top:12px">${c.status === 'ENABLED' ? '<span class="badge b-green">Đang chạy</span>' : `<button class="ok" id="lcGo" ${R.ready ? '' : 'disabled'}>Bật chiến dịch</button>`}<button id="lcRe">Kiểm tra lại</button></div>`;
+    <div class="row mt-3">${c.status === 'ENABLED' ? '<span class="badge b-green">Đang chạy</span>' : `<button class="ok" id="lcGo" ${R.ready ? '' : 'disabled'}>Bật chiến dịch</button>`}<button id="lcRe">Kiểm tra lại</button></div>`;
 }
 document.addEventListener('click', async (e) => {
   if (e.target.id === 'lcBtn' || e.target.id === 'lcRe') busy(e.target, async () => { LCH = await api('/api/setup/launch/check?campaign=' + encodeURIComponent($('#lcSel').value)); renderLaunch(); });
@@ -511,8 +509,8 @@ async function loadTypes() {
           ${S.weakShare != null ? `<div><div class="l">Chuyển đổi "nhẹ"</div><div class="v">${pct(S.weakShare, 0)}</div></div>` : ''}${S.conv_value ? `<div><div class="l">Giá trị / ROAS</div><div class="v">${money(S.conv_value)} · ${(S.conv_value / (S.cost || 1)).toFixed(1)}</div></div>` : ''}</div>
           ${S.names.length ? `<div class="small muted">Chiến dịch: ${S.names.map(esc).join(', ')}${S.campaigns > S.names.length ? '…' : ''}</div>` : ''}` : ''}
         ${x.checks.length ? `<h3>Kiểm tra tự động</h3>${x.checks.map((c) => `<div class="tyc ${c.level}"><span class="i">${TYI[c.level]}</span><div class="x"><b>${esc(c.title)}</b><div>${esc(c.detail)}</div></div>${c.fix ? `<a href="#" data-tab="${c.fix}" style="flex:none">${TYFIX[c.fix] || 'Sửa →'}</a>` : ''}</div>`).join('')}` : ''}
-        <div class="grid2" style="margin-top:8px"><div><h3>Khi nào dùng</h3><p class="small">${esc(x.when)}</p><h3>Không nên khi</h3><p class="small">${esc(x.not)}</p><h3>Ngân sách</h3><p class="small">${esc(x.budget)}</p></div>
-          <div><h3>Đo chuyển đổi</h3><div class="small"><b>Đặt làm CHÍNH</b> (Google tối ưu theo):</div>${li(x.conv.primary)}<div class="small" style="margin-top:6px"><b>Để làm PHỤ</b> (chỉ quan sát):</div>${li(x.conv.secondary)}
+        <div class="grid2 mt-2"><div><h3>Khi nào dùng</h3><p class="small">${esc(x.when)}</p><h3>Không nên khi</h3><p class="small">${esc(x.not)}</p><h3>Ngân sách</h3><p class="small">${esc(x.budget)}</p></div>
+          <div><h3>Đo chuyển đổi</h3><div class="small"><b>Đặt làm CHÍNH</b> (Google tối ưu theo):</div>${li(x.conv.primary)}<div class="small mt-2"><b>Để làm PHỤ</b> (chỉ quan sát):</div>${li(x.conv.secondary)}
           <h3>Bẫy thường gặp</h3>${li(x.traps)}</div></div>
         <h3>Các bước dựng</h3><ol class="items">${x.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
       </div></details>`; }).join('');

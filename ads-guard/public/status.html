@@ -138,7 +138,7 @@ function renderOne(d) {
   const ind = Object.entries(d.industries).map(([k, v]) => `<option value="${k}" ${c.industry === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
   const ppl = d.people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
   let n = 0;
-  let h = `<section class="card">${isNew ? '<div class="ok" style="margin-bottom:10px">🎉 Đã thêm khách hàng. Làm lần lượt các bước dưới đây — bước nào xong sẽ tự đánh dấu ✅.</div>' : ''}
+  let h = `<section class="card">${isNew ? '<div class="ok mb-3">🎉 Đã thêm khách hàng. Làm lần lượt các bước dưới đây — bước nào xong sẽ tự đánh dấu ✅.</div>' : ''}
     <h2>${esc(c.name)}</h2><div class="muted small">Đã xong ${c.progress.done}/${c.progress.total} bước bắt buộc</div><div class="bar"><i style="width:${pct}%"></i></div>
     <div class="row"><a class="btn sm" href="${esc(c.dashboard)}">Mở trang làm việc của khách</a><a class="btn sm" href="/status">← Tất cả khách hàng</a></div></section>
   <section class="card"><h2>1. Thông tin khách</h2>
@@ -153,7 +153,7 @@ function renderOne(d) {
     ${by.sync ? step('!', by.sync, link(by.sync)) : ''}${by.site ? step('!', by.site, link(by.site)) : ''}
   </section>
   <section class="card"><h2>3. Quản lý (không bắt buộc)</h2>
-    ${step('+', by.owner, ppl && d.owner ? `<div class="row" style="margin:0"><select id="fOwner" style="width:auto;flex:1 1 200px"><option value="">— Không chọn —</option>${ppl}</select><button class="btn sm" id="saveOwner">Lưu</button></div><div class="muted small" style="margin-top:4px">Việc tự động (lead chưa gọi, cảnh báo…) của khách này sẽ giao cho người này.</div>` : '')}
+    ${step('+', by.owner, ppl && d.owner ? `<div class="row" style="margin:0"><select id="fOwner" style="width:auto;flex:1 1 200px"><option value="">— Không chọn —</option>${ppl}</select><button class="btn sm" id="saveOwner">Lưu</button></div><div class="muted small mt-1">Việc tự động (lead chưa gọi, cảnh báo…) của khách này sẽ giao cho người này.</div>` : '')}
     ${d.owner ? step('+', by.fee, `<a class="btn sm" href="/billing">Cài mức phí →</a>`) : ''}
     ${step('+', by.zalo, link(by.zalo))}
   </section>`;

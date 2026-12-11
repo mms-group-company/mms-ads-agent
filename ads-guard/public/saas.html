@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -103,20 +101,20 @@
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Cài đặt</h2><label class="row"><input type="checkbox" id="on"> <b>Mở đăng ký dùng thử</b></label></div>
     <p class="muted small">Trang đăng ký: <a id="signupUrl" target="_blank"></a> — gửi link này trong quảng cáo / website. Khách đăng ký xong có ngay website riêng, đăng nhập bằng số điện thoại.</p>
     <div class="row"><label>Số ngày dùng thử <input type="number" id="trialDays" min="0" max="90"></label><label>Gói mặc định <select id="defaultPlan"></select></label></div>
-    <h3 style="margin-top:14px">Gói & giá mỗi tháng</h3>
+    <h3 class="mt-4">Gói & giá mỗi tháng</h3>
     <div id="plans"></div><button class="sm" id="addPlan">+ Thêm gói</button>
-    <h3 style="margin-top:14px">VNPay</h3>
+    <h3 class="mt-4">VNPay</h3>
     <div class="f2"><label>Mã website (vnp_TmnCode)<input id="vnTmn"></label><label>Khoá bí mật (vnp_HashSecret)<input id="vnSecret" type="password" autocomplete="off"></label>
       <label class="cb" style="align-self:end"><input type="checkbox" id="vnSandbox" style="width:auto"> Chế độ thử (sandbox)</label></div>
     <p class="muted small">Đăng ký với VNPay đường dẫn IPN: <code id="vnIpn"></code></p>
-    <h3 style="margin-top:14px">MoMo</h3>
+    <h3 class="mt-4">MoMo</h3>
     <div class="f2"><label>Partner code<input id="mmPartner"></label><label>Access key<input id="mmAccess"></label><label>Secret key<input id="mmSecret" type="password" autocomplete="off"></label>
       <label class="cb" style="align-self:end"><input type="checkbox" id="mmSandbox" style="width:auto"> Chế độ thử (sandbox)</label></div>
     <p class="muted small">Đường dẫn IPN MoMo tự gửi kèm mỗi giao dịch: <code id="mmIpn"></code></p>
-    <h3 style="margin-top:14px">Chuyển khoản</h3>
+    <h3 class="mt-4">Chuyển khoản</h3>
     <p class="muted small" id="bankNote"></p>
     <label style="display:grid;gap:4px;margin-top:10px"><span class="muted small">Điều khoản sử dụng (hiện ở trang đăng ký)</span><textarea id="terms" rows="3"></textarea></label>
-    <div class="row" style="margin-top:12px"><button class="primary" id="save">💾 Lưu</button></div>
+    <div class="row mt-3"><button class="primary" id="save">💾 Lưu</button></div>
   </section>
   <section class="card"><h2>Khách đăng ký</h2><div class="tbl"><table id="subs"></table></div></section>
   <section class="card"><h2>Thanh toán</h2><div class="tbl"><table id="orders"></table></div></section>

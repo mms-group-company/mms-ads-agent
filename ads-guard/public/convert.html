@@ -34,8 +34,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -143,12 +141,12 @@
           <label class="row">Bấm chỉ đường (Google Maps) <input class="money" id="v_directions" inputmode="numeric"> ₫</label>
           <label class="row">Khác <input class="money" id="v_other" inputmode="numeric"> ₫</label>
         </div>
-        <label style="margin-top:8px">Chờ <input type="number" id="vHold" min="3" max="72" style="width:70px"> giờ rồi mới đẩy (để sale kịp đánh dấu lead rác)</label>
+        <label class="mt-2">Chờ <input type="number" id="vHold" min="3" max="72" style="width:70px"> giờ rồi mới đẩy (để sale kịp đánh dấu lead rác)</label>
         <p class="muted small">Đặt 0 ₫ cho loại nào thì loại đó không được đẩy. Đơn chốt kèm doanh thu thật vẫn được đẩy riêng (hành động "Chốt đơn").</p>
       </div>
-      <div id="vSuggest" class="note" style="margin-top:10px"></div>
-      <p id="vSync" class="small" style="margin:10px 0 0"></p>
-      <div class="row" style="margin-top:12px"><button class="primary" id="saveValues">Lưu</button></div>
+      <div id="vSuggest" class="note mt-3"></div>
+      <p id="vSync" class="small mt-3 mb-0"></p>
+      <div class="row mt-3"><button class="primary" id="saveValues">Lưu</button></div>
     </div>
   </section>
 
@@ -160,7 +158,7 @@
       <div id="croSum"></div>
       <div id="croOpps"></div>
     </div>
-    <div class="grid2" style="margin-top:16px">
+    <div class="grid2 mt-4">
       <div class="card"><h2>Gọi lại nhanh → chốt nhiều hơn</h2>
         <p class="muted small" style="margin-top:0">Tỉ lệ chốt theo thời gian sale gọi lại khách để lại thông tin (không tính khách tự gọi điện).</p>
         <div class="tbl"><table id="croSpeed"></table></div><div id="croSpeedNote"></div></div>
@@ -170,7 +168,7 @@
     </div>
     <div id="slot-campaigns"></div>
     <div id="slot-maturity"></div>
-    <div class="card" style="margin-top:16px"><h2>Mô phỏng: cần cải thiện bao nhiêu để đạt mục tiêu?</h2>
+    <div class="card mt-4"><h2>Mô phỏng: cần cải thiện bao nhiêu để đạt mục tiêu?</h2>
       <p class="muted small" style="margin-top:0">Kéo thanh để xem số khách / tháng và chi phí mỗi khách thay đổi thế nào. Tính theo <span id="simBase"></span> của khoảng đang xem.</p>
       <div class="sim">
         <label>Tỉ lệ ra khách <b id="simCvrV">+0%</b><input type="range" id="simCvr" min="-30" max="100" step="5" value="0"></label>
@@ -178,61 +176,61 @@
         <label>Ngân sách <b id="simBudV">+0%</b><input type="range" id="simBud" min="-50" max="100" step="10" value="0"></label>
       </div>
       <div id="simOut"></div></div>
-    <div class="card" style="margin-top:16px"><h2>Nhật ký sửa trang — sửa xong có hiệu quả không?</h2>
+    <div class="card mt-4"><h2>Nhật ký sửa trang — sửa xong có hiệu quả không?</h2>
       <p class="muted small" style="margin-top:0">Ghi lại mỗi lần sửa trang (đổi tiêu đề, thêm nút Zalo, rút gọn form…). Hệ thống so tỉ lệ ra khách 14 ngày trước với tối đa 14 ngày sau và cho biết khác biệt là thật hay do ngẫu nhiên.</p>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <input type="date" id="chDate" style="width:150px"><input id="chPage" placeholder="Trang, vd /bang-gia (để trống = cả web)" style="flex:1;min-width:180px">
         <input id="chNote" placeholder="Đã sửa gì? vd: đưa nút Zalo lên đầu trang" style="flex:2;min-width:220px"><button class="primary" id="chAdd">+ Ghi lại</button></div>
       <div class="tbl"><table id="croChanges"></table></div></div>
-    <div class="grid2" style="margin-top:16px">
+    <div class="grid2 mt-4">
       <div class="card"><h2>Phễu trên trang</h2><div id="croFunnel"></div></div>
       <div class="card"><h2>Điện thoại & máy tính</h2><div class="tbl"><table id="croDev"></table></div><div id="croDevNote"></div></div>
     </div>
-    <div class="card" style="margin-top:16px"><h2>Trang đích — trang nào sửa được nhiều khách nhất</h2>
+    <div class="card mt-4"><h2>Trang đích — trang nào sửa được nhiều khách nhất</h2>
       <p class="muted small" style="margin-top:0">"+ Khách" = thêm được bao nhiêu khách/tháng nếu trang đạt tỉ lệ ra khách trung bình. Chi phí ước tính theo số lượt vào từ quảng cáo của trang.</p>
       <div class="tbl"><table id="croPages"></table></div></div>
-    <div class="grid2" style="margin-top:16px">
+    <div class="grid2 mt-4">
       <div class="card"><h2>Xu hướng 8 tuần <span id="croTrendDir"></span></h2>
         <p class="muted small" style="margin-top:0">Tỉ lệ ra khách từng tuần (tuần cuối kết thúc ở ngày cuối của khoảng đang xem).</p>
-        <div id="croTrendBars" class="hours" style="grid-template-columns:repeat(8,minmax(0,1fr));height:120px"></div><div class="tbl" style="margin-top:8px"><table id="croTrend"></table></div></div>
+        <div id="croTrendBars" class="hours" style="grid-template-columns:repeat(8,minmax(0,1fr));height:120px"></div><div class="tbl mt-2"><table id="croTrend"></table></div></div>
       <div class="card"><h2>Trang nào kém riêng trên điện thoại</h2>
         <p class="muted small" style="margin-top:0">Chỉ trang có từ 30 lượt vào mỗi loại thiết bị. Đỏ = điện thoại ra khách chưa tới một nửa máy tính.</p>
         <div class="tbl"><table id="croDevPages"></table></div></div>
     </div>
-    <div class="card" style="margin-top:16px"><h2>Thử nghiệm A/B cần chạy bao lâu?</h2>
+    <div class="card mt-4"><h2>Thử nghiệm A/B cần chạy bao lâu?</h2>
       <p class="muted small" style="margin-top:0">Số ngày cần để biết chắc (95%) một phiên bản mới tốt hơn, theo lượng truy cập và tỉ lệ ra khách hiện tại. Trang ít lượt vào thì chỉ nên thử thay đổi lớn (+30–50%), hoặc thử trên cả website.</p>
       <div class="tbl"><table id="croPlan"></table></div></div>
-    <div class="grid2" style="margin-top:16px">
-      <div class="card"><h2>Kênh liên hệ — kênh nào chốt tốt</h2><div class="tbl"><table id="croContact"></table></div><div id="croContactNote"></div><div id="croWidget" class="muted small" style="margin-top:8px"></div></div>
+    <div class="grid2 mt-4">
+      <div class="card"><h2>Kênh liên hệ — kênh nào chốt tốt</h2><div class="tbl"><table id="croContact"></table></div><div id="croContactNote"></div><div id="croWidget" class="muted small mt-2"></div></div>
       <div class="card"><h2>Hành trình trước khi liên hệ</h2><div id="croJourney"></div></div>
     </div>
     <div id="slot-points"></div>
     <div id="slot-abandon"></div>
-    <div class="card" style="margin-top:16px"><h2>Khách đọc tới đâu thì liên hệ?</h2>
+    <div class="card mt-4"><h2>Khách đọc tới đâu thì liên hệ?</h2>
       <p class="muted small" style="margin-top:0">Cột = số lượt vào; số trên cột = tỉ lệ ra khách. Dùng để biết đặt nút gọi / Zalo / form ở đâu trên trang.</p>
       <div class="grid2"><div><div class="small muted">Cuộn tới bao nhiêu % trang</div><div id="croScroll" class="hours depth"></div></div>
         <div><div class="small muted">Ở lại trang bao lâu</div><div id="croTime" class="hours depth"></div></div></div>
       <div id="croDepthNote"></div></div>
-    <div class="grid2" style="margin-top:16px">
+    <div class="grid2 mt-4">
       <div class="card"><h2>Tốc độ tải thật → tỉ lệ ra khách</h2>
         <p class="muted small" style="margin-top:0">Đo trên máy của khách thật: bao lâu thì phần nội dung chính hiện ra (LCP).</p>
-        <div class="tbl"><table id="croLoad"></table></div><div id="croLoadDev" class="small muted" style="margin-top:6px"></div><div id="croLoadNote"></div></div>
+        <div class="tbl"><table id="croLoad"></table></div><div id="croLoadDev" class="small muted mt-2"></div><div id="croLoadNote"></div></div>
       <div class="card"><h2>Nguồn truy cập & khách quay lại</h2>
-        <div class="tbl"><table id="croSrc"></table></div><div class="tbl" style="margin-top:10px"><table id="croVis"></table></div><div id="croSrcNote"></div></div>
+        <div class="tbl"><table id="croSrc"></table></div><div class="tbl mt-3"><table id="croVis"></table></div><div id="croSrcNote"></div></div>
     </div>
-    <div class="card" style="margin-top:16px"><h2>Trang giúp ra khách</h2>
+    <div class="card mt-4"><h2>Trang giúp ra khách</h2>
       <p class="muted small" style="margin-top:0">Khách có xem trang này thì ra khách gấp bao nhiêu lần khách không xem. Trang "gấp nhiều lần" mà ít người ghé → nên dẫn khách tới nhiều hơn. (Đã bỏ trang cảm ơn / hoàn tất.)</p>
       <div class="tbl"><table id="croAssist"></table></div></div>
-    <div class="card" style="margin-top:16px"><h2>Ý định tìm kiếm × trang đích</h2>
+    <div class="card mt-4"><h2>Ý định tìm kiếm × trang đích</h2>
       <p class="muted small" style="margin-top:0">Cùng một nhóm khách (theo từ khóa họ gõ), vào trang nào thì ra khách tốt hơn. Cần thêm <code>utm_term={keyword}</code> vào mẫu theo dõi của Google Ads.</p>
       <div class="tbl"><table id="croMatch"></table></div></div>
-    <div class="card" style="margin-top:16px"><h2>Ý định tìm kiếm — khách gõ gì thì ra chuyển đổi</h2>
+    <div class="card mt-4"><h2>Ý định tìm kiếm — khách gõ gì thì ra chuyển đổi</h2>
       <p class="muted small" style="margin-top:0">Gom cụm từ tìm kiếm trên Google Ads theo ý định. Nhập tên thương hiệu ở <a href="/kpi#muc-tieu">Chỉ số chính → Mục tiêu</a> để tách nhóm "tìm đúng tên thương hiệu".</p>
       <div class="tbl"><table id="croIntent"></table></div></div>
     <div id="slot-matchtypes"></div>
-    <div class="card" style="margin-top:16px"><h2>Giờ & ngày ra khách</h2>
+    <div class="card mt-4"><h2>Giờ & ngày ra khách</h2>
       <p class="muted small" style="margin-top:0">Cột = số lượt vào; số trên cột = tỉ lệ ra khách. Cột cam = nhiều lượt vào nhưng tỉ lệ ra khách thấp hơn hẳn trung bình.</p>
-      <div id="croHours" class="hours"></div><div id="croDays" class="hours days" style="margin-top:12px"></div>
+      <div id="croHours" class="hours"></div><div id="croDays" class="hours days mt-3"></div>
       <div id="slot-offhours"></div></div>
   </section>
 
@@ -244,8 +242,8 @@
         <h2 style="margin:0">Phễu chuyển đổi</h2>
         <div class="row"><select id="fDim"></select></div>
       </div>
-      <div id="funnelBars" style="margin-top:12px"></div>
-      <div id="funnelInsights" style="margin-top:10px"></div>
+      <div class="mt-3" id="funnelBars"></div>
+      <div class="mt-3" id="funnelInsights"></div>
     </div>
     <div class="card"><h2 id="fDimTitle">Theo trang đích</h2><div class="tbl"><table><thead id="fHead"></thead><tbody id="fRows"></tbody></table></div>
       <p class="muted small">Không tính lượt truy cập bị chấm click ảo / bot.</p></div>
@@ -266,9 +264,9 @@
         <div><div id="hView" class="hm-view"></div><p class="muted small">Trang được hiển thị tĩnh (không chạy mã của trang). Nếu trang chặn hiển thị trong khung, xem danh sách bên cạnh.</p></div>
         <div>
           <h3>Độ sâu cuộn</h3><div id="hReach"></div>
-          <h3 style="margin-top:14px">Bấm nhiều nhất</h3><div id="hTop" class="small"></div>
-          <h3 style="margin-top:14px">Bấm nhưng không phải nút <span class="muted small">(khách tưởng là nút)</span></h3><div id="hDead" class="small"></div>
-          <h3 style="margin-top:14px">Bấm liên tục <span class="muted small">(bực bội, không phản hồi)</span></h3><div id="hRage" class="small"></div>
+          <h3 class="mt-4">Bấm nhiều nhất</h3><div id="hTop" class="small"></div>
+          <h3 class="mt-4">Bấm nhưng không phải nút <span class="muted small">(khách tưởng là nút)</span></h3><div id="hDead" class="small"></div>
+          <h3 class="mt-4">Bấm liên tục <span class="muted small">(bực bội, không phản hồi)</span></h3><div id="hRage" class="small"></div>
         </div>
       </div>
     </div>
@@ -290,7 +288,7 @@
       </ul>
       <p class="muted small" style="margin-top:0">Sau đó gửi Telegram 3–5 việc cần sửa. Chưa có API key thì vẫn chấm theo luật, có key thì AI viết đề xuất cụ thể (~2.000–5.000 ₫/trang).</p>
       <label><input type="checkbox" id="lpWeekly"> Chấm điểm mỗi thứ Ba</label>
-      <div class="row" style="margin-top:8px"><input id="lpUrl" placeholder="https://… (để trống = 3 trang nhiều click nhất)" style="flex:1;min-width:220px"><button class="primary" id="lpRun">Chấm điểm ngay</button></div>
+      <div class="row mt-2"><input id="lpUrl" placeholder="https://… (để trống = 3 trang nhiều click nhất)" style="flex:1;min-width:220px"><button class="primary" id="lpRun">Chấm điểm ngay</button></div>
       <p class="muted small" id="lpCand"></p>
     </div>
     <div id="lpList"></div>
@@ -316,7 +314,7 @@
         <label><input type="checkbox" id="abAuto" checked> Tự áp dụng bản thắng khi chắc chắn ≥95%</label>
         <button class="primary" id="abCreate">Bắt đầu thử nghiệm</button>
       </div>
-      <details style="margin-top:8px"><summary class="small">Cách tìm "vị trí" (CSS selector)</summary>
+      <details class="mt-2"><summary class="small">Cách tìm "vị trí" (CSS selector)</summary>
         <p class="small muted">Mở trang trên máy tính → bấm chuột phải vào chữ cần đổi → <b>Kiểm tra (Inspect)</b>. Nếu thẻ là &lt;h1&gt; thì nhập <code>h1</code>; có id="tieu-de" thì nhập <code>#tieu-de</code>; có class="btn-dang-ky" thì nhập <code>.btn-dang-ky</code>. Nên kiểm tra lại bằng cách mở trang sau khi bắt đầu (cập nhật sau tối đa 5 phút).</p></details>
     </div>
     <div id="abList"></div>
@@ -324,7 +322,7 @@
       <h2>Tiêu đề tự đổi theo từ khóa khách tìm</h2>
       <p class="muted small" style="margin-top:-4px">Bước 1 (1 lần): Google Ads → <b>Tài khoản → Cài đặt → Tùy chọn URL theo dõi → Hậu tố URL cuối cùng</b>, nhập <code>utm_term={keyword}</code>. Bước 2: thêm quy tắc bên dưới.</p>
       <div id="dkiRules"></div>
-      <div class="row" style="margin-top:8px"><button id="dkiAdd">+ Thêm quy tắc</button><button class="primary" id="dkiSave">Lưu</button></div>
+      <div class="row mt-2"><button id="dkiAdd">+ Thêm quy tắc</button><button class="primary" id="dkiSave">Lưu</button></div>
       <p class="muted small">Mỗi dòng ghép: <code>từ khóa chứa =&gt; chữ hiển thị</code>. Mẫu có <code>{kw}</code> chỉ chèn nguyên văn những từ khóa có thật trong tài khoản (tránh kẻ xấu tự gõ chữ bậy lên link). <span id="dkiKw"></span></p>
     </div>
   </section>
@@ -349,9 +347,9 @@
           <label><input type="checkbox" id="wCbOn"> Ngoài giờ: hiện nút</label><input id="wCbLabel" style="width:280px">
         </div>
       </div>
-      <h3 style="margin-top:12px">Xem trước</h3>
+      <h3 class="mt-3">Xem trước</h3>
       <div id="wPreview" class="note" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end"></div>
-      <div class="row" style="margin-top:12px"><button class="primary" id="saveWidget">Lưu</button></div>
+      <div class="row mt-3"><button class="primary" id="saveWidget">Lưu</button></div>
     </div>
     <div class="card"><h2>Nút nào ra khách nhiều nhất <span class="muted small rlabel"></span></h2>
       <div class="tbl"><table><thead><tr><th>Nút</th><th class="num">Lượt bấm</th><th class="num">Lead hợp lệ (cùng lượt truy cập)</th><th class="num">Chốt</th></tr></thead><tbody id="wStats"></tbody></table></div>
@@ -368,7 +366,7 @@
     <div class="card"><h2>Kiểm tra cài đặt</h2><div id="mChecks"></div></div>
     <div class="card"><h2>Theo chiến dịch <span class="muted small rlabel"></span></h2>
       <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th class="num">Chỉ đường</th><th class="num">Gọi</th><th class="num">Ghé cửa hàng</th><th class="num">Vào web</th><th class="num">Khác</th><th class="num">Tổng</th><th class="num">Chi phí</th><th class="num">Chi phí / hành động</th></tr></thead><tbody id="mCamps"></tbody></table></div>
-      <h3 style="margin-top:14px">Hành động chuyển đổi trên Maps</h3>
+      <h3 class="mt-4">Hành động chuyển đổi trên Maps</h3>
       <div class="tbl"><table><thead><tr><th>Tên trong Google Ads</th><th>Loại</th><th>Chính / phụ</th><th class="num">Số lượt</th></tr></thead><tbody id="mActs"></tbody></table></div>
     </div>
   </section>
@@ -389,7 +387,7 @@
       <p class="small" style="margin:10px 0 4px">Địa chỉ webhook cho tổng đài (POST JSON / form, hoặc GET):</p>
       <div class="row"><input id="cHook" readonly style="flex:1;min-width:240px"><button id="cCopy">Sao chép</button><button id="cRotate">Đổi khóa</button></div>
       <p class="muted small">Hệ thống tự đọc các trường phổ biến: caller/from, called/to/hotline, duration/billsec, status, call_id, recording_url, start_time.</p>
-      <div class="row" style="margin-top:12px"><button class="primary" id="saveCalls">Lưu</button></div>
+      <div class="row mt-3"><button class="primary" id="saveCalls">Lưu</button></div>
     </div>
     <div class="card"><h2>Cuộc gọi theo nguồn <span class="muted small rlabel"></span></h2>
       <div class="tbl"><table><thead><tr><th>Nguồn</th><th class="num">Cuộc gọi</th><th class="num">Nghe máy</th><th class="num">Nhỡ</th><th class="num">Khớp click QC</th><th class="num">Chốt</th><th class="num">Doanh thu</th></tr></thead><tbody id="cBy"></tbody></table></div></div>
@@ -403,7 +401,7 @@
       <h2>Danh sách khách cho Google Ads (Customer Match)</h2>
       <p class="muted small" style="margin-top:-4px">File chỉ gồm email + SĐT, <b>đã mã hóa SHA-256</b> theo chuẩn Google (không đọc được số/email thật). Chỉ dùng cho khách đã đồng ý nhận liên hệ, theo chính sách Customer Match của Google và Nghị định 13/2023 về bảo vệ dữ liệu cá nhân.</p>
       <div class="tbl"><table><thead><tr><th>Danh sách</th><th class="num">Khách</th><th class="num">Có SĐT</th><th class="num">Có email</th><th>Dùng để</th><th></th></tr></thead><tbody id="aud"></tbody></table></div>
-      <h3 style="margin-top:12px">Cách tải lên Google Ads</h3>
+      <h3 class="mt-3">Cách tải lên Google Ads</h3>
       <ol class="steps small">
         <li>Google Ads → <b>Công cụ → Trình quản lý đối tượng → Phân khúc của bạn → +</b> → <b>Danh sách khách hàng</b>.</li>
         <li>Chọn "Tải lên Email, Điện thoại…" → chọn file vừa tải → đánh dấu dữ liệu <b>đã được băm (hashed)</b>.</li>
@@ -418,7 +416,7 @@
       <h2>Nhập doanh thu từ Google Sheet / phần mềm bán hàng</h2>
       <p class="muted small" style="margin-top:-4px">Đơn chốt ở nơi khác (Google Sheet, phần mềm quản lý khách hàng, phần mềm bán hàng) tự cập nhật vào lead: hệ thống tìm lead theo <b>số điện thoại</b> (hoặc email) → đánh dấu <b>Chốt đơn</b> + ghi <b>doanh thu</b>. Sale không phải nhập 2 lần; lead có GCLID sẽ được đẩy doanh thu về Google Ads. Đơn <b>huỷ / hoàn</b> không tính; đơn có trước ngày khách để lại thông tin không tính cho quảng cáo.</p>
       <div class="stats" id="rvStats"></div>
-      <div id="rvLast" style="margin-top:10px"></div>
+      <div class="mt-3" id="rvLast"></div>
     </div>
     <div class="card">
       <h2>Kết nối nguồn dữ liệu</h2>
@@ -436,14 +434,14 @@
       <details class="way"><summary>Cách 2: Dán link Google Sheet — hệ thống tự đọc mỗi giờ</summary>
         <p class="small">Google Sheet → <b>Chia sẻ</b> → Quyền truy cập chung: <b>Bất kỳ ai có đường liên kết</b> → <b>Người xem</b> → Sao chép đường liên kết, dán vào đây. <span class="muted">(Ai có link đều xem được Sheet — nếu Sheet có thông tin nhạy cảm, dùng Cách 1.)</span></p>
         <div class="row"><input id="rvUrl" placeholder="https://docs.google.com/spreadsheets/d/…" style="flex:1;min-width:240px"><button id="rvPreview">Đọc thử</button></div>
-        <label class="row small" style="margin-top:8px"><input type="checkbox" id="rvAuto"> Tự đọc lại mỗi giờ</label>
-        <div id="rvPrev" style="margin-top:10px"></div>
-        <div class="row" style="margin-top:10px"><button class="primary" id="rvSave">Lưu</button><button id="rvSync">Đồng bộ ngay</button></div>
+        <label class="row small mt-2"><input type="checkbox" id="rvAuto"> Tự đọc lại mỗi giờ</label>
+        <div class="mt-3" id="rvPrev"></div>
+        <div class="row mt-3"><button class="primary" id="rvSave">Lưu</button><button id="rvSync">Đồng bộ ngay</button></div>
       </details>
       <details class="way"><summary>Cách 3: Phần mềm quản lý khách hàng / bán hàng gửi webhook (Zapier, Make, CRM…)</summary>
         <p class="small">Cài phần mềm gửi <b>POST JSON</b> tới địa chỉ dưới đây mỗi khi có đơn (1 đơn, danh sách đơn, hoặc <code>{"orders":[…]}</code>). Ví dụ:</p>
         <pre class="note small" style="white-space:pre-wrap;margin:0">{"order_id": "DH1023", "phone": "0912345678", "value": 15000000, "status": "Hoàn thành", "date": "2026-12-05"}</pre>
-        <div class="row" style="margin-top:8px"><input id="rvHook" readonly style="flex:1;min-width:240px" placeholder="Bấm Tạo mã ở Cách 1 để có địa chỉ"><button id="rvCopyHook">Sao chép</button><button id="rvRotate">Đổi khóa</button></div>
+        <div class="row mt-2"><input id="rvHook" readonly style="flex:1;min-width:240px" placeholder="Bấm Tạo mã ở Cách 1 để có địa chỉ"><button id="rvCopyHook">Sao chép</button><button id="rvRotate">Đổi khóa</button></div>
         <p class="muted small">Gửi lại cùng <code>order_id</code> = cập nhật đơn đó (ví dụ đổi trạng thái sang "Đã huỷ").</p>
       </details>
       <details class="way" id="rvMapBox"><summary>Tự chọn cột (khi hệ thống nhận sai)</summary>
@@ -529,7 +527,7 @@ async function loadCro() {
     $('#croOpps').innerHTML = '';
   }
   $('#croFunnel').innerHTML = d.funnel.map((s, i) => { const w = d.funnel[0].n ? Math.max(2, s.n / d.funnel[0].n * 100) : 0, leak = d.leak && d.leak.key === s.key;
-    return `<div style="margin:8px 0"><div class="row" style="justify-content:space-between;gap:6px"><span class="small">${esc(s.name)} ${leak ? '<span class="badge b-red">rơi nhiều nhất</span>' : ''}</span><b>${nf(s.n)}</b></div>
+    return `<div class="my-2"><div class="row" style="justify-content:space-between;gap:6px"><span class="small">${esc(s.name)} ${leak ? '<span class="badge b-red">rơi nhiều nhất</span>' : ''}</span><b>${nf(s.n)}</b></div>
       <div class="cbar"><i style="width:${w}%"></i><b>${i ? pc(s.rate) + ' bước trước' : ''}</b></div>
       ${i && s.prevRate != null ? `<div class="small muted">kỳ trước ${pc(s.prevRate)}${s.change != null ? ` · <span class="${s.change >= 0 ? 'up' : 'down'}">${s.change >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(s.change * 100))}%</span>` : ''}${s.sure === true && Math.abs(s.change || 0) >= 0.05 ? ' <span class="badge b-blue" title="Chênh lệch đủ lớn so với số lượt — chắc chắn ≥ 95% không phải ngẫu nhiên">thay đổi thật</span>' : s.sure === false && Math.abs(s.change || 0) >= 0.05 ? ' <span class="badge b-muted" title="Số lượt còn ít — chênh lệch này có thể chỉ do ngẫu nhiên">có thể do ngẫu nhiên</span>' : ''}</div>` : ''}</div>`; }).join('');
   $('#croDev').innerHTML = '<thead><tr><th>Thiết bị</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Tương tác</th><th class="num">Ra khách</th></tr></thead><tbody>' +
@@ -556,7 +554,7 @@ async function loadCro() {
     : '<tbody><tr><td class="muted">Cần có lượt vào và khách tiềm năng để ước tính.</td></tr></tbody>';
   $('#croContact').innerHTML = '<thead><tr><th>Kênh</th><th class="num">Khách</th><th class="num">Hợp lệ</th><th class="num">Gọi lại TB</th><th class="num">Tỉ lệ chốt</th><th class="num">Giá trị đơn</th></tr></thead><tbody>' +
     (d.contact.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${nf(x.total)}</td><td class="num">${pc(x.validRate)}</td><td class="num">${x.resp == null ? '–' : nf(x.resp, 0) + ' phút'}</td><td class="num"><b>${pc(x.close)}</b></td><td class="num">${money(x.avgValue)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Chưa có khách</td></tr>') + '</tbody>';
-  $('#croContactNote').innerHTML = d.contactNote ? `<div class="lvl ok" style="margin-top:8px">${esc(d.contactNote)}</div>` : '';
+  $('#croContactNote').innerHTML = d.contactNote ? `<div class="lvl ok mt-2">${esc(d.contactNote)}</div>` : '';
   $('#croWidget').textContent = d.widget.length ? 'Bấm nút liên hệ nổi: ' + d.widget.map((w) => `${w.btn || 'khác'} ${nf(w.n)} lần`).join(' · ') : '';
   const j = d.journey;
   $('#croJourney').innerHTML = j ? `<div class="kpis"><div class="kpi"><div class="l">Liên hệ ngay lần đầu ghé</div><div class="v">${pc(j.firstVisit)}</div></div>
@@ -577,7 +575,7 @@ async function loadCro() {
   $('#croSpeed').innerHTML = sp.ready ? '<thead><tr><th>Gọi lại</th><th class="num">Khách</th><th class="num">Đơn chốt</th><th class="num">Tỉ lệ chốt</th></tr></thead><tbody>' +
     sp.rows.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">${nf(x.n)}</td><td class="num">${nf(x.won)}</td><td class="num"><b class="${sp.fastClose != null && x.close < sp.fastClose * 0.6 ? 'down' : ''}">${pc(x.close)}</b></td></tr>`).join('') + '</tbody>'
     : '<tbody><tr><td class="muted">Cần sale cập nhật trạng thái khách (đã gọi / đã chốt) ở 💬 Khách tiềm năng.</td></tr></tbody>';
-  $('#croSpeedNote').innerHTML = sp.loss ? `<div class="lvl warn" style="margin-top:8px">💸 ${esc(sp.advice)}</div>` : sp.ready ? '<div class="lvl ok" style="margin-top:8px">Chưa thấy mất đơn rõ rệt vì gọi chậm.</div>' : '';
+  $('#croSpeedNote').innerHTML = sp.loss ? `<div class="lvl warn mt-2">💸 ${esc(sp.advice)}</div>` : sp.ready ? '<div class="lvl ok mt-2">Chưa thấy mất đơn rõ rệt vì gọi chậm.</div>' : '';
   // Tín hiệu cho Google
   const IC = { ok: '✅', warn: '⚠️', bad: '❌', na: '⚪' };
   $('#croSigScore').innerHTML = d.signal.score != null ? `<span class="badge ${d.signal.score >= 80 ? 'b-green' : d.signal.score >= 50 ? 'b-amber' : 'b-red'}">${d.signal.score}/100</span>` : '';
@@ -599,7 +597,7 @@ async function loadCro() {
     ld.rows.map((x, i) => `<tr><td>${esc(x.label)}</td><td class="num">${nf(x.n)}</td><td class="num">${pc(x.share)}</td><td class="num"><b class="${i === 2 && ld.slow ? 'down' : ''}">${pc(x.rate)}</b></td></tr>`).join('') + '</tbody>'
     : `<tbody><tr><td class="muted">Mới đo được ${nf(ld.measured)} lượt vào (cần ≥ 30). Mã theo dõi bản mới tự đo — không cần làm gì thêm, chờ vài ngày.</td></tr></tbody>`;
   $('#croLoadDev').textContent = ld.devices.length ? ld.devices.map((x) => `${x.name}: trung vị ${(x.median / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giây, ${pc(x.slow)} lượt chậm`).join(' · ') : '';
-  $('#croLoadNote').innerHTML = ld.slow ? `<div class="lvl warn" style="margin-top:8px">Lượt vào tải trên 4 giây ra khách ${pc(ld.slow.rate)}, tải nhanh ra khách ${pc(ld.fastRate)} → tăng tốc trang là việc nên làm.</div>` : '';
+  $('#croLoadNote').innerHTML = ld.slow ? `<div class="lvl warn mt-2">Lượt vào tải trên 4 giây ra khách ${pc(ld.slow.rate)}, tải nhanh ra khách ${pc(ld.fastRate)} → tăng tốc trang là việc nên làm.</div>` : '';
   // Nguồn & khách quay lại
   const srcT = (rows, h) => `<thead><tr><th>${h}</th><th class="num">Lượt vào</th><th class="num">Xem kỹ</th><th class="num">Ra khách</th></tr></thead><tbody>` +
     (rows.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${nf(x.visit)}</td><td class="num">${pc(x.engRate)}</td><td class="num"><b>${pc(x.rate)}</b> <span class="muted small">(${nf(x.lead)})</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Chưa có dữ liệu</td></tr>') + '</tbody>';
@@ -654,7 +652,7 @@ function sim() {
     <div class="kpi"><div class="l">Chi phí quảng cáo / tháng</div><div class="v">${money(cost)}</div></div></div>
     ${g ? `<div class="lvl ${leads >= g ? 'ok' : 'warn'}" style="margin-top:8px">Mục tiêu tháng (💼 Kinh doanh): <b>${nf(g)} khách</b> — ${leads >= g ? 'đạt ✅' : `còn thiếu ${nf(g - leads)} khách`}.
       ${SIM.needRate && SIM.rate ? ` Giữ nguyên ngân sách thì cần tỉ lệ ra khách <b>${pc(SIM.needRate)}</b> (${SIM.needRate > SIM.rate ? 'tăng ' + Math.round((SIM.needRate / SIM.rate - 1) * 100) + '%' : 'đã đủ'}).` : ''}</div>`
-      : '<div class="muted small" style="margin-top:8px">Đặt mục tiêu khách / tháng ở 💼 Kinh doanh để xem cần tăng bao nhiêu.</div>'}`;
+      : '<div class="muted small mt-2">Đặt mục tiêu khách / tháng ở 💼 Kinh doanh để xem cần tăng bao nhiêu.</div>'}`;
 }
 ['#simCvr', '#simCpc', '#simBud'].forEach((id) => $(id).addEventListener('input', sim));
 loaders['phan-tich'] = () => loadCro();
@@ -776,7 +774,7 @@ function dkiRow(r = { page: '*', sel: 'h1', map: [], tpl: '' }) {
   const d = document.createElement('div'); d.className = 'rule dki'; d.style.marginBottom = '8px';
   d.innerHTML = `<div class="row"><label class="row">Trang <input class="dPage" style="width:140px" value="${esc(r.page)}"></label><label class="row">Vị trí <input class="dSel" style="width:140px" value="${esc(r.sel)}"></label><button class="sm dDel">Xóa</button></div>
     <textarea class="dMap" rows="3" style="width:100%;margin-top:6px;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)" placeholder="seo => Dịch vụ SEO lên top Google trong 90 ngày&#10;thiết kế web => Thiết kế website chuẩn SEO, bàn giao 7 ngày">${esc(r.map.map((m) => m[0] + ' => ' + m[1]).join('\n'))}</textarea>
-    <label class="row" style="margin-top:6px">Mẫu chèn từ khóa <input class="dTpl" style="flex:1;min-width:220px" placeholder="{kw} — báo giá trong 5 phút" value="${esc(r.tpl)}"></label>`;
+    <label class="row mt-2">Mẫu chèn từ khóa <input class="dTpl" style="flex:1;min-width:220px" placeholder="{kw} — báo giá trong 5 phút" value="${esc(r.tpl)}"></label>`;
   d.querySelector('.dDel').onclick = () => d.remove();
   return d;
 }

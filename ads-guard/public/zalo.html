@@ -28,7 +28,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; } .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); } .note.ok { background: var(--green-bg); }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
@@ -76,7 +75,7 @@
       <button data-t="gan">🔗 Gắn lên website</button>
       <button data-t="oa">🏢 Zalo OA</button>
     </div>
-    <div id="body" style="margin-top:12px"></div>
+    <div class="mt-3" id="body"></div>
   </section>
 </main>
 <div id="toast"></div>
@@ -124,7 +123,7 @@ function report() {
   const maxC = Math.max(1, ...r.lines.map((x) => x.clicks));
   let h = `<h2>Theo sale</h2><div class="tbl"><table><thead><tr><th>Sale</th><th class="num">Lượt bấm</th><th class="num">Thành khách</th><th class="num">Chốt</th><th class="num">Doanh thu</th><th class="num">Chưa xử lý</th><th class="num" title="Trung vị thời gian từ lúc khách bấm Zalo tới lúc sale bấm xử lý">Xử lý sau</th></tr></thead><tbody>`
     + r.lines.map((x) => `<tr><td><b>${esc(x.line)}</b>${x.removed ? ' <span class="badge b-muted">đã xoá</span>' : !x.active ? ' <span class="badge b-muted">tắt</span>' : ''}
-        <div class="bar" style="margin-top:4px"><i style="width:${Math.round(x.clicks / maxC * 100)}%"></i></div></td>
+        <div class="bar mt-1"><i style="width:${Math.round(x.clicks / maxC * 100)}%"></i></div></td>
       <td class="num">${n0(x.clicks)}<div class="small muted">${pc(x.share)}${x.sus ? ` · <span title="Nghi click ảo">${x.sus} ảo</span>` : ''}</div></td>
       <td class="num">${n0(x.leads)}<div class="small muted">${pc(x.leadRate)}</div></td>
       <td class="num">${n0(x.won)}<div class="small muted">${pc(x.winRate)}</div></td>
@@ -132,12 +131,12 @@ function report() {
       <td class="num">${x.waiting ? `<span class="badge b-amber">${x.waiting}</span>` : '0'}</td>
       <td class="num">${mins(x.respMin)}</td></tr>`).join('') + '</tbody></table></div>';
   h += `<p class="hint">Thành khách / Chốt: sale bấm "Thành khách" hoặc "Chốt đơn" trong <a href="/leads#inbox">hộp liên hệ chờ xử lý</a> — lead tự giao đúng sale có số Zalo khách đã nhắn.</p>`;
-  h += `<h2 style="margin-top:18px">Giờ &amp; thứ khách bấm Zalo</h2><div class="heatw">${heatHtml(r.heat)}</div>`
+  h += `<h2 class="mt-4">Giờ &amp; thứ khách bấm Zalo</h2><div class="heatw">${heatHtml(r.heat)}</div>`
     + (r.peak.length ? `<p class="hint">Cao điểm: ${r.peak.map((p) => `<b>${p.h}h–${p.h + 1}h</b> (${p.n} lượt)`).join(', ')}. Xếp sale trực Zalo vào các khung này; số có ca riêng chỉ nhận khách trong ca.</p>` : '');
-  if (r.campaigns.length) h += `<h2 style="margin-top:18px">Theo chiến dịch</h2><div class="tbl"><table><thead><tr><th>Chiến dịch</th><th class="num">Lượt bấm</th><th class="num">Thành khách</th><th class="num">Chốt</th></tr></thead><tbody>`
+  if (r.campaigns.length) h += `<h2 class="mt-4">Theo chiến dịch</h2><div class="tbl"><table><thead><tr><th>Chiến dịch</th><th class="num">Lượt bấm</th><th class="num">Thành khách</th><th class="num">Chốt</th></tr></thead><tbody>`
     + r.campaigns.map((c) => `<tr><td>${esc(c.name)}${c.kw.length ? `<div class="small muted">${c.kw.map((k) => esc(k.k) + ' (' + k.n + ')').join(', ')}</div>` : ''}</td><td class="num">${c.clicks}</td><td class="num">${c.leads}</td><td class="num">${c.won}</td></tr>`).join('') + '</tbody></table></div>';
   if (r.pages.length) h += `<h3>Trang khách bấm Zalo</h3><div class="tbl"><table><tbody>${r.pages.map((p) => `<tr><td style="overflow-wrap:anywhere">${esc(p.p || '/')}</td><td class="num">${p.n}</td></tr>`).join('')}</tbody></table></div>`;
-  if (D.recent.length) h += `<details style="margin-top:14px"><summary><b>Lượt chia gần nhất</b></summary><div class="tbl"><table><thead><tr><th>Lúc</th><th>Sale</th><th>Nguồn</th><th>Kết quả</th></tr></thead><tbody>`
+  if (D.recent.length) h += `<details class="mt-4"><summary><b>Lượt chia gần nhất</b></summary><div class="tbl"><table><thead><tr><th>Lúc</th><th>Sale</th><th>Nguồn</th><th>Kết quả</th></tr></thead><tbody>`
     + D.recent.map((x) => `<tr><td>${dt(x.at)}</td><td><b>${esc(x.line)}</b><div class="small muted">${esc(x.why)}</div></td>
       <td>${esc(x.campaign || (x.ads ? 'Google Ads' : x.src === 'web' ? 'Website' : 'Link ' + (x.src || '')))}${x.keyword ? `<div class="small muted">${esc(x.keyword)}</div>` : ''}${x.sus ? ' <span class="badge b-red">nghi ảo</span>' : ''}</td>
       <td>${x.status === 'won' ? '<span class="badge b-green">Chốt</span>' : x.status ? '<span class="badge b-blue">Thành khách</span>' : x.handled === 'junk' ? '<span class="badge b-red">Rác</span>' : x.handled === 'none' ? '<span class="badge b-muted">Không phải khách</span>' : '<span class="badge b-amber">Chờ xử lý</span>'}</td></tr>`).join('') + '</tbody></table></div></details>';
@@ -168,15 +167,15 @@ function settingsHtml() {
     <h3>Cách chia</h3><div class="modes">${Object.entries(D.cfg.modes).map(([k, t]) => `<label><input type="radio" name="mode" value="${k}"${c.mode === k ? ' checked' : ''}><span>${esc(t)}<small>${MODE_HELP[k]}</small></span></label>`).join('')}</div>
     <h3>Ưu tiên trước khi chia</h3>
     <label class="row"><input type="checkbox" id="zSticky"${c.sticky ? ' checked' : ''}> Khách cũ quay lại → gặp lại sale cũ trong <input type="number" id="zStickyDays" min="1" max="365" value="${c.stickyDays}" style="width:70px"> ngày</label>
-    <label class="row" style="margin-top:6px"><input type="checkbox" id="zShift"${c.shift ? ' checked' : ''}> <span>Chỉ chia cho số đang trong ca · ngoài ca của tất cả:</span>
+    <label class="row mt-2"><input type="checkbox" id="zShift"${c.shift ? ' checked' : ''}> <span>Chỉ chia cho số đang trong ca · ngoài ca của tất cả:</span>
       <select id="zOff"><option value="">chia cho mọi số đang bật</option>${names.map((n) => opt(n, c.offLine)).join('')}</select></label>
-    <div style="margin-top:10px"><b class="small">Quy tắc riêng</b> <span class="small muted">(vd chiến dịch chứa "sỉ" → sale phụ trách khách sỉ)</span>
-      <div id="routes" style="margin-top:6px">${c.routes.map((r, i) => `<div class="rt" data-r="${i}"><select data-k="field">${Object.entries(D.cfg.routeFields).map(([k, t]) => `<option value="${k}"${r.field === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    <div class="mt-3"><b class="small">Quy tắc riêng</b> <span class="small muted">(vd chiến dịch chứa "sỉ" → sale phụ trách khách sỉ)</span>
+      <div class="mt-2" id="routes">${c.routes.map((r, i) => `<div class="rt" data-r="${i}"><select data-k="field">${Object.entries(D.cfg.routeFields).map(([k, t]) => `<option value="${k}"${r.field === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
         <input data-k="contains" value="${esc(r.contains)}" placeholder="có chứa chữ"><select data-k="line">${names.map((n) => opt(n, r.line)).join('')}</select><button class="sm" data-rdel="${i}">✕</button></div>`).join('')}</div>
       <button class="sm" id="addRoute"${names.length ? '' : ' disabled'}>＋ Thêm quy tắc</button></div>
     <h3>Nút nào được chia</h3>
     <label class="row small">Chỉ đổi link Zalo có chứa <input id="zMatch" value="${esc(c.match)}" placeholder="để trống = mọi link zalo.me/<số điện thoại>" style="width:280px"></label>
-    <div class="row" style="margin-top:16px"><button class="primary" id="zSave">Lưu</button><button id="zSim">Thử chia 20 lượt</button><button id="zReset">Huỷ thay đổi</button></div>
+    <div class="row mt-4"><button class="primary" id="zSave">Lưu</button><button id="zSim">Thử chia 20 lượt</button><button id="zReset">Huỷ thay đổi</button></div>
     <div id="simOut"></div>`;
 }
 function readForm() {
@@ -206,11 +205,11 @@ function embed() {
       <button class="primary" id="ckGo">Kiểm tra</button><button id="ztGo" title="Mở website kèm #ag-zalo-test: đánh dấu từng nút Zalo, bấm thử xem sale nào nhận">🧪 Mở chế độ thử</button></div>
     <p class="hint"><b>Kiểm tra</b>: Ads Guard tải trang về, tìm mã theo dõi và từng link Zalo, báo link nào sẽ được chia. <b>Chế độ thử</b>: mở website trong tab mới, nút Zalo được đánh dấu ✅ / ⚠️; bấm nút chỉ hiện sale nhận lượt đó — không mở Zalo, không tính vào báo cáo, không ảnh hưởng khách thật. Tắt bằng nút trong khung thử.${D.cfg.tests ? ` · 24 giờ qua có ${D.cfg.tests} lượt bấm thử.` : ''}</p>
     <div id="ckOut"></div>
-    <h2 style="margin-top:18px">Tự động (website đã gắn mã theo dõi t.js)</h2>
+    <h2 class="mt-4">Tự động (website đã gắn mã theo dõi t.js)</h2>
     <p>Bật chia Zalo xong là xong: mọi nút / link <code class="k">zalo.me/09…</code> trên website (kể cả nút Zalo nổi của Ads Guard) tự đi qua Ads Guard để chọn sale. Không cần sửa website.</p>
     <ul class="small muted"><li>Muốn giữ nguyên 1 link (vd Zalo nhóm, Zalo OA): thêm thuộc tính <code class="k">data-ag-nozr</code> vào thẻ &lt;a&gt;.</li>
       <li>Chỉ muốn chia 1 nút: điền "Chỉ đổi link Zalo có chứa" ở tab Số Zalo &amp; cách chia (vd số hotline Zalo đang đặt trên nút).</li></ul>
-    <h2 style="margin-top:16px">Link chia Zalo dán tay</h2>
+    <h2 class="mt-4">Link chia Zalo dán tay</h2>
     <p class="small">Dùng cho Facebook, mã QR ở cửa hàng, chữ ký email, landing page không gắn t.js… Mỗi lượt mở link cũng được chia sale và tạo 1 liên hệ Zalo trong hộp chờ xử lý. Thêm <code class="k">?s=</code> để biết khách đến từ đâu:</p>
     ${cp(L)}${cp(L + '?s=fb')}${cp(L + '?s=qr')}${cp(L + '?s=tiktok')}
     <p class="hint">Tắt chia thì link vẫn mở số Zalo đầu tiên đang bật — link đã dán không bị hỏng.</p>`;
@@ -225,7 +224,7 @@ function oa() {
     : `<div class="note warn">Chưa nối Zalo OA. Làm theo hướng dẫn ở <a href="/conversions#xac-nhan">Danh sách chuyển đổi → Xác nhận liên hệ</a>. Trong Zalo for Developers bật thêm sự kiện <b>"OA gửi tin nhắn" (oa_send_*)</b> để đo thời gian trả lời.</div>`;
   if (o && o.messages) {
     const mx = Math.max(1, ...o.hours);
-    h += `<div class="kpis" style="margin-top:12px">
+    h += `<div class="kpis mt-3">
       <div class="kpi"><div class="l">Cuộc trò chuyện mới</div><div class="v">${n0(o.chats)}</div><div class="s">${n0(o.messages)} tin khách gửi</div></div>
       <div class="kpi"><div class="l">Khớp lượt bấm Zalo</div><div class="v">${n0(o.matched)}</div><div class="s">${o.chats ? pc(o.matched / o.chats) : '–'} cuộc trò chuyện</div></div>
       <div class="kpi"><div class="l">OA trả lời sau</div><div class="v">${mins(o.respMin)}</div><div class="s">${o.answered ? pc(o.within5 / o.answered) + ' trong 5 phút' : 'chưa có tin OA gửi'}</div></div>
@@ -258,12 +257,12 @@ function zns() {
   h += Object.entries(ZK).map(([k, [label, ph]]) => `<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px" data-z="${k}">
     <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" class="zOn" ${Z[k].on ? 'checked' : ''}> ${label}</label>
     <div style="display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:8px;margin-top:8px;align-items:start"><input class="zTpl" placeholder="Template ID" inputmode="numeric" value="${esc(Z[k].template)}"><textarea class="zPar" rows="3" placeholder="${esc(ph)}" style="font:inherit;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text)">${esc(Z[k].params)}</textarea></div>
-    <div class="row" style="margin-top:6px"><input class="zPhone" placeholder="Số nhận tin thử" inputmode="tel" style="max-width:200px"><button class="sm zTest" type="button">Gửi tin thử</button>
+    <div class="row mt-2"><input class="zPhone" placeholder="Số nhận tin thử" inputmode="tel" style="max-width:200px"><button class="sm zTest" type="button">Gửi tin thử</button>
     ${Z.stats[k] ? `<span class="muted small">30 ngày: ${Z.stats[k].sent} tin đã gửi${Z.stats[k].failed ? `, <b style="color:var(--red)">${Z.stats[k].failed} lỗi</b>` : ''}</span>` : ''}</div></div>`).join('');
   h += `<p class="hint">Tham số: mỗi dòng <code class="k">ten_tham_so = nội dung</code>, dùng được: ${Object.entries(Z.vars).map(([k, v]) => `<code class="k" title="${esc(v)}">{${k}}</code>`).join(' ')}. Tên tham số phải đúng như trong mẫu Zalo.</p>
     <div class="row"><button class="primary" type="button" id="zSave">Lưu</button>${Z.connected ? '<button class="sm" type="button" id="zOff">Ngắt kết nối Zalo</button>' : ''}</div>`;
   const bad = Z.recent.filter((r) => !r.ok && r.error);
-  if (bad.length) h += `<div class="note warn" style="margin-top:8px">Lỗi gần nhất: ${esc(bad[0].error)}</div>`;
+  if (bad.length) h += `<div class="note warn mt-2">Lỗi gần nhất: ${esc(bad[0].error)}</div>`;
   return h;
 }
 const zBody = () => Object.fromEntries(Object.keys(ZK).map((k) => { const b = document.querySelector(`[data-z=${k}]`); return [k, { on: b.querySelector('.zOn').checked, template: b.querySelector('.zTpl').value, params: b.querySelector('.zPar').value }]; }));
@@ -300,17 +299,17 @@ document.addEventListener('click', (e) => {
   else if (t.id === 'zSave') busy(t, async () => { const r = await api('/api/zrot/config', readForm()); D.cfg = r.cfg; E = draft(); state(); rerenderSettings(); toast('Đã lưu cách chia Zalo'); });
   else if (t.id === 'zSim') busy(t, async () => {
     const r = await api('/api/zrot/simulate', { cfg: readForm(), n: 20 });
-    $('#simOut').innerHTML = `<div class="note" style="margin-top:10px"><b>20 lượt khách mới tiếp theo (chưa lưu, không ghi gì):</b>
+    $('#simOut').innerHTML = `<div class="note mt-3"><b>20 lượt khách mới tiếp theo (chưa lưu, không ghi gì):</b>
       <div class="sim">${Object.entries(r.count).map(([k, v]) => `<span class="badge b-blue">${esc(k)}: ${v}</span>`).join('')}</div>
-      <div class="small muted" style="margin-top:6px">${r.order.map((x) => esc(x.line)).join(' → ')}</div></div>`;
+      <div class="small muted mt-2">${r.order.map((x) => esc(x.line)).join(' → ')}</div></div>`;
   });
 });
 function checkHtml(r) {
   const cls = { ok: 'ok', warn: 'warn', bad: 'warn' };
   let h = r.issues.map((x) => `<div class="note ${cls[x.level]}" style="margin-top:6px${x.level === 'bad' ? ';background:var(--red-bg);color:var(--red)' : ''}">${x.level === 'ok' ? '✅' : x.level === 'bad' ? '⛔' : '⚠️'} ${esc(x.text)}</div>`).join('');
-  h += `<div class="small muted" style="margin-top:8px">Trang đã kiểm tra: ${esc(r.url)} · Mã theo dõi: ${r.tjs.ok ? '✅ đúng dự án này' : r.tjs.found ? '⛔ của dự án khác' : r.gtm ? '❓ không thấy (có Google Tag Manager)' : '⛔ chưa gắn'}</div>`;
+  h += `<div class="small muted mt-2">Trang đã kiểm tra: ${esc(r.url)} · Mã theo dõi: ${r.tjs.ok ? '✅ đúng dự án này' : r.tjs.found ? '⛔ của dự án khác' : r.gtm ? '❓ không thấy (có Google Tag Manager)' : '⛔ chưa gắn'}</div>`;
   const rows = [...r.links.map((l) => ({ ...l, kind: 'Link trên trang' })), ...(r.widget ? [{ ...r.widget, text: 'Nút liên hệ nổi của Ads Guard', kind: 'Nút nổi' }] : [])];
-  if (rows.length) h += `<div class="tbl" style="margin-top:8px"><table><thead><tr><th>Nút / link Zalo</th><th>Kết quả</th></tr></thead><tbody>${rows.map((l) => `<tr><td><b>${esc(l.text || '(không có chữ)')}</b><div class="small muted" style="overflow-wrap:anywhere">${esc(l.href)}</div></td>
+  if (rows.length) h += `<div class="tbl mt-2"><table><thead><tr><th>Nút / link Zalo</th><th>Kết quả</th></tr></thead><tbody>${rows.map((l) => `<tr><td><b>${esc(l.text || '(không có chữ)')}</b><div class="small muted" style="overflow-wrap:anywhere">${esc(l.href)}</div></td>
     <td>${l.split ? '<span class="badge b-green">Sẽ chia</span>' : `<span class="badge b-amber">Không chia</span><div class="small muted">${esc(l.reason)}</div>`}</td></tr>`).join('')}</tbody></table></div>`;
   return h;
 }

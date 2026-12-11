@@ -107,16 +107,16 @@
           Đăng nhập bằng Google
         </a>
       </div>
-      <p class="muted" style="margin-top:10px">Chọn email có quyền vào Google Ads, GA4 và Search Console. Nếu Google báo "ứng dụng chưa được xác minh": bấm <b>Nâng cao → Tiếp tục</b>. Nhớ <b>tick đủ các quyền</b>.</p>
+      <p class="muted mt-3">Chọn email có quyền vào Google Ads, GA4 và Search Console. Nếu Google báo "ứng dụng chưa được xác minh": bấm <b>Nâng cao → Tiếp tục</b>. Nhớ <b>tick đủ các quyền</b>.</p>
       <details><summary>Đổi Client ID / Client secret</summary><div id="clientFormSlot2"></div></details>
     </div>
 
     <div id="gSetup" hidden>
       <div class="info">
         <b>Chuẩn bị 1 lần (~5 phút) trong Google Cloud</b> — làm theo thứ tự:
-        <ol class="steps" style="margin-top:10px">
+        <ol class="steps mt-3">
           <li>Bật 5 API (mỗi nút mở 1 trang, bấm <b>Enable / Bật</b>):
-            <div class="row" style="margin-top:6px">
+            <div class="row mt-2">
               <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/googleads.googleapis.com">Google Ads API</a>
               <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com">Analytics Data API</a>
               <a class="btn sm" target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com">Analytics Admin API</a>
@@ -141,11 +141,11 @@
       <input name="clientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off">
       <div class="row"><button class="btn primary" data-save-client>Lưu</button></div>
     </template>
-    <div id="devBox" class="needs-google" style="margin-top:14px">
+    <div id="devBox" class="needs-google mt-4">
         <label>Developer token Google Ads (dùng chung mọi dự án) <span id="devTokenState" class="muted"></span></label>
         <div class="row" style="margin-top:0"><input id="devToken" type="password" placeholder="Dán developer token" autocomplete="off"><button class="btn primary" id="saveDevToken">Lưu</button></div>
         <details><summary>Lấy Developer token ở đâu?</summary>
-          <ol class="steps" style="margin-top:8px">
+          <ol class="steps mt-2">
             <li>Chưa có tài khoản MCC? Tạo miễn phí tại <a href="https://ads.google.com/home/tools/manager-accounts/" target="_blank" rel="noopener">đây</a> rồi liên kết tài khoản quảng cáo vào.</li>
             <li>Trong MCC mở <a href="https://ads.google.com/aw/apicenter" target="_blank" rel="noopener">Trung tâm API</a>, điền form → nhận token.</li>
             <li>Bấm <b>Apply for Basic Access</b> (mô tả: "Công cụ nội bộ theo dõi hiệu suất và loại trừ IP click ảo cho tài khoản công ty"). Google duyệt vài ngày; trong lúc chờ dùng Cách 1.</li>
@@ -164,7 +164,7 @@
     <label>Mã theo dõi</label>
     <div class="copybox"><span class="code" id="snippet"></span><button class="btn sm" data-copy="#snippet">Sao chép</button></div>
     <details open><summary>Cách gắn bằng Google Tag Manager</summary>
-      <ol class="steps" style="margin-top:8px">
+      <ol class="steps mt-2">
         <li>Vào <a href="https://tagmanager.google.com" target="_blank" rel="noopener">tagmanager.google.com</a> → chọn website → <b>Thẻ → Mới</b>.</li>
         <li>Cấu hình thẻ: <b>HTML tùy chỉnh</b> → dán mã theo dõi ở trên.</li>
         <li>Trình kích hoạt: <b>All Pages / Tất cả các trang</b> → Lưu → <b>Gửi → Xuất bản</b>.</li>
@@ -207,7 +207,7 @@
 
     <div id="adsScriptPane">
       <div class="msg" id="scriptStatus"></div>
-      <ol class="steps" style="margin-top:14px">
+      <ol class="steps mt-4">
         <li>Bấm <button class="btn sm primary" data-copy="#scriptCode">Sao chép mã</button> <span class="muted">(mã chứa khóa riêng của bạn — không chia sẻ)</span>
           <details><summary>Xem mã</summary><pre class="code" id="scriptCode" style="max-height:240px;overflow:auto;white-space:pre;padding:10px"></pre></details>
         </li>
@@ -218,10 +218,10 @@
         <li>Bấm <b>Lưu</b>, ở mục <b>Tần suất</b> chọn <b>Hàng giờ</b>. Xong — từ giờ mỗi giờ số liệu tự cập nhật và IP bạn duyệt sẽ tự bị chặn.</li>
       </ol>
       <div class="row"><button class="btn" id="checkScript">Kiểm tra kết nối</button></div>
-      <div class="info" style="margin-top:16px">
+      <div class="info mt-4">
         <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="offlineViaScript" style="width:auto"> <span><b>Đẩy chuyển đổi website về Google Ads</b> (form, gọi điện, Zalo… của khách đến từ quảng cáo)</span></label>
         <div id="offlineBox" hidden>
-          <ol class="steps" style="margin-top:10px">
+          <ol class="steps mt-3">
             <li>Trong Google Ads: <b>Mục tiêu → Chuyển đổi → Tóm tắt → + Hành động chuyển đổi mới → Nhập → CRM, tệp hoặc nguồn dữ liệu khác → Theo dõi lượt chuyển đổi từ lượt nhấp</b>.</li>
             <li>Đặt tên <b>đúng y hệt</b> ô dưới đây (có thể sửa tên ở đây cho khớp), danh mục <i>Gửi biểu mẫu khách hàng tiềm năng</i>, bấm <b>Tạo và tiếp tục</b> — bỏ qua bước tải tệp.</li>
             <li>Script sẽ tự tải chuyển đổi mỗi giờ (chờ 3 giờ sau khi khách chuyển đổi). Kết quả xem ở <b>Chuyển đổi → Tải lên</b>.</li>
@@ -232,7 +232,7 @@
         </div>
         <label style="display:flex;gap:8px;align-items:center;margin:14px 0 0;color:var(--text)"><input type="checkbox" id="wonViaScript" style="width:auto"> <span><b>Gửi đơn chốt kèm doanh thu về Google Ads</b> — khi sale chuyển lead sang <i>Chốt đơn</i> và nhập giá trị, Google sẽ học tìm khách <b>mua thật</b>, không chỉ khách để lại số</span></label>
         <div id="wonBox" hidden>
-          <ol class="steps" style="margin-top:10px">
+          <ol class="steps mt-3">
             <li>Tạo thêm 1 hành động chuyển đổi <b>Nhập → Theo dõi lượt chuyển đổi từ lượt nhấp</b> như trên, danh mục <i>Mua hàng</i> (hoặc <i>Khách hàng tiềm năng đã chuyển đổi</i>), mục Giá trị chọn <b>Sử dụng giá trị khác nhau cho mỗi lượt chuyển đổi</b>.</li>
             <li>Đặt tên <b>đúng y hệt</b> ô dưới đây.</li>
             <li>Cần script <b>phiên bản 3</b> trở lên (sao chép mã mới nếu đang thấy cảnh báo cập nhật).</li>
@@ -246,7 +246,7 @@
         <p class="muted">Khóa cũ sẽ ngừng hoạt động — phải sao chép mã mới và dán lại vào Google Ads.</p>
         <button class="btn sm" id="rotateKey">Tạo khóa mới</button>
       </details>
-      <p class="muted" style="margin-top:12px">Mã chạy theo tài khoản quảng cáo; có nhiều tài khoản thì dán vào từng tài khoản.</p>
+      <p class="muted mt-3">Mã chạy theo tài khoản quảng cáo; có nhiều tài khoản thì dán vào từng tài khoản.</p>
     </div>
 
     <div id="adsApiPane" hidden>
@@ -266,16 +266,16 @@
       </div>
       <div class="msg" id="adsMsg"></div>
     </div>
-    <details id="campBox" style="margin-top:14px"><summary><b>🧩 Chiến dịch thuộc dự án này</b> <span class="muted" id="campSum"></span></summary>
-      <p class="muted" style="margin:8px 0">Dùng khi <b>1 tài khoản Google Ads chạy quảng cáo cho nhiều website</b>: tạo mỗi website 1 dự án (cùng tài khoản Ads), rồi tick chiến dịch của website này. Báo cáo, chi phí/lead, quy tắc tự động chỉ tính các chiến dịch đã tick — không đếm trùng giữa các dự án. <b>Không tick gì = lấy cả tài khoản.</b></p>
+    <details class="mt-4" id="campBox"><summary><b>🧩 Chiến dịch thuộc dự án này</b> <span class="muted" id="campSum"></span></summary>
+      <p class="muted my-2">Dùng khi <b>1 tài khoản Google Ads chạy quảng cáo cho nhiều website</b>: tạo mỗi website 1 dự án (cùng tài khoản Ads), rồi tick chiến dịch của website này. Báo cáo, chi phí/lead, quy tắc tự động chỉ tính các chiến dịch đã tick — không đếm trùng giữa các dự án. <b>Không tick gì = lấy cả tài khoản.</b></p>
       <p class="muted" style="margin:0 0 8px">Nếu kết nối bằng <b>Google Ads Script</b>: mỗi dự án có mã script riêng — dán script của từng dự án thành các tập lệnh riêng trong cùng tài khoản Google Ads (đặt chạy Hàng giờ).</p>
       <div id="campShared"></div>
-      <div class="row" style="margin:6px 0"><button class="btn sm" id="campSuggest">✨ Chọn theo tên miền website</button><button class="btn sm" id="campAll">Bỏ chọn hết (cả tài khoản)</button></div>
+      <div class="row my-2"><button class="btn sm" id="campSuggest">✨ Chọn theo tên miền website</button><button class="btn sm" id="campAll">Bỏ chọn hết (cả tài khoản)</button></div>
       <div id="campList" class="small"></div>
-      <label style="margin-top:10px">Chặn IP click ảo</label>
+      <label class="mt-3">Chặn IP click ảo</label>
       <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="radio" name="ipScope" value="own" style="width:auto"> Chỉ trên các chiến dịch của dự án này <span class="muted">(khuyến nghị khi tách)</span></label>
       <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="radio" name="ipScope" value="account" style="width:auto"> Trên toàn bộ chiến dịch của tài khoản</label>
-      <div class="row" style="margin-top:10px"><button class="btn primary" id="campSave">Lưu</button></div>
+      <div class="row mt-3"><button class="btn primary" id="campSave">Lưu</button></div>
       <div class="msg" id="campMsg"></div>
     </details>
   </section>
@@ -353,16 +353,16 @@
         <label><input type="checkbox" value="optimize"> 🎯 Đề xuất tối ưu, bất thường chiến dịch, ngân sách, đối thủ</label>
         <label><input type="checkbox" value="tracking"> 🌐 Website sập / chậm, mất đo lường chuyển đổi</label>
       </div>
-      <div class="row" style="margin-top:6px"><button class="btn primary" id="saveTgKinds">Lưu loại thông báo</button></div>
+      <div class="row mt-2"><button class="btn primary" id="saveTgKinds">Lưu loại thông báo</button></div>
       <label>Nhóm khác của dự án <span class="muted">— mỗi nhóm chọn loại thông báo riêng (ví dụ nhóm sale chỉ nhận lead)</span></label>
       <div id="tgRoutes"></div>
-      <p class="desc" style="margin:6px 0 0">Thêm nhóm: thêm bot vào nhóm mới → gõ <code id="tgStartCmd">/start</code> trong nhóm đó → bấm nút dưới.</p>
-      <div class="row" style="margin-top:4px"><button class="btn" id="tgAddRoute">➕ Thêm nhóm vừa nhắn</button></div>
+      <p class="desc mt-2 mb-0">Thêm nhóm: thêm bot vào nhóm mới → gõ <code id="tgStartCmd">/start</code> trong nhóm đó → bấm nút dưới.</p>
+      <div class="row mt-1"><button class="btn" id="tgAddRoute">➕ Thêm nhóm vừa nhắn</button></div>
       <div class="tginv">
         <b>👤 Khách không có nhóm? Gửi link để khách tự nhận tin</b>
         <div class="muted small">Khách bấm link → bấm <b>Start</b> → bot nhắn thẳng vào Telegram của khách (chỉ xem, không có nút Chặn / Duyệt). Khách gõ /stop để ngừng.</div>
         <div class="tgkinds tgkinds-sm" id="tgInvKinds"></div>
-        <div class="row" style="margin-top:6px" id="tgInvBox"></div>
+        <div class="row mt-2" id="tgInvBox"></div>
       </div>
     <div id="tgSetup">
       <ol class="steps">
@@ -383,7 +383,7 @@
     <p class="desc">Cứ 5 phút kiểm tra website một lần. Báo Telegram khi <b>website sập</b>, <b>trang đích chậm</b>, <b>mã theo dõi ngừng gửi dữ liệu</b>, <b>click quảng cáo bị mất GCLID</b> hoặc <b>có khách nhưng 0 chuyển đổi</b> (form hỏng).</p>
     <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="monitorOn" style="width:auto"> <span>Bật giám sát</span></label>
     <label>Trang tự động theo dõi <span class="muted">(các trang đích quảng cáo nhiều lượt nhất 7 ngày qua)</span></label>
-    <div id="monTargets" class="muted" style="font-size:13px"></div>
+    <div id="monTargets" class="muted t-sm"></div>
     <label>Thêm trang cần theo dõi <span class="muted">(mỗi dòng 1 địa chỉ, tối đa 10 — ví dụ trang chủ, trang thanh toán)</span></label>
     <textarea id="monitorUrls" placeholder="https://www.ten-mien.vn/"></textarea>
     <div class="row"><button class="btn primary" id="saveMonitor">Lưu</button></div>
@@ -405,11 +405,11 @@
     <input id="pvFields" placeholder="vd: dich_vu, chi_nhanh" style="max-width:420px">
     <div class="row"><button class="btn primary" id="pvSave">Lưu</button></div>
     <div class="msg" id="pvMsg"></div>
-    <div class="muted" id="pvStat" style="font-size:13px"></div>
+    <div class="muted t-sm" id="pvStat"></div>
     <h3 style="font-size:15px;margin:20px 0 6px">Yêu cầu xoá dữ liệu của 1 người</h3>
     <div class="row" style="margin-top:0"><input id="pvQ" placeholder="Số điện thoại hoặc email của khách" style="max-width:300px"><button class="btn sm" id="pvFind">Tìm</button></div>
-    <div id="pvFound" style="margin-top:8px"></div>
-    <details style="margin-top:12px"><summary>Nhật ký: ai đã xem / tải danh sách khách, đã xoá gì</summary><div id="pvLog" style="font-size:13px;margin-top:8px"></div></details>
+    <div class="mt-2" id="pvFound"></div>
+    <details class="mt-3"><summary>Nhật ký: ai đã xem / tải danh sách khách, đã xoá gì</summary><div id="pvLog" style="font-size:13px;margin-top:8px"></div></details>
   </section>
 
   <!-- 9. ACCOUNT -->
@@ -436,7 +436,7 @@
     <p class="muted" style="margin:0 0 8px">Chọn bản sao lưu → <b>Khôi phục</b>. Dữ liệu hiện tại được thay bằng dữ liệu trong bản đó (trước khi khôi phục, hệ thống tự chụp lại dữ liệu hiện tại trên máy chủ để lỡ tay vẫn quay lại được). Đăng nhập Google, Telegram, mật khẩu đang dùng được giữ nguyên.</p>
     <div class="row" style="margin-top:0"><button class="btn sm" id="bkList">Xem các bản sao lưu</button>
       <label style="margin:0;display:flex;gap:6px;align-items:center">Khôi phục: <select id="bkWhich" style="width:auto"></select></label></div>
-    <div id="bkSets" style="margin-top:10px"></div>
+    <div class="mt-3" id="bkSets"></div>
     <details><summary>Tải bản sao lưu về máy</summary><div id="bkDl" class="row"></div></details>
   </section>
 </main>
@@ -528,7 +528,7 @@ function render() {
   msg('#scriptStatus', sc.connected ? 'ok' : 'warn', sc.connected
     ? `✓ Đang kết nối: ${sc.account} — lần gửi gần nhất ${new Date(sc.lastAt).toLocaleString('vi-VN', { hour12: false })}${sc.queued ? ` · ${sc.queued} IP đang chờ script chặn` : ''}`
     : (sc.lastAt ? 'Script đã lâu không gửi dữ liệu (quá 3 ngày). Kiểm tra lịch chạy "Hàng giờ" trong Google Ads.' : 'Chưa nhận được dữ liệu từ Google Ads Script. Làm theo 6 bước dưới đây.'));
-  if (sc.outdated) $('#scriptStatus').insertAdjacentHTML('beforeend', `<div class="warn" style="margin-top:8px"><b>Có bản script mới (phiên bản ${sc.latest})</b> với tính năng gửi đơn chốt kèm doanh thu và biết lead đến từ từ khóa nào. Bấm <b>Sao chép mã</b> và dán đè vào tập lệnh Ads Guard trong Google Ads.</div>`);
+  if (sc.outdated) $('#scriptStatus').insertAdjacentHTML('beforeend', `<div class="warn mt-2"><b>Có bản script mới (phiên bản ${sc.latest})</b> với tính năng gửi đơn chốt kèm doanh thu và biết lead đến từ từ khóa nào. Bấm <b>Sao chép mã</b> và dán đè vào tập lệnh Ads Guard trong Google Ads.</div>`);
   $('#offlineViaScript').checked = S.offline.viaScript; $('#offlineBox').hidden = !S.offline.viaScript;
   if (document.activeElement !== $('#offlineName')) $('#offlineName').value = S.offline.name;
   $('#wonViaScript').checked = S.offline.wonViaScript; $('#wonBox').hidden = !S.offline.wonViaScript;
@@ -564,7 +564,7 @@ function render() {
   if (!$('#tgRoutes').contains(document.activeElement)) $('#tgRoutes').innerHTML = (tg.routes || []).map((g) => `<div class="tgroute" data-id="${esc(g.id)}">
       <b>${g.viewer ? '👤 ' : ''}${esc(g.title)}</b>${g.viewer ? ' <span class="muted small">(khách nhận qua link — chỉ xem)</span>' : ''}
       <div class="tgkinds tgkinds-sm">${TG_KIND_LIST.map(([k, t]) => `<label><input type="checkbox" value="${k}" ${g.kinds.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
-      <div class="row" style="margin-top:6px"><button class="btn primary sm" data-rt="save">Lưu</button><button class="btn sm" data-rt="test">Gửi thử</button><button class="btn sm" data-rt="remove">Bỏ nhóm này</button></div>
+      <div class="row mt-2"><button class="btn primary sm" data-rt="save">Lưu</button><button class="btn sm" data-rt="test">Gửi thử</button><button class="btn sm" data-rt="remove">Bỏ nhóm này</button></div>
     </div>`).join('') || '<div class="muted">Chưa có nhóm nào khác.</div>';
   if (!$('#tgKinds').contains(document.activeElement)) document.querySelectorAll('#tgKinds input').forEach((i) => { i.checked = !(tg.mute || []).includes(i.value); });
 
@@ -662,7 +662,7 @@ $('#checkTracking').onclick = (e) => busy(e.target, async () => {
   S = await api('/api/settings'); render();
   const s = S.tracking.sites;
   if (!s.length) return msg('#tMsg', 'warn', 'Chưa nhận được lượt truy cập nào. Kiểm tra đã Xuất bản GTM chưa, mở website rồi bấm Kiểm tra lại sau 1 phút.');
-  $('#tMsg').innerHTML = `<div class="ok">✓ Đã nhận dữ liệu từ website</div><table style="margin-top:8px"><tr><th>Website</th><th>Lượt truy cập 7 ngày</th><th>Gần nhất</th></tr>${s.map((x) => `<tr><td>${esc(x.host)}</td><td>${x.sessions}</td><td>${new Date(x.last).toLocaleString('vi-VN', { hour12: false })}</td></tr>`).join('')}</table>`;
+  $('#tMsg').innerHTML = `<div class="ok">✓ Đã nhận dữ liệu từ website</div><table class="mt-2"><tr><th>Website</th><th>Lượt truy cập 7 ngày</th><th>Gần nhất</th></tr>${s.map((x) => `<tr><td>${esc(x.host)}</td><td>${x.sessions}</td><td>${new Date(x.last).toLocaleString('vi-VN', { hour12: false })}</td></tr>`).join('')}</table>`;
 });
 $('#saveGa4').onclick = (e) => busy(e.target, async () => {
   const o = $('#ga4Select').selectedOptions[0]; if (!o?.value) return msg('#ga4Msg', 'warn', 'Hãy chọn 1 thuộc tính');
@@ -752,11 +752,11 @@ function tgDiagHtml(r) {
   const ic = { ok: '✅', warn: '⚠️', bad: '⛔' }, bg = { ok: 'var(--green-bg, #e7f6ee)', warn: 'var(--amber-bg, #fff6dc)', bad: 'var(--red-bg, #fdecec)' };
   return `<div style="margin-top:10px;display:grid;gap:6px">${r.checks.map((c) => `<div style="background:${bg[c.level]};border-radius:8px;padding:8px 10px">
     <b>${ic[c.level]} ${esc(c.title)}</b>${c.detail ? `<div class="muted" style="font-size:13px;overflow-wrap:anywhere">${esc(c.detail)}</div>` : ''}
-    ${c.fix === 'webhook' ? '<div style="margin-top:6px"><button class="btn sm primary" data-tgfix="webhook">Nối lại nút bấm</button></div>' : ''}</div>`).join('')}
-    <div class="muted" style="font-size:12px">${r.ok ? 'Kết nối ổn. Bấm "Gửi tin thử" để chắc chắn tin tới nơi.' : 'Sửa mục ⛔ rồi bấm Kiểm tra lại.'}</div></div>`;
+    ${c.fix === 'webhook' ? '<div class="mt-2"><button class="btn sm primary" data-tgfix="webhook">Nối lại nút bấm</button></div>' : ''}</div>`).join('')}
+    <div class="muted t-xs">${r.ok ? 'Kết nối ổn. Bấm "Gửi tin thử" để chắc chắn tin tới nơi.' : 'Sửa mục ⛔ rồi bấm Kiểm tra lại.'}</div></div>`;
 }
 const tgDiag = (path) => async (e) => busy(e.target, async () => {
-  $('#tgDiagOut').innerHTML = '<div class="muted" style="margin-top:8px">Đang hỏi Telegram…</div>';
+  $('#tgDiagOut').innerHTML = '<div class="muted mt-2">Đang hỏi Telegram…</div>';
   try { const r = await api(path, {}); if (r.status) { S.telegram = r.status; render(); } $('#tgDiagOut').innerHTML = tgDiagHtml(r); }
   catch (err) { $('#tgDiagOut').innerHTML = ''; msg('#tgMsg', 'bad', err.message); }
 });
@@ -774,12 +774,12 @@ function renderBackup(b) {
   $('#bkOn').checked = b.on; $('#bkKeep').value = String(b.keep);
   $('#bkNum').classList.toggle('done', b.on && b.lastOk === true); $('#bkNum').textContent = b.on && b.lastOk === true ? '✓' : '10';
   $('#bkFolder').hidden = !b.folderUrl; if (b.folderUrl) $('#bkFolder').href = b.folderUrl;
-  $('#bkScope').innerHTML = !b.connected ? '<div class="warn" style="margin-bottom:12px">Cần đăng nhập Google ở bước 1 trước.</div>'
-    : b.driveScope === false ? '<div class="warn" style="margin-bottom:12px">Chưa cấp quyền Google Drive. Bấm nút dưới, đăng nhập và <b>tick ô cho phép Google Drive</b>. Nếu Google báo "Google Drive API chưa bật": mở mục 1 → bật Google Drive API.<br><a class="btn sm" href="/oauth/start" style="margin-top:8px">Đăng nhập Google lại</a></div>'
-    : b.driveScope === null ? '<div class="info" style="margin-bottom:12px">Bạn đăng nhập Google từ trước khi có tính năng sao lưu — có thể cần <a href="/oauth/start">đăng nhập Google lại</a> để cấp quyền Google Drive. Bấm "Sao lưu ngay" để thử.</div>' : '';
+  $('#bkScope').innerHTML = !b.connected ? '<div class="warn mb-3">Cần đăng nhập Google ở bước 1 trước.</div>'
+    : b.driveScope === false ? '<div class="warn mb-3">Chưa cấp quyền Google Drive. Bấm nút dưới, đăng nhập và <b>tick ô cho phép Google Drive</b>. Nếu Google báo "Google Drive API chưa bật": mở mục 1 → bật Google Drive API.<br><a class="btn sm mt-2" href="/oauth/start">Đăng nhập Google lại</a></div>'
+    : b.driveScope === null ? '<div class="info mb-3">Bạn đăng nhập Google từ trước khi có tính năng sao lưu — có thể cần <a href="/oauth/start">đăng nhập Google lại</a> để cấp quyền Google Drive. Bấm "Sao lưu ngay" để thử.</div>' : '';
   const last = b.lastAt ? (b.lastOk ? ['ok', `✓ Sao lưu gần nhất: ${fmtTime(b.lastAt)} — ${b.files.length} file, ${fmtSize(b.files.reduce((a, f) => a + f.size, 0))}`] : ['bad', `Lần sao lưu ${fmtTime(b.lastAt)} bị lỗi: ${b.lastError}`]) : null;
   if (last) msg('#bkMsg', ...last); else $('#bkMsg').innerHTML = '';
-  if (b.lastRestore) $('#bkMsg').insertAdjacentHTML('beforeend', `<div class="info" style="margin-top:8px">Lần khôi phục gần nhất: ${fmtTime(b.lastRestore.at)} (từ bản ${fmtTime(b.lastRestore.from)})</div>`);
+  if (b.lastRestore) $('#bkMsg').insertAdjacentHTML('beforeend', `<div class="info mt-2">Lần khôi phục gần nhất: ${fmtTime(b.lastRestore.at)} (từ bản ${fmtTime(b.lastRestore.from)})</div>`);
   const cur = $('#bkWhich').value || 'all';
   $('#bkWhich').innerHTML = '<option value="all">Tất cả dữ liệu</option>' + b.dbs.map((d) => `<option value="${esc(d.key)}">Chỉ ${esc(d.label)}</option>`).join('');
   $('#bkWhich').value = [...$('#bkWhich').options].some((o) => o.value === cur) ? cur : 'all';
@@ -797,7 +797,7 @@ $('#bkList').onclick = (e) => busy(e.target, async () => {
   try {
     const r = await api('/api/backup/list'); renderBackup(r.status);
     $('#bkSets').innerHTML = r.sets.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Thời điểm</th><th>Gồm</th><th>Dung lượng</th><th></th></tr></thead><tbody>${r.sets.map((s) => `<tr><td>${fmtTime(s.at)}</td>
-      <td class="muted" style="font-size:13px">${s.files.map((f) => esc(f.label)).join(', ')}</td><td>${fmtSize(s.size)}</td><td><button class="btn sm" data-restore="${s.at}">Khôi phục</button></td></tr>`).join('')}</tbody></table></div>`
+      <td class="muted t-sm">${s.files.map((f) => esc(f.label)).join(', ')}</td><td>${fmtSize(s.size)}</td><td><button class="btn sm" data-restore="${s.at}">Khôi phục</button></td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted">Chưa có bản sao lưu nào trên Google Drive. Bấm "Sao lưu ngay".</p>';
   } catch (er) { $('#bkSets').innerHTML = ''; showErr('#bkMsg', er); }
 });
@@ -940,7 +940,7 @@ $('#pvFind').onclick = (e) => busy(e.target, async () => {
   try {
     const f = await api('/api/privacy/find', { q: $('#pvQ').value });
     const total = f.leads.length + f.sessions + f.calls + f.orders;
-    $('#pvFound').innerHTML = total ? `<div class="warn">Tìm thấy dữ liệu của <b>${esc(f.query)}</b>: ${f.leads.length} lead, ${f.sessions} lượt truy cập, ${f.calls} cuộc gọi, ${f.orders} đơn hàng.<br><button class="btn sm danger" id="pvErase" style="margin-top:6px">Xoá vĩnh viễn toàn bộ</button></div>` : `<div class="ok">Không có dữ liệu nào của ${esc(f.query)}.</div>`;
+    $('#pvFound').innerHTML = total ? `<div class="warn">Tìm thấy dữ liệu của <b>${esc(f.query)}</b>: ${f.leads.length} lead, ${f.sessions} lượt truy cập, ${f.calls} cuộc gọi, ${f.orders} đơn hàng.<br><button class="btn sm danger mt-2" id="pvErase">Xoá vĩnh viễn toàn bộ</button></div>` : `<div class="ok">Không có dữ liệu nào của ${esc(f.query)}.</div>`;
     const b = $('#pvErase'); if (b) b.onclick = () => { const c = prompt('Xoá vĩnh viễn, không khôi phục được. Gõ XOA để xác nhận:'); if (c !== 'XOA') return; busy(b, async () => { try { const r = await api('/api/privacy/erase', { q: $('#pvQ').value, confirm: c }); $('#pvFound').innerHTML = `<div class="ok">Đã xoá ${r.deleted} mục dữ liệu của ${esc(r.query)}. Đã ghi vào nhật ký.</div>`; renderPrivacy(await api('/api/privacy')); } catch (err) { msg('#pvMsg', 'bad', err.message); } }); };
   } catch (err) { $('#pvFound').innerHTML = `<div class="bad">${esc(err.message)}</div>`; }
 });

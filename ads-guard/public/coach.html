@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -152,13 +150,13 @@
   <section class="card" id="hc"><div class="empty">Đang tải…</div></section>
   <section class="card" id="todo">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Danh sách việc</h2><span class="small muted" id="cnt"></span></div>
-    <p class="small muted" style="margin:4px 0 0">Một danh sách cho mọi việc: cảnh báo, việc được giao, kiểm tra định kỳ, cơ hội và gợi ý từ số liệu. Làm từ trên xuống: <b>Gấp</b> trước, rồi <b>Nên làm</b>, rồi <b>Cơ hội</b>.</p>
+    <p class="small muted mt-1 mb-0">Một danh sách cho mọi việc: cảnh báo, việc được giao, kiểm tra định kỳ, cơ hội và gợi ý từ số liệu. Làm từ trên xuống: <b>Gấp</b> trước, rồi <b>Nên làm</b>, rồi <b>Cơ hội</b>.</p>
     <div class="chips" id="flt" role="group" aria-label="Lọc việc"></div>
     <div id="list"><div class="empty">Đang tải…</div></div>
-    <div class="small muted" id="hid" style="margin-top:10px"></div>
-    <details style="margin-top:12px"><summary class="small muted">Tuỳ chọn</summary>
-      <div class="row" style="margin-top:8px"><label class="small"><input type="checkbox" id="remind"> Nhắc qua Telegram 9 giờ sáng thứ Hai</label><button class="sm" id="remindTest">Gửi thử ngay</button></div>
-      <div class="row" style="margin-top:6px"><label class="small"><input type="checkbox" id="useLeads"> Dùng số liệu khách hàng (lead) để đánh giá</label><span class="small muted" id="useLeadsNote"></span></div>
+    <div class="small muted mt-3" id="hid"></div>
+    <details class="mt-3"><summary class="small muted">Tuỳ chọn</summary>
+      <div class="row mt-2"><label class="small"><input type="checkbox" id="remind"> Nhắc qua Telegram 9 giờ sáng thứ Hai</label><button class="sm" id="remindTest">Gửi thử ngay</button></div>
+      <div class="row mt-2"><label class="small"><input type="checkbox" id="useLeads"> Dùng số liệu khách hàng (lead) để đánh giá</label><span class="small muted" id="useLeadsNote"></span></div>
     </details>
   </section>
 </main>
@@ -182,7 +180,7 @@ function renderHealth() {
     <div><p style="margin-top:0">${esc(H.text)}</p><p class="small muted" style="margin:-4px 0 8px">Bấm vào từng phần để xem việc của phần đó. Điểm chấm từ chính các lỗi hệ thống tìm thấy — sửa lỗi nào thì điểm tăng ngay.</p>
       <div class="parts">${H.parts.map((p) => `<div class="pt ${PART === p.key ? 'sel' : ''}" data-part="${p.key}" role="button" tabindex="0" title="${esc(p.why)}"><span>${esc(p.label)} <span class="small muted">· ${p.weight}%</span></span>
         <div class="bar"><i style="width:${p.score}%;background:${color(p.score)}"></i></div><b style="text-align:right;color:${color(p.score)}">${p.score}</b></div>`).join('')}</div>
-      ${H.history.length > 1 ? `<div class="small muted" style="margin-top:12px">Điểm các tuần</div><div class="spark">${H.history.map((h, i) => `<i class="${i === H.history.length - 1 ? 'now' : ''}" style="height:${Math.max(6, h.score)}%" title="Tuần ${dmy(h.week)}: ${h.score}"></i>`).join('')}</div>` : ''}</div></div>`;
+      ${H.history.length > 1 ? `<div class="small muted mt-3">Điểm các tuần</div><div class="spark">${H.history.map((h, i) => `<i class="${i === H.history.length - 1 ? 'now' : ''}" style="height:${Math.max(6, h.score)}%" title="Tuần ${dmy(h.week)}: ${h.score}"></i>`).join('')}</div>` : ''}</div></div>`;
 }
 function view() {
   let L = A.items;

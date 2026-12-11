@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -115,8 +113,8 @@
   <section class="tab card" id="tab-muc-tieu">
     <div class="row" style="justify-content:space-between"><h2 id="gTitle">Mục tiêu tháng</h2><span class="muted small" id="gDay"></span></div>
     <div id="gRows"></div>
-    <details style="margin-top:14px" id="gEdit"><summary><b>✏️ Đặt mục tiêu</b></summary>
-      <div class="row" style="margin-top:10px">
+    <details class="mt-4" id="gEdit"><summary><b>✏️ Đặt mục tiêu</b></summary>
+      <div class="row mt-3">
         <label>Tháng <input type="month" id="gMonth"></label>
         <label>Khách tiềm năng <input type="number" id="gLeads" min="0"></label>
         <label>Chi phí / khách tối đa <input class="money" id="gCpl" inputmode="numeric"></label>
@@ -127,7 +125,7 @@
       </div>
       <p class="muted small">Để trống ô nào thì không theo dõi chỉ số đó. Tháng sau chưa đặt sẽ dùng lại mục tiêu tháng gần nhất. Khi dự kiến trượt mục tiêu, hệ thống nhắn Telegram lúc 10h (tối đa 1 lần/tuần mỗi chỉ số).</p>
     </details>
-    <h3 style="margin-top:16px">6 tháng gần đây</h3>
+    <h3 class="mt-4">6 tháng gần đây</h3>
     <div class="tbl" id="gHist"></div>
   </section>
 
@@ -135,8 +133,8 @@
     <div class="row" style="justify-content:space-between"><h2>Quảng cáo có thật sự sinh lãi?</h2><div id="range"></div></div>
     <div id="pNotes"></div>
     <div id="pKpi" class="kpis"></div>
-    <details style="margin:8px 0" id="pSet"><summary><b>⚙️ Thông số kinh doanh</b> <span class="muted small">(biên lợi nhuận, số lần mua lại…)</span></summary>
-      <div class="row" style="margin-top:10px">
+    <details class="my-2" id="pSet"><summary><b>⚙️ Thông số kinh doanh</b> <span class="muted small">(biên lợi nhuận, số lần mua lại…)</span></summary>
+      <div class="row mt-3">
         <label>Biên lợi nhuận gộp (%) <input type="number" id="sMargin" min="1" max="100"></label>
         <label>Số lần 1 khách mua (vòng đời) <input type="number" id="sRepeat" min="1" max="50" step="0.1"></label>
         <label>Giá trị đơn trung bình <input class="money" id="sAov" placeholder="tự tính"></label>
@@ -162,7 +160,7 @@
     <div class="row" style="justify-content:space-between"><h2>Nhu cầu theo tháng trong năm</h2><button id="sRefresh" class="sm">↻ Lấy lại từ Keyword Planner</button></div>
     <div id="sNotes"></div>
     <div id="sIdx" class="season"></div>
-    <div class="grid2" style="margin-top:12px">
+    <div class="grid2 mt-3">
       <div><h3>Ngân sách gợi ý 12 tháng tới</h3><div class="tbl" id="sPlan"></div></div>
       <div><h3>Lịch sử theo tháng</h3><div class="tbl" id="sHist"></div></div>
     </div>
@@ -184,7 +182,7 @@
         <p class="muted small" id="xHelp"></p>
       </div>
     </details>
-    <div id="xList" style="margin-top:12px"></div>
+    <div class="mt-3" id="xList"></div>
   </section>
 
   <section class="tab card" id="tab-ke-hoach" hidden>
@@ -231,7 +229,7 @@ function renderGoals(d) {
     return `<div class="goal"><div class="row" style="justify-content:space-between"><b>${esc(r.label)}</b><span class="badge ${ST[r.status][0]}">${ST[r.status][1]}</span></div>
       <div class="gbar"><i style="width:${Math.round(p * 100)}%"></i>${pace != null ? `<s style="left:${Math.round(pace * 100)}%" title="Tiến độ cần có hôm nay"></s>` : ''}</div>
       <div class="row small" style="justify-content:space-between"><span>Hiện tại <b>${fv(r.key, r.actual)}</b> · dự kiến cuối tháng <b>${fv(r.key, r.projected)}</b></span><span class="muted">Mục tiêu ${r.lower ? '≤ ' : ''}${fv(r.key, r.target)}</span></div>
-      ${r.advice ? `<div class="small" style="margin-top:4px">👉 ${esc(r.advice)}</div>` : ''}</div>`;
+      ${r.advice ? `<div class="small mt-1">👉 ${esc(r.advice)}</div>` : ''}</div>`;
   }).join('') : '<div class="note">Chưa đặt mục tiêu cho tháng này. Mở mục <b>✏️ Đặt mục tiêu</b> bên dưới — chỉ cần số khách tiềm năng và chi phí tối đa mỗi khách là đủ để theo dõi tiến độ.</div>';
   if (!d.rows.length) $('#gEdit').open = true;
   const g = d.goal || {};
@@ -337,10 +335,10 @@ $('#xList').onclick = async (e) => {
 function renderPlan(p) {
   if (!p) { $('#plBox').innerHTML = '<div class="empty">Chưa có kế hoạch. Bấm <b>Lập kế hoạch mới</b> — hệ thống dựa trên mục tiêu, lợi nhuận, chi phí biên và cơ hội đang có.</div>'; return; }
   const pl = p.plan;
-  $('#plBox').innerHTML = `<div class="note">${esc(pl.summary)}<div class="small muted" style="margin-top:4px">Lập ${new Date(p.created_at).toLocaleDateString('vi-VN')}${p.by ? ' bởi ' + esc(p.by) : ''} · ${p.source === 'ai' ? 'AI' : 'theo quy tắc'}</div></div>
+  $('#plBox').innerHTML = `<div class="note">${esc(pl.summary)}<div class="small muted mt-1">Lập ${new Date(p.created_at).toLocaleDateString('vi-VN')}${p.by ? ' bởi ' + esc(p.by) : ''} · ${p.source === 'ai' ? 'AI' : 'theo quy tắc'}</div></div>
     ${(pl.phases || []).map((ph, i) => `<div class="phase"><div class="row" style="justify-content:space-between"><h3>${esc(ph.name)} <span class="muted small">(tuần ${esc(ph.weeks)})</span></h3><button class="sm" data-phase="${i}">Giao thành việc</button></div>
       <table><tr><th>Việc</th><th>Ai làm</th><th>Đo bằng</th></tr>${ph.items.map((it) => `<tr><td class="wrap">${esc(it.title)}</td><td>${esc(it.owner)}</td><td class="small">${esc(it.kpi)}</td></tr>`).join('')}</table></div>`).join('')}
-    ${pl.risks?.length ? `<h3 style="margin-top:12px">Rủi ro cần để ý</h3><ul class="items">${pl.risks.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}`;
+    ${pl.risks?.length ? `<h3 class="mt-3">Rủi ro cần để ý</h3><ul class="items">${pl.risks.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}`;
 }
 async function loadPlan() {
   const d = await api('/api/biz/plan');

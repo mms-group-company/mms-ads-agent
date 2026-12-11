@@ -15,12 +15,12 @@
   P.def('funnel', {
     html: `<h2>Phễu từ quảng cáo đến chốt đơn</h2>
       <div class="p-src"></div>
-      <div class="row small muted" style="margin-bottom:8px">Hiển thị → Click → Vào trang → Khách tiềm năng → Chốt đơn. Thanh xanh = từ quảng cáo · cột phải = chi phí mỗi bước và so với kỳ trước · dòng "Tự nhiên" = từ Google không trả tiền (Search Console).</div>
+      <div class="row small muted mb-2">Hiển thị → Click → Vào trang → Khách tiềm năng → Chốt đơn. Thanh xanh = từ quảng cáo · cột phải = chi phí mỗi bước và so với kỳ trước · dòng "Tự nhiên" = từ Google không trả tiền (Search Console).</div>
       <div class="p-fun" data-r="funnel"></div>
-      <div data-r="notes" style="margin-top:10px"></div>
-      <h2 style="margin-top:18px">Điện thoại hay máy tính — từng bước</h2>
+      <div class="mt-3" data-r="notes"></div>
+      <h2 class="mt-4">Điện thoại hay máy tính — từng bước</h2>
       <div data-r="devNotes"></div><div class="tbl" data-r="devTbl"></div>
-      <h2 style="margin-top:18px">Theo chiến dịch</h2>
+      <h2 class="mt-4">Theo chiến dịch</h2>
       <div class="tbl" data-r="campTbl"></div>`,
     async load(root, ctx) {
       const q = $(root), d = await api(P.H.base() + '/api/growth/funnel?' + ctx.q());
@@ -46,9 +46,9 @@
       <h2>① Đang trả tiền cho từ khóa đã đứng top 1–3 tự nhiên</h2>
       <p class="muted small">Người tìm vẫn thấy bạn ở kết quả miễn phí → có thể hạ giá thầu. Bấm <b>Hạ thầu & đo</b>: hệ thống ghi lại số click 14 ngày trước, sau 10–14 ngày so tổng click (quảng cáo + tự nhiên) để biết có nên giữ.</p>
       <div data-r="ov"></div>
-      <h3 style="margin-top:14px">Đang đo trước / sau</h3><div data-r="watch"></div>
-      <h2 style="margin-top:18px">② Từ khóa có nhiều người tìm (vị trí 8–30 tự nhiên) mà quảng cáo chưa phủ</h2><div data-r="gap"></div>
-      <h2 style="margin-top:18px">③ Cụm từ quảng cáo ra khách nhưng chưa lên top tự nhiên → nên viết nội dung SEO</h2><div data-r="idea"></div>`,
+      <h3 class="mt-4">Đang đo trước / sau</h3><div data-r="watch"></div>
+      <h2 class="mt-4">② Từ khóa có nhiều người tìm (vị trí 8–30 tự nhiên) mà quảng cáo chưa phủ</h2><div data-r="gap"></div>
+      <h2 class="mt-4">③ Cụm từ quảng cáo ra khách nhưng chưa lên top tự nhiên → nên viết nội dung SEO</h2><div data-r="idea"></div>`,
     init(root, ctx, st) {
       const reload = () => this.load(root, ctx, st);
       root.addEventListener('click', (e) => {
@@ -62,7 +62,7 @@
       const q = $(root), d = st.d = await api(P.H.base() + '/api/growth/seo?' + ctx.q());
       P.H.sources(root, d.connected);
       const needGsc = !d.overlap.ready.gsc ? `<div class="note">Cần kết nối Google Search Console trong <a href="${P.H.base()}/start">Kết nối</a> (dữ liệu được lấy theo ngày, tối đa 16 tháng).</div>` : '';
-      q('[data-r=ov]').innerHTML = needGsc || (d.overlap.items.length ? `<div class="muted small" style="margin-bottom:6px">Tổng có thể tiết kiệm ≈ <b>${money(d.overlap.total)}</b>/tháng</div><div class="tbl"><table>
+      q('[data-r=ov]').innerHTML = needGsc || (d.overlap.items.length ? `<div class="muted small mb-2">Tổng có thể tiết kiệm ≈ <b>${money(d.overlap.total)}</b>/tháng</div><div class="tbl"><table>
         <tr><th>Từ khóa</th><th class="num">Vị trí tự nhiên</th><th class="num">Click tự nhiên</th><th class="num">Click QC</th><th class="num">Chi phí QC</th><th class="num">Chuyển đổi</th><th class="num">Tiết kiệm/tháng</th><th>Gợi ý</th><th></th></tr>
         ${d.overlap.items.map((x, i) => `<tr><td class="wrap"><b>${esc(x.query)}</b><div class="small muted">${esc(x.campaigns.join(', '))}</div></td><td class="num">${x.pos}</td><td class="num">${num(x.orgClicks)}</td><td class="num">${num(x.paidClicks)}</td><td class="num">${money(x.cost)}</td><td class="num">${num(x.conv)}</td><td class="num"><b>${money(x.saveMonthly)}</b></td><td class="small">${esc(x.advice)}</td>
           <td>${x.watching ? '<span class="badge b-blue">Đang đo</span>' : `<button class="ok sm" data-w="${i}">Hạ thầu & đo</button>`}</td></tr>`).join('')}</table></div>` : '<div class="empty">Không có từ khóa nào vừa trả tiền vừa đứng top 3 tự nhiên.</div>');
@@ -76,7 +76,7 @@
         ${d.gaps.items.map((x, i) => `<tr><td class="wrap"><b>${esc(x.query)}</b></td><td class="num">${num(x.impr)}</td><td class="num">${x.pos}</td>
           <td class="wrap">${x.adGroup ? `${esc(x.adGroup.name)}<div class="small muted">${esc(x.adGroup.campaign)}</div>` : '<span class="muted small">Chưa có nhóm phù hợp — nên tạo nhóm mới</span>'}</td>
           <td>${x.adGroup ? `<select data-m="${i}" aria-label="Kiểu khớp"><option value="PHRASE">Cụm từ</option><option value="EXACT">Chính xác</option><option value="BROAD">Rộng</option></select>` : ''}</td>
-          <td>${x.adGroup ? `<button class="ok sm" data-g="${i}">Thêm từ khóa</button>` : ''}</td></tr>`).join('')}</table></div>${d.gaps.ready.inventory ? '' : '<div class="note small" style="margin-top:6px">Chưa có danh mục nhóm quảng cáo — cần kết nối Google Ads để gợi ý nhóm.</div>'}` : '<div class="empty">Không thấy từ khóa nào đáng thêm.</div>');
+          <td>${x.adGroup ? `<button class="ok sm" data-g="${i}">Thêm từ khóa</button>` : ''}</td></tr>`).join('')}</table></div>${d.gaps.ready.inventory ? '' : '<div class="note small mt-2">Chưa có danh mục nhóm quảng cáo — cần kết nối Google Ads để gợi ý nhóm.</div>'}` : '<div class="empty">Không thấy từ khóa nào đáng thêm.</div>');
       q('[data-r=idea]').innerHTML = d.ideas.items.length ? `<div class="tbl"><table><tr><th>Cụm từ</th><th class="num">Chuyển đổi QC</th><th class="num">Chi phí/chuyển đổi</th><th class="num">Vị trí tự nhiên</th><th class="num">Tiền QC/tháng</th><th>Gợi ý nội dung</th></tr>
         ${d.ideas.items.map((x) => `<tr><td class="wrap"><b>${esc(x.query)}</b></td><td class="num">${num(x.conv)}</td><td class="num">${money(x.cpa)}</td><td class="num">${x.pos ?? 'Chưa có'}</td><td class="num">${money(x.costMonthly)}</td><td class="small">${esc(x.idea)}</td></tr>`).join('')}</table></div>` : '<div class="empty">Chưa có cụm từ nào (cần ít nhất 2 chuyển đổi từ quảng cáo trong kỳ).</div>';
     },
@@ -86,7 +86,7 @@
   P.def('landing', {
     html: `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Khách từ quảng cáo có đọc trang không?</h2>
         <select data-r="by" aria-label="Xem theo"><option value="page">Theo trang</option><option value="campaign">Theo chiến dịch</option><option value="keyword">Theo từ khóa</option></select></div>
-      <div class="p-src" style="margin-top:8px"></div>
+      <div class="p-src mt-2"></div>
       <p class="muted small">"Bỏ ngay" = ở dưới 10 giây, không cuộn, không xem trang khác. "Đọc kỹ" = cuộn quá nửa trang hoặc ở trên 30 giây. Cột GA4 hiện khi đã kết nối Google Analytics.</p>
       <div class="p-kpis" data-r="avg"></div><div class="tbl" data-r="tbl"></div>`,
     init(root, ctx, st) { root.querySelector('[data-r=by]').onchange = () => this.load(root, ctx, st).catch((e) => toast(e.message)); },
@@ -112,7 +112,7 @@
         <div><h3>Đường đi phổ biến của khách đã liên hệ</h3><div class="tbl" data-r="paths"></div></div>
         <div><h3>Trang khách rời đi nhiều nhất (chưa liên hệ)</h3><div class="tbl" data-r="exits"></div></div>
       </div>
-      <h3 style="margin-top:14px">Theo thiết bị</h3><div class="tbl" data-r="dev"></div>`,
+      <h3 class="mt-4">Theo thiết bị</h3><div class="tbl" data-r="dev"></div>`,
     async load(root, ctx) {
       const q = $(root), d = await api(P.H.base() + '/api/growth/journey?' + ctx.q());
       q('[data-r=kpi]').innerHTML = `<div class="p-kpi"><div class="l">Lượt từ quảng cáo</div><div class="v">${num(d.sessions)}</div></div>
@@ -130,8 +130,8 @@
   P.def('channels', {
     html: `<h2>Tất cả kênh quảng cáo trên 1 bảng — tính đến khách thật và đơn chốt</h2>
       <div data-r="notes"></div><div class="p-kpis" data-r="kpi"></div><div class="tbl" data-r="tbl"></div>
-      <details style="margin-top:12px" data-r="conn"><summary><b>Kết nối Facebook / TikTok / Zalo Ads</b> <span class="muted small" data-r="connSt"></span></summary>
-        <div class="p-grid2" style="margin-top:10px">
+      <details class="mt-3" data-r="conn"><summary><b>Kết nối Facebook / TikTok / Zalo Ads</b> <span class="muted small" data-r="connSt"></span></summary>
+        <div class="p-grid2 mt-3">
           <div><h3>Kết nối tự động (API)</h3>
             <div class="p-ed"><label class="small">Facebook — ID tài khoản quảng cáo (act_…)<input data-r="fbAcc" placeholder="act_1234567890"></label>
               <label class="small">Facebook — Access token (quyền ads_read)<input data-r="fbTok" type="password" autocomplete="off" placeholder="dán token — không hiện lại sau khi lưu"></label>
@@ -146,9 +146,9 @@
         </div>
         <p class="small muted">Để biết khách đến từ kênh nào, link quảng cáo cần có <code>utm_source=facebook</code> / <code>tiktok</code> / <code>zalo</code> (Facebook có thể thêm ở "Tham số URL": <code>utm_source=facebook&amp;utm_medium=paid&amp;utm_campaign={{campaign.name}}</code>).</p>
       </details>
-      <h2 style="margin-top:18px">Khách đi qua những kênh nào trước khi liên hệ? (ghi nhận nhiều điểm chạm)</h2>
+      <h2 class="mt-4">Khách đi qua những kênh nào trước khi liên hệ? (ghi nhận nhiều điểm chạm)</h2>
       <div data-r="atNotes"></div><div class="p-kpis" data-r="atKpi"></div><div class="tbl" data-r="atTbl"></div>
-      <div class="p-grid2" style="margin-top:12px"><div><h3>Đường đi phổ biến</h3><div class="tbl" data-r="atPaths"></div></div><div><h3>Từ lần đầu ghé đến khi liên hệ</h3><div data-r="atLag"></div></div></div>`,
+      <div class="p-grid2 mt-3"><div><h3>Đường đi phổ biến</h3><div class="tbl" data-r="atPaths"></div></div><div><h3>Từ lần đầu ghé đến khi liên hệ</h3><div data-r="atLag"></div></div></div>`,
     init(root, ctx, st) {
       const q = $(root), reload = () => this.load(root, ctx, st), B = P.H.base;
       q('[data-r=save]').onclick = (e) => busy(e.target, async () => {
@@ -200,7 +200,7 @@
     html: `<h2>Từ khóa nào ra khách thật? → nên tăng / giảm giá thầu</h2>
       <p class="muted small">Ghép khách (đã chốt / rác) với từ khóa qua mã click Google (GCLID). Chi phí từng từ khóa ước tính theo phần click của từ khóa trong chiến dịch. "Mức có lãi" = doanh thu mỗi khách × biên lợi nhuận (cài ở Lợi nhuận & mục tiêu).</p>
       <div data-r="notes"></div><div class="p-kpis" data-r="kpi"></div>
-      <div class="row" style="margin:6px 0"><label class="small"><input type="checkbox" data-r="only" checked> Chỉ hiện từ khóa cần làm</label></div>
+      <div class="row my-2"><label class="small"><input type="checkbox" data-r="only" checked> Chỉ hiện từ khóa cần làm</label></div>
       <div class="tbl" data-r="tbl"></div>`,
     init(root, ctx, st) { root.querySelector('[data-r=only]').onchange = () => st.d && this.render(root, st); },
     render(root, st) {

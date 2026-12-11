@@ -59,8 +59,8 @@
       <button class="btn primary" id="gen">Lập / tính lại phiếu tháng này</button>
     </div>
     <div class="kpis" id="kpis"></div>
-    <p class="muted small" style="margin:10px 0 0">Ngày 1 hằng tháng, hệ thống tự lập phiếu tháng trước theo chi phí quảng cáo thực tế và gửi kèm báo cáo tháng cho khách (nếu bật). Phiếu ở trạng thái <b>Nháp</b> có thể tính lại hoặc điều chỉnh trước khi gửi.</p>
-    <div class="tbl" style="margin-top:8px"><table><thead><tr><th>Khách hàng</th><th>Cách tính</th><th class="n">Chi phí QC</th><th class="n">Phí</th><th class="n">Tổng</th><th>Trạng thái</th><th></th></tr></thead><tbody id="inv"></tbody></table></div>
+    <p class="muted small mt-3 mb-0">Ngày 1 hằng tháng, hệ thống tự lập phiếu tháng trước theo chi phí quảng cáo thực tế và gửi kèm báo cáo tháng cho khách (nếu bật). Phiếu ở trạng thái <b>Nháp</b> có thể tính lại hoặc điều chỉnh trước khi gửi.</p>
+    <div class="tbl mt-2"><table><thead><tr><th>Khách hàng</th><th>Cách tính</th><th class="n">Chi phí QC</th><th class="n">Phí</th><th class="n">Tổng</th><th>Trạng thái</th><th></th></tr></thead><tbody id="inv"></tbody></table></div>
     <div class="msg" id="gMsg"></div>
   </section>
 
@@ -86,7 +86,7 @@
       <div><label>Hạn thanh toán (số ngày sau cuối tháng)</label><input id="dueDays" type="number" min="0" max="60"></div>
     </div>
     <label>Ghi chú cuối phiếu <span class="muted">(không bắt buộc — VD: thông tin xuất hoá đơn)</span></label><textarea id="footer" rows="2" maxlength="500"></textarea>
-    <div class="chk" style="margin-top:10px"><label><input type="checkbox" id="auto"> Tự lập phiếu và gửi kèm báo cáo tháng (sáng ngày 1)</label><label><input type="checkbox" id="remind"> Tự nhắc khách khi quá hạn (email sau 1, 7, 14 ngày) + Telegram tóm tắt công nợ mỗi sáng</label></div>
+    <div class="chk mt-3"><label><input type="checkbox" id="auto"> Tự lập phiếu và gửi kèm báo cáo tháng (sáng ngày 1)</label><label><input type="checkbox" id="remind"> Tự nhắc khách khi quá hạn (email sau 1, 7, 14 ngày) + Telegram tóm tắt công nợ mỗi sáng</label></div>
     <div class="row"><button class="btn primary" id="cfgSave">Lưu</button></div>
     <div class="msg" id="cfgMsg"></div>
   </section>
@@ -137,7 +137,7 @@ function render() {
       </div>
       <div data-show="fixed percent mixed">
         <label>Thông tin bên nhận (tên công ty, MST, địa chỉ — hiện trên phiếu)</label><textarea data-f="bill_to" rows="2" maxlength="300">${esc(p.bill_to || '')}</textarea>
-        <div class="chk" style="margin-top:8px"><label><input type="checkbox" data-f="bill_spend"${p.bill_spend ? ' checked' : ''}> Thu luôn chi phí quảng cáo (agency trả Google hộ khách)</label>
+        <div class="chk mt-2"><label><input type="checkbox" data-f="bill_spend"${p.bill_spend ? ' checked' : ''}> Thu luôn chi phí quảng cáo (agency trả Google hộ khách)</label>
         <label><input type="checkbox" data-f="attach"${p.attach !== 0 ? ' checked' : ''}> Gửi kèm báo cáo tháng</label></div>
       </div>
       <div class="row"><button class="btn primary sm" data-save>Lưu mức phí</button></div></details>`;

@@ -224,7 +224,8 @@ Mỗi giai đoạn là 1–3 PR nhỏ. Mỗi PR có: test chạy qua, ảnh ch�
 - [x] Hộp xác nhận chung thay 62 chỗ `confirm()`: tiêu đề + giải thích, nhãn "Thay đổi trên Google Ads", "Hoàn tác được / Không hoàn tác được", việc nguy hiểm nút đỏ và con trỏ đứng ở Huỷ, Esc để huỷ.
 - [x] Màu chỉ ở `ui.css`: xoá khối `:root` riêng của 31 trang (cả nền tối); trang đứng riêng (đăng nhập, đăng ký, cổng khách, mua gói) cũng nạp `ui.css`. Kiểu thông báo (toast) chỉ còn 1 bản trong `ui.css`.
 - [x] Mẫu trạng thái rỗng (vì sao chưa có + 1 nút làm tiếp) cho 9 chỗ "Chưa kết nối / chưa có dữ liệu" hay gặp nhất; thẻ số chung `UI.kpi` dùng ở Khách liên hệ và Website → Maps.
-- [ ] Còn lại: chuyển dần các thẻ số / bảng rỗng còn lại sang mẫu chung khi sửa tới từng trang; thang cỡ chữ và khoảng cách bằng class tiện ích.
+- [x] Thang cỡ chữ (`--fs-*`, `.t-xs … .t-xl`) và khoảng cách 4 · 8 · 12 · 16 · 24px (`--sp-*`, `.mt-* .mb-* .my-* .gap-*`) trong `ui.css`; thay 411 chỗ `style="margin…/font-size…"` rải rác. `.muted`, `.small`, `.empty` (và `td.empty` căn giữa) chỉ còn 1 bản trong `ui.css`, bỏ bản lặp ở 23 trang.
+- [ ] Còn lại: chuyển dần các thẻ số / bảng rỗng còn lại sang `UI.kpi` / `UI.empty` khi sửa tới từng trang (đa số chỉ là "Chưa có", không có bước làm tiếp nên giữ chữ ngắn).
 - **Xong khi**: 0 trang tự khai báo màu, 0 `confirm()`, `api()` chỉ còn 1 bản.
 
 ### Giai đoạn 2 — Kết nối & người mới (1 tuần)

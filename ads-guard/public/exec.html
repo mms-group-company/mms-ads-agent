@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .tga { border-top: 1px solid var(--line); padding: 12px 0; } .tga h3 { margin-bottom: 4px; } .tga .muted { font-size: 13px; margin: 0 0 8px; }
@@ -152,10 +150,10 @@
     <div id="pnlNotes"></div>
     <div id="pnlKpi" class="kpis"></div>
     <div class="tbl" id="pnlTbl"></div>
-    <details style="margin-top:12px"><summary><b>⚙️ Đơn giá giờ công</b></summary>
-      <div class="row" style="margin-top:8px"><label>Mặc định (đ/giờ) <input class="money" id="rateDef"></label></div>
-      <div id="rateList" class="row" style="margin-top:8px"></div>
-      <button class="primary" id="rateSave" style="margin-top:8px">Lưu đơn giá</button>
+    <details class="mt-3"><summary><b>⚙️ Đơn giá giờ công</b></summary>
+      <div class="row mt-2"><label>Mặc định (đ/giờ) <input class="money" id="rateDef"></label></div>
+      <div id="rateList" class="row mt-2"></div>
+      <button class="primary mt-2" id="rateSave">Lưu đơn giá</button>
       <p class="muted small">Đơn giá = lương + bảo hiểm + chi phí văn phòng chia cho số giờ làm/tháng. Ví dụ lương 12 triệu, chi phí khác 4 triệu, 176 giờ → ≈ 91.000đ/giờ.</p>
     </details>
   </section>
@@ -174,7 +172,7 @@
 
   <section class="tab card" id="tab-ban-tin" hidden>
     <h2>Bản tin điều hành — 8h sáng thứ Hai</h2>
-    <div class="row" style="margin-bottom:10px">
+    <div class="row mb-3">
       <label><input type="checkbox" id="dgOn"> Tự gửi mỗi thứ Hai</label>
       <label><input type="checkbox" id="dgTg"> Gửi Telegram (nhóm chung Agency — cài ở tab 💬 Telegram Agency)</label>
       <label>Email nhận <input id="dgEmail" class="text" style="width:280px" placeholder="ceo@congty.vn, cofounder@…"></label>
@@ -187,14 +185,14 @@
     <h2>Kết nối chung của Agency</h2>
     <div class="note">Cài 1 lần, dùng chung cho <b>mọi dự án</b>: đăng nhập Google (Google Ads, Analytics, Search Console, Drive), developer token Google Ads,
       tài khoản quản trị, sao lưu dữ liệu. Cài đặt của từng dự án chỉ còn phần riêng của dự án (mã theo dõi, chọn GA4 / Search Console / tài khoản Ads, Telegram…).</div>
-    <div id="knBox" style="margin-top:8px">Đang tải…</div>
+    <div class="mt-2" id="knBox">Đang tải…</div>
   </section>
   <section class="tab card" id="tab-telegram" hidden>
     <h2>Telegram Agency</h2>
     <div class="note">Quy tắc: <b>có nhóm thì gửi vào nhóm, chưa có nhóm thì bot nhắn chat riêng.</b><br>
       • Tin chung của Agency (bản tin thứ Hai, công nợ, sao lưu, MCC…) → <b>nhóm chung Agency</b> (chưa chọn → chat riêng Agency).<br>
       • Tin từng dự án → <b>nhóm riêng của dự án</b> (chưa có → chat riêng Agency; chưa kết nối chat riêng → nhóm chung), mỗi tin ghi tên dự án ở đầu.</div>
-    <div id="tgA" style="margin-top:8px">Đang tải…</div>
+    <div class="mt-2" id="tgA">Đang tải…</div>
   </section>
 </main>
 <div id="toast"></div>
@@ -286,7 +284,7 @@ async function loadData() {
       ${i.task ? `<span class="badge b-blue" data-assigned="${esc(i.key)}">Đã giao: ${esc(i.task.assigneeName)} · hạn ${esc(i.task.dueText || '–')} · ${i.task.status === 'doing' ? 'đang làm' : 'chưa làm'}</span>`
         : `<span class="small muted">Chưa giao</span> <button class="sm primary" data-task="${esc(i.key)}" data-ws="${c.wsId}">✅ Giao việc</button>`}</span></div>`).join('')}
   </div>`).join('') : '<div class="lvl ok">✅ Dữ liệu của mọi khách đều đủ tin cậy.</div>')
-    + (good.length && list.length ? `<p class="small muted" style="margin-top:10px">Dữ liệu tốt: ${good.map((c) => esc(c.name)).join(', ')}</p>` : '');
+    + (good.length && list.length ? `<p class="small muted mt-3">Dữ liệu tốt: ${good.map((c) => esc(c.name)).join(', ')}</p>` : '');
 }
 $('#dataList').onclick = (e) => {
   const b = e.target.closest('[data-task]'); if (!b) return;
@@ -362,7 +360,7 @@ async function loadKn() {
     + row(s.ads.hasDevToken, 'Developer token Google Ads', s.ads.hasDevToken ? 'Đã lưu ' + esc(s.ads.devTokenMasked || '') : 'Chưa có — chỉ cần khi kết nối Ads bằng API (Google Ads Script không cần)')
     + (b ? row(b.on && b.lastOk !== false, 'Sao lưu Google Drive', !b.on ? 'Chưa bật' : b.lastOk === false ? 'Lần gần nhất lỗi: ' + esc(b.lastError || '') : b.lastAt ? 'Lần gần nhất ' + when(b.lastAt) : 'Đã bật, chưa chạy lần nào') : '')
     + row(true, 'Tài khoản quản trị', 'Đổi tên đăng nhập / mật khẩu')
-    + `<div class="row" style="margin-top:10px"><a class="btnl primary" href="/settings?agency=1">Mở cài đặt kết nối chung →</a></div>`;
+    + `<div class="row mt-3"><a class="btnl primary" href="/settings?agency=1">Mở cài đặt kết nối chung →</a></div>`;
 }
 
 // ---------- 💬 Telegram Agency: bot, nhóm chung, chat riêng, nhóm từng dự án ----------
@@ -375,7 +373,7 @@ function renderTgA(t) {
   const none = t.dm ? `Chưa có nhóm riêng → chat riêng Agency (${esc(t.dm)})` : t.agency ? `Chưa có nhóm riêng → nhóm chung (${esc(t.agency.title)})` : 'Chưa có nhóm riêng (chưa có nơi nhận)';
   const bot = t.hasToken
     ? `<div class="row"><span class="badge b-green">✓ Bot @${esc(t.bot)}</span>${t.buttons ? '' : '<span class="muted small">Nút bấm trong Telegram cần địa chỉ https</span>'}<button class="sm" data-a="token-show" ${dis}>Đổi bot</button><button class="sm" data-a="token-off" ${dis}>Ngắt bot</button></div>
-       <div class="row" id="tgaTok" hidden style="margin-top:6px"><input id="tgaToken" type="password" placeholder="Token mới từ @BotFather" autocomplete="off"><button class="primary sm" data-a="token">Lưu token</button></div>`
+       <div class="row mt-2" id="tgaTok" hidden><input id="tgaToken" type="password" placeholder="Token mới từ @BotFather" autocomplete="off"><button class="primary sm" data-a="token">Lưu token</button></div>`
     : `<p class="muted">Mở Telegram, tìm <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> → gửi <code>/newbot</code> → đặt tên và username kết thúc bằng <code>bot</code> → dán token BotFather gửi lại vào đây.</p>
        <div class="row"><input id="tgaToken" type="password" placeholder="Dán token, dạng 123456789:AAE…" autocomplete="off" ${dis}><button class="primary" data-a="token" ${dis}>Lưu token</button></div>`;
   const dm = t.dm

@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -119,7 +117,7 @@
     <h2>Điểm chất lượng (Quality Score) từng từ khóa</h2>
     <div class="note">Google chấm mỗi từ khóa 1–10 điểm từ 3 phần: <b>tỷ lệ click dự kiến</b>, <b>mức liên quan của quảng cáo</b>, <b>trải nghiệm trang đích</b>. Điểm càng thấp → giá mỗi click càng cao và quảng cáo hiển thị càng thấp. Hệ thống lưu điểm mỗi ngày và báo Telegram khi điểm tụt.</div>
     <div id="qsOut"><div class="empty">Đang tải…</div></div>
-    <div class="row small" style="margin-top:10px"><label class="switch" style="margin:0"><input type="checkbox" id="cQsAlert"> Báo Telegram khi điểm tụt từ</label>
+    <div class="row small mt-3"><label class="switch" style="margin:0"><input type="checkbox" id="cQsAlert"> Báo Telegram khi điểm tụt từ</label>
       <select id="cQsDrop"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select> điểm trở lên (so với 7 ngày trước) <button class="sm" id="qsSave">Lưu</button></div>
   </section>
 
@@ -132,52 +130,52 @@
   <section class="tab card" id="t-neg" hidden>
     <h2>Danh sách phủ định dùng chung</h2>
     <div class="note">1 danh sách <b>"Ads Guard - Phủ định chung"</b> trên Google Ads, tự gắn vào mọi chiến dịch Tìm kiếm của dự án. Thêm 1 lần, áp dụng cho tất cả — chiến dịch mới cũng được gắn khi bấm "Gắn lại".</div>
-    <h3 style="margin-top:12px">Bộ từ mẫu (người tìm các cụm này hầu như không mua)</h3>
+    <h3 class="mt-3">Bộ từ mẫu (người tìm các cụm này hầu như không mua)</h3>
     <div id="negPresets" class="row"></div>
-    <h3 style="margin-top:12px">Hoặc tự nhập (mỗi dòng 1 từ)</h3>
+    <h3 class="mt-3">Hoặc tự nhập (mỗi dòng 1 từ)</h3>
     <textarea id="negWords" rows="4" placeholder="vd: tuyển dụng&#10;miễn phí"></textarea>
-    <div class="row" style="margin-top:6px">Kiểu khớp <select id="negMatch"><option value="PHRASE">Cụm từ (khuyên dùng)</option><option value="EXACT">Chính xác</option><option value="BROAD">Rộng</option></select>
+    <div class="row mt-2">Kiểu khớp <select id="negMatch"><option value="PHRASE">Cụm từ (khuyên dùng)</option><option value="EXACT">Chính xác</option><option value="BROAD">Rộng</option></select>
       <button class="primary" id="negAdd">➕ Thêm vào danh sách</button><button id="negAttach">🔗 Gắn lại vào chiến dịch</button></div>
-    <div id="negOut" style="margin-top:12px"><div class="empty">Đang tải…</div></div>
+    <div class="mt-3" id="negOut"><div class="empty">Đang tải…</div></div>
   </section>
 
   <section class="tab card" id="t-ideas" hidden>
     <h2>Gợi ý từ khóa (Keyword Planner của Google)</h2>
     <div class="note">Nhập vài từ khóa và / hoặc link trang web → Google gợi ý từ khóa liên quan kèm <b>lượt tìm mỗi tháng ở Việt Nam</b>, mức cạnh tranh và <b>giá thầu để lên đầu trang</b>. Tích chọn → thêm thẳng vào nhóm quảng cáo.</div>
-    <div class="grid2" style="margin-top:10px">
+    <div class="grid2 mt-3">
       <div><label class="small muted">Từ khóa gốc (mỗi dòng 1 từ, tối đa 20)</label><textarea id="idKw" rows="3" placeholder="vd: niềng răng&#10;niềng răng trong suốt"></textarea></div>
-      <div><label class="small muted">Link trang web (không bắt buộc)</label><input class="text" id="idUrl" placeholder="https://…"><div style="margin-top:8px"><button class="primary" id="idGo">🔍 Lấy gợi ý</button></div></div>
+      <div><label class="small muted">Link trang web (không bắt buộc)</label><input class="text" id="idUrl" placeholder="https://…"><div class="mt-2"><button class="primary" id="idGo">🔍 Lấy gợi ý</button></div></div>
     </div>
-    <div id="idOut" style="margin-top:12px"></div>
+    <div class="mt-3" id="idOut"></div>
   </section>
 
   <section class="tab card" id="t-recs" hidden>
     <h2>Gợi ý của Google — đã lọc</h2>
     <div class="note">Google hay gợi ý tăng ngân sách, đổi sang đối sánh rộng, bật mạng Hiển thị… — nhiều gợi ý chỉ làm <b>tiêu thêm tiền</b>. Ads Guard xét từng gợi ý theo số liệu thật của dự án (CPA từng chiến dịch, đo chuyển đổi có chuẩn không) rồi chia: <span class="badge b-green">Nên làm</span> <span class="badge b-amber">Cân nhắc</span> <span class="badge b-red">Không nên</span>.</div>
-    <div class="row" style="margin-top:8px"><button id="recRefresh">🔄 Tải lại từ Google</button><label class="small"><input type="checkbox" id="recHideSkip"> Ẩn gợi ý "Không nên"</label></div>
-    <div id="recOut" style="margin-top:10px"><div class="empty">Đang tải…</div></div>
+    <div class="row mt-2"><button id="recRefresh">🔄 Tải lại từ Google</button><label class="small"><input type="checkbox" id="recHideSkip"> Ẩn gợi ý "Không nên"</label></div>
+    <div class="mt-3" id="recOut"><div class="empty">Đang tải…</div></div>
   </section>
 
   <section class="tab card" id="t-exp" hidden>
     <h2>Thử nghiệm chiến dịch (chính chủ Google)</h2>
     <div class="note">Google tạo bản sao của chiến dịch, chia lượt hiển thị (mặc định 50/50) giữa bản gốc và bản thử. Hai bên chạy cùng lúc nên so sánh công bằng. Hệ thống theo dõi và <b>báo Telegram khi có bên thắng</b> (cần ≥ 14 ngày, ≥ 100 click mỗi bên, độ tin cậy ≥ 95%). Bấm "Áp dụng bản thử" để đưa thay đổi vào chiến dịch gốc.</div>
-    <div class="rule" style="margin-top:12px">
+    <div class="rule mt-3">
       <div class="head"><h3>Tạo thử nghiệm mới</h3></div>
       <div class="row">Chiến dịch <select id="exCamp"></select></div>
-      <div class="row" style="margin-top:6px">Thử thay đổi <select id="exType"><option value="bidding">Cách đặt giá thầu</option><option value="url">Trang đích</option></select></div>
-      <div class="row" id="exBid" style="margin-top:6px"><select id="exStrat"><option value="tcpa">Tối đa hoá chuyển đổi, CPA mục tiêu (₫)</option><option value="maxclicks">Tối đa hoá lượt click, trần giá click (₫)</option><option value="troas">Tối đa hoá giá trị, ROAS mục tiêu (vd 3 = 300%)</option></select><input type="number" id="exVal" min="0" step="any" placeholder="Giá trị"></div>
-      <div class="row" id="exUrl" style="margin-top:6px" hidden><input class="text" id="exUrlV" placeholder="https://… trang đích mới"></div>
-      <div class="row" style="margin-top:6px">Phần trăm lượt hiển thị cho bản thử <select id="exSplit"><option>50</option><option>30</option><option>20</option></select>%</div>
-      <div class="row" style="margin-top:8px"><button class="primary" id="exCreate">🧪 Bắt đầu thử nghiệm</button></div>
+      <div class="row mt-2">Thử thay đổi <select id="exType"><option value="bidding">Cách đặt giá thầu</option><option value="url">Trang đích</option></select></div>
+      <div class="row mt-2" id="exBid"><select id="exStrat"><option value="tcpa">Tối đa hoá chuyển đổi, CPA mục tiêu (₫)</option><option value="maxclicks">Tối đa hoá lượt click, trần giá click (₫)</option><option value="troas">Tối đa hoá giá trị, ROAS mục tiêu (vd 3 = 300%)</option></select><input type="number" id="exVal" min="0" step="any" placeholder="Giá trị"></div>
+      <div class="row mt-2" id="exUrl" hidden><input class="text" id="exUrlV" placeholder="https://… trang đích mới"></div>
+      <div class="row mt-2">Phần trăm lượt hiển thị cho bản thử <select id="exSplit"><option>50</option><option>30</option><option>20</option></select>%</div>
+      <div class="row mt-2"><button class="primary" id="exCreate">🧪 Bắt đầu thử nghiệm</button></div>
       <div class="muted small" id="exHint"></div>
     </div>
-    <div id="exOut" style="margin-top:12px"></div>
+    <div class="mt-3" id="exOut"></div>
   </section>
 
   <section class="tab card" id="t-data" hidden>
     <h2>Khớp khách hàng bằng email / số điện thoại</h2>
     <div class="note">Cả 2 tính năng dưới đây gửi email / số điện thoại của khách cho Google <b>sau khi đã mã hoá một chiều SHA-256</b> (Google không đọc được số gốc, chỉ so khớp với tài khoản Google của người đó). Mặc định TẮT. Chỉ bật khi website đã có chính sách bảo mật nói rõ việc này và bạn đồng ý với <a href="https://support.google.com/adspolicy/answer/7475709" target="_blank" rel="noopener">Điều khoản dữ liệu khách hàng của Google</a>.</div>
-    <div class="rule" style="margin-top:12px">
+    <div class="rule mt-3">
       <div class="head"><h3>Enhanced Conversions for Leads</h3><span id="eclBadge"></span></div>
       <label class="switch"><input type="checkbox" id="cEcl"><span>Gửi kèm email / SĐT đã mã hoá khi đẩy chuyển đổi offline và đơn chốt. Google khớp được cả khách <b>không có gclid</b> (vào web từ điện thoại khác, gọi điện…), Smart Bidding học tốt hơn.</span></label>
       <div class="muted small" id="eclHint"></div>
@@ -187,9 +185,9 @@
       <label class="switch"><input type="checkbox" id="cCm"><span>Mỗi ngày gửi khách <b>Chốt đơn</b> mới vào danh sách "Ads Guard - Khách đã mua" trên Google Ads.</span></label>
       <label class="switch"><input type="checkbox" id="cCmEx"><span>Loại trừ danh sách này khỏi các chiến dịch của dự án (không trả tiền quảng cáo tìm khách mới cho người đã mua). Bỏ chọn nếu bạn muốn bán lại cho khách cũ.</span></label>
       <div class="muted small" id="cmHint"></div>
-      <div class="row" style="margin-top:6px"><button id="cmNow">⬆ Gửi ngay</button></div>
+      <div class="row mt-2"><button id="cmNow">⬆ Gửi ngay</button></div>
     </div>
-    <div class="row" style="margin-top:8px"><button class="primary" id="dataSave">Lưu</button></div>
+    <div class="row mt-2"><button class="primary" id="dataSave">Lưu</button></div>
   </section>
 </main>
 <div id="toast"></div>
@@ -231,14 +229,14 @@ async function loadQs() {
   if (!R.latest) { $('#qsOut').innerHTML = '<div class="empty">Chưa có dữ liệu. Bấm "🔄 Cập nhật từ Google" (cần Google Ads API).</div>'; return; }
   const s = R.summary, max = 10;
   const main = s.main ? `<div class="lvl warn">Phần yếu nhất của tài khoản: <b>${COMP[s.main]}</b> (${s.weak[s.main]} từ khóa dưới trung bình). ${{ ctr: 'Viết tiêu đề chứa đúng từ khóa + ưu đãi rõ ràng (tab Tiêu đề & mô tả).', rel: 'Tách từ khóa thành nhóm nhỏ, mỗi nhóm có quảng cáo nói đúng từ khóa đó.', lp: 'Trang đích chậm hoặc không khớp thứ khách tìm — xem Tối ưu → Chấm trang đích.' }[s.main]}</div>` : '';
-  const drops = R.drops.length ? `<h3 style="margin-top:12px">Tụt điểm so với ${esc(R.drops[0].ref)}</h3><div class="tbl"><table><tr><th>Từ khóa</th><th>Chiến dịch</th><th class="num">Trước</th><th class="num">Nay</th><th>Phần bị tụt</th></tr>${R.drops.map((d) => `<tr><td><b>${esc(d.keyword)}</b></td><td class="small">${esc(d.campaign_name)}</td><td class="num">${d.old_qs}</td><td class="num"><span class="qs ${qsCls(d.qs)}">${d.qs}</span></td><td class="small">${esc(d.why.join('; ') || '–')}</td></tr>`).join('')}</table></div>` : '';
-  const trend = R.trend.length > 1 ? `<div class="muted small" style="margin-top:10px">Điểm trung bình theo ngày (${R.trend.length} lần chụp)</div><div class="spark">${R.trend.map((t) => `<i title="${esc(t.date)}: ${t.avg}" style="height:${Math.max(3, t.avg / max * 50)}px"></i>`).join('')}</div>` : '';
+  const drops = R.drops.length ? `<h3 class="mt-3">Tụt điểm so với ${esc(R.drops[0].ref)}</h3><div class="tbl"><table><tr><th>Từ khóa</th><th>Chiến dịch</th><th class="num">Trước</th><th class="num">Nay</th><th>Phần bị tụt</th></tr>${R.drops.map((d) => `<tr><td><b>${esc(d.keyword)}</b></td><td class="small">${esc(d.campaign_name)}</td><td class="num">${d.old_qs}</td><td class="num"><span class="qs ${qsCls(d.qs)}">${d.qs}</span></td><td class="small">${esc(d.why.join('; ') || '–')}</td></tr>`).join('')}</table></div>` : '';
+  const trend = R.trend.length > 1 ? `<div class="muted small mt-3">Điểm trung bình theo ngày (${R.trend.length} lần chụp)</div><div class="spark">${R.trend.map((t) => `<i title="${esc(t.date)}: ${t.avg}" style="height:${Math.max(3, t.avg / max * 50)}px"></i>`).join('')}</div>` : '';
   $('#qsOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Điểm TB (theo lượt hiển thị)</div><div class="v">${s.avg ?? '–'}/10</div></div>
     <div class="kpi"><div class="l">Từ khóa có điểm</div><div class="v">${num(s.rated)}/${num(s.keywords)}</div></div>
     <div class="kpi"><div class="l">Từ khóa điểm thấp (≤4)</div><div class="v ${s.low ? 'down' : ''}">${num(s.low)}</div></div>
     <div class="kpi"><div class="l">Chi phí 30 ngày ở từ khóa điểm thấp</div><div class="v">${money(s.lowCost)}</div></div></div>${main}${drops}${trend}
-    <h3 style="margin-top:12px">Chi tiết (ngày ${esc(R.latest)}) <span class="muted small">— chấm màu: <span class="dot d1"></span>dưới TB <span class="dot d2"></span>TB <span class="dot d3"></span>trên TB, theo thứ tự ${Object.values(COMP).join(' · ')}</span></h3>
-    <div class="row small" style="margin:6px 0"><input id="qsFilter" placeholder="Lọc từ khóa / chiến dịch…"><label><input type="checkbox" id="qsLow"> Chỉ điểm ≤ 6</label></div>
+    <h3 class="mt-3">Chi tiết (ngày ${esc(R.latest)}) <span class="muted small">— chấm màu: <span class="dot d1"></span>dưới TB <span class="dot d2"></span>TB <span class="dot d3"></span>trên TB, theo thứ tự ${Object.values(COMP).join(' · ')}</span></h3>
+    <div class="row small my-2"><input id="qsFilter" placeholder="Lọc từ khóa / chiến dịch…"><label><input type="checkbox" id="qsLow"> Chỉ điểm ≤ 6</label></div>
     <div class="tbl"><table id="qsTbl"><tr><th>Từ khóa</th><th>Nhóm / chiến dịch</th><th class="num">Điểm</th><th>3 phần</th><th class="num">Click</th><th class="num">Chi phí 30n</th><th>Nên làm</th></tr>
     ${R.rows.map((r) => `<tr data-q="${esc((r.keyword + ' ' + r.campaign_name + ' ' + r.ad_group_name).toLowerCase())}" data-s="${r.qs ?? 99}"><td><b>${esc(r.keyword)}</b><div class="muted small">${MT[r.match_type] || esc(r.match_type)}</div></td>
       <td class="small">${esc(r.ad_group_name)}<div class="muted">${esc(r.campaign_name)}</div></td><td class="num"><span class="qs ${qsCls(r.qs)}">${r.qs ?? '–'}</span></td>
@@ -282,7 +280,7 @@ const COMPV = { LOW: ['b-green', 'Thấp'], MEDIUM: ['b-amber', 'Vừa'], HIGH: 
 $('#idGo').addEventListener('click', (e) => busy(e.target, async () => {
   IDEAS = await api('/api/adsplus/ideas', { keywords: $('#idKw').value, url: $('#idUrl').value });
   if (!IDEAS.ideas.length) { $('#idOut').innerHTML = '<div class="empty">Google không có gợi ý cho từ này.</div>'; return; }
-  $('#idOut').innerHTML = `<div class="row" style="margin-bottom:8px">Thêm từ đã chọn vào nhóm <select id="idAg">${IDEAS.adGroups.map((g) => `<option value="${esc(g.ad_group_id)}">${esc(g.campaign_name)} › ${esc(g.ad_group_name)}</option>`).join('')}</select>
+  $('#idOut').innerHTML = `<div class="row mb-2">Thêm từ đã chọn vào nhóm <select id="idAg">${IDEAS.adGroups.map((g) => `<option value="${esc(g.ad_group_id)}">${esc(g.campaign_name)} › ${esc(g.ad_group_name)}</option>`).join('')}</select>
       <select id="idMatch"><option value="PHRASE">Cụm từ</option><option value="EXACT">Chính xác</option><option value="BROAD">Rộng</option></select><button class="primary" id="idAdd">➕ Thêm</button><label class="small"><input type="checkbox" id="idHide"> Ẩn từ đã có / từ rác</label></div>
     <div class="tbl" style="max-height:560px;overflow:auto"><table id="idTbl"><tr><th></th><th>Từ khóa</th><th class="num">Lượt tìm / tháng</th><th>Cạnh tranh</th><th class="num">Giá thầu đầu trang</th><th></th></tr>
     ${IDEAS.ideas.map((i, n) => `<tr data-skip="${i.have || i.junk ? 1 : 0}"><td><input type="checkbox" data-n="${n}" ${i.have ? 'disabled' : ''}></td><td><b>${esc(i.keyword)}</b></td><td class="num">${num(i.searches)}</td>
@@ -314,7 +312,7 @@ function renderRecs() {
     + (RECS.items.filter((i) => !hide || i.verdict !== 'skip').map((i, n) => `<div class="prop"><div class="row" style="justify-content:space-between"><div><span class="badge ${VD[i.verdict][0]}">${VD[i.verdict][1]}</span> <b>${esc(i.name)}</b>${i.keyword ? ` "<b>${esc(i.keyword.text)}</b>"` : ''}${i.campaign_name ? ` <span class="muted small">· ${esc(i.campaign_name)}</span>` : ''}</div>
       <div class="row">${i.manual ? `<a class="btn sm" href="https://ads.google.com/aw/recommendations" target="_blank" rel="noopener" title="Google chỉ cho làm loại gợi ý này trong Google Ads">Làm trong Google Ads ↗</a>` : `<button class="sm ${i.verdict === 'do' ? 'ok' : ''}" data-ra="${n}">✓ Áp dụng</button>`}<button class="sm" data-rd="${n}">Bỏ qua</button></div></div>
       ${i.budget ? `<div class="small">Ngân sách ngày: ${money(i.budget.cur)} → <b>${money(i.budget.rec)}</b></div>` : ''}<div class="small">${esc(i.why)}</div>${imp(i)}</div>`).join('') || '<div class="empty">Google không có gợi ý nào cho dự án này.</div>')
-    + `<div class="muted small" style="margin-top:6px">Lấy từ Google lúc ${dt(RECS.at)}</div>`;
+    + `<div class="muted small mt-2">Lấy từ Google lúc ${dt(RECS.at)}</div>`;
 }
 $('#recHideSkip').addEventListener('change', () => RECS && renderRecs());
 $('#recRefresh').addEventListener('click', (e) => busy(e.target, () => loadRecs(true)));

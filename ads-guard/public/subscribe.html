@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -106,12 +104,12 @@
   <section class="card" id="sBuy">
     <h2>Chọn gói</h2>
     <div class="plans" id="plans"></div>
-    <h3 style="margin-top:14px">Số tháng</h3>
+    <h3 class="mt-4">Số tháng</h3>
     <div class="opts" id="months"></div>
-    <h3 style="margin-top:14px">Thanh toán bằng</h3>
+    <h3 class="mt-4">Thanh toán bằng</h3>
     <div class="opts" id="methods"></div>
     <div class="row" style="margin-top:14px;justify-content:space-between"><div>Tổng: <span class="total" id="total"></span></div><button class="primary" id="pay">Thanh toán</button></div>
-    <div id="bank" style="margin-top:14px"></div>
+    <div class="mt-4" id="bank"></div>
   </section>
   <section class="card"><h2>Lịch sử thanh toán</h2><div class="tbl"><table id="orders"></table></div></section>
 </main>

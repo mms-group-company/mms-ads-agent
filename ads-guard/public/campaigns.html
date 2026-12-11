@@ -35,8 +35,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -221,7 +219,7 @@ function renderAi(r) {
   if (r.error) { $('#aiOut').innerHTML = `<div class="lvl bad">AI chưa phân tích được: ${esc(r.error)}</div>`; return; }
   $('#aiOut').innerHTML = `<div class="note"><div class="row" style="justify-content:space-between"><b>🤖 ${esc(r.headline)}</b><span class="hint">${new Date(r.created_at).toLocaleString('vi-VN')} · ${r.days} ngày · ~$${(r.costUsd || 0).toFixed(3)}</span></div>
       <ul class="items">${(r.diagnosis || []).map((d) => `<li>${esc(d)}</li>`).join('')}</ul></div>
-    <div style="margin-top:10px">${(r.proposals || []).map((p, i) => { const done = r.applied?.[i];
+    <div class="mt-3">${(r.proposals || []).map((p, i) => { const done = r.applied?.[i];
       return `<div class="prop2 ${PRI[p.priority] || ''} ${done ? 'done' : ''}"><div class="row" style="justify-content:space-between"><span class="t">${esc(p.title)}</span><span class="badge b-muted">${TL[p.type] || p.type}</span></div>
         <div class="small"><b>Vì sao:</b> ${esc(p.why)}</div>${p.how ? `<div class="small"><b>Cách làm:</b> ${esc(p.how)}</div>` : ''}${p.impact ? `<div class="small up">${esc(p.impact)}</div>` : ''}
         ${p.type === 'budget' && p.amount ? `<div class="small">Ngân sách mới: <b>${money(p.amount)}/ngày</b> (hiện ${money(D.campaign.budget)})</div>` : ''}

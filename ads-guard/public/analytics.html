@@ -37,8 +37,6 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); }
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
-  .muted { color: var(--muted); } .small { font-size: 12px; }
-  .empty { color: var(--muted); padding: 10px 0; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -99,10 +97,10 @@
       <button data-t="da-kenh">Đa kênh</button>
       <button data-t="web">GA4 &amp; Search Console</button>
     </div>
-    <div id="body" style="margin-top:12px"></div>
-    <div id="partSeo" style="margin-top:12px" hidden></div>
-    <div id="partCh" style="margin-top:12px" hidden></div>
-    <div id="partWeb" style="margin-top:12px" hidden></div>
+    <div class="mt-3" id="body"></div>
+    <div class="mt-3" id="partSeo" hidden></div>
+    <div class="mt-3" id="partCh" hidden></div>
+    <div class="mt-3" id="partWeb" hidden></div>
   </section>
 </main>
 <dialog id="negDlg"><form method="dialog" class="in" id="negForm"></form></dialog>
@@ -189,7 +187,7 @@ function termsView() {
       <span class="sp"></span><span>Đã chọn <b id="negN">${SEL.size}</b></span><button class="ok sm" id="kwBulk"${SEL.size ? '' : ' disabled'}>➕ Thêm thành từ khóa</button><button class="primary sm" id="negBulk"${SEL.size ? '' : ' disabled'}>⛔ Chặn</button></div>` : '';
   const filt = `<select id="termF" aria-label="Lọc">${[['all', 'Tất cả cụm từ'], ['waste', 'Tốn tiền, 0 chuyển đổi (chưa chặn)'], ['gold', 'Ra chuyển đổi, chưa là từ khóa'], ['open', 'Chưa chặn'], ['blocked', 'Đã chặn / chờ đẩy'], ['kw', 'Đã là / đã thêm từ khóa']].map(([k, l]) => `<option value="${k}"${TF === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   return `<p class="hint">Cụm từ khách thật sự gõ trên Google. Cụm tốn tiền không ra chuyển đổi → <b>⛔ Chặn</b> (thêm từ khóa phủ định); cụm ra chuyển đổi, CPA rẻ → <b>➕ Thêm</b> thành từ khóa vào nhóm quảng cáo. Cả hai đều chọn được dạng khớp cụm từ / chính xác / mở rộng và đẩy thẳng lên Google Ads.${N.canEdit ? '' : ' <i>Tài khoản của bạn chỉ xem, không chặn được.</i>'}</p>
-    <div class="row" style="margin-bottom:8px">${filt}</div>${bar}`
+    <div class="row mb-2">${filt}</div>${bar}`
     + table('term', termRows(), ['term', 'Cụm từ tìm kiếm', cell], [...['impressions', 'clicks', 'ctr', 'cpc', 'cost', 'conv', 'cvr', 'cpa'].map((k) => C[k]), ...(edit ? [act] : [])]);
 }
 function negDialog(idx) {
@@ -197,7 +195,7 @@ function negDialog(idx) {
   const one = rows.length === 1, camps = D.searchCampaigns || [], via = (D.negatives || {}).via;
   const f = $('#negForm');
   f.innerHTML = `<h3>Chặn ${one ? 'cụm từ' : rows.length + ' cụm từ'} trên Google Ads</h3>
-    ${one ? `<div><label>Từ khóa phủ định<input type="text" id="negText" maxlength="80" value="${esc(cleanNeg(rows[0].term))}"></label><div class="hint" style="margin:4px 0 0">Có thể rút gọn — VD chỉ giữ "giá rẻ" để chặn mọi tìm kiếm có "giá rẻ" (dùng dạng Cụm từ).</div></div>`
+    ${one ? `<div><label>Từ khóa phủ định<input type="text" id="negText" maxlength="80" value="${esc(cleanNeg(rows[0].term))}"></label><div class="hint mt-1 mb-0">Có thể rút gọn — VD chỉ giữ "giá rẻ" để chặn mọi tìm kiếm có "giá rẻ" (dùng dạng Cụm từ).</div></div>`
       : `<div class="note"><ul>${rows.slice(0, 8).map((r) => `<li>${esc(r.term)}</li>`).join('')}${rows.length > 8 ? `<li>… và ${rows.length - 8} cụm khác</li>` : ''}</ul></div>`}
     <div style="display:grid;gap:6px"><b>Dạng khớp</b>${Object.entries(MT).map(([k, [l, d]]) => `<label class="mt"><input type="radio" name="mt" value="${k}"${k === 'PHRASE' ? ' checked' : ''}><span><b>${l}</b>${k === 'PHRASE' ? ' <span class="badge b-blue">hay dùng</span>' : ''}<small>${d}</small></span></label>`).join('')}</div>
     <label><b>Áp dụng cho</b><br><select id="negScope" style="width:100%;margin-top:4px"><option value="own">Chỉ chiến dịch có cụm từ này</option>${camps.length > 1 ? `<option value="all">Tất cả ${camps.length} chiến dịch Search</option>` : ''}</select></label>
@@ -250,7 +248,7 @@ function kwDialog(idx) {
   f.innerHTML = `<h3>Thêm ${one ? 'cụm từ' : rows.length + ' cụm từ'} thành từ khóa</h3>
     ${one ? `<div><label>Từ khóa<input type="text" id="kwText" maxlength="80" value="${esc(cleanNeg(r0.term))}"></label></div>
       <label><b>Nhóm quảng cáo</b><br><select id="kwGroup" style="width:100%;margin-top:4px">${grpOpts() || '<option value="">Chưa có danh mục nhóm quảng cáo — đồng bộ lại</option>'}</select></label>`
-      : `<div class="note"><ul>${rows.slice(0, 8).map((r) => `<li>${esc(r.term)} <span class="sub">→ ${esc(r.ad_group || 'không rõ nhóm')}</span></li>`).join('')}${rows.length > 8 ? `<li>… và ${rows.length - 8} cụm khác</li>` : ''}</ul><div class="hint" style="margin:4px 0 0">Mỗi cụm thêm vào đúng nhóm quảng cáo đã tìm ra nó.</div></div>`}
+      : `<div class="note"><ul>${rows.slice(0, 8).map((r) => `<li>${esc(r.term)} <span class="sub">→ ${esc(r.ad_group || 'không rõ nhóm')}</span></li>`).join('')}${rows.length > 8 ? `<li>… và ${rows.length - 8} cụm khác</li>` : ''}</ul><div class="hint mt-1 mb-0">Mỗi cụm thêm vào đúng nhóm quảng cáo đã tìm ra nó.</div></div>`}
     <div style="display:grid;gap:6px"><b>Dạng khớp</b>${Object.entries(KMT).map(([k, [l, d]]) => `<label class="mt"><input type="radio" name="mt" value="${k}"${k === 'PHRASE' ? ' checked' : ''}><span><b>${l}</b>${k === 'PHRASE' ? ' <span class="badge b-blue">hay dùng</span>' : ''}<small>${d}</small></span></label>`).join('')}</div>
     <div id="negPrev" class="note"></div>
     <div class="hint" style="margin:0">${via === 'api' ? 'Thêm ngay lên Google Ads (API), giá thầu theo nhóm quảng cáo.' : via === 'script' ? 'Google Ads Script sẽ thêm trong lần chạy tới (tối đa 1 giờ).' : via === 'old' ? 'Cần dán lại Google Ads Script bản mới nhất (Kết nối → Google Ads Script) để tự thêm từ khóa — tạm lưu vào hàng chờ.' : 'Chưa kết nối Google Ads — lưu vào hàng chờ, tự thêm khi kết nối.'}</div>
@@ -320,16 +318,16 @@ const VIEW = {
   'thiet-bi': () => table('dev', D.devices, ['label', 'Thiết bị', name], [...STD.filter((c) => c[0] !== 'cpl'), C.webCvr]),
   'trinh-duyet': () => {
     const cols = [['sessions', 'Lượt vào web', num, 'w'], ['share', 'Tỷ trọng', (v) => `<div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><div class="bar"><i style="width:${Math.round((v || 0) * 100)}%"></i></div>${pc(v, 0)}</div>`, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['leads', 'Khách', num, 'w'], ['avgSec', 'Thời gian TB (giây)', num, 'w'], ['fraudRate', 'Nghi click ảo', (v) => pc(v, 0), 'w']];
-    return `<p class="hint">Từ thông tin trình duyệt (user agent) của khách vào từ quảng cáo. "Trong app" = mở bằng trình duyệt bên trong Zalo / Facebook / TikTok.</p><h3>Trình duyệt</h3>${table('br', D.agents.browsers, ['name', 'Trình duyệt', name], cols, { def: 'sessions' })}<h3 style="margin-top:14px">Hệ điều hành</h3>${table('os', D.agents.os, ['name', 'Hệ điều hành', name], cols, { def: 'sessions' })}`;
+    return `<p class="hint">Từ thông tin trình duyệt (user agent) của khách vào từ quảng cáo. "Trong app" = mở bằng trình duyệt bên trong Zalo / Facebook / TikTok.</p><h3>Trình duyệt</h3>${table('br', D.agents.browsers, ['name', 'Trình duyệt', name], cols, { def: 'sessions' })}<h3 class="mt-4">Hệ điều hành</h3>${table('os', D.agents.os, ['name', 'Hệ điều hành', name], cols, { def: 'sessions' })}`;
   },
   'thoi-gian': () => {
     const mx = Math.max(1, ...D.grid.conv.flat()), mxS = Math.max(1, ...D.grid.sessions.flat()), order = [1, 2, 3, 4, 5, 6, 0], WDS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
     const cell = (c, s) => { const a = c ? 0.25 + 0.75 * c / mx : s ? 0.06 + 0.12 * s / mxS : 0; return `<div title="${s} lượt vào · ${c} chuyển đổi" style="background:${c ? `rgba(31,157,85,${a})` : s ? `rgba(47,111,223,${a})` : 'var(--soft)'}">${c || ''}</div>`; };
     const heat = `<div class="tbl"><div class="heat"><div></div>${Array.from({ length: 24 }, (_, h) => `<div class="h">${h}</div>`).join('')}${order.map((d) => `<div class="h" style="text-align:left">${WDS[d]}</div>${D.grid.conv[d].map((c, h) => cell(c, D.grid.sessions[d][h])).join('')}`).join('')}</div></div>`;
     return `<h3>Thứ trong tuần</h3><p class="hint">Google Ads: số liệu chính xác theo ngày, cộng dồn theo thứ.</p>${table('wd', D.weekdays, ['label', 'Thứ', name], STD, { def: 'label' })}
-      <h3 style="margin-top:14px">Giờ trong ngày</h3><p class="hint">Theo lượt vào & chuyển đổi trên website. Chi phí theo giờ là <b>ước tính</b> (chia chi phí mỗi ngày theo lượt vào từng giờ) — dùng để chỉnh Lịch quảng cáo.</p>
+      <h3 class="mt-4">Giờ trong ngày</h3><p class="hint">Theo lượt vào & chuyển đổi trên website. Chi phí theo giờ là <b>ước tính</b> (chia chi phí mỗi ngày theo lượt vào từng giờ) — dùng để chỉnh Lịch quảng cáo.</p>
       ${table('hr', D.hours, ['hour', 'Giờ', (v) => `${v}h – ${v + 1}h`], [['sessions', 'Lượt vào web', num, 'w'], ['estCost', 'Chi phí (ước tính)', money, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['estCpa', 'CPA (ước tính)', money, 'w'], ['leads', 'Khách', num, 'w']], { def: 'hour', limit: 24 })}
-      <h3 style="margin-top:14px">Bản đồ nhiệt thứ × giờ</h3><p class="hint">Số trong ô = chuyển đổi web; xanh lá đậm = nhiều chuyển đổi, xanh dương nhạt = có lượt vào nhưng chưa chuyển đổi.</p>${heat}`;
+      <h3 class="mt-4">Bản đồ nhiệt thứ × giờ</h3><p class="hint">Số trong ô = chuyển đổi web; xanh lá đậm = nhiều chuyển đổi, xanh dương nhạt = có lượt vào nhưng chưa chuyển đổi.</p>${heat}`;
   },
   'trang-dich': () => `<p class="hint">Trang khách vào đầu tiên khi bấm quảng cáo.</p>` + table('lp', D.landing, ['page', 'Trang đích', name], [['sessions', 'Lượt vào web', num, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['leads', 'Khách', num, 'w'], ['avgSec', 'Thời gian TB (giây)', num, 'w'], ['fraudRate', 'Nghi click ảo', (v) => pc(v, 0), 'w']], { def: 'sessions' }),
   'khu-vuc': () => `<p class="hint">Theo vị trí người xem (Google Ads, lần đồng bộ gần nhất — không theo khoảng ngày).</p>` + table('geo', D.geo, ['name', 'Khu vực', (v, r) => `${name(v)}<div class="sub">${esc(r.type || '')}</div>`], ['impressions', 'clicks', 'ctr', 'cpc', 'cpm', 'cost', 'conv', 'cvr', 'cpa'].map((k) => C[k])),
