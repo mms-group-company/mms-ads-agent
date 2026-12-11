@@ -54,6 +54,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       monitor: { on: config.monitorOn, urls: config.monitorUrls.join('\n'), targets: monitorTargets(db) },
       myIp: clientIp(req),
       tenant: ws.id ? { name: ws.name, prefix: ws.prefix } : null,
+      project: ws.id ? null : ws.name || '', // tên dự án gốc (cài đặt của nó cũng chỉ là cài đặt 1 dự án)
     };
     if (s.scriptOnly) { // không lộ đăng nhập Google / token chung của agency cho khách dùng thử
       s.google = { clientId: '', hasSecret: false, secretMasked: '', connected: false, email: '' };
@@ -257,16 +258,16 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
 
     // ----- Đăng nhập Google -----
     if (p === '/oauth/start') {
-      if (!config.google.clientId || !config.google.clientSecret) { redirect(res, '/settings?err=' + encodeURIComponent('Hãy nhập Client ID và Client secret trước')); return true; }
+      if (!config.google.clientId || !config.google.clientSecret) { redirect(res, '/settings?agency=1&err=' + encodeURIComponent('Hãy nhập Client ID và Client secret trước')); return true; }
       const st = crypto.randomBytes(16).toString('hex');
       res.setHeader('set-cookie', `ag_oauth=${st}; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age=600${isHttps(req) ? '; Secure' : ''}`);
       redirect(res, g.oauthUrl(redirectUri(req), st)); return true;
     }
     if (p === '/oauth/callback') {
       const err = url.searchParams.get('error');
-      if (err) { redirect(res, '/settings?err=' + encodeURIComponent(err === 'access_denied' ? 'Sếp đã hủy đăng nhập Google' : `Google báo lỗi: ${err}`)); return true; }
+      if (err) { redirect(res, '/settings?agency=1&err=' + encodeURIComponent(err === 'access_denied' ? 'Sếp đã hủy đăng nhập Google' : `Google báo lỗi: ${err}`)); return true; }
       if (!url.searchParams.get('state') || url.searchParams.get('state') !== parseCookies(req).ag_oauth) {
-        redirect(res, '/settings?err=' + encodeURIComponent('Phiên đăng nhập đã hết hạn, bấm Đăng nhập Google lại')); return true;
+        redirect(res, '/settings?agency=1&err=' + encodeURIComponent('Phiên đăng nhập đã hết hạn, bấm Đăng nhập Google lại')); return true;
       }
       try {
         const r = await g.exchangeCode(url.searchParams.get('code'), redirectUri(req));
@@ -275,8 +276,8 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
         settings.set({ 'google.refreshToken': r.refreshToken, 'google.email': r.email, _googleScopes: r.scopes.join(' ') });
         g.resetTokenCache();
         syncSoon();
-        redirect(res, '/settings?connected=1' + (missing.length ? '&missing=' + encodeURIComponent(missing.join(',')) : ''));
-      } catch (e) { redirect(res, '/settings?err=' + encodeURIComponent(e.message)); }
+        redirect(res, '/settings?agency=1&connected=1' + (missing.length ? '&missing=' + encodeURIComponent(missing.join(',')) : ''));
+      } catch (e) { redirect(res, '/settings?agency=1&err=' + encodeURIComponent(e.message)); }
       return true;
     }
     if ((p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p.startsWith('/api/adsplus') || p === '/api/google/disconnect') && (config.ads.mode === 'script' || req.user?.role === 'subscriber')) {

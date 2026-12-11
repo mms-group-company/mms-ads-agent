@@ -146,7 +146,7 @@ const ST = { ENABLED: '', SUSPENDED: '<span class="badge b-red">Tạm ngưng</sp
 let V = null;
 function render() {
   const s = V.summary;
-  $('#sum').innerHTML = (!V.ready ? '<div class="lvl warn">Cần đăng nhập Google + nhập Developer token ở Cài đặt của website chính trước.</div>' : '')
+  $('#sum').innerHTML = (!V.ready ? '<div class="lvl warn">Cần đăng nhập Google + nhập Developer token ở 👔 Điều hành → 🔑 Kết nối chung trước.</div>' : '')
     + (V.error ? `<div class="lvl bad">Lần quét gần nhất lỗi: ${esc(V.error)}</div>` : '')
     + `<div class="kpis"><div class="kpi"><div class="l">Tài khoản</div><div class="v">${num(s.accounts)}</div></div><div class="kpi"><div class="l">Cần xử lý ngay</div><div class="v ${s.red ? 'down' : ''}">${num(s.red)}</div></div>
       <div class="kpi"><div class="l">Cần xem</div><div class="v">${num(s.amber)}</div></div><div class="kpi"><div class="l">Chưa có dự án</div><div class="v">${num(s.noProject)}</div></div>
