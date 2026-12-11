@@ -64,28 +64,30 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const leads = makeLeads(db, { onLead: (lid, q) => { try { sales?.assign(lid, q); } catch (e) { console.error('[sales]', e.message); }
       Promise.resolve().then(() => zalo?.onLead(lid)).catch((e) => console.error('[zalo]', e.message)); } });
     const telegram = makeTelegram({ db, settings, actions, leads, tag: id ? `${id}~` : '', prefix, label: id ? name : '' });
-    const tgSend = (t, extra) => (telegram.enabled() ? telegram.send(t, extra) : null);
+    // Gửi theo loại thông báo (dự án có thể tắt từng loại ở Cài đặt → Telegram)
+    const tgAs = (kind) => (t, extra) => (telegram.enabled() ? telegram.sendAs(kind)(t, extra) : null);
+    const tgObj = (kind) => ({ enabled: () => telegram.enabled(), send: (t, extra, k = kind) => telegram.sendAs(k)(t, extra) });
     const rules = makeRules({ db, settings, adsScript, onNegatives: () => { if (enabled.ads) actions.pushNegatives().catch((e) => console.error('[neg]', e.message)); } });
     adsScript.setRules(rules); telegram.setRules(rules);
-    sales = makeSales({ db, settings, send: tgSend, enabledTg: () => telegram.enabled(), buttons: () => !!settings.get('_tgWebhook'), dashUrl: telegram.dashUrl,
+    sales = makeSales({ db, settings, send: tgAs('leads'), enabledTg: () => telegram.enabled(), buttons: () => !!settings.get('_tgWebhook'), dashUrl: telegram.dashUrl,
       company: () => name() || settings.get('agency.name') || '', tag: id ? `${id}~` : '' });
     telegram.setSales(sales);
     zalo = makeZalo({ db, settings, company: () => name() || settings.get('agency.name') || '' });
     let cro = null;
-    const abtest = makeAbTest({ db, send: tgSend, dashUrl: telegram.dashUrl, onChange: () => cro?.invalidate() });
+    const abtest = makeAbTest({ db, send: tgAs('optimize'), dashUrl: telegram.dashUrl, onChange: () => cro?.invalidate() });
     const calls = makeCalls({ db, settings, leads });
     cro = makeCro({ db, settings, workHours: () => sales.config().work, abtest, calls });
-    const insights = makeInsights({ db, settings, rules, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, scriptVersion: () => Number(settings.get('_scriptVersion') || 0) });
-    const lpaudit = makeLpAudit({ db, settings, send: tgSend, dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
+    const insights = makeInsights({ db, settings, rules, telegram: tgObj('optimize'), scriptVersion: () => Number(settings.get('_scriptVersion') || 0) });
+    const lpaudit = makeLpAudit({ db, settings, send: tgAs('tracking'), dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
     const audience = makeAudience({ db });
-    const budget = makeBudget({ db, settings, send: tgSend, dashUrl: telegram.dashUrl });
-    const adHealth = makeAdHealth({ db, send: tgSend, dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}) });
+    const budget = makeBudget({ db, settings, send: tgAs('optimize'), dashUrl: telegram.dashUrl });
+    const adHealth = makeAdHealth({ db, send: tgAs('optimize'), dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     const rsa = makeRsa({ db, rules, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch });
-    const adsplus = makeAdsPlus({ db, settings, rsa, send: tgSend, dashUrl: telegram.dashUrl });
+    const adsplus = makeAdsPlus({ db, settings, rsa, send: tgAs('optimize'), dashUrl: telegram.dashUrl });
     const today = makeToday({ db, budget, adHealth, adsplus, setup: { calc: () => setup.calc(), learning: () => setup.learning(), lastLanding: () => setup.lastLanding() }, useLeads: () => settings.get('leads.use') === '1' }); // setup tạo ở dưới, gọi lúc chạy;
-    const convList = makeConvList({ db, settings, telegram, dashUrl: telegram.dashUrl });
+    const convList = makeConvList({ db, settings, telegram: tgObj('reports'), dashUrl: telegram.dashUrl });
     const zaloRot = makeZaloRot({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
-    const convCheck = makeConvCheck({ db, settings, leads, telegram, dashUrl: telegram.dashUrl, zaloRot });
+    const convCheck = makeConvCheck({ db, settings, leads, telegram: tgObj('tracking'), dashUrl: telegram.dashUrl, zaloRot });
     // Việc cần làm: liên hệ gọi / Zalo chưa xử lý + cảnh báo mất đo lường (convcheck.js)
     today.addSource((now) => {
       const out = [], I = convCheck.inbox({ at: now });
@@ -96,21 +98,21 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     });
     const revenue = makeRevenue({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
     let anomaly = null;
-    const changes = makeChanges({ db, settings, send: tgSend, dashUrl: telegram.dashUrl, config: () => anomaly.config() });
-    anomaly = makeAnomaly({ db, settings, changes, send: tgSend, dashUrl: telegram.dashUrl });
+    const changes = makeChanges({ db, settings, send: tgAs('optimize'), dashUrl: telegram.dashUrl, config: () => anomaly.config() });
+    anomaly = makeAnomaly({ db, settings, changes, send: tgAs('optimize'), dashUrl: telegram.dashUrl });
     const saveChanges = (list, o) => { const n = changes.save(list, o); try { changes.updateImpacts(); } catch (e) { console.error('[changes]', e.message); } return n; };
     adsScript.onChanges(saveChanges);
     syncHooks.set(db, { onChanges: saveChanges });
     // Có danh sách quảng cáo mới → kiểm tra link mới + báo quảng cáo bị từ chối ngay
     adsScript.onInventory(() => { adHealth.tick().catch((e) => console.error('[adHealth]', e.message));
         Promise.resolve().then(() => revenue.tick()).catch((e) => console.error('[revenue]', e.message)); });
-    const competitors = makeCompetitors({ db, send: tgSend, dashUrl: telegram.dashUrl });
+    const competitors = makeCompetitors({ db, send: tgAs('optimize'), dashUrl: telegram.dashUrl });
     // 69–87: kinh doanh, đa kênh, dữ liệu cá nhân
-    const business = makeBusiness({ db, settings, budget, rules, aiFetch, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) },
+    const business = makeBusiness({ db, settings, budget, rules, aiFetch, telegram: tgObj('reports'),
       keywordHistory: (k) => (enabled.ads ? fetchKeywordHistory(k) : null) });
     const channels = makeChannels({ db, settings, webFetch: webFetch || ((...a) => fetch(...a)) });
     const privacy = makePrivacy({ db, settings });
-    const kpi = makeKpi({ db, settings, business, channels, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '', ...(webFetch ? { fetchImpl: webFetch } : {}) });
+    const kpi = makeKpi({ db, settings, business, channels, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '', ...(webFetch ? { fetchImpl: webFetch } : {}) });
     // Chất lượng lead theo từ khóa + đo lường nâng cao → góp vào trang Cơ hội
     insights.addSource((R) => channels.leadQuality(R, { margin: business.cfg().margin }).items.filter((x) => x.action !== 'keep').slice(0, 6).map((x) => ({
       key: `lq|${x.campaign}|${x.keyword}`, kind: 'quality', tab: 'quality', priority: x.action === 'fix' ? 4e5 : x.action === 'down' ? (x.cost || 0) * 0.3 + 2e5 : 2.5e5, money: x.action === 'down' && x.cost ? Math.round(x.cost * 0.2 * 30 / R.days) : undefined,
@@ -119,12 +121,12 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     insights.addSource((R) => MODS.filter((m) => m.insights).flatMap((m) => { try { return m.insights(kpi.croModuleOnly(m.KEY, R), R) || []; } catch (e) { console.error('[cro5]', m.KEY, e.message); return []; } }));
     const whyCpa = makeWhyCpa({ db });
     const nlRules = makeNlRules({ settings, rules, fetchImpl: aiFetch || undefined });
-    const setup = makeSetup({ db, settings, adsplus, convCheck, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '' });
-    const coach = makeCoach({ db, settings, today, telegram: { enabled: () => telegram.enabled(), send: (t) => telegram.send(t) }, dashUrl: () => telegram.dashUrl() || '' });
+    const setup = makeSetup({ db, settings, adsplus, convCheck, telegram: tgObj('optimize'), dashUrl: () => telegram.dashUrl() || '' });
+    const coach = makeCoach({ db, settings, today, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '' });
     const campaigns = makeCampaigns({ db, settings, rules, actions, setup, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const open = makeOpen({ db, settings, whyCpa, convList, convCheck, setup, coach });
-    const ai = makeAi({ db, settings, leads, competitors, rules, send: tgSend, dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
-    const monitor = makeMonitor({ db, send: (t) => (telegram.enabled() ? telegram.send(t) : null), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
+    const ai = makeAi({ db, settings, leads, competitors, rules, send: tgAs('reports'), dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
+    const monitor = makeMonitor({ db, send: tgAs('tracking'), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
     const collector = makeCollector(db, {
       leads, cro, convCheck, dedupe: (sid) => convList.markDups({ sid }),
       // IP điểm rất cao được tự duyệt → đẩy ngay nếu đang dùng Google Ads API (Script sẽ tự lấy trong lần chạy tới)

@@ -110,6 +110,9 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   const lbl = () => (typeof label === 'function' ? label() : label);
   const send = (text, extra = {}) => call('sendMessage', { chat_id: config.telegram.chatId, text: lbl() ? `🏷 <b>${esc(lbl())}</b>\n${text}` : text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
   const dashUrl = () => { const u = settings.get('_publicUrl'); return u ? u + prefix : ''; };
+  // Chọn loại thông báo theo dự án: loại bị tắt thì bỏ qua (không dồn lại gửi sau)
+  const muted = (kind) => !!kind && !!config.telegram.mute?.has(kind);
+  const sendAs = (kind) => (text, extra) => (muted(kind) ? Promise.resolve(null) : send(text, extra));
 
   // ---- Cài đặt ----
   async function connectBot(token) {
@@ -151,7 +154,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   function status() {
     return {
       hasToken: !!config.telegram.botToken, botUsername: settings.get('_tgBotUsername') || '',
-      chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', chatInherited: settings.get('_tgChatInherited') === '1', dailyHour: config.telegram.dailyHour,
+      chatId: config.telegram.chatId, chatTitle: settings.get('_tgChatTitle') || '', chatInherited: settings.get('_tgChatInherited') === '1', dailyHour: config.telegram.dailyHour, mute: [...(config.telegram.mute || [])],
       buttons: !!settings.get('_tgWebhook'), enabled: enabled(), leadAlerts: config.leadAlerts,
     };
   }
@@ -241,7 +244,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       const head = f.auto ? `🤖 <b>Đã tự duyệt chặn ${isRange ? 'dải IP' : 'IP'} ${esc(f.ip)}</b>` : `🚨 <b>${isRange ? 'Dải IP' : 'IP'} nghi click ảo: ${esc(f.ip)}</b>`;
       const text = `${head}\nĐiểm: <b>${f.score}</b>/100 · ${f.ad_clicks} click quảng cáo\n${reasons}${dashUrl() ? `\n\n<a href="${esc(dashUrl())}">Mở dashboard</a>` : ''}`;
       const markup = f.status === 'pending' ? { reply_markup: { inline_keyboard: [[{ text: '✅ Chặn trên Google Ads', callback_data: `${tag}ap|${f.ip}` }, { text: '❌ Bỏ qua', callback_data: `${tag}rj|${f.ip}` }]] } } : {};
-      await send(text, markup);
+      await sendAs('fraud')(text, markup);
       db.prepare('UPDATE ip_flags SET notified = 1 WHERE ip = ?').run(f.ip);
     }
   }
@@ -255,16 +258,16 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
         const text = `🎯 <b>Đề xuất: ${esc(KIND_LABEL[a.kind] || a.kind)}</b>\n${esc(a.campaign_name)}\n${esc(a.reason)}${dashUrl() ? `\n\n<a href="${esc(dashUrl())}/optimize">Xem tất cả đề xuất</a>` : ''}`;
         const markup = settings.get('_tgWebhook') ? { reply_markup: { inline_keyboard: [[
           { text: '✅ Áp dụng', callback_data: `${tag}ra|${a.id}|ap` }, { text: '❌ Bỏ qua', callback_data: `${tag}ra|${a.id}|rj` }]] } } : {};
-        await send(text, markup);
+        await sendAs('optimize')(text, markup);
       } else if (a.auto) {
-        await send(`🤖 <b>Tự động: ${esc(KIND_LABEL[a.kind] || a.kind)}</b>\n${esc(a.campaign_name)}\n${esc(a.reason)}`);
+        await sendAs('optimize')(`🤖 <b>Tự động: ${esc(KIND_LABEL[a.kind] || a.kind)}</b>\n${esc(a.campaign_name)}\n${esc(a.reason)}`);
       }
     }
   }
 
   // ---- Lead mới: gửi ngay cho sale gọi ----
   async function flushLeads() {
-    if (config.leadAlerts === 'off') { db.prepare('UPDATE leads SET notified = 1 WHERE notified = 0').run(); return; }
+    if (config.leadAlerts === 'off' || muted('leads')) { db.prepare('UPDATE leads SET notified = 1 WHERE notified = 0').run(); return; }
     db.prepare('UPDATE leads SET notified = 1 WHERE notified = 0 AND created_at < ?').run(Date.now() - 6 * 3600_000); // không gửi dồn lead cũ
     const rows = db.prepare(`SELECT l.*, m.campaign_name ads_campaign, m.keyword ads_keyword FROM leads l LEFT JOIN gclid_map m ON m.gclid = l.gclid
       WHERE l.notified = 0 ORDER BY l.id LIMIT 10`).all();
@@ -302,7 +305,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   async function flushAnomalies() {
     for (const a of anomalies(db).filter((x) => x.level === 'critical')) {
       if (!once(`anom|${a.campaign}|${a.date}|${a.msg.replace(/\d+%/g, '')}`)) continue; // số % đổi khi Google cập nhật lại số liệu → không gửi lại
-      await send(`🔴 <b>${esc(a.campaign)}</b> (${a.date})\n${esc(a.msg)}${dashUrl() ? `\n<a href="${esc(dashUrl())}">Xem dashboard</a>` : ''}`);
+      await sendAs('optimize')(`🔴 <b>${esc(a.campaign)}</b> (${a.date})\n${esc(a.msg)}${dashUrl() ? `\n<a href="${esc(dashUrl())}">Xem dashboard</a>` : ''}`);
     }
   }
 
@@ -349,7 +352,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
   }
 
   async function maybeDaily(now = Date.now()) {
-    if (vnHour(now) !== config.telegram.dailyHour) return;
+    if (vnHour(now) !== config.telegram.dailyHour || muted('reports')) return;
     if (!once(`daily|${vnDate(now)}`)) return;
     await send(dailyText(now));
   }
@@ -369,6 +372,6 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     return [h];
   }
 
-  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, dailyText, tick, start, flushFlags, flushLeads, flushRules,
+  return { enabled, status, diagnose, fixWebhook, connectBot, detectChat, setupWebhook, handleWebhook, handleCallback, send, sendAs, muted, dailyText, tick, start, flushFlags, flushLeads, flushRules,
     dashUrl, setRules: (r) => { rules = r; }, setSales: (s) => { sales = s; } };
 }

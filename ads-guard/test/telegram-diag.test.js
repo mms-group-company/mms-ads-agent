@@ -40,7 +40,7 @@ function setup() {
   const root = makeSettings(rootDb);
   const child = makeSettings(childDb, { parent: root, target: baseConfig() });
   const tg = makeTelegram({ db: rootDb, settings: root, actions: {}, leads: {} });
-  return { root, child, tg };
+  return { root, child, tg, db: rootDb };
 }
 const lv = (r) => r.checks.map((c) => c.level + ':' + c.title);
 
@@ -157,4 +157,25 @@ test('Lấy Chat tự động: không bị bộ lọc cũ của nút bấm che t
   await tg.connectBot('2:BBB');
   globalThis.fetch = realGetMe;
   assert.ok(!root.get('telegram.chatId'));
+});
+
+test('chọn loại thông báo theo dự án: loại tắt thì bỏ qua (không dồn lại), loại bật vẫn gửi', async () => {
+  S = { token: '1:AAA', chat: '-1001', member: 'member', webhook: { url: '' } };
+  sent.length = 0;
+  const { root, child, tg, db } = setup();
+  root.set({ 'telegram.botToken': '1:AAA', 'telegram.chatId': '-1001', 'telegram.mute': 'fraud,reports,lạ' });
+  assert.deepEqual(tg.status().mute.sort(), ['fraud', 'reports']);
+  assert.equal(tg.muted('fraud'), true); assert.equal(tg.muted('leads'), false);
+  // IP click ảo khi đang tắt: không gửi, đánh dấu đã báo để bật lại không bị dồn tin cũ
+  db.prepare("INSERT INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status) VALUES ('9.9.9.9', 85, '[]', 5, 5, ?, ?, 'pending')").run(Date.now(), Date.now());
+  await tg.flushFlags();
+  assert.equal(db.prepare("SELECT notified FROM ip_flags WHERE ip = '9.9.9.9'").get().notified, 1);
+  await tg.sendAs('fraud')('tin click ảo');
+  await tg.sendAs('leads')('tin lead');
+  await tg.send('tin hệ thống');
+  assert.deepEqual(sent.map((b) => b.text), ['tin lead', 'tin hệ thống']);
+  // dự án con có cài đặt riêng, không lấy theo gốc
+  assert.equal(child.get('telegram.mute'), null);
+  root.set({ 'telegram.mute': '' });
+  assert.equal(tg.muted('fraud'), false);
 });
