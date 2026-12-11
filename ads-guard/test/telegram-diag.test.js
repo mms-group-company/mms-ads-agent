@@ -26,7 +26,11 @@ globalThis.fetch = async (url, opts = {}) => {
     case 'getChatMember': return chatErr() || reply(200, { ok: true, result: { status: S.member } });
     case 'sendMessage': { const e = chatErr(); if (e) return e; sent.push(b); return reply(200, { ok: true, result: { message_id: 1 } }); }
     case 'getWebhookInfo': return reply(200, { ok: true, result: S.webhook });
-    case 'setWebhook': S.webhook = { url: b.url, pending_update_count: 0 }; return reply(200, { ok: true, result: true });
+    case 'setWebhook': S.webhook = { url: b.url, pending_update_count: 0, allowed_updates: b.allowed_updates }; if (b.allowed_updates) S.filter = b.allowed_updates; return reply(200, { ok: true, result: true });
+    case 'deleteWebhook': S.webhook = { ...S.webhook, url: '' }; return reply(200, { ok: true, result: true });
+    case 'getUpdates': // như Telegram thật: không ghi allowed_updates → dùng lại bộ lọc cũ
+      if (b.allowed_updates) S.filter = b.allowed_updates;
+      return reply(200, { ok: true, result: (S.updates || []).filter((u) => !S.filter || S.filter.some((k) => k in u)) });
     default: return reply(404, { ok: false, description: 'Not Found' });
   }
 };
@@ -108,4 +112,49 @@ test('nút bấm: trỏ về địa chỉ khác / đang tắt / lỗi gần đâ
   assert.match((await tg.diagnose(now)).checks.at(-1).title, /chưa dùng được/);
   await assert.rejects(tg.fixWebhook(), /Cần địa chỉ https/);
   assert.equal(config.telegram.chatId, '-1001');
+});
+
+test('Lấy Chat tự động: không bị bộ lọc cũ của nút bấm che tin nhắn; nhận tin qua webhook; lưu lại token cùng bot giữ nhóm', async () => {
+  S = { token: '1:AAA', chat: '-1009', member: 'member', webhook: { url: '' }, filter: ['callback_query'], updates: [{ update_id: 1, message: { chat: { id: -1009, type: 'supergroup', title: 'Nhóm Sale' }, text: '/start@mms_ads_bot' } }] };
+  const { root, tg } = setup();
+  root.set({ _publicUrl: 'https://ads.vn' });
+  assert.equal(await tg.connectBot('1:AAA'), 'mms_ads_bot');
+  assert.equal(await tg.detectChat(), 'Nhóm Sale');
+  assert.equal(root.get('telegram.chatId'), '-1009');
+  assert.deepEqual(S.webhook.allowed_updates, ['callback_query', 'message', 'my_chat_member', 'channel_post']);
+
+  // Lưu lại đúng token cũ → không mất nhóm
+  await tg.connectBot('1:AAA');
+  assert.equal(root.get('telegram.chatId'), '-1009');
+
+  // Webhook đang bật: tin nhắn đi vào webhook (getUpdates trống) → vẫn lấy được nhóm
+  S.updates = []; root.set({ 'telegram.chatId': '' });
+  const hook = (u) => {
+    const req = { headers: { 'x-telegram-bot-api-secret-token': root.get('_tgSecret') }, async *[Symbol.asyncIterator]() { yield JSON.stringify(u); } };
+    const res = { code: 0, writeHead(c) { this.code = c; }, end() {} };
+    return tg.handleWebhook(req, res).then(() => res.code);
+  };
+  assert.equal(await hook({ update_id: 2, my_chat_member: { chat: { id: -1010, type: 'group', title: 'Nhóm Mới' }, new_chat_member: { status: 'member' } } }), 200);
+  assert.equal(await hook({ update_id: 3, my_chat_member: { chat: { id: -1011, type: 'group', title: 'Nhóm Bỏ' }, new_chat_member: { status: 'left' } } }), 200);
+  assert.equal(await tg.detectChat(), 'Nhóm Mới');
+  assert.equal(root.get('telegram.chatId'), '-1010');
+  assert.ok(S.webhook.url, 'nút bấm được bật lại');
+
+  // Không có tin nào → hướng dẫn gõ /start@bot trong nhóm, nút bấm vẫn bật lại
+  root.set({ _tgLastChat: null });
+  await assert.rejects(tg.detectChat(), /\/start@mms_ads_bot/);
+  assert.equal(S.webhook.url, 'https://ads.vn/tg/webhook');
+
+  // Kiểm tra kết nối nhắc cập nhật webhook cũ (chỉ nhận lượt bấm)
+  root.set({ 'telegram.chatId': '-1009' });
+  S.webhook = { url: 'https://ads.vn/tg/webhook', allowed_updates: ['callback_query'] };
+  const r = await tg.diagnose();
+  assert.ok(r.checks.some((c) => c.level === 'warn' && c.fix === 'webhook' && /đã cũ/.test(c.title)));
+  // Bot khác → xoá nhóm cũ
+  S.token = '2:BBB';
+  const realGetMe = globalThis.fetch;
+  globalThis.fetch = async (url, o) => (/getMe$/.test(url) ? reply(200, { ok: true, result: { id: 7, username: 'bot_khac' } }) : realGetMe(url, o));
+  await tg.connectBot('2:BBB');
+  globalThis.fetch = realGetMe;
+  assert.ok(!root.get('telegram.chatId'));
 });
