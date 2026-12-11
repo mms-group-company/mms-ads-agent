@@ -301,6 +301,7 @@ export function openDb(file = config.dbPath) {
   add('conversions', 'event_id', 'TEXT');
   // Lệnh Google Ads đang được thực hiện (API) / đã giao cho Script — không chạy 2 lần cùng lúc
   add('rule_actions', 'claimed_at', 'INTEGER');
+  add('rule_actions', 'claimed_by', 'TEXT');          // nơi đang giữ lệnh: api / script (thời hạn giữ khác nhau)
   add('rule_actions', 'decided_by', 'TEXT');         // ai duyệt (người / Telegram / tự động)
   add('conversions', 'flag_reason', 'TEXT');
   // 📍 Chuyển đổi theo từng hành động chuyển đổi / chiến dịch / ngày (để tách "Hành động tại địa phương" của Google Maps: chỉ đường, gọi, ghé cửa hàng…)
