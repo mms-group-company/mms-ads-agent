@@ -68,8 +68,11 @@
     // opts.once: dùng khoảng này cho lần mở này (link từ trang khác), không ghi đè lựa chọn đã lưu
     if (opts.once) state = { preset: opts.once, from: '', to: '', cmp: '' };
     else if (saved && (saved.preset || (saved.from && saved.to))) state = { preset: saved.preset || '', from: saved.from || '', to: saved.to || '', cmp: opts.compare ? (saved.cmp || '') : '' };
+    // opts.includeToday: "7/14/30/90 ngày qua" tính cả hôm nay (trang khách liên hệ, chuyển đổi: khách mới hôm nay phải hiện ngay)
+    var ROLL = { last7: 7, last14: 14, last30: 30, last90: 90 };
     function resolve(s) {
       var p = PRESETS.filter(function (x) { return x[0] === s.preset; })[0];
+      if (p && opts.includeToday && ROLL[s.preset]) { var t = vnToday(); return { from: add(t, 1 - ROLL[s.preset]), to: t, label: p[1] + ' (gồm hôm nay)' }; }
       if (p) { var r = p[2](vnToday()); return { from: r[0], to: r[1], label: p[1] }; }
       return { from: s.from, to: s.to, label: 'Tùy chỉnh' };
     }
