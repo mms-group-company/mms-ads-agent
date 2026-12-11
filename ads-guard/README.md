@@ -184,6 +184,9 @@ Dành cho trường hợp MMS chạy quảng cáo cho nhiều khách. Mở **�
   Tin thử, tin kiểm tra hệ thống luôn được gửi.
   Một dự án gửi được vào **nhiều nhóm** (tối đa 10 nhóm khác): thêm bot vào nhóm, gõ `/start@tên_bot`, bấm **➕ Thêm nhóm vừa nhắn**,
   rồi chọn loại cho từng nhóm — ví dụ nhóm sale chỉ nhận lead, nhóm quản lý nhận báo cáo + click ảo. Nút bấm trong mọi nhóm đều dùng được.
+  **Khách không có nhóm**: bấm **Tạo link cho khách** → gửi link `t.me/<bot>?start=<mã>` qua Zalo/email → khách bấm **Start** là nhận tin
+  của đúng dự án đó ngay trong Telegram cá nhân (chọn loại tin, mặc định lead + báo cáo; chỉ xem, không có nút Chặn / Duyệt).
+  Khách gõ `/stop` hoặc chặn bot là ngừng; **Đổi link** để link cũ hết hiệu lực.
 - **Báo cáo cho khách** (nút 📑 Báo cáo trên từng khách):
   - **Link báo cáo** `/r/<mã-bí-mật>` gửi cho khách xem không cần đăng nhập (tuần trước, tháng trước, 7/30 ngày qua; in / lưu PDF).
     Bấm **Đổi link** để link cũ hết hiệu lực.

@@ -208,7 +208,23 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       // ----- Dùng chung: Telegram, báo cáo khách hàng, quản lý agency -----
       if (raw.pathname === '/healthz') return json(res, 200, { ok: true });
       if (raw.pathname === '/tg/webhook' && req.method === 'POST') {
-        return root.telegram.handleWebhook(req, res, (id) => { const w = clients.byId(id); return w && w.id ? (q, data) => w.run(() => w.telegram.handleCallback(q, data)) : null; });
+        // people: khách tự nhận tin qua link (t.me/<bot>?start=<mã>) — mã → dự án; /stop → bỏ khỏi mọi dự án
+        const people = {
+          join: async (code, chat) => {
+            const id = root.telegram.inviteMap()[code];
+            const w = id === 0 ? root : id ? clients.byId(id) : null;
+            if (w && (await w.run(() => w.telegram.joinByInvite(code, chat)))) return;
+            await root.run(() => root.telegram.reply(chat.id, 'Link nhận thông báo này không còn hiệu lực. Xin link mới từ đơn vị quản lý quảng cáo.')).catch(() => {});
+          },
+          leave: async (chatId) => {
+            let n = 0;
+            for (const w of [root, ...clients.all().map((e) => e.ws).filter((x) => x && x !== root)]) {
+              n += w.run(() => { const before = w.telegram.status().routes.length; w.telegram.removeRoute(chatId); return before - w.telegram.status().routes.length; });
+            }
+            return n;
+          },
+        };
+        return root.telegram.handleWebhook(req, res, (id) => { const w = clients.byId(id); return w && w.id ? (q, data) => w.run(() => w.telegram.handleCallback(q, data)) : null; }, people);
       }
       // Zalo for Developers bắt xác minh tên miền trước khi cho nối webhook OA: file zalo_verifier<mã>.html (mã nhập ở Danh sách chuyển đổi → Xác nhận liên hệ)
       const zv = /^\/zalo_verifier([A-Za-z0-9_-]{6,64})\.html$/.exec(raw.pathname);
