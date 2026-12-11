@@ -631,7 +631,7 @@ fetch((window.BASE || '') + '/api/coach/health').then((r) => r.ok ? r.json() : n
   if (!h || h.score == null) return;
   const c = h.score >= 80 ? ['#e7f6ee', '#1f9d55'] : h.score >= 60 ? ['#fff6dc', '#b07800'] : ['#fdecec', '#d93a3a'], el = $('#hsChip');
   el.style.background = c[0]; el.style.color = c[1]; el.href = (window.BASE || '') + '/coach';
-  el.textContent = `Sức khỏe tài khoản ${h.score}/100${h.delta ? ` (${h.delta > 0 ? '+' : ''}${h.delta})` : ''} · Trợ lý tuần →`; el.hidden = false;
+  el.textContent = `Sức khỏe tài khoản ${h.score}/100${h.delta ? ` (${h.delta > 0 ? '+' : ''}${h.delta})` : ''} · Việc tuần này →`; el.hidden = false;
 }).catch(() => {});
 fetch('/api/settings').then((r) => r.ok ? r.json() : null).then((s) => {
   if (!s) return;

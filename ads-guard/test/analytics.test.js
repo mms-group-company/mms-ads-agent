@@ -101,7 +101,7 @@ test('API /api/analytics: quyền, trang, CSV', async () => {
     const D = await (await fetch(base + '/api/analytics?days=7', { headers: { cookie } })).json();
     assert.equal(D.totals.cost, 4_000_000); assert.ok(D.prev); assert.ok(Array.isArray(D.ideas));
     assert.equal((await (await fetch(base + '/api/analytics?days=7&cmp=none', { headers: { cookie } })).json()).prev, null);
-    const page = await fetch(base + '/analytics', { headers: { cookie } }); assert.equal(page.status, 200); assert.match(await page.text(), /Phân tích chỉ số/);
+    const page = await fetch(base + '/analytics', { headers: { cookie } }); assert.equal(page.status, 200); assert.match(await page.text(), /Số liệu chi tiết/);
     assert.deepEqual(D.negatives, { canEdit: true, via: 'none', kwVia: 'none' });
     const nr = await (await fetch(base + '/api/negatives', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ items: ['EXACT', 'PHRASE', 'BROAD'].map((mt) => ({ campaign_id: '1', campaign_name: 'Search Niềng răng', text: 'giá rẻ', match_type: mt })) }) })).json();
     assert.equal(nr.added, 3);

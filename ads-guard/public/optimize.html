@@ -97,12 +97,12 @@
 <main>
   <div class="tabs" id="tabs">
     <button data-t="quy-tac" class="active">⚙️ Quy tắc tự động <span id="pendBadge"></span></button>
-    <button data-t="ngan-sach">💰 Ngân sách <span id="paceBadge"></span></button>
+    <button data-t="ngan-sach">💰 Giữ ngân sách tháng <span id="paceBadge"></span></button>
     <button data-t="suc-khoe">🩺 Sức khỏe quảng cáo <span id="healthBadge"></span></button>
     <button data-t="bien-dong">📈 Bất thường & thay đổi <span id="anomBadge"></span></button>
     <button data-t="mau-qc">✍️ AI viết quảng cáo</button>
     <button data-t="doi-thu">🥊 Đối thủ</button>
-    <button data-t="ai">🤖 Trợ lý AI</button>
+    <button data-t="ai">🤖 AI phân tích tuần</button>
   </div>
 
   <!-- ===== Quy tắc tự động ===== -->
@@ -832,7 +832,7 @@ function collect(card) {
 function renderRsa(s) {
   loaded.rsa = true; RSA = s;
   const warn = [];
-  if (!s.ai) warn.push('Chưa nhập API key Claude — vào tab <b>Trợ lý AI</b> để nhập.');
+  if (!s.ai) warn.push('Chưa nhập API key Claude — vào tab <b>AI phân tích tuần</b> để nhập.');
   if (!s.viaApi && !s.hasGroups) warn.push('Cần dán lại <b>Google Ads Script bản 7</b> (hoặc dùng Google Ads API) để lấy danh sách nhóm quảng cáo và đẩy mẫu lên.');
   $('#rsaWarn').hidden = !warn.length; $('#rsaWarn').innerHTML = warn.join('<br>');
   const cur = $('#rsaGroup').value;

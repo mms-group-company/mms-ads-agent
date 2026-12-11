@@ -193,7 +193,7 @@ async function load() {
       <td class="num">${money(c.cpa)}${chg(c.cpa, c.prev?.cpa, true)}</td><td class="num lc">${nf.format(c.leads_valid)}</td><td class="num lc">${money(c.cost_per_lead)}</td><td class="num lc">${nf.format(c.won)}</td>
       <td class="num">${pct(c.search_is)}${c.budget_lost > 0.1 ? `<div class="small" style="color:var(--amber)">mất ${pct(c.budget_lost)} do NS</div>` : ''}</td></tr>`).join('') : '<tr><td colspan="10" class="empty">Chưa có dữ liệu chiến dịch — kết nối Google Ads ở trang Kết nối.</td></tr>';
   const t = L.targets;
-  const leadNote = L.useLeads ? '' : ` Số liệu lead đang tạm không dùng (bật lại ở <a href="${B()}/coach">Trợ lý tuần</a> khi đã cập nhật đủ).`;
+  const leadNote = L.useLeads ? '' : ` Số liệu lead đang tạm không dùng (bật lại ở <a href="${B()}/coach">Việc tuần này</a> khi đã cập nhật đủ).`;
   $('#tgt').innerHTML = t.max_cpa ? `Đánh giá theo CPA tối đa chịu được <b>${money(t.max_cpa)}</b> (mục tiêu ${money(t.target_cpa)}) — sửa ở <a href="${B()}/setup#budget">Dựng chiến dịch → Hồ sơ</a>.`
     : `Đánh giá so với CPA trung bình tài khoản ${money(t.account_cpa_30d)}. Nhập lợi nhuận mỗi đơn ở <a href="${B()}/setup#budget">Dựng chiến dịch → Hồ sơ</a> để đánh giá chính xác hơn.`;
   $('#tgt').innerHTML += leadNote;
@@ -215,7 +215,7 @@ function renderDetail() {
     <div class="actbar">${c.status === 'ENABLED' ? '<button data-act="pause">⏸ Tạm dừng</button>' : c.status === 'PAUSED' ? '<button data-act="enable" class="ok">▶ Bật lại</button>' : ''}
       <span class="small muted">Ngân sách/ngày</span><input id="bud" inputmode="numeric" value="${c.budget || ''}"><button data-act="budget">Đổi ngân sách</button>
       <button class="primary" id="aiBtn" ${D.ai ? '' : 'disabled title="Chưa nhập API key Claude"'}>🤖 AI phân tích &amp; đề xuất</button>
-      ${D.ai ? '' : `<span class="hint">Cần nhập API key Claude ở <a href="${B()}/optimize#ai">Tối ưu tự động → Trợ lý AI</a></span>`}</div>
+      ${D.ai ? '' : `<span class="hint">Cần nhập API key Claude ở <a href="${B()}/optimize#ai">Tối ưu tự động → AI phân tích tuần</a></span>`}</div>
     <div id="aiOut" class="sect"></div>
     <div class="grid2 sect"><div><h3>Chi phí theo ngày <span class="hint">(xanh lá = có chuyển đổi)</span></h3><div class="bars">${D.daily.map((d) => `<i class="${d.conv ? 'c' : ''}" style="height:${Math.round(d.cost / maxC * 100)}%" title="${d.date}: ${money(d.cost)} · ${d.clicks} click · ${d.conv} chuyển đổi"></i>`).join('')}</div></div>
       <div><h3>${L.useLeads ? 'Click &amp; lead theo giờ' : 'Click theo giờ'}</h3><div class="hb">${D.hours.map((h) => `<div title="${h.hour}h: ${h.clicks} click, ${h.leads} lead"><span><i style="height:${Math.round(h.clicks / maxH * 60)}px"></i>${h.leads && L.useLeads ? `<i class="l" style="height:${Math.min(20, 4 + h.leads * 3)}px"></i>` : ''}</span></div>`).join('')}</div>

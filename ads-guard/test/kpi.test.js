@@ -170,7 +170,7 @@ test('trang /kpi, API, file Excel và phân quyền', async () => {
   const page = await call(owner, '/kpi');
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /Chỉ số Digital Marketing/);
+  assert.match(html, /Chỉ số chính/);
   assert.match(html, /Vì sao tăng \/ giảm/);
   const j = await (await call(owner, `/api/kpi?from=${day(29)}&to=${day(0)}`)).json();
   assert.equal(j.items.find((x) => x.id === 'leads').value, 30);
@@ -323,5 +323,5 @@ test('🔬 API tối ưu chuyển đổi + nút từ trang Chuyển đổi', asy
   assert.equal(j.funnel.length, 4);
   assert.ok(Array.isArray(j.opportunities));
   assert.match(await (await call(owner, '/convert')).text(), /href="\/kpi#cro"/);
-  assert.match(await (await call(owner, '/kpi')).text(), /Tối ưu chuyển đổi/);
+  assert.match(await (await call(owner, '/kpi')).text(), /Nên sửa gì trước/);
 });

@@ -66,10 +66,19 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.goto(base + pre + '/optimize');
     await page.waitForSelector('.ag-side .ag-link');
     const side = await page.locator('.ag-scroll .ag-link').allInnerTexts();
-    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Chuyển đổi', 'Chiến dịch', 'Tối ưu', 'Chống click ảo', 'Báo cáo', 'Kết nối & cài đặt']);
+    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Chuyển đổi website', 'Chiến dịch', 'Chống click ảo', 'Kết nối & cài đặt']);
     assert.equal((await page.locator('.ag-scroll [aria-current="page"]').innerText()).trim(), 'Tối ưu');
-    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Trợ lý tuần', 'Tối ưu tự động', 'Ads nâng cao', 'Cơ hội']);
+    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc tuần này', 'Cơ hội tăng trưởng', 'Tối ưu tự động', 'Ads nâng cao']);
     assert.equal(await page.locator('.ag-sub a[aria-current="page"]').innerText(), 'Tối ưu tự động');
+    // Người mới: dòng "Trang này để…" dưới tiêu đề, ẩn được và nhớ lại; tab trùng chủ đề có liên kết sang trang kia
+    assert.match(await page.locator('.ag-desc').innerText(), /Trang này để:/);
+    await page.click('.ag-desc button');
+    assert.equal(await page.locator('.ag-desc').count(), 0);
+    await page.reload(); await page.waitForSelector('.ag-sub a');
+    assert.equal(await page.locator('.ag-desc').count(), 0);
+    await page.goto(base + pre + '/optimize#ngan-sach');
+    await page.waitForSelector('#tab-ngan-sach .ag-rel a');
+    assert.match(await page.locator('#tab-ngan-sach .ag-rel').innerText(), /Nên dồn tiền vào chiến dịch nào/);
     await page.click('.ag-sub a:has-text("Ads nâng cao")');
     await page.waitForURL(/\/adsplus$/);
 
@@ -100,7 +109,7 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(base + pre + '/');
     await page.waitForSelector('.ag-bottom a span');
-    assert.deepEqual((await page.locator('.ag-bottom a span, .ag-bottom button span').allInnerTexts()).map((s) => s.trim()), ['Tổng quan', 'Khách liên hệ', 'Tối ưu', 'Báo cáo', 'Thêm']);
+    assert.deepEqual((await page.locator('.ag-bottom a span, .ag-bottom button span').allInnerTexts()).map((s) => s.trim()), ['Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Thêm']);
     assert.deepEqual(errs, []);
   });
 });
