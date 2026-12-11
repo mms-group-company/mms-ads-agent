@@ -352,7 +352,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const ip = clientIp(req);
         res.setHeader('cache-control', 'no-store'); res.setHeader('referrer-policy', 'no-referrer');
         if (overLimit(ws, ip, 'z:')) return json(res, 429, { error: 'Thử lại sau ít phút' });
-        const r = ws.zaloRot.route(Object.fromEntries(url.searchParams), { ip, userAgent: req.headers['user-agent'] || '' });
+        const q = Object.fromEntries(url.searchParams);
+        const r = ws.zaloRot.route(q, { ip, userAgent: req.headers['user-agent'] || '' });
+        // Chế độ thử trên website (t.js #ag-zalo-test): trả kết quả để hiện lên trang, không chuyển đi
+        if (q.t === '1' && q.j === '1') { res.setHeader('access-control-allow-origin', '*'); return json(res, r ? 200 : 404, r ? { line: r.line, url: r.url, why: r.why, on: r.on } : { error: 'Chưa cài số Zalo' }); }
         if (!r) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Chưa cài số Zalo'); }
         res.writeHead(302, { location: r.url }); return res.end();
       }
@@ -780,6 +783,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
               link: publicBaseUrl(req) + ws.prefix + '/z', oa: { ready: !!ws.convCheck.zaloKey(), last: Number(ws.settings.get('_zaloHookAt') || 0) } });
           }
           if (req.method === 'POST' && p === '/config') return json(res, 200, { ok: true, cfg: zr.save(JSON.parse(await readBody(req, 32_768) || '{}')) });
+          if (req.method === 'POST' && p === '/check') {
+            const b = JSON.parse(await readBody(req, 4096) || '{}');
+            return json(res, 200, await zr.checkSite(b.url, { tjsPath: ws.prefix + '/t.js', widgetZalo: cro.trackerConfig().wg?.zalo || '' }));
+          }
           if (req.method === 'POST' && p === '/simulate') { const b = JSON.parse(await readBody(req, 32_768) || '{}'); return json(res, 200, zr.simulate(b.cfg || {}, b.n)); }
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }

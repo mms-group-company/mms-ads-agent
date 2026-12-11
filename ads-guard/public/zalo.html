@@ -220,7 +220,13 @@ function rerenderSettings() { $('#body').innerHTML = settingsHtml(); }
 function embed() {
   const L = D.link;
   const cp = (v) => `<div class="copy"><input readonly value="${esc(v)}"><button class="sm" data-copy="${esc(v)}">Chép</button></div>`;
-  return `<h2>Tự động (website đã gắn mã theo dõi t.js)</h2>
+  const site = localStorage.getItem('ag_zr_site') || D.cfg.site || '';
+  return `<h2>🔍 Kiểm tra website có đang chia không</h2>
+    <div class="row"><input id="ckUrl" placeholder="https://tenmien.vn/trang-co-nut-zalo" value="${esc(site)}" style="flex:1;min-width:220px" inputmode="url">
+      <button class="primary" id="ckGo">Kiểm tra</button><button id="ztGo" title="Mở website kèm #ag-zalo-test: đánh dấu từng nút Zalo, bấm thử xem sale nào nhận">🧪 Mở chế độ thử</button></div>
+    <p class="hint"><b>Kiểm tra</b>: Ads Guard tải trang về, tìm mã theo dõi và từng link Zalo, báo link nào sẽ được chia. <b>Chế độ thử</b>: mở website trong tab mới, nút Zalo được đánh dấu ✅ / ⚠️; bấm nút chỉ hiện sale nhận lượt đó — không mở Zalo, không tính vào báo cáo, không ảnh hưởng khách thật. Tắt bằng nút trong khung thử.${D.cfg.tests ? ` · 24 giờ qua có ${D.cfg.tests} lượt bấm thử.` : ''}</p>
+    <div id="ckOut"></div>
+    <h2 style="margin-top:18px">Tự động (website đã gắn mã theo dõi t.js)</h2>
     <p>Bật chia Zalo xong là xong: mọi nút / link <code class="k">zalo.me/09…</code> trên website (kể cả nút Zalo nổi của Ads Guard) tự đi qua Ads Guard để chọn sale. Không cần sửa website.</p>
     <ul class="small muted"><li>Muốn giữ nguyên 1 link (vd Zalo nhóm, Zalo OA): thêm thuộc tính <code class="k">data-ag-nozr</code> vào thẻ &lt;a&gt;.</li>
       <li>Chỉ muốn chia 1 nút: điền "Chỉ đổi link Zalo có chứa" ở tab Số Zalo &amp; cách chia (vd số hotline Zalo đang đặt trên nút).</li></ul>
@@ -280,6 +286,27 @@ document.addEventListener('click', (e) => {
       <div class="sim">${Object.entries(r.count).map(([k, v]) => `<span class="badge b-blue">${esc(k)}: ${v}</span>`).join('')}</div>
       <div class="small muted" style="margin-top:6px">${r.order.map((x) => esc(x.line)).join(' → ')}</div></div>`;
   });
+});
+function checkHtml(r) {
+  const cls = { ok: 'ok', warn: 'warn', bad: 'warn' };
+  let h = r.issues.map((x) => `<div class="note ${cls[x.level]}" style="margin-top:6px${x.level === 'bad' ? ';background:var(--red-bg);color:var(--red)' : ''}">${x.level === 'ok' ? '✅' : x.level === 'bad' ? '⛔' : '⚠️'} ${esc(x.text)}</div>`).join('');
+  h += `<div class="small muted" style="margin-top:8px">Trang đã kiểm tra: ${esc(r.url)} · Mã theo dõi: ${r.tjs.ok ? '✅ đúng dự án này' : r.tjs.found ? '⛔ của dự án khác' : r.gtm ? '❓ không thấy (có Google Tag Manager)' : '⛔ chưa gắn'}</div>`;
+  const rows = [...r.links.map((l) => ({ ...l, kind: 'Link trên trang' })), ...(r.widget ? [{ ...r.widget, text: 'Nút liên hệ nổi của Ads Guard', kind: 'Nút nổi' }] : [])];
+  if (rows.length) h += `<div class="tbl" style="margin-top:8px"><table><thead><tr><th>Nút / link Zalo</th><th>Kết quả</th></tr></thead><tbody>${rows.map((l) => `<tr><td><b>${esc(l.text || '(không có chữ)')}</b><div class="small muted" style="overflow-wrap:anywhere">${esc(l.href)}</div></td>
+    <td>${l.split ? '<span class="badge b-green">Sẽ chia</span>' : `<span class="badge b-amber">Không chia</span><div class="small muted">${esc(l.reason)}</div>`}</td></tr>`).join('')}</tbody></table></div>`;
+  return h;
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'ckGo') {
+    const u = $('#ckUrl').value.trim(); if (!u) return toast('Nhập địa chỉ website');
+    localStorage.setItem('ag_zr_site', u);
+    busy(e.target, async () => { $('#ckOut').innerHTML = '<div class="empty">Đang tải website…</div>'; try { $('#ckOut').innerHTML = checkHtml(await api('/api/zrot/check', { url: u })); } catch (x) { $('#ckOut').innerHTML = `<div class="note warn">⚠️ ${esc(x.message)}</div>`; throw x; } });
+  } else if (e.target.id === 'ztGo') {
+    let u = $('#ckUrl').value.trim(); if (!u) return toast('Nhập địa chỉ website');
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    localStorage.setItem('ag_zr_site', u);
+    window.open(u.replace(/#.*$/, '') + '#ag-zalo-test', '_blank', 'noopener');
+  }
 });
 document.addEventListener('change', (e) => {
   if (TAB !== 'cai-dat') return;
