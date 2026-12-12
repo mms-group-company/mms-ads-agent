@@ -27,6 +27,7 @@ import { makeAdHealth } from './adHealth.js';
 import { makeToday } from './today.js';
 import { makeConvList } from './convlist.js';
 import { makeConvCheck } from './convcheck.js';
+import { makeZaloAds } from './zaloads.js';
 import { makeZaloRot } from './zalorot.js';
 import { makeRsa } from './rsa.js';
 import { makeRevenue } from './revenue.js';
@@ -89,7 +90,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const today = makeToday({ db, budget, adHealth, adsplus, setup: { calc: () => setup.calc(), learning: () => setup.learning(), lastLanding: () => setup.lastLanding() }, useLeads: () => settings.get('leads.use') === '1' }); // setup tạo ở dưới, gọi lúc chạy;
     const convList = makeConvList({ db, settings, telegram: tgObj('reports'), dashUrl: telegram.dashUrl });
     const zaloRot = makeZaloRot({ db, settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
-    const convCheck = makeConvCheck({ db, settings, leads, telegram: tgObj('tracking'), dashUrl: telegram.dashUrl, zaloRot });
+    const zaloAds = makeZaloAds({ db, settings, zalo });
+    const convCheck = makeConvCheck({ db, settings, leads, telegram: tgObj('tracking'), dashUrl: telegram.dashUrl, zaloRot, zaloAds });
     telegram.setContacts(convCheck);
     // Việc cần làm: liên hệ gọi / Zalo chưa xử lý + cảnh báo mất đo lường (convcheck.js)
     today.addSource((now) => {
@@ -164,7 +166,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, convCheck, zaloRot, zaloAds, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };
