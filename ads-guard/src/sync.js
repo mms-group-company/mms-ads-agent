@@ -6,7 +6,7 @@ import { saveInventory, inventoryAt } from './inventory.js';
 import { openDb } from './db.js';
 import * as g from './google.js';
 import { makeRefunds } from './refunds.js';
-import { readValues, valueFor } from './values.js';
+import { readValues, valueFor, wantValue, wonValue, marginOf } from './values.js';
 import { userIdentifiers } from './hashid.js';
 import { readCheck, decide } from './convcheck.js';
 import { missingClickDays, markClickDays } from './clickdays.js';
@@ -322,9 +322,21 @@ async function doSync(db) {
     if (!pending.length) return 'Không có chuyển đổi mới';
     const res = await g.uploadClickConversions(pending);
     const failedIdx = failures(res);
-    const up = db.prepare('UPDATE conversions SET uploaded_to_ads = ?, upload_error = ? WHERE id = ?');
-    pending.forEach((c, i) => up.run(failedIdx.has(i) ? -1 : 1, failedIdx.get(i) || null, c.id));
+    const up = db.prepare('UPDATE conversions SET uploaded_to_ads = ?, upload_error = ?, sent_value = ? WHERE id = ?');
+    pending.forEach((c, i) => up.run(failedIdx.has(i) ? -1 : 1, failedIdx.get(i) || null, failedIdx.has(i) ? null : c.value, c.id));
     return `Đẩy ${pending.length - failedIdx.size}/${pending.length} chuyển đổi`;
+  });
+
+  // F2.2 Lead đổi trạng thái sau khi đã gửi (tốt hơn, chốt đơn, không mua) → điều chỉnh giá trị trên Google Ads
+  await step(db, 'value_restate', enabled.offlineConversions && enabled.ads, async () => {
+    const st = { get: (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null };
+    const items = restateQueue(db, readValues(st), { wonAction: !!config.ads.wonConversionAction, margin: marginOf(st) });
+    if (!items.length) return 'Không có giá trị cần điều chỉnh';
+    const res = await g.restateConversions(items);
+    const failedIdx = failures(res, 'conversionAdjustments');
+    const up = db.prepare('UPDATE conversions SET adj_value = CASE WHEN ? IS NULL THEN ? ELSE adj_value END, adj_at = ?, adj_error = ? WHERE id = ?');
+    items.forEach((c, i) => { const err = failedIdx.get(i) || null; up.run(err, c.value, Date.now(), err, c.id); });
+    return `Điều chỉnh giá trị ${items.length - failedIdx.size}/${items.length} chuyển đổi`;
   });
 
   // Đơn chốt (lead Chốt đơn) kèm doanh thu thật
@@ -334,6 +346,9 @@ async function doSync(db) {
       AND ((gclid IS NOT NULL AND gclid != '') ${ecl ? "OR (created_at > " + (Date.now() - 60 * 86400_000) + " AND ((email IS NOT NULL AND email != '') OR (phone IS NOT NULL AND phone != '')))" : ''})
       AND won_at < ? AND created_at > ? LIMIT 200`).all(Date.now() - 10 * 60_000, Date.now() - 85 * 86400_000);
     if (!pending.length) return 'Không có đơn chốt mới';
+    const vst = { get: (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null };
+    const vcfg = readValues(vst), mg = marginOf(vst);
+    for (const p of pending) p.value = wonValue(p.value, vcfg, mg); // F2.2 doanh thu hoặc lãi gộp
     const res = await g.uploadClickConversions(pending.map(({ email, phone, ...p }) => ({ ...p, ids: ecl ? userIdentifiers({ email, phone }) : [],
       created_at: Math.max(p.created_at, p.lead_at + 60_000), currency: 'VND' })), config.ads.wonConversionAction, { kind: 'won' });
     const failedIdx = failures(res);
@@ -343,11 +358,29 @@ async function doSync(db) {
   });
 }
 
-function failures(res) {
+// Chuyển đổi đã gửi cần điều chỉnh giá trị: còn trong 55 ngày (Google nhận điều chỉnh tới 90 ngày), có gclid, chưa rút lại,
+// giá trị nên có khác giá trị Google đang giữ. Lỗi lần trước thì thử lại sau 1 ngày.
+export function restateQueue(db, cfg, { wonAction = false, margin = 40, now = Date.now(), limit = 200 } = {}) {
+  if (cfg.mode !== 'quality' || !cfg.restate) return [];
+  const rows = db.prepare(`SELECT id, name, value, gclid, created_at, sent_value, adj_value, handled FROM conversions
+    WHERE uploaded_to_ads = 1 AND sent_value > 0 AND gclid IS NOT NULL AND gclid != '' AND COALESCE(retract, 0) = 0 AND created_at > ?
+      AND (adj_error IS NULL OR adj_at < ?) ORDER BY created_at LIMIT 2000`).all(now - 55 * 86400_000, now - 86400_000);
+  const out = [];
+  for (const c of rows) {
+    const want = wantValue(db, c, cfg, { wonAction, margin });
+    if (want == null || !(want > 0)) continue;
+    if (Math.round(want) === Math.round(c.adj_value ?? c.sent_value)) continue;
+    out.push({ id: c.id, gclid: c.gclid, created_at: c.created_at, value: Math.round(want) });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function failures(res, field = 'conversions') {
   const failedIdx = new Map();
   for (const d of res.partialFailureError?.details || []) {
     for (const e of d.errors || []) {
-      const idx = e.location?.fieldPathElements?.find((f) => f.fieldName === 'conversions')?.index;
+      const idx = e.location?.fieldPathElements?.find((f) => f.fieldName === field)?.index;
       if (idx !== undefined) failedIdx.set(idx, e.message);
     }
   }

@@ -42,7 +42,7 @@ import { can } from './roles.js';
 import { trackingSince, fullyTracked } from './tracking.js';
 import { publicBaseUrl, isHttps } from './auth.js';
 import crypto from 'node:crypto';
-import { readValues, validateValues, suggestValues } from './values.js';
+import { readValues, validateValues, suggestValues, valueReport, marginOf } from './values.js';
 import { rangeFromQuery, compareRange } from './range.js';
 import { wpPlugin, gtmTemplate, claudeSkillZip } from './open.js';
 import { makeSaas } from './saas.js';
@@ -1153,7 +1153,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         try {
           if (req.method === 'GET') {
             if (p === 'sales') return cvJson(req, res, 200, sales.status(days));
-            if (p === 'values') return cvJson(req, res, 200, { config: readValues(ws.settings), suggest: suggestValues(db), sync: { api: !!enabled.offlineConversions, script: ws.settings.get('offlineViaScript') === '1' } });
+            if (p === 'values') {
+              const r = rangeFromQuery(url.searchParams, { def: 30, maxDays: 90 });
+              return cvJson(req, res, 200, { config: readValues(ws.settings), suggest: suggestValues(db), sync: { api: !!enabled.offlineConversions, script: ws.settings.get('offlineViaScript') === '1' },
+                margin: marginOf(ws.settings), wonAction: !!config.ads.wonConversionAction, report: valueReport(db, { since: r.since, until: r.until + 1 }), range: { from: r.from, to: r.to } });
+            }
             if (p === 'funnel') return cvJson(req, res, 200, { funnel: cro.funnel(days, q.get('dim') || 'page'), forms: cro.forms(days) });
             if (p === 'heat') return cvJson(req, res, 200, q.get('page') ? cro.heat(q.get('page'), q.get('dev') === 'desktop' ? 'desktop' : 'mobile', days) : { pages: cro.heatPages(days) });
             if (p === 'lp') return cvJson(req, res, 200, lpaudit.status());

@@ -317,7 +317,15 @@ export function openDb(file = config.dbPath) {
   add('leads', 'win_reasons', 'TEXT');          // vì sao chuyển đổi bị coi là đáng ngờ / bỏ mã click lạ
   add('sessions', 'schema_v', 'INTEGER');             // phiên bản cấu trúc sự kiện t.js (thiếu = bản cũ trước khi có số phiên bản)
   db.exec(`CREATE TABLE IF NOT EXISTS ingest_stats (date TEXT, kind TEXT, key TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (date, kind, key));`);
-  add('rule_actions', 'impact', 'TEXT');             // mô phỏng tác động (JSON): chi phí / chuyển đổi / doanh thu dự kiến
+  add('rule_actions', 'impact', 'TEXT');
+  // F2.2 Giá trị theo chất lượng khách: giá trị đã gửi Google và lần điều chỉnh (RESTATEMENT) gần nhất
+  add('conversions', 'retract', 'INTEGER DEFAULT 0');  // rút lại chuyển đổi (protect.js): 1 chờ · 2 đã rút · -1 lỗi
+  add('conversions', 'retract_error', 'TEXT');
+  add('conversions', 'retract_at', 'INTEGER');
+  add('conversions', 'sent_value', 'REAL');
+  add('conversions', 'adj_value', 'REAL');
+  add('conversions', 'adj_at', 'INTEGER');
+  add('conversions', 'adj_error', 'TEXT');             // mô phỏng tác động (JSON): chi phí / chuyển đổi / doanh thu dự kiến
   add('rule_actions', 'need2', 'INTEGER DEFAULT 0');  // thay đổi lớn: cần 2 người khác nhau duyệt
   add('rule_actions', 'approved1_by', 'TEXT');
   add('rule_actions', 'approved1_at', 'INTEGER');

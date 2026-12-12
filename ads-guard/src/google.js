@@ -1034,6 +1034,15 @@ export async function retractConversions(items, action = config.ads.conversionAc
     gclidDateTimePair: { gclid: c.gclid, conversionDateTime: fmt(c.created_at) } })) }, adsHeaders());
 }
 
+// F2.2 Điều chỉnh giá trị chuyển đổi đã gửi (lead đổi trạng thái: tốt hơn / chốt đơn / không mua)
+export async function restateConversions(items, action = config.ads.conversionAction) {
+  const fmt = (ms) => `${new Date(ms + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 19)}+07:00`;
+  return gfetch(`${adsBase()}:uploadConversionAdjustments`, { partialFailure: true, conversionAdjustments: items.map((c) => ({
+    conversionAction: c.action || action, adjustmentType: 'RESTATEMENT', adjustmentDateTime: fmt(Math.max(Date.now() - 60_000, c.created_at + 60_000)),
+    restatementValue: { adjustedValue: c.value, currencyCode: c.currency || 'VND' },
+    gclidDateTimePair: { gclid: c.gclid, conversionDateTime: fmt(c.created_at) } })) }, adsHeaders());
+}
+
 // ================= 🚀 Google Ads nâng cao (nhóm 1 + 2) =================
 const micros = (v) => Number(v || 0) / 1e6;
 const QS_LEVEL = { BELOW_AVERAGE: 1, AVERAGE: 2, ABOVE_AVERAGE: 3 };
