@@ -1,6 +1,7 @@
 // Trợ lý AI phân tích hằng tuần: đọc số liệu cả tuần, gửi Telegram 3–5 việc nên làm cụ thể.
 // Gọi Claude API trực tiếp bằng fetch có sẵn của Node (hệ thống không dùng thư viện ngoài).
 // Không gửi thông tin cá nhân của khách (tên, SĐT, email, nội dung form, IP) cho AI — chỉ số liệu quảng cáo tổng hợp.
+import { CLICK_KEY, FLAG_JOIN } from './fraud.js';
 import { config } from './config.js';
 import { anomalies } from './api.js';
 import { wastedTerms } from './terms.js';
@@ -145,11 +146,11 @@ export function makeAi({ db, settings, leads, competitors = null, rules = null, 
 
     const since = now - 7 * DAY;
     const bad = `(s.fraud_score >= ${Number(config.fraudThreshold)} OR f.ip IS NOT NULL)`;
-    const fjoin = `FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected' WHERE s.started_at >= ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`;
-    const fAll = db.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN ${bad} THEN 1 ELSE 0 END) bad ${fjoin}`).get(since);
-    const fHours = db.prepare(`SELECT CAST(strftime('%H', s.started_at/1000, 'unixepoch', '+7 hours') AS INTEGER) hour, COUNT(*) n, SUM(CASE WHEN ${bad} THEN 1 ELSE 0 END) bad ${fjoin} GROUP BY 1`).all(since)
+    const fjoin = `FROM sessions s ${FLAG_JOIN()} WHERE s.started_at >= ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`;
+    const fAll = db.prepare(`SELECT COUNT(DISTINCT ${CLICK_KEY()}) n, COUNT(DISTINCT CASE WHEN ${bad} THEN ${CLICK_KEY()} END) bad ${fjoin}`).get(since);
+    const fHours = db.prepare(`SELECT CAST(strftime('%H', s.started_at/1000, 'unixepoch', '+7 hours') AS INTEGER) hour, COUNT(DISTINCT ${CLICK_KEY()}) n, COUNT(DISTINCT CASE WHEN ${bad} THEN ${CLICK_KEY()} END) bad ${fjoin} GROUP BY 1`).all(since)
       .filter((h) => h.n >= 5).sort((a, b) => b.bad / b.n - a.bad / a.n).slice(0, 4).map((h) => ({ hour: h.hour, ad_clicks: h.n, suspicious_pct: r1(h.bad / h.n * 100) }));
-    const fDev = db.prepare(`SELECT COALESCE(s.device,'unknown') device, COUNT(*) n, SUM(CASE WHEN ${bad} THEN 1 ELSE 0 END) bad ${fjoin} GROUP BY 1`).all(since)
+    const fDev = db.prepare(`SELECT COALESCE(s.device,'unknown') device, COUNT(DISTINCT ${CLICK_KEY()}) n, COUNT(DISTINCT CASE WHEN ${bad} THEN ${CLICK_KEY()} END) bad ${fjoin} GROUP BY 1`).all(since)
       .map((d) => ({ device: d.device, ad_clicks: d.n, suspicious_pct: d.n ? r1(d.bad / d.n * 100) : null }));
 
     const comp = competitors ? competitors.analysis('') : null;

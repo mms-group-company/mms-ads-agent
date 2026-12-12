@@ -1,4 +1,5 @@
 // Báo cáo tuần / tháng cho khách hàng: số liệu, nhận xét tự động, trang web gắn thương hiệu agency và email.
+import { CLICK_KEY, FLAG_JOIN } from './fraud.js';
 import { trackedCost, trackingNote } from './tracking.js';
 import { config } from './config.js';
 import { trackingIssues } from './monitor.js';
@@ -46,8 +47,8 @@ export function totals(db, r) {
   const l = db.prepare(`SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN quality IN ('ok','suspect') AND status != 'junk' THEN 1 ELSE 0 END),0) valid,
     COALESCE(SUM(CASE WHEN quality = 'spam' OR status = 'junk' THEN 1 ELSE 0 END),0) spam FROM leads WHERE created_at >= ? AND created_at < ?`).get(r.start, r.end);
   const w = db.prepare(`SELECT COUNT(*) won, COALESCE(SUM(value),0) revenue FROM leads WHERE status = 'won' AND won_at >= ? AND won_at < ?`).get(r.start, r.end);
-  const s = db.prepare(`SELECT COUNT(*) ad, COALESCE(SUM(CASE WHEN s.fraud_score >= ? OR f.ip IS NOT NULL THEN 1 ELSE 0 END),0) bad
-    FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
+  const s = db.prepare(`SELECT COUNT(DISTINCT ${CLICK_KEY()}) ad, COUNT(DISTINCT CASE WHEN s.fraud_score >= ? OR f.ip IS NOT NULL THEN ${CLICK_KEY()} END) bad
+    FROM sessions s ${FLAG_JOIN()}
     WHERE s.started_at >= ? AND s.started_at < ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`).get(config.fraudThreshold, r.start, r.end);
   const site = db.prepare('SELECT COUNT(*) n FROM conversions WHERE suspicious = 0 AND created_at >= ? AND created_at < ?').get(r.start, r.end).n;
   // Chi phí / khách, ROAS: chỉ tính chi phí từ ngày bắt đầu ghi nhận khách (trước đó Google Ads có chi phí nhưng chưa đo được khách)

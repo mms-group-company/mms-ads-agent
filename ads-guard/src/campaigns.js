@@ -4,6 +4,7 @@
 //  - Thao tác: tạm dừng / bật / đổi ngân sách (qua hàng chờ thực hiện chung — Google Ads API hoặc Script, ghi nhật ký)
 //  - AI tối ưu: Claude đọc số liệu TỔNG HỢP của chiến dịch (không có tên / SĐT / IP khách) → chẩn đoán + đề xuất cụ thể,
 //    mỗi đề xuất có nút "Áp dụng" (chỉ chạy khi người dùng bấm xác nhận; có giới hạn an toàn)
+import { FLAG_JOIN } from './fraud.js';
 import { config, enabled } from './config.js';
 import { claudeJson, estimateUsd, AI_MODEL } from './ai.js';
 import { KIND_LABEL } from './rules.js';
@@ -146,7 +147,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
       WHERE m.campaign_id = ? AND s.started_at >= ? AND s.started_at < ? GROUP BY 1`).all(id, t0, t1)) hours[r.h].clicks = r.n;
     for (const r of db.prepare(`SELECT CAST(strftime('%H', l.created_at / 1000, 'unixepoch', '+7 hours') AS INTEGER) h, COUNT(*) n FROM leads l JOIN gclid_map m ON m.gclid = l.gclid
       WHERE m.campaign_id = ? AND l.created_at >= ? AND l.created_at < ? AND l.quality IN ('ok','suspect') GROUP BY 1`).all(id, t0, t1)) hours[r.h].leads = r.n;
-    const fr = db.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN ${bad()} THEN 1 ELSE 0 END) bad FROM sessions s JOIN gclid_map m ON m.gclid = s.gclid LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
+    const fr = db.prepare(`SELECT COUNT(DISTINCT s.gclid) n, COUNT(DISTINCT CASE WHEN ${bad()} THEN s.gclid END) bad FROM sessions s JOIN gclid_map m ON m.gclid = s.gclid ${FLAG_JOIN()}
       WHERE m.campaign_id = ? AND s.started_at >= ? AND s.started_at < ?`).get(id, t0, t1);
     let learn = null; try { learn = setup?.learning().items.find((x) => x.id === id) || null; } catch { /* bỏ qua */ }
     const pending = db.prepare("SELECT id, kind, reason, status, created_at FROM rule_actions WHERE campaign_id = ? AND status IN ('pending','approved') ORDER BY id DESC LIMIT 10").all(id)

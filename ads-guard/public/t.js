@@ -35,8 +35,12 @@
   var sid = store('_ag_sid'), last = +store('_ag_last') || 0;
   var params = new URLSearchParams(location.search);
   var gclid = params.get('gclid'), gbraid = params.get('gbraid'), wbraid = params.get('wbraid');
-  var newSession = !sid || now - last > IDLE || gclid || gbraid || wbraid; // mỗi click QC = 1 session riêng
+  // Mỗi click QC = 1 session riêng. Tải lại trang / quay lại bằng nút Back (địa chỉ vẫn còn gclid) là CÙNG click → giữ phiên cũ;
+  // trước đây mỗi lần tải lại thành 1 phiên mới → 1 click Google bị đếm thành 2–3 lượt click (thổi phồng số click ảo, tiền mất)
+  var ck = gclid || gbraid || wbraid || '';
+  var newSession = !sid || now - last > IDLE || (ck && ck !== store('_ag_ck'));
   if (newSession) { sid = rnd(); store('_ag_sid', sid); }
+  if (ck) store('_ag_ck', ck);
   store('_ag_last', String(now));
   // Mã click mới nhất thắng: iPhone / ứng dụng Google gắn gbraid / wbraid thay cho gclid
   function clearCookie(n) { document.cookie = n + '=; path=/; max-age=0'; }

@@ -1,4 +1,5 @@
 // Cảnh báo & báo cáo qua Telegram, duyệt chặn IP bằng nút bấm ngay trong Telegram.
+import { CLICK_KEY, FLAG_JOIN } from './fraud.js';
 import crypto from 'node:crypto';
 import { safeEqual } from './safeeq.js';
 import { config, TG_KINDS } from './config.js';
@@ -557,8 +558,8 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     const delta = (cur, base) => (base ? ` (${cur >= base ? '▲' : '▼'}${Math.abs(Math.round((cur / base - 1) * 100))}% so với TB 7 ngày)` : '');
     const dayStart = Date.parse(y + 'T00:00:00+07:00'), dayEnd = dayStart + 86400_000;
     const site = db.prepare(`SELECT COUNT(*) n, SUM(suspicious) s FROM conversions WHERE created_at >= ? AND created_at < ?`).get(dayStart, dayEnd);
-    const ads = db.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN s.fraud_score >= ? OR f.ip IS NOT NULL THEN 1 ELSE 0 END) bad
-      FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
+    const ads = db.prepare(`SELECT COUNT(DISTINCT ${CLICK_KEY()}) n, COUNT(DISTINCT CASE WHEN s.fraud_score >= ? OR f.ip IS NOT NULL THEN ${CLICK_KEY()} END) bad
+      FROM sessions s ${FLAG_JOIN()}
       WHERE s.started_at >= ? AND s.started_at < ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`).get(config.fraudThreshold, dayStart, dayEnd);
     const pending = db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n;
     const ld = db.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN quality IN ('ok','suspect') THEN 1 ELSE 0 END) ok, SUM(CASE WHEN quality = 'spam' THEN 1 ELSE 0 END) spam

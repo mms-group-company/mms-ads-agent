@@ -1,4 +1,5 @@
 // Truy vấn tổng hợp cho dashboard.
+import { CLICK_KEY, FLAG_JOIN } from './fraud.js';
 import { config, enabled } from './config.js';
 import { wastedTerms } from './terms.js';
 import { toRange, vnDate } from './range.js';
@@ -30,10 +31,9 @@ export function summary(db, days = 30) {
 
   // ---- Website (tracker riêng) ----
   const siteDaily = db.prepare(`SELECT ${dayExpr('started_at')} date, COUNT(*) sessions,
-      SUM(CASE WHEN gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL THEN 1 ELSE 0 END) ad_sessions,
-      SUM(CASE WHEN (gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL)
-               AND (fraud_score >= ? OR f.ip IS NOT NULL) THEN 1 ELSE 0 END) suspicious_ad_sessions
-    FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
+      COUNT(DISTINCT ${CLICK_KEY()}) ad_sessions,
+      COUNT(DISTINCT CASE WHEN s.fraud_score >= ? OR f.ip IS NOT NULL THEN ${CLICK_KEY()} END) suspicious_ad_sessions
+    FROM sessions s ${FLAG_JOIN()}
     WHERE started_at BETWEEN ? AND ? GROUP BY 1 ORDER BY 1`).all(config.fraudThreshold, since, until);
   const convByName = db.prepare(`SELECT name, COUNT(*) n, SUM(value) value,
       SUM(CASE WHEN gclid IS NOT NULL AND gclid != '' THEN 1 ELSE 0 END) from_ads,
@@ -55,11 +55,11 @@ export function summary(db, days = 30) {
   // Click quảng cáo theo giờ trong ngày & theo thiết bị (hợp lệ vs nghi ảo)
   const badExpr = `(s.fraud_score >= ${Number(config.fraudThreshold)} OR f.ip IS NOT NULL)`;
   const adWhere = `s.started_at BETWEEN ? AND ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`;
-  const join = `FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'`;
-  const byHourRows = db.prepare(`SELECT CAST(strftime('%H', s.started_at/1000, 'unixepoch', '+7 hours') AS INTEGER) h, COUNT(*) n,
-      SUM(CASE WHEN ${badExpr} THEN 1 ELSE 0 END) bad ${join} WHERE ${adWhere} GROUP BY h`).all(since, until);
+  const join = `FROM sessions s ${FLAG_JOIN()}`;
+  const byHourRows = db.prepare(`SELECT CAST(strftime('%H', s.started_at/1000, 'unixepoch', '+7 hours') AS INTEGER) h, COUNT(DISTINCT ${CLICK_KEY()}) n,
+      COUNT(DISTINCT CASE WHEN ${badExpr} THEN ${CLICK_KEY()} END) bad ${join} WHERE ${adWhere} GROUP BY h`).all(since, until);
   const byHour = Array.from({ length: 24 }, (_, h) => { const r = byHourRows.find((x) => x.h === h); return { h, n: r?.n || 0, bad: r?.bad || 0 }; });
-  const byDevice = db.prepare(`SELECT COALESCE(s.device, 'không rõ') device, COUNT(*) n, SUM(CASE WHEN ${badExpr} THEN 1 ELSE 0 END) bad,
+  const byDevice = db.prepare(`SELECT COALESCE(s.device, 'không rõ') device, COUNT(DISTINCT ${CLICK_KEY()}) n, COUNT(DISTINCT CASE WHEN ${badExpr} THEN ${CLICK_KEY()} END) bad,
       AVG(s.duration_ms) avg_ms ${join} WHERE ${adWhere} GROUP BY 1 ORDER BY n DESC`).all(since, until);
 
   const sync = db.prepare(`SELECT source, ok, message, MAX(at) at FROM sync_log GROUP BY source`).all();

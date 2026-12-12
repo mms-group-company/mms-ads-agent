@@ -3,6 +3,7 @@
 // Mỗi chỉ số có: giá trị kỳ này, kỳ so sánh, xu hướng 8 tuần, mục tiêu (Sếp đặt hoặc mức khuyến nghị), trạng thái,
 // giải thích "là gì / tính thế nào / bao nhiêu là tốt / làm sao cải thiện". Thêm cây chỉ số (vì sao tăng/giảm) và cảnh báo Telegram.
 // Chỉ dùng số tổng hợp — không đọc tên, số điện thoại hay email của khách.
+import { CLICK_KEY, FLAG_JOIN } from './fraud.js';
 import { config } from './config.js';
 import { makeRange, compareRange, vnDate } from './range.js';
 import { makeCvr } from './cvr.js';
@@ -320,8 +321,8 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
         COALESCE(SUM(COALESCE(duration_ms,0) < 10000 AND COALESCE(pageviews,1) <= 1 AND COALESCE(max_scroll,0) < 50),0) q, COALESCE(SUM(duration_ms),0) dur, COALESCE(SUM(COALESCE(pageviews,1)),0) pv
       FROM sessions WHERE started_at >= ? AND started_at < ? AND webdriver = 0 AND fraud_score < ?`).get(start, end, config.fraudThreshold);
     const sd = has('site_daily') ? db.prepare('SELECT COALESCE(SUM(visits),0) v, COALESCE(SUM(ad_visits),0) ad, COALESCE(SUM(mobile),0) mob, COALESCE(SUM(quick),0) q FROM site_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to) : { v: 0, ad: 0, mob: 0, q: 0 };
-    const fr = db.prepare(`SELECT COUNT(*) ad, COALESCE(SUM(CASE WHEN s.fraud_score >= ? OR f.ip IS NOT NULL THEN 1 ELSE 0 END),0) bad
-      FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected' WHERE s.started_at >= ? AND s.started_at < ? AND ${AD.replace(/(\w+) IS/g, 's.$1 IS')}`).get(config.fraudThreshold, start, end);
+    const fr = db.prepare(`SELECT COUNT(DISTINCT ${CLICK_KEY()}) ad, COUNT(DISTINCT CASE WHEN s.fraud_score >= ? OR f.ip IS NOT NULL THEN ${CLICK_KEY()} END) bad
+      FROM sessions s ${FLAG_JOIN()} WHERE s.started_at >= ? AND s.started_at < ? AND ${AD.replace(/(\w+) IS/g, 's.$1 IS')}`).get(config.fraudThreshold, start, end);
     const l = db.prepare(`SELECT COUNT(*) total, COALESCE(SUM(${LEAD_OK}),0) valid, COALESCE(SUM(quality = 'spam' OR status = 'junk'),0) spam,
         COALESCE(SUM(${LEAD_OK} AND contacted_at IS NOT NULL),0) contacted, COALESCE(SUM(${LEAD_OK} AND contacted_at IS NOT NULL AND contacted_at - created_at <= 900000),0) fast
       FROM leads WHERE created_at >= ? AND created_at < ?`).get(start, end);

@@ -1,5 +1,6 @@
 // Quy tắc tự động trên Google Ads: CPA cao → tạm dừng, tiêu vượt ngân sách ngày → tạm dừng đến hết ngày rồi tự bật lại,
 // khung giờ / thiết bị nhiều click ảo → giảm giá thầu. Mặc định chỉ ĐỀ XUẤT, Sếp duyệt mới làm (giống chặn IP).
+import { CLICK_KEY, FLAG_JOIN } from './fraud.js';
 import { config, enabled } from './config.js';
 import * as g from './google.js';
 import { makeAdsChangeLog, withActor } from './adschange.js';
@@ -319,12 +320,12 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     const win = rc.minutes * 60_000, resolve = campaignResolver();
     const cur = new Map(), add = (cid, bad) => { const c = cur.get(cid) || { n: 0, bad: 0 }; c.n++; c.bad += bad; cur.set(cid, c); };
     for (const x of db.prepare(`SELECT s.landing_url, s.gclid, s.utm_campaign, CASE WHEN ${BAD()} THEN 1 ELSE 0 END bad FROM sessions s
-      LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected' WHERE s.started_at >= ? AND s.started_at <= ? AND ${AD_CLICK} LIMIT 20000`).all(now - win, now)) add(resolve(x), x.bad);
+      ${FLAG_JOIN()} WHERE s.started_at >= ? AND s.started_at <= ? AND ${AD_CLICK} LIMIT 20000`).all(now - win, now)) add(resolve(x), x.bad);
     const hot = [...cur].filter(([, c]) => c.bad >= rc.minBad && c.bad * 100 >= c.n * rc.rate);
     if (!hot.length) return [];
     // Mức click ảo thường ngày: 7 ngày trước khung đang xét, quy về cùng độ dài khung
     const prev = new Map();
-    for (const x of db.prepare(`SELECT s.landing_url, s.gclid, s.utm_campaign FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
+    for (const x of db.prepare(`SELECT s.landing_url, s.gclid, s.utm_campaign FROM sessions s ${FLAG_JOIN()}
       WHERE s.started_at >= ? AND s.started_at < ? AND ${AD_CLICK} AND ${BAD()} LIMIT 50000`).all(now - win - 7 * DAY, now - win)) { const k = resolve(x); prev.set(k, (prev.get(k) || 0) + 1); }
     const slots = 7 * DAY / win;
     return hot.map(([cid, c]) => ({ cid, ...c, usual: (prev.get(cid) || 0) / slots })).filter((x) => x.bad >= rc.spike * x.usual);
@@ -380,12 +381,12 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
   function fraudStats(days, now) {
     const since = now - days * DAY;
     const bad = `(s.fraud_score >= ${Number(config.fraudThreshold)} OR f.ip IS NOT NULL)`;
-    const base = `FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
+    const base = `FROM sessions s ${FLAG_JOIN()}
       WHERE s.started_at >= ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)`;
-    const all = db.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN ${bad} THEN 1 ELSE 0 END) bad ${base}`).get(since);
-    const hours = db.prepare(`SELECT CAST(strftime('%H', s.started_at/1000, 'unixepoch', '+7 hours') AS INTEGER) h, COUNT(*) n,
-      SUM(CASE WHEN ${bad} THEN 1 ELSE 0 END) bad ${base} GROUP BY h`).all(since);
-    const devices = db.prepare(`SELECT s.device, COUNT(*) n, SUM(CASE WHEN ${bad} THEN 1 ELSE 0 END) bad ${base} GROUP BY s.device`).all(since);
+    const all = db.prepare(`SELECT COUNT(DISTINCT ${CLICK_KEY()}) n, COUNT(DISTINCT CASE WHEN ${bad} THEN ${CLICK_KEY()} END) bad ${base}`).get(since);
+    const hours = db.prepare(`SELECT CAST(strftime('%H', s.started_at/1000, 'unixepoch', '+7 hours') AS INTEGER) h, COUNT(DISTINCT ${CLICK_KEY()}) n,
+      COUNT(DISTINCT CASE WHEN ${bad} THEN ${CLICK_KEY()} END) bad ${base} GROUP BY h`).all(since);
+    const devices = db.prepare(`SELECT s.device, COUNT(DISTINCT ${CLICK_KEY()}) n, COUNT(DISTINCT CASE WHEN ${bad} THEN ${CLICK_KEY()} END) bad ${base} GROUP BY s.device`).all(since);
     return { n: all.n || 0, bad: all.bad || 0, rate: all.n ? (all.bad || 0) / all.n : 0, hours, devices };
   }
 

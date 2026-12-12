@@ -93,6 +93,32 @@ export const OTHER_AD_SQL = (a = '') => `(${CLICK_PARAMS.map(([p]) => `${a}landi
 export const PAID_SQL = (a = '') => `(${a}gclid IS NOT NULL OR ${a}gbraid IS NOT NULL OR ${a}wbraid IS NOT NULL OR ${OTHER_AD_SQL(a)})`;
 const clickId = (r) => paidClick(r)?.id ?? null;
 
+// ---------- Dấu vân tay có thật sự là 1 thiết bị? ----------
+// iPhone / iPad cùng đời + cùng bản iOS cho ra dấu vân tay GIỐNG HỆT nhau (Apple cố ý chống nhận diện), máy Android phổ biến
+// cùng bản Chrome cũng vậy. Trước đây coi mỗi dấu vân tay là 1 thiết bị → 3 khách thật khác nhau cùng đời iPhone bấm quảng cáo
+// từ 3 IP bị cộng "1 thiết bị đổi 3 IP"; 1 người bị chặn thì MỌI người cùng đời máy bị cộng "thiết bị bị chặn quay lại" và bị
+// đánh dấu click ảo (loại khỏi quảng cáo, chặn mã chuyển đổi). Chỉ dùng dấu vân tay khi: không phải iOS, và trong 30 ngày
+// gặp ở ít hơn FP_COMMON mã người xem (cookie) khác nhau. Còn lại nhận diện thiết bị bằng cookie.
+export const FP_COMMON = 10;
+const SHARED_FP_UA = /iPhone|iPad|iPod/i;
+export function deviceFps(db, rows, now = Date.now()) {
+  const fps = [...new Set(rows.filter((r) => r.fingerprint && !SHARED_FP_UA.test(r.user_agent || '')).map((r) => r.fingerprint))];
+  if (!fps.length) return fps;
+  const q = db.prepare('SELECT COUNT(DISTINCT visitor_id) n FROM sessions WHERE fingerprint = ? AND started_at >= ?');
+  return fps.filter((fp) => q.get(fp, now - 30 * DAY).n < FP_COMMON);
+}
+export const fpReliable = (db, fp, ua = '', now = Date.now()) => !!fp && deviceFps(db, [{ fingerprint: fp, user_agent: ua }], now).length > 0;
+
+// ---------- Đếm theo CLICK, không theo phiên ----------
+// t.js (bản cũ) mở phiên mới mỗi lần trang có gclid được tải lại / quay lại bằng nút Back / mở thêm tab → 1 click Google tính tiền
+// thành 2–3 phiên. Đếm phiên làm số "click nghi ảo", tỉ lệ và tiền ước tính bị thổi lên. Mã click Google là khoá của 1 click.
+export const CLICK_KEY = (a = 's.') => `COALESCE(${a}gclid, ${a}gbraid, ${a}wbraid)`;
+// Phiên thuộc GIAI ĐOẠN IP bị gắn cờ (first_seen → last_seen). Trước đây nối mọi phiên của IP bất kể thời gian → phiên khách thật
+// cách đó vài tuần (cùng NAT nhà mạng) cũng bị tính là click ảo.
+export const FLAG_JOIN = (s = 's', f = 'f') => `LEFT JOIN ip_flags ${f} ON ${f}.ip = ${s}.ip AND ${f}.status != 'rejected'
+  AND ${s}.started_at >= COALESCE(${f}.first_seen, 0) AND ${s}.started_at <= COALESCE(${f}.last_seen, ${s}.started_at)`;
+export const BAD_SQL = (thr, s = 's', f = 'f') => `(${s}.fraud_score >= ${Number(thr) || 60} OR ${f}.ip IS NOT NULL)`;
+
 const rulesNow = () => config.fraudRules || parseFraudRules({});
 const fill = (t, r) => t.replace(/\{(\w+)\}/g, (_, k) => r[k]);
 const vnHour = (ms) => new Date(ms + 7 * 3600_000).getUTCHours();
@@ -160,20 +186,24 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
     }
   }
 
-  // Cùng 1 thiết bị (fingerprint) nhảy qua nhiều IP để click → đổi IP/4G/VPN
-  const fps = [...new Set(adRows.map((r) => r.fingerprint).filter(Boolean))];
-  if (on('ip_hop')) for (const fp of fps) {
-    const n = db.prepare(
-      `SELECT COUNT(DISTINCT ip) n FROM sessions WHERE fingerprint = ? AND started_at >= ? AND started_at <= ? AND ${PAID_SQL()}`
-    ).get(fp, since, now).n;
-    if (n >= R.ip_hop.n) { add('ip_hop', `Cùng một thiết bị click quảng cáo từ ${n} IP khác nhau (đổi IP)`); break; }
+  // Cùng 1 thiết bị nhảy qua nhiều IP để click → đổi IP/4G/VPN. Thiết bị = cookie (mã người xem) hoặc dấu vân tay ĐỦ RIÊNG
+  // (xem deviceFps: iPhone cùng đời / máy Android phổ biến cho ra dấu vân tay giống hệt nhau giữa nhiều người khác nhau)
+  const fps = deviceFps(db, adRows, now);
+  const vids = [...new Set(adRows.map((r) => r.visitor_id).filter(Boolean))];
+  if (on('ip_hop')) {
+    const byFp = db.prepare(`SELECT COUNT(DISTINCT ip) n FROM sessions WHERE fingerprint = ? AND started_at >= ? AND started_at <= ? AND ${PAID_SQL()}`);
+    const byVid = db.prepare(`SELECT COUNT(DISTINCT ip) n FROM sessions WHERE visitor_id = ? AND started_at >= ? AND started_at <= ? AND ${PAID_SQL()}`);
+    for (const [q, k] of [...fps.map((x) => [byFp, x]), ...vids.map((x) => [byVid, x])]) {
+      const n = q.get(k, since, now).n;
+      if (n >= R.ip_hop.n) { add('ip_hop', `Cùng một thiết bị click quảng cáo từ ${n} IP khác nhau (đổi IP)`); break; }
+    }
   }
 
   // Thiết bị đã từng bị chặn quay lại bằng IP mới
-  if (fps.length && on('returning')) {
-    const ph = fps.map(() => '?').join(',');
+  if ((fps.length || vids.length) && on('returning')) {
+    const ph = (a) => a.map(() => '?').join(',') || 'NULL';
     const bad = db.prepare(`SELECT COUNT(*) n FROM sessions s JOIN ip_flags f ON f.ip = s.ip
-      WHERE s.fingerprint IN (${ph}) AND s.ip != ? AND f.status IN ('approved','pushed') AND s.started_at >= ?`).get(...fps, ip, now - 30 * DAY).n;
+      WHERE (s.fingerprint IN (${ph(fps)}) OR s.visitor_id IN (${ph(vids)})) AND s.ip != ? AND f.status IN ('approved','pushed') AND s.started_at >= ?`).get(...fps, ...vids, ip, now - 30 * DAY).n;
     if (bad > 0) add('returning', 'Thiết bị từng bị chặn quay lại bằng IP mới');
   }
 
