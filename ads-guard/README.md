@@ -755,6 +755,13 @@ IP bỏ chặn ở mọi chiến dịch chuyển sang tab "Bỏ qua" để hệ 
 - **Hồ sơ đòi hoàn tiền:** tổng hợp click ảo theo khoảng thời gian, so với số click Google đã tự loại, ước tính chi phí. Trang tạo sẵn file CSV chi tiết và nội dung thư gửi Google (Trợ giúp → Liên hệ với chúng tôi → Click không hợp lệ).
 - Cần **dán lại Google Ads Script bản 14** để Script tự đồng bộ IP cấp tài khoản và danh sách đối tượng.
 
+### 💰 Tiền đã giữ lại (Tổng quan, báo cáo tuần/tháng, cổng khách)
+
+Ước tính số tiền quảng cáo **không bị tiêu** nhờ Ads Guard trong kỳ đang xem (`src/saved.js`). Bấm **?** cạnh tiêu đề thẻ để xem cách tính.
+- **IP click ảo đã chặn:** trung bình số click quảng cáo mỗi ngày trong 14 ngày trước khi chặn (tối đa 5/ngày) × số ngày đã chặn trong kỳ, trừ click vẫn lọt qua, × giá click trung bình.
+- **Từ khóa lãng phí đã phủ định:** chi phí trung bình mỗi ngày trong 30 ngày trước khi phủ định × số ngày đã phủ định trong kỳ.
+- **Không cộng** click nghi ảo đã bị tính tiền: phần này nằm ở **Hồ sơ đòi hoàn tiền**.
+
 ### 🔎 Vì sao CPA tăng? (trang 📐 Chỉ số → tab "Vì sao")
 
 So kỳ đang xem với kỳ trước, tách mức thay đổi chi phí mỗi chuyển đổi (CPA) thành:

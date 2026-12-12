@@ -23,7 +23,7 @@ export function makePortal({ rootDb, clients, auth, tasks, billing, brand = () =
     return entry.ws.run(() => {
       const t = totals(entry.ws.db, { from, to, start: startOf(from), end: startOf(to) + DAY });
       const p = totals(entry.ws.db, { from: pFrom, to: pTo, start: startOf(pFrom), end: startOf(pTo) + DAY });
-      const pick = (x) => ({ cost: x.cost, clicks: x.clicks, leads: x.valid, cpl: x.cpl, won: x.won, revenue: x.revenue, roas: x.roas, invalid: x.invalid });
+      const pick = (x) => ({ cost: x.cost, clicks: x.clicks, leads: x.valid, cpl: x.cpl, won: x.won, revenue: x.revenue, roas: x.roas, invalid: x.invalid, kept: x.kept?.total || 0 });
       return { from, to, cur: pick(t), prev: pick(p) };
     });
   }
