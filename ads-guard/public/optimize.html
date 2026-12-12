@@ -179,6 +179,14 @@
           <label>Hoàn tác khi CPA tăng hơn <input type="number" data-r="rollback.worse" min="10" max="200" style="width:70px"> % so với 7 ngày trước đó (và ROAS không tăng)</label>
           <p class="muted small mt-2 mb-0">Không đụng tới nếu ngân sách đã được đổi tay sau đó. Mỗi lần tăng chỉ xét 1 lần; kết quả đánh giá ghi ở Lịch sử.</p>
         </div>
+        <div class="rule" id="ruleSurge">
+          <div class="head"><h3>11. 🚨 Ngắt khẩn cấp: bị click phá / tiêu tiền đột biến → tạm dừng vài giờ</h3><select data-r="surge.mode" aria-label="Chế độ quy tắc 11"></select></div>
+          <label>Trong <input type="number" data-r="surge.minutes" min="30" max="180" style="width:70px"> phút gần nhất có ≥ <input type="number" data-r="surge.minBad" aria-label="Số click ảo tối thiểu" min="5" max="1000" style="width:70px"> click ảo</label>
+          <label>chiếm ≥ <input type="number" data-r="surge.rate" min="20" max="95" style="width:70px"> % click quảng cáo và gấp ≥ <input type="number" step="0.5" data-r="surge.spike" aria-label="Gấp bao nhiêu lần mức thường ngày" min="1.5" max="20" style="width:70px"> lần mức thường ngày</label>
+          <label>hoặc tiêu tiền gấp ≥ <input type="number" step="0.5" data-r="surge.spend" min="0" max="20" style="width:70px"> lần mức trung bình mỗi giờ (0 = không xét)</label>
+          <label>Tạm dừng <input type="number" data-r="surge.hours" min="1" max="24" style="width:70px"> giờ rồi tự bật lại</label>
+          <p class="muted small mt-2 mb-0">Mặc định <b>tự động làm</b> để chặn kịp lúc đối thủ phá (không tính vào giới hạn số thao tác tự động mỗi ngày, nhưng vẫn tôn trọng "Dừng mọi thao tác tự động" và vùng bảo vệ). Báo Telegram ngay khi dừng và khi bật lại. Nếu bạn tự bật/tắt chiến dịch trong lúc tạm dừng thì Ads Guard không tự bật lại nữa. Chi tiêu chỉ xét khi đã có ≥ 3 ngày số liệu và phần tiêu thêm ≥ 30% ngân sách ngày.</p>
+        </div>
       </div>
       <div class="rule" style="margin-top:12px;border-color:var(--amber)">
         <div class="head"><h3>Giới hạn cho chế độ "Tự động làm"</h3><span class="muted small" id="autoToday"></span></div>
@@ -414,7 +422,8 @@ $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) retu
 
 // ---------- Quy tắc ----------
 const KIND = { negative: 'Thêm từ khóa phủ định (cụm từ lãng phí)', pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch',
-  add_keyword: 'Thêm từ khóa đang ra đơn', add_rsa: 'Tạo mẫu quảng cáo mới (tạm dừng)', exclude_placement: 'Loại trừ vị trí đặt quảng cáo rác', exclude_location: 'Loại trừ vùng ngoài khu vực bán hàng' };
+  add_keyword: 'Thêm từ khóa đang ra đơn', add_rsa: 'Tạo mẫu quảng cáo mới (tạm dừng)', exclude_placement: 'Loại trừ vị trí đặt quảng cáo rác', exclude_location: 'Loại trừ vùng ngoài khu vực bán hàng', alert: 'Cảnh báo click ảo đột biến' };
+const kindTxt = (a) => `${a.rule === 'surge' && a.kind === 'pause' ? '🚨 Ngắt khẩn cấp: ' : ''}${KIND[a.kind] || a.kind}`;
 const fmtD = (s) => String(s || '').split('-').reverse().join('/');
 // Danh sách chi tiết trong đề xuất (vị trí / vùng sẽ loại trừ)
 function itemsHtml(a) {
@@ -444,14 +453,14 @@ function renderRules(d) {
   const pend = d.pending;
   $('#pendBadge').innerHTML = pend.filter((a) => a.status === 'pending').length ? `<span class="badge b-red">${pend.filter((a) => a.status === 'pending').length}</span>` : '';
   $('#pending').innerHTML = pend.length ? pend.map((a) => `<div class="prop">
-      <div class="row" style="justify-content:space-between"><b>${esc(KIND[a.kind] || a.kind)}${a.auto ? ' · 🤖 tự động' : ''}</b>${badge(a.status)}</div>
+      <div class="row" style="justify-content:space-between"><b>${esc(kindTxt(a))}${a.auto ? ' · 🤖 tự động' : ''}</b>${badge(a.status)}</div>
       <div><b>${esc(a.campaign_name)}</b></div>
       <div class="muted why">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}
       ${a.need2 && a.status === 'pending' ? `<div class="small" style="color:var(--amber)">🔐 ${a.approved1_by ? `Đã duyệt bước 1: <b>${esc(a.approved1_by)}</b> — cần 1 người khác duyệt bước 2` : 'Cần 2 người khác nhau duyệt'}</div>` : ''}
       <div class="row small muted">${when(a.created_at)}${a.status === 'pending' ? `<span style="flex:1"></span><button class="ok sm" data-a="approve" data-id="${a.id}">✅ ${a.need2 ? (a.approved1_by ? 'Duyệt bước 2' : 'Duyệt bước 1') : 'Áp dụng'}</button><button class="sm" data-a="reject" data-id="${a.id}">Bỏ qua</button>` : ''}</div>
     </div>`).join('') : '<div class="empty">Không có đề xuất nào. Hệ thống sẽ báo Telegram khi có việc cần bạn duyệt.</div>';
-  $('#history').innerHTML = d.history.length ? d.history.map((a) => `<tr><td class="small">${when(a.done_at || a.decided_at || a.created_at)}</td><td>${esc(KIND[a.kind] || a.kind)}${a.auto ? ' 🤖' : ''}</td>
-      <td>${esc(a.campaign_name)}<div class="muted small why">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}${reviewHtml(a)}</td><td>${badge(a.status)}${a.decided_by ? `<div class="muted small">${esc(a.decided_by)}</div>` : ''}</td><td class="small">${esc(a.result || '')}</td></tr>`).join('')
+  $('#history').innerHTML = d.history.length ? d.history.map((a) => `<tr><td class="small">${when(a.done_at || a.decided_at || a.created_at)}</td><td>${esc(kindTxt(a))}${a.auto ? ' 🤖' : ''}</td>
+      <td>${esc(a.campaign_name)}<div class="muted small why">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}${reviewHtml(a)}</td><td>${a.kind === 'alert' ? '<span class="badge b-amber">Đã cảnh báo</span>' : badge(a.status)}${a.decided_by ? `<div class="muted small">${esc(a.decided_by)}</div>` : ''}</td><td class="small">${esc(a.result || '')}</td></tr>`).join('')
     : '<tr><td colspan="5" class="empty">Chưa có</td></tr>';
   for (const sel of document.querySelectorAll('select' + RULE_INPUTS)) {
     if (!sel.options.length) sel.innerHTML = Object.entries(d.modes).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
