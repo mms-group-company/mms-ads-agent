@@ -853,6 +853,9 @@ chọn 2 check **API & logic** và **Giao diện (Playwright)** (2 check chỉ h
 **Railway (không cần code):** New Project → Deploy from GitHub repo → chọn repo (để *Root Directory* trống) →
 Settings → Networking → *Generate Domain* → thêm **Volume** mount `/app/data` → Variables: `TRUST_PROXY=true`, `DB_PATH=/app/data/ads-guard.db`, `SECRETS_KEY=<chuỗi ngẫu nhiên dài ≥32 ký tự>` (giữ kỹ, mất là phải nhập lại token).
 Mở domain → tạo tài khoản → làm tiếp trong trang Cài đặt.
+Mỗi lần deploy Railway gửi SIGTERM cho bản cũ: máy chủ đóng cơ sở dữ liệu rồi thoát mã 0. Lệnh `start` ở `package.json` gốc
+chạy `node` qua đúng 1 lớp `npm` (có `exec`) để tín hiệu tới được `node`. Đừng đổi lại thành `npm --prefix ads-guard start`:
+2 lớp `npm` làm tín hiệu không tới `node` và Railway gửi thư "Deployment crashed" sau mỗi lần deploy.
 
 **VPS:**
 

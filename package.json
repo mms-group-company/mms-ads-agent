@@ -4,7 +4,7 @@
   "description": "Chạy ads-guard từ thư mục gốc (Railway/Render tự nhận diện)",
   "engines": { "node": ">=22.13" },
   "scripts": {
-    "start": "npm --prefix ads-guard start",
+    "start": "cd ads-guard && exec node --no-warnings src/server.js",
     "test": "npm --prefix ads-guard test"
   }
 }
