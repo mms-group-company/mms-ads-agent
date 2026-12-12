@@ -36,7 +36,7 @@ function loadAxe(t) {
   }
 }
 
-const PAGES = ['/', '/leads', '/coach', '/kpi', '/analytics', '/convert', '/optimize', '/protect', '/settings', '/start', '/setup', '/measure',
+const PAGES = ['/', '/leads', '/coach', '/kpi', '/analytics', '/convert', '/optimize', '/seo', '/protect', '/settings', '/start', '/setup', '/measure',
   '/business', '/zalo', '/conversions', '/campaigns', '/adsplus', '/connect', '/clients', '/team', '/tasks', '/exec', '/status', '/billing', '/audits', '/mcc', '/saas'];
 
 for (const scheme of ['light', 'dark']) {

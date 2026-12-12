@@ -110,7 +110,7 @@ function primaries() {
   return [...g].filter(([, v]) => v.length > 1).map(([c, v]) => `${c.id || c.className || c.tagName}: ${v.join(' · ')}`);
 }
 
-const ALL = ['/', '/leads', '/coach', '/kpi', '/analytics', '/convert', '/optimize', '/protect', '/settings', '/start', '/setup', '/measure',
+const ALL = ['/', '/leads', '/coach', '/kpi', '/analytics', '/convert', '/optimize', '/seo', '/protect', '/settings', '/start', '/setup', '/measure',
   '/business', '/zalo', '/conversions', '/campaigns', '/adsplus', '/connect', '/clients', '/team', '/tasks', '/exec', '/status', '/billing', '/audits', '/mcc', '/saas'];
 
 test('[UI] Giai đoạn 6b: mỗi khung chỉ 1 nút chính, trên mọi trang và mọi tab', async (t) => {

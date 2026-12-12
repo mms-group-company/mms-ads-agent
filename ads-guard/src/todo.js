@@ -12,7 +12,7 @@ const L = { critical: 0, warning: 1, info: 2 };
 export const SRC = { alert: 'Cảnh báo', task: 'Việc được giao', week: 'Kiểm tra định kỳ', opp: 'Cơ hội', idea: 'Gợi ý từ số liệu', cro: 'Website' };
 // Phần nào của điểm sức khỏe (lọc việc theo phần khi bấm vào điểm)
 const OPP_PART = { measure: 'measure', conv: 'measure', overlap: 'ads', gap: 'ads', landing: 'landing', device: 'ads', seo: 'ads' };
-const OPP_HREF = { seo: '/analytics#seo', landing: '/convert#trang-dich', measure: '/measure#doi-chieu', funnel: '/kpi#pheu', quality: '/leads#chat-luong', channels: '/analytics#da-kenh' };
+const OPP_HREF = { seo: '/seo#quang-cao', landing: '/convert#trang-dich', measure: '/measure#doi-chieu', funnel: '/kpi#pheu', quality: '/leads#chat-luong', channels: '/analytics#da-kenh' };
 const IDEA = {
   CPC: ['ads', '/analytics#tong-quan'], CPA: ['ads', '/analytics#chien-dich'], CTR: ['ads', '/analytics#tong-quan'], CPM: ['ads', '/analytics#tong-quan'],
   'Đo lường': ['measure', '/measure#doi-chieu'], Click: ['ads', '/protect'], 'Thiết bị': ['ads', '/analytics#thiet-bi'], 'Thời gian': ['ads', '/analytics#thoi-gian'],
@@ -45,7 +45,7 @@ export function makeTodo({ ws, tasks, can, now = () => Date.now() }) {
       if (o.state === 'done') continue;
       out.push({ id: 'opp:' + o.key, src: 'opp', level: o.kind === 'measure' || o.kind === 'conv' ? 'warning' : 'info', perm: 'optimize.view',
         title: o.title, detail: o.detail, impact: o.impact || '', money: o.money || 0, part: OPP_PART[o.kind] || null,
-        href: OPP_HREF[o.tab] || '/analytics#seo', cta: 'Xem chi tiết' });
+        href: OPP_HREF[o.tab] || '/seo#quang-cao', cta: 'Xem chi tiết' });
     }
     const D = safe(() => makeAnalytics(db).report(R30), null);
     for (const x of D?.ideas || []) {
