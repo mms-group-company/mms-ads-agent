@@ -767,6 +767,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
               opportunities: () => ({ ...insights.opportunities(R), watch: insights.watchList() }),
               funnel: () => ({ ...insights.funnel(R, q.get('cmp') || 'prev'), devices: insights.breakdown(R, 'device'), campaigns: insights.breakdown(R, 'campaign') }),
               seo: () => ({ overlap: insights.overlap(R), watch: insights.watchList(), gaps: insights.gaps(R), ideas: insights.seoIdeas(R) }),
+              seo200: () => ws.seo200.status(q.get('id')),
               landing: () => insights.landing(R, q.get('by') || 'page'),
               measure: () => ({ ...insights.measure(R), conv: insights.convAudit() }),
               journey: () => insights.journey(R),
@@ -778,6 +779,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             return json(res, 200, { range: { from: R.from, to: R.to, days: R.days }, connected: { ads: enabled.ads || !!adsScript.status().lastAt || has('ads_daily'), ga4: enabled.ga4 || has('ga4_daily') || has('ga4_landing'), gsc: enabled.gsc || has('gsc_query_daily') }, ...(await out()) });
           }
           const b = JSON.parse(await readBody(req) || '{}');
+          // 🏆 Chấm SEO 200 yếu tố: chỉ trang công khai (chặn địa chỉ nội bộ)
+          if (p === 'seo200/run') {
+            const u = new URL(String(b.url || ''));
+            if (!/^https?:$/.test(u.protocol) || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[)/i.test(u.hostname) || !u.hostname.includes('.')) throw new Error('Địa chỉ trang không hợp lệ');
+            const audit = await ws.seo200.run({ url: u.href, keyword: String(b.keyword || '').slice(0, 120) });
+            return json(res, 200, { ...ws.seo200.status(audit?.id), audit });
+          }
+          if (p === 'seo200/manual') { ws.seo200.setManual(b.id, b.status, b.note, req.user?.name || ''); return json(res, 200, ws.seo200.status(b.audit || null)); }
           if (p === 'watch') return json(res, 200, { watch: insights.watch(b.query, req.user?.name || '') });
           if (p === 'unwatch') { insights.unwatch(b.query); return json(res, 200, { ok: true }); }
           if (p === 'add-keyword') return json(res, 200, await insights.addKeyword(b));

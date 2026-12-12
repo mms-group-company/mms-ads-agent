@@ -212,6 +212,12 @@ export function openDb(file = config.dbPath) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, created_at INTEGER, trigger TEXT, score INTEGER, facts TEXT, ai TEXT,
       input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0, error TEXT
     );
+    -- Chấm SEO 200 yếu tố (seo200.js): kết quả đo tự động + yếu tố tự đánh giá (backlink, lịch sử tên miền…)
+    CREATE TABLE IF NOT EXISTS seo_audits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, keyword TEXT, created_at INTEGER, score INTEGER, coverage INTEGER, results TEXT, facts TEXT, ai TEXT,
+      input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0, error TEXT
+    );
+    CREATE TABLE IF NOT EXISTS seo_manual (factor TEXT PRIMARY KEY, status TEXT, note TEXT, at INTEGER, by_name TEXT);
     -- Theo dõi cuộc gọi: số ảo gán cho lượt truy cập + cuộc gọi tổng đài báo về
     CREATE TABLE IF NOT EXISTS number_leases (
       number TEXT, sid TEXT, gclid TEXT, source TEXT, at INTEGER

@@ -478,6 +478,25 @@ Thêm trong trang Cơ hội:
 - **⭐ Chất lượng khách**: kênh / chiến dịch / từ khóa nào ra khách chốt được, khách rác, lợi nhuận theo biên lãi.
 - **Kiểm tra đo lường** (trong 📏): thẻ trên website, gclid, thẻ chuyển đổi, Consent Mode — chỉ chỗ thiếu và cách sửa.
 
+## 3q2. 🏆 Chấm SEO theo 200 yếu tố (Báo cáo → Số liệu chi tiết → tab **SEO 200 yếu tố**, `/analytics#seo200`)
+
+Nhập địa chỉ trang + từ khóa chính (để trống = từ khóa quảng cáo ra nhiều click nhất vào trang đó) → bấm **Chấm 200 yếu tố** (30–90 giây).
+
+- **Danh mục 200 yếu tố** chia 10 nhóm: tên miền (10), nội dung trên trang (52), kỹ thuật & tốc độ (24), toàn website (19), backlink (30), tương tác người dùng (11),
+  thuật toán đặc biệt (17), thương hiệu (12), spam trên trang (15), spam ngoài trang (10). Mỗi yếu tố có trọng số 1–3 và cách tối ưu cụ thể.
+- **131 yếu tố tự đo**: title / mô tả / H1–H3 / mật độ & vị trí từ khóa (so khớp không dấu), canonical, noindex, robots.txt, sitemap, alt / kích thước / WebP / lazy-load ảnh,
+  dữ liệu có cấu trúc (LocalBusiness, Organization, Breadcrumb, FAQ, Product, Video), Open Graph, HTTPS, http→https 301, HSTS, www / không www, số lần chuyển hướng, mã 404 thật,
+  nén, cache, CDN, PageSpeed điện thoại (hiệu năng, SEO, truy cập, LCP / CLS / TBT / FCP), 5 trang mẫu (title / mô tả trùng, trang mỏng, viewport), link nội bộ hỏng,
+  so nội dung trả cho Googlebot với người dùng (cloaking), chữ ẩn, chuyển hướng lén, website bị hack chèn cờ bạc, Search Console (CTR, vị trí, xu hướng, từ khóa top 10, tìm thương hiệu),
+  GA4 (tương tác, thời gian, số trang), giám sát website (uptime), logo Bộ Công Thương, MST / giấy phép, Fanpage / Zalo / YouTube.
+- **69 yếu tố tự đánh giá** (backlink, lịch sử tên miền, ý định tìm kiếm, nội dung hữu ích, spam ngoài trang…): chọn Đạt / Cần cải thiện / Chưa đạt / Không áp dụng ngay trong bảng;
+  lưu theo dự án, áp dụng cho mọi lần chấm.
+- **Điểm** = tổng trọng số đạt (cần cải thiện tính nửa) / tổng trọng số đã có kết quả; kèm **độ phủ** (bao nhiêu % trọng số đã đánh giá), điểm từng nhóm, điểm riêng phần tự đo.
+- **Việc nên làm trước**: 10 yếu tố mất nhiều điểm nhất; lỗi chặn Google (noindex, robots.txt chặn, trang lỗi, bị hack) luôn lên đầu.
+- Có API key Claude → AI viết sẵn title, meta description, H1, dàn ý H2, ý còn thiếu, câu hỏi nên trả lời (chỉ gửi nội dung công khai của trang).
+- API: `GET /api/growth/seo200[?id=]`, `POST /api/growth/seo200/run { url, keyword }`, `POST /api/growth/seo200/manual { id, status, note }` (quyền xem: Tối ưu; chấm / tự đánh giá: Thao tác Google Ads).
+  Chỉ chấm trang công khai (chặn localhost / IP nội bộ). Mã: `src/seo200.js`, `public/parts/seo200.js`.
+
 ## 3r. 💼 Kinh doanh (theo từng khách)
 
 Nút **💼 Kinh doanh** trên Dashboard / Tối ưu / Chuyển đổi / Cơ hội.
