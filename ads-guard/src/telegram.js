@@ -460,8 +460,10 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
         const markup = settings.get('_tgWebhook') ? { reply_markup: { inline_keyboard: [[
           { text: '✅ Áp dụng', callback_data: `${tag}ra|${a.id}|ap` }, { text: '❌ Bỏ qua', callback_data: `${tag}ra|${a.id}|rj` }]] } } : {};
         await sendAs('optimize')(text, markup);
+      } else if (a.kind === 'alert') {
+        await sendAs('optimize')(`🚨 <b>${esc(KIND_LABEL.alert)}</b>\n${esc(a.reason)}${dashUrl() ? `\n\n<a href="${esc(dashUrl())}/protect">Mở trang Chống click ảo</a>` : ''}`);
       } else if (a.auto) {
-        await sendAs('optimize')(`🤖 <b>Tự động: ${esc(KIND_LABEL[a.kind] || a.kind)}</b>\n${esc(a.campaign_name)}\n${esc(a.reason)}`);
+        await sendAs('optimize')(`${a.rule === 'surge' ? '🚨 <b>Ngắt khẩn cấp' : '🤖 <b>Tự động'}: ${esc(KIND_LABEL[a.kind] || a.kind)}</b>\n${esc(a.campaign_name)}\n${esc(a.reason)}`);
       }
     }
   }

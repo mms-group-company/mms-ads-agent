@@ -16,7 +16,8 @@ const weekKey = (now) => { const d = new Date(now + 7 * 3600_000); const day = (
 
 export const MODES = { off: 'Tắt', suggest: 'Đề xuất, chờ duyệt', auto: 'Tự động làm' };
 export const KIND_LABEL = { pause: 'Tạm dừng chiến dịch', enable: 'Bật lại chiến dịch', device_bid: 'Giảm giá thầu theo thiết bị', schedule_bid: 'Điều chỉnh giá thầu theo khung giờ', budget: 'Tăng ngân sách chiến dịch',
-  add_keyword: 'Thêm từ khóa đang ra đơn', add_rsa: 'Tạo mẫu quảng cáo mới (tạm dừng)', exclude_placement: 'Loại trừ vị trí đặt quảng cáo rác', exclude_location: 'Loại trừ vùng ngoài khu vực bán hàng', negative: 'Thêm từ khóa phủ định (cụm từ lãng phí)' };
+  add_keyword: 'Thêm từ khóa đang ra đơn', add_rsa: 'Tạo mẫu quảng cáo mới (tạm dừng)', exclude_placement: 'Loại trừ vị trí đặt quảng cáo rác', exclude_location: 'Loại trừ vùng ngoài khu vực bán hàng', negative: 'Thêm từ khóa phủ định (cụm từ lãng phí)',
+  alert: 'Cảnh báo click ảo đột biến' };
 // Các việc cần Google Ads Script bản 7 trở lên
 export const SCRIPT7_KINDS = ['add_keyword', 'add_rsa', 'exclude_placement', 'exclude_location'];
 export const DEVICE_LABEL = { MOBILE: 'Điện thoại', DESKTOP: 'Máy tính', TABLET: 'Máy tính bảng' };
@@ -36,6 +37,10 @@ export const DEFAULT_RULES = {
   guard: { stop: false, maxPerDay: 5, maxBudgetUp: 30, protect: '', twoStep: false, bigShare: 30, bigAmount: 0 },
   // Tăng ngân sách xong mà CPA xấu đi / doanh thu không tăng → trả về ngân sách cũ
   rollback: { mode: 'suggest', days: 3, worse: 30 },
+  // F1.2 Ngắt khẩn cấp: click ảo / chi tiêu tăng đột biến trong `minutes` phút → tạm dừng chiến dịch `hours` giờ rồi tự bật lại.
+  // Click: ≥ minBad click ảo, chiếm ≥ rate% click quảng cáo, và ≥ spike lần mức click ảo thường ngày (7 ngày trước).
+  // Chi tiêu: tiêu thêm ≥ spend lần mức trung bình mỗi giờ (7 ngày trước) và ≥ 30% ngân sách ngày. spend = 0: không xét chi tiêu.
+  surge: { mode: 'auto', minutes: 60, minBad: 15, rate: 50, spike: 3, spend: 3, hours: 2 },
 };
 
 export function readRules(settings) {
@@ -70,6 +75,12 @@ export function validateRules(body) {
     maxBudgetUp: num(body.guard.maxBudgetUp, 0, 200, 'Mức tăng ngân sách tối đa'), protect: String(body.guard.protect || '').replace(/[\r\n]+/g, ', ').slice(0, 1000),
     twoStep: body.guard.twoStep === true || body.guard.twoStep === 'true', bigShare: num(body.guard.bigShare ?? 30, 5, 100, '% chi phí tài khoản'),
     bigAmount: num(body.guard.bigAmount || 0, 0, 1e11, 'Mức tăng ngân sách lớn') };
+  if (body.surge) {
+    const spend = num(body.surge.spend ?? 0, 0, 20, 'Mức chi tiêu tăng đột biến');
+    if (spend > 0 && spend < 1.5) throw new Error('Mức chi tiêu tăng đột biến phải là 0 (không xét) hoặc từ 1,5 trở lên');
+    r.surge = { mode: mode(body.surge.mode), minutes: num(body.surge.minutes, 30, 180, 'Số phút xét'), minBad: num(body.surge.minBad, 5, 1000, 'Số click ảo tối thiểu'),
+      rate: num(body.surge.rate, 20, 95, 'Tỷ lệ click ảo'), spike: num(body.surge.spike, 1.5, 20, 'Mức tăng so với thường ngày'), spend, hours: num(body.surge.hours, 1, 24, 'Số giờ tạm dừng') };
+  }
   if (body.rollback) r.rollback = { mode: mode(body.rollback.mode), days: num(body.rollback.days, 2, 14, 'Số ngày theo dõi'), worse: num(body.rollback.worse, 10, 200, 'Mức CPA xấu đi') };
   return r;
 }
@@ -131,7 +142,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     if (gc.stop) return 'đang bật "Dừng mọi thao tác tự động"';
     if (protectedCamp(a)) return `chiến dịch "${a.campaign_name}" nằm trong danh sách không cho tự động`;
     const n = db.prepare('SELECT COUNT(*) n FROM rule_actions WHERE auto = 1 AND created_at >= ?').get(dayStart(now)).n;
-    if (n >= gc.maxPerDay) return `hôm nay đã tự làm đủ ${gc.maxPerDay} thao tác (giới hạn mỗi ngày)`;
+    if (n >= gc.maxPerDay && a.rule !== 'surge') return `hôm nay đã tự làm đủ ${gc.maxPerDay} thao tác (giới hạn mỗi ngày)`;
     if (a.kind === 'budget') {
       const latest = db.prepare('SELECT MAX(date) d FROM ads_daily').get().d;
       const total = latest ? db.prepare("SELECT COALESCE(SUM(budget),0) b FROM ads_daily WHERE date = ? AND status = 'ENABLED'").get(latest).b : 0;
@@ -164,9 +175,9 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     const cpa = st.conv ? st.cost / st.conv : null, revPerConv = st.conv && st.revenue ? st.revenue / st.conv : 0;
     let cost, conv, revenue, label;
     if (a.kind === 'pause') {
-      const f = p.untilTomorrow ? Math.max(0, (nextVnMidnight(now) - now) / DAY) : 1;
+      const f = p.untilTomorrow ? Math.max(0, (nextVnMidnight(now) - now) / DAY) : p.hours ? p.hours / 24 : 1;
       cost = -st.cost / st.days * f; conv = -st.conv / st.days * f; revenue = -st.revenue / st.days * f;
-      label = p.untilTomorrow ? 'đến hết hôm nay' : 'mỗi ngày';
+      label = p.untilTomorrow ? 'đến hết hôm nay' : p.hours ? `trong ${p.hours} giờ tạm dừng` : 'mỗi ngày';
     } else {
       const delta = (Number(p.amount) || 0) - (Number(p.from) || 0);
       cost = delta > 0 ? delta * 0.9 : delta; // chiến dịch bị giới hạn ngân sách thường tiêu ~90% phần tăng thêm
@@ -178,7 +189,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     const num1 = (v) => (Math.round(v * 10) / 10).toLocaleString('vi-VN');
     let text = `📊 Dự kiến ${label}: chi phí ${sign(cost, money)}, chuyển đổi ${sign(conv, num1)}`;
     if (st.revenue > 0) text += `, doanh thu ${sign(revenue, money)}, lãi gộp ${sign(profit, money)} (biên lãi ${Math.round(m * 100)}%)`;
-    if (a.kind === 'budget' || !p.untilTomorrow) text += `; ≈ ${sign(cost * 30, money)} chi phí/tháng`;
+    if (a.kind === 'budget' || (!p.untilTomorrow && !p.hours)) text += `; ≈ ${sign(cost * 30, money)} chi phí/tháng`;
     text += ` — dựa trên ${st.days} ngày gần nhất${confidence === 'low' ? ', ít dữ liệu nên chỉ tham khảo' : ''}.`;
     return { label, cost: Math.round(cost), conv: Math.round(conv * 10) / 10, revenue: Math.round(revenue), profit: Math.round(profit), monthCost: Math.round(cost * 30),
       share: Math.round(st.share * 100), cpa: cpa && Math.round(cpa), basis: st, confidence, text };
@@ -281,6 +292,86 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     const total = rows.reduce((a, r) => a + r.cost, 0);
     if (rc.accountCap > 0 && total > rc.accountCap) {
       for (const r of rows.filter((x) => x.cost > 0)) pause(r, 'account_cap', `Cả tài khoản hôm nay đã tiêu ${money(total)}, vượt trần ${money(rc.accountCap)}/ngày`);
+    }
+    return ids;
+  }
+
+  // ---------- 11. Ngắt khẩn cấp: click ảo / chi tiêu tăng đột biến → tạm dừng vài giờ rồi tự bật lại ----------
+  db.exec('CREATE TABLE IF NOT EXISTS surge_spend (campaign_id TEXT, date TEXT, at INTEGER, cost REAL); CREATE INDEX IF NOT EXISTS idx_surge_spend ON surge_spend(campaign_id, date, at)');
+  const AD_CLICK = '(s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)';
+  const BAD = () => `(s.fraud_score >= ${Number(config.fraudThreshold)} OR f.ip IS NOT NULL)`;
+  // Click quảng cáo thuộc chiến dịch nào: tham số Google tự gắn vào trang đích (gad_campaignid), bảng GCLID, rồi utm_campaign (ID hoặc tên)
+  function campaignResolver() {
+    const camps = db.prepare('SELECT campaign_id, MAX(campaign_name) name FROM ads_daily WHERE date >= ? GROUP BY campaign_id').all(vnDate(Date.now() - 60 * DAY));
+    const ids = new Set(camps.map((c) => String(c.campaign_id)));
+    const byName = new Map(camps.map((c) => [String(c.name || '').trim().toLowerCase(), String(c.campaign_id)]));
+    const gmap = db.prepare('SELECT campaign_id FROM gclid_map WHERE gclid = ?');
+    return (x) => {
+      const m = /[?&#](?:gad_campaignid|campaignid|campaign_id|utm_id)=(\d{1,20})/.exec(String(x.landing_url || ''));
+      if (m && ids.has(m[1])) return m[1];
+      if (x.gclid) { const r = gmap.get(x.gclid); if (r?.campaign_id) return String(r.campaign_id); }
+      const u = String(x.utm_campaign || '').trim();
+      if (ids.has(u)) return u;
+      return byName.get(u.toLowerCase()) || '';
+    };
+  }
+  function clickSurge(rc, now) {
+    const win = rc.minutes * 60_000, resolve = campaignResolver();
+    const cur = new Map(), add = (cid, bad) => { const c = cur.get(cid) || { n: 0, bad: 0 }; c.n++; c.bad += bad; cur.set(cid, c); };
+    for (const x of db.prepare(`SELECT s.landing_url, s.gclid, s.utm_campaign, CASE WHEN ${BAD()} THEN 1 ELSE 0 END bad FROM sessions s
+      LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected' WHERE s.started_at >= ? AND s.started_at <= ? AND ${AD_CLICK} LIMIT 20000`).all(now - win, now)) add(resolve(x), x.bad);
+    const hot = [...cur].filter(([, c]) => c.bad >= rc.minBad && c.bad * 100 >= c.n * rc.rate);
+    if (!hot.length) return [];
+    // Mức click ảo thường ngày: 7 ngày trước khung đang xét, quy về cùng độ dài khung
+    const prev = new Map();
+    for (const x of db.prepare(`SELECT s.landing_url, s.gclid, s.utm_campaign FROM sessions s LEFT JOIN ip_flags f ON f.ip = s.ip AND f.status != 'rejected'
+      WHERE s.started_at >= ? AND s.started_at < ? AND ${AD_CLICK} AND ${BAD()} LIMIT 50000`).all(now - win - 7 * DAY, now - win)) { const k = resolve(x); prev.set(k, (prev.get(k) || 0) + 1); }
+    const slots = 7 * DAY / win;
+    return hot.map(([cid, c]) => ({ cid, ...c, usual: (prev.get(cid) || 0) / slots })).filter((x) => x.bad >= rc.spike * x.usual);
+  }
+  function spendSurge(rc, now) {
+    if (!(rc.spend > 0)) return [];
+    const today = vnDate(now), win = rc.minutes * 60_000;
+    db.prepare('DELETE FROM surge_spend WHERE at < ?').run(now - 2 * DAY);
+    const last = db.prepare('SELECT cost FROM surge_spend WHERE campaign_id = ? AND date = ? ORDER BY at DESC LIMIT 1');
+    const base = db.prepare('SELECT at, cost FROM surge_spend WHERE campaign_id = ? AND date = ? AND at <= ? ORDER BY at DESC LIMIT 1');
+    const avg = db.prepare('SELECT COUNT(*) d, COALESCE(SUM(cost),0) cost FROM ads_daily WHERE campaign_id = ? AND date BETWEEN ? AND ? AND cost > 0');
+    const out = [];
+    for (const r of db.prepare("SELECT campaign_id, budget, cost FROM ads_daily WHERE date = ? AND status = 'ENABLED'").all(today)) {
+      const cid = String(r.campaign_id), b = base.get(cid, today, now - win);
+      if (last.get(cid, today)?.cost !== r.cost) db.prepare('INSERT INTO surge_spend VALUES (?,?,?,?)').run(cid, today, now, r.cost);
+      if (!b) continue;
+      const a = avg.get(cid, vnDate(now - 7 * DAY), vnDate(now - DAY));
+      if (a.d < 3) continue; // chưa đủ lịch sử để biết thế nào là "bất thường"
+      const delta = r.cost - b.cost, hours = Math.max(rc.minutes, (now - b.at) / 60_000) / 60, usual = a.cost / a.d / 24 * hours;
+      if (delta >= rc.spend * usual && delta >= Math.max(100_000, (r.budget || 0) * 0.3)) out.push({ cid, delta, usual, mins: Math.round(hours * 60) });
+    }
+    return out;
+  }
+  // Chiến dịch đang bị tạm dừng chờ tự bật lại (quy tắc nào cũng vậy) thì không dừng thêm
+  const pausedByUs = (cid) => db.prepare("SELECT 1 FROM rule_actions WHERE campaign_id = ? AND kind = 'pause' AND status = 'done' AND resume_at IS NOT NULL").get(cid);
+  function checkSurge(rc, now) {
+    if (rc.mode === 'off') return [];
+    const active = new Map(activeCampaigns().list.map((c) => [String(c.campaign_id), c]));
+    const clicks = clickSurge(rc, now), spend = spendSurge(rc, now);
+    const slot = Math.floor(now / (rc.hours * 3600_000)), ids = [];
+    const hit = new Map();
+    for (const x of clicks) if (x.cid) hit.set(x.cid, [`${x.bad}/${x.n} click quảng cáo trong ${rc.minutes} phút qua là click ảo (${pct(x.bad / x.n)}), gấp ${x.usual ? `${Math.round(x.bad / x.usual)} lần` : 'nhiều lần'} mức thường ngày`]);
+    for (const x of spend) hit.set(x.cid, [...(hit.get(x.cid) || []), `tiêu thêm ${money(x.delta)} trong ${x.mins} phút, gấp ${x.usual ? Math.round(x.delta / x.usual * 10) / 10 : 'nhiều'} lần mức trung bình`]);
+    for (const [cid, why] of hit) {
+      const c = active.get(cid);
+      if (!c || openFor(cid, 'pause') || pausedByUs(cid)) continue;
+      const id = propose(rc.mode, { rule: 'surge', kind: 'pause', campaign_id: cid, campaign_name: c.campaign_name, params: { hours: rc.hours },
+        reason: `🚨 Nghi bị phá: ${why.join('; ')}. Tạm dừng ${rc.hours} giờ rồi tự bật lại.`, dedupe: `surge|${cid}|${slot}`, resume_at: now + rc.hours * 3600_000 }, now);
+      if (id) ids.push(id);
+    }
+    // Click ảo dồn dập nhưng không biết thuộc chiến dịch nào → chỉ cảnh báo (không đoán mà dừng nhầm)
+    const lost = clicks.find((x) => !x.cid);
+    if (lost) {
+      const r = insert.run('surge', 'alert', '', 'Chưa rõ chiến dịch', JSON.stringify({ bad: lost.bad, n: lost.n }),
+        `🚨 ${lost.bad}/${lost.n} click quảng cáo trong ${rc.minutes} phút qua là click ảo (${pct(lost.bad / lost.n)}) nhưng chưa xác định được chiến dịch nên chưa tự tạm dừng. Hãy xem trang Chống click ảo, cân nhắc tạm dừng chiến dịch đang chạy. Bật tự động gắn thẻ (auto-tagging) để lần sau Ads Guard biết chiến dịch.`,
+        `surge|alert|${slot}`, 'done', 0, now, now, null);
+      if (r.changes) ids.push(Number(r.lastInsertRowid));
     }
     return ids;
   }
@@ -655,7 +746,9 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     for (const a of due) {
       db.prepare('UPDATE rule_actions SET resume_at = NULL WHERE id = ?').run(a.id);
       if (changedByHandSince(a)) continue; // có người đổi trạng thái chiến dịch sau lần tự tạm dừng → tôn trọng, không tự bật lại
-      insert.run('resume', 'enable', a.campaign_id, a.campaign_name, '{}', `Bật lại sau khi tạm dừng vì tiêu vượt ngân sách hôm ${vnDate(a.created_at).split('-').reverse().join('/')}`,
+      const why = a.rule === 'surge' ? `Bật lại sau ${JSON.parse(a.params || '{}').hours || ''} giờ tạm dừng khẩn cấp (click ảo / chi tiêu tăng đột biến)`.replace('  ', ' ')
+        : `Bật lại sau khi tạm dừng vì tiêu vượt ngân sách hôm ${vnDate(a.created_at).split('-').reverse().join('/')}`;
+      insert.run('resume', 'enable', a.campaign_id, a.campaign_name, '{}', why,
         `resume|${a.id}`, 'approved', 1, now, now, null);
     }
   }
@@ -737,7 +830,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     housekeeping(now);
     const rc = getCfg();
     const goldenOn = rc.golden.mode !== 'off';
-    const ids = [...checkCpa(rc.cpa, now), ...checkOverspend(rc.overspend, now), ...checkFraud(rc.fraud, now, goldenOn),
+    const ids = [...checkSurge(rc.surge, now), ...checkCpa(rc.cpa, now), ...checkOverspend(rc.overspend, now), ...checkFraud(rc.fraud, now, goldenOn),
       ...checkScale(rc.scale, rc.cpa, now), ...checkGolden(rc.golden, rc.fraud, now),
       ...checkHarvest(rc.harvest, now), ...checkPlacements(rc.placement, now), ...checkGeo(rc.geo, now), ...checkWaste(rc.waste, now),
       ...checkRollback(rc.rollback, now)];
