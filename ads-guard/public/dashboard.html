@@ -381,7 +381,7 @@ function renderFlags() {
   document.querySelectorAll('#flagTabs button').forEach((b) => b.classList.toggle('active', b.dataset.s === flagStatus));
   const rows = data.flags.filter((f) => f.status === flagStatus);
   $('#flags').innerHTML = rows.length ? rows.map((f) => `<tr>
-    <td><b>${esc(f.ip)}</b>${f.kind === 'range' ? ' <span class="badge b-amber">Cả dải IP</span>' : ''}${f.auto ? ' <span class="badge b-muted">Tự duyệt</span>' : ''}</td>
+    <td><b>${esc(f.ip)}</b>${f.kind === 'range' ? '' : ` <a class="small" href="/protect?ip=${encodeURIComponent(f.ip)}#sReplay" title="Xem lại các lượt click của IP này">🔍 Xem phiên</a>`}${f.kind === 'range' ? ' <span class="badge b-amber">Cả dải IP</span>' : ''}${f.auto ? ' <span class="badge b-muted">Tự duyệt</span>' : ''}</td>
     <td class="num"><span class="badge ${f.score >= 80 ? 'b-red' : 'b-amber'} score">${f.score}</span></td>
     <td class="num">${n(f.ad_clicks)}</td>
     <td class="wrap"><ul class="reasons">${f.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${f.push_result ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(f.push_result)}</div>` : ''}</td>
