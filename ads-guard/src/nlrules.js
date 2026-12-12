@@ -16,6 +16,7 @@ export const FIELDS = {
   placement: { _: 'Vị trí hiển thị rác → loại trừ', minCost: 'Chi phí tối thiểu, VND (≥ 10000)', minClicks: 'Số click tối thiểu (5–10000)', ctr: '% tỉ lệ nhấp bất thường (2–50)' },
   geo: { _: 'Vùng ngoài khu vực bán hàng → loại trừ', area: 'Khu vực bán hàng (tên tỉnh/thành, cách nhau dấu phẩy)', minCost: 'Chi phí tối thiểu, VND (≥ 10000)' },
   waste: { _: 'Cụm từ tìm kiếm tốn tiền, 0 chuyển đổi → phủ định', minCost: 'Chi phí tối thiểu, VND (≥ 10000)', maxItems: 'Số cụm từ mỗi lần (1–50)' },
+  surge: { _: 'Ngắt khẩn cấp: click ảo / chi tiêu tăng đột biến → tạm dừng vài giờ rồi tự bật lại', minutes: 'Số phút xét (30–180)', minBad: 'Số click ảo tối thiểu (5–1000)', rate: '% click ảo (20–95)', spike: 'Gấp bao nhiêu lần mức click ảo thường ngày (1.5–20)', spend: 'Gấp bao nhiêu lần mức chi tiêu trung bình mỗi giờ (0 = không xét, 1.5–20)', hours: 'Số giờ tạm dừng (1–24)' },
   guard: { _: 'Giới hạn an toàn cho chế độ Tự động', stop: 'Dừng mọi thao tác tự động (true/false)', maxPerDay: 'Số thao tác tự động mỗi ngày (0–100)', maxBudgetUp: '% tăng ngân sách tự động tối đa mỗi ngày (0–200)', protect: 'Chiến dịch không cho tự động (tên hoặc ID, cách nhau dấu phẩy)' },
 };
 const MODE_TXT = Object.entries(MODES).map(([k, v]) => `${k} = ${v}`).join(', ');

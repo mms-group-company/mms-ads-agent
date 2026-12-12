@@ -248,6 +248,14 @@ Hệ thống kiểm tra mỗi 10 phút.
    Tính theo nơi người xem đang ở. Không bao giờ loại trừ cả nước Việt Nam, và không đề xuất nếu phần lớn chi phí nằm "ngoài vùng"
    (nhiều khả năng nhập sai khu vực).
 
+11. **🚨 Ngắt khẩn cấp: bị click phá / tiêu tiền đột biến → tạm dừng vài giờ** (mặc định **Tự động**). Trong 60 phút gần nhất
+   một chiến dịch có ≥15 click ảo, chiếm ≥50% click quảng cáo và gấp ≥3 lần mức click ảo thường ngày (7 ngày trước), hoặc tiêu thêm
+   gấp ≥3 lần mức trung bình mỗi giờ (và ≥30% ngân sách ngày) → tạm dừng chiến dịch 2 giờ, báo Telegram, hết giờ tự bật lại.
+   Click được gán vào chiến dịch qua tham số `gad_campaignid` Google tự gắn vào trang đích (cần bật tự động gắn thẻ), bảng GCLID
+   hoặc `utm_campaign`. Click ảo dồn dập mà chưa rõ chiến dịch thì chỉ cảnh báo, không đoán mà dừng nhầm. Quy tắc này không tính vào
+   giới hạn số thao tác tự động mỗi ngày nhưng vẫn tôn trọng "Dừng mọi thao tác tự động" và vùng bảo vệ; ai tự bật/tắt chiến dịch
+   trong lúc tạm dừng thì hệ thống không tự bật lại.
+
 Quy tắc 6–8 cần **Script bản 7** (hoặc Google Ads API): Script gửi thêm danh sách từ khóa, vị trí đặt quảng cáo và chi phí theo tỉnh/thành
 mỗi ngày 1 lần.
 
