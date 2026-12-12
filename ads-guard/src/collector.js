@@ -102,7 +102,8 @@ export function makeCollector(db, hooks = {}) {
       rescore(sid, now);
       s = getSession.get(sid);
       const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
-      const flag = db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed')").get(ip);
+      // IP dùng chung (4G / wifi công ty): cờ của IP không làm chuyển đổi của khách khác trên IP thành đáng ngờ — chỉ xét điểm phiên
+      const flag = db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed') AND COALESCE(shared, 0) = 0").get(ip);
       const suspicious = (s.fraud_score >= config.fraudThreshold || flag) ? 1 : 0;
       const why = [];
       if (s.fraud_score >= config.fraudThreshold) { why.push(`Phiên ${s.fraud_score} điểm click ảo (ngưỡng ${config.fraudThreshold})`); bump(db, 'note', 'susp_score', now); }
