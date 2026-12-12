@@ -49,6 +49,7 @@ import { makeSaas } from './saas.js';
 import { legalPage, langOf } from './legal.js';
 import { catalogView, applyScope } from './scope.js';
 import { maskEmail } from './revenue.js';
+import { savedMoney } from './saved.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readPublic = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
@@ -521,7 +522,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/api/summary') {
         const r = rangeFromQuery(url.searchParams);
         const cr = compareRange(r, url.searchParams.get('cmp'));
-        const out = { ...summary(db, r), leadStats: leads.stats(r), health: healthSummary(db), trend: ws.today.trend(r) };
+        const out = { ...summary(db, r), leadStats: leads.stats(r), health: healthSummary(db), trend: ws.today.trend(r), saved: savedMoney(db, r) };
         // Kỳ so sánh có ngày trước khi bắt đầu ghi nhận khách → không so số khách (chỉ so số Google Ads), kèm lý do để giao diện ghi chú
         const since = trackingSince(db);
         out.tracking = { since, note: out.leadStats?.tracking || null };

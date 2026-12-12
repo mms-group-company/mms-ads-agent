@@ -2,6 +2,7 @@
 import { trackedCost, trackingNote } from './tracking.js';
 import { config } from './config.js';
 import { trackingIssues } from './monitor.js';
+import { savedMoney } from './saved.js';
 
 const DAY = 86400_000, VN = 7 * 3600_000;
 const vnDate = (ms) => new Date(ms + VN).toISOString().slice(0, 10);
@@ -54,7 +55,7 @@ export function totals(db, r) {
   return { ...a, ...l, ...w, adSessions: s.ad, badSessions: s.bad, siteConv: site,
     cpc: a.clicks ? a.cost / a.clicks : null, ctr: a.impressions ? a.clicks / a.impressions : null, cpa: a.conv ? a.cost / a.conv : null,
     cpl: l.valid && tc.cost ? tc.cost / l.valid : null, roas: tc.cost && w.revenue ? w.revenue / tc.cost : null,
-    trackedCost: tc.cost, tracking: trackingNote(tc) };
+    trackedCost: tc.cost, tracking: trackingNote(tc), kept: savedMoney(db, r) };
 }
 
 export function buildReport(db, p = 'week', now = Date.now()) {
@@ -75,7 +76,8 @@ export function buildReport(db, p = 'week', now = Date.now()) {
   const blocked = db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pushed' AND decided_at >= ? AND decided_at < ?").get(r.start, r.end).n;
   const negatives = db.prepare("SELECT COUNT(*) n FROM neg_queue WHERE status = 'pushed' AND done_at >= ? AND done_at < ?").get(r.start, r.end).n;
   const gsc = db.prepare('SELECT COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions FROM gsc_daily WHERE date BETWEEN ? AND ?').get(r.from, r.to);
-  const protect = { suspicious: cur.badSessions, saved: cur.cpc ? cur.badSessions * cur.cpc : 0, blocked, negatives, invalid: cur.invalid, spamLeads: cur.spam };
+  // kept = tiền đã giữ lại (saved.js); suspiciousCost = tiền click nghi ảo ĐÃ bị tính (để đòi hoàn), không phải tiền giữ lại
+  const protect = { suspicious: cur.badSessions, suspiciousCost: cur.cpc ? cur.badSessions * cur.cpc : 0, kept: cur.kept.total, keptHow: cur.kept.how, blocked, negatives, invalid: cur.invalid, spamLeads: cur.spam };
   return { period: r, cur, prev, daily, campaigns, keywords, protect, gsc, highlights: highlights(cur, prev, protect, campaigns, keywords), generatedAt: now };
 }
 
@@ -94,7 +96,8 @@ function highlights(c, p, pr, camps, kws) {
     out.push(`Ghi nhận ${nf(c.conv, 1)} chuyển đổi${dv != null ? ` (${dv >= 0 ? '▲' : '▼'} ${pc(dv)})` : ''}${c.cpa ? `, CPA ${money(c.cpa)}` : ''}.`);
   }
   if (c.won) out.push(`Chốt ${c.won} đơn, doanh thu ${money(c.revenue)}${c.roas ? ` — mỗi 1 đồng quảng cáo mang về ${nf(c.roas, 1)} đồng` : ''}.`);
-  if (pr.suspicious || pr.blocked) out.push(`Hệ thống phát hiện ${pr.suspicious} lượt click nghi ảo${pr.saved ? ` (~${money(pr.saved)})` : ''} và đã chặn ${pr.blocked} IP.`);
+  if (pr.kept) out.push(`Ads Guard đã giữ lại khoảng ${money(pr.kept)} tiền quảng cáo nhờ chặn IP click ảo và loại từ khóa lãng phí.`);
+  if (pr.suspicious || pr.blocked) out.push(`Hệ thống phát hiện ${pr.suspicious} lượt click nghi ảo${pr.suspiciousCost ? ` (~${money(pr.suspiciousCost)})` : ''} và đã chặn ${pr.blocked} IP.`);
   if (pr.spamLeads) out.push(`Đã lọc ${pr.spamLeads} lead rác/ảo, không tính vào kết quả và không gửi về Google Ads.`);
   const best = kws.find((k) => k.won) || kws[0];
   if (best) out.push(`Từ khóa hiệu quả nhất: "${best.keyword}" — ${best.leads} khách${best.won ? `, ${best.won} đơn` : ''}.`);
@@ -196,7 +199,8 @@ export function renderReportPage({ report: R, client, brand, token, logoUrl, ext
 <div class="card"><h2>Diễn biến theo ngày</h2>${chart(R.daily)}</div>
 
 <div class="card"><h2>🛡 Bảo vệ ngân sách</h2><div class="shield">
-  <div><b>${nf(pr.suspicious)}</b>lượt click nghi ảo được phát hiện${pr.saved ? ` (~${money(pr.saved)})` : ''}</div>
+  ${pr.kept ? `<div title="${esc(pr.keptHow)}"><b>${money(pr.kept)}</b>tiền quảng cáo đã giữ lại (ước tính)</div>` : ''}
+  <div><b>${nf(pr.suspicious)}</b>lượt click nghi ảo được phát hiện${pr.suspiciousCost ? ` (~${money(pr.suspiciousCost)})` : ''}</div>
   <div><b>${nf(pr.blocked)}</b>IP / dải IP click ảo đã chặn</div>
   <div><b>${nf(pr.negatives)}</b>từ khóa lãng phí đã loại bỏ</div>
   <div><b>${nf(pr.spamLeads)}</b>lead rác/ảo đã lọc</div>
@@ -236,6 +240,7 @@ ${row('Khách hàng tiềm năng', nf(c.valid) + d(c.valid, p.valid))}
 ${c.cpl ? row('Chi phí / khách', money(c.cpl) + d(c.cpl, p.cpl, false)) : ''}
 ${row('Chuyển đổi (Google Ads)', nf(c.conv, 1) + d(c.conv, p.conv))}
 ${c.won ? row('Đơn chốt / doanh thu', `${nf(c.won)} · ${money(c.revenue)}`) : ''}
+${R.protect.kept ? row('Tiền đã giữ lại (ước tính)', money(R.protect.kept)) : ''}
 ${row('Click nghi ảo đã phát hiện', nf(R.protect.suspicious))}
 ${row('IP click ảo đã chặn', nf(R.protect.blocked))}
 </table>${extra?.html || ''}

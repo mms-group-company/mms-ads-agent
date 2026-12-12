@@ -162,9 +162,9 @@ Mỗi mục dưới đây đã đối chiếu với code hiện tại. Những g
 
 | # | Chức năng | Vượt ai, vì sao | Xong khi |
 |---|---|---|---|
-| F0.1 | **Rà RMF** (mục 8): đối chiếu từng chức năng bắt buộc của Google với trang Dựng chiến dịch và Quản lý chiến dịch, rồi làm nốt phần thiếu | Điều kiện để được duyệt Standard | Bảng RMF trong `docs/` có đủ cột: mục, trang trong app, trạng thái |
+| F0.1 | **Rà RMF** (mục 8): đối chiếu từng chức năng bắt buộc của Google với trang Dựng chiến dịch và Quản lý chiến dịch, rồi làm nốt phần thiếu | Điều kiện để được duyệt Standard | Bảng RMF trong `docs/` có đủ cột: mục, trang trong app, trạng thái. **Đang làm:** bản đầu ở `docs/rmf-google-ads-api.md`, chờ danh sách chính thức (S1) |
 | F0.2 | **Khách tự đăng ký cũng dùng Google Ads API**, dùng đăng nhập Google và token chung của MMS, chỉ thấy tài khoản của mình. Script vẫn giữ làm phương án dự phòng. | Ngang ClickCease/Opteo ("Đăng nhập Google" là xong). Đồng thời mở cho khách tự đăng ký các chức năng chỉ có ở chế độ API: đẩy chuyển đổi offline, thu hồi chuyển đổi rác, Ads nâng cao | Bật khi có Standard. Từ lúc đăng ký đến khi thấy số liệu ≤ 5 phút |
-| F0.3 | **Thẻ "Tiền đã giữ lại"**, đặt ở Tổng quan, báo cáo tuần/tháng và cổng khách. Số này gồm: click ảo đã chặn × giá click trung bình, chuyển đổi rác đã thu hồi, và tiền đã đòi lại từ Google (nếu có) | ClickCease bán bằng con số này. MMS tính được sát hơn vì biết click nào thật sự ra khách | Thẻ có ở 3 nơi; mỗi số giải thích được cách tính |
+| F0.3 ✅ | **Thẻ "Tiền đã giữ lại"**, đặt ở Tổng quan, báo cáo tuần/tháng và cổng khách. Số này gồm: click ảo đã chặn × giá click trung bình, chuyển đổi rác đã thu hồi, và tiền đã đòi lại từ Google (nếu có) | ClickCease bán bằng con số này. MMS tính được sát hơn vì biết click nào thật sự ra khách | Thẻ có ở 3 nơi; mỗi số giải thích được cách tính |
 
 ### Giai đoạn F1: chống click ảo mạnh hơn ClickCease
 
@@ -206,7 +206,9 @@ Mỗi mục dưới đây đã đối chiếu với code hiện tại. Những g
 
 ## 8. Xin quyền Google Ads API mức Standard
 
-**Đã quyết: có xin.** Những điều đã biết:
+**Đã quyết: có xin.** Tình trạng (anh xác nhận 12/2026): **đã có Basic**, developer token ở MCC **MMS GROUP**, **đã xác minh thương hiệu**, đăng ký là **công cụ toàn phần**. Thứ tự F1 → F2 → F3: đồng ý.
+
+Những điều đã biết:
 - **Phải có Basic trước,** Standard là nâng cấp từ Basic.
 - **Cần nộp:** mô tả thiết kế công cụ, đơn xin Standard, và trả lời các câu hỏi thêm của Google.
 - **Mức Standard phải tuân thủ RMF** (Required Minimum Functionality). Công cụ "toàn phần" (khách dùng để quản lý hẳn tài khoản Google Ads) phải đủ chức năng ở cả 3 nhóm: Tạo, Quản lý, Báo cáo. Ví dụ các mục bắt buộc trong danh sách của Google:
@@ -224,9 +226,9 @@ Mỗi mục dưới đây đã đối chiếu với code hiện tại. Những g
 | # | Việc | Ai |
 |---|---|---|
 | S1 | Mở trang chính thức của Google: [Access levels and RMF](https://developers.google.com/google-ads/api/docs/productionize/access-levels) và [Google Ads API policies](https://support.google.com/adspolicy/answer/6169371). Chép danh sách RMF hiện hành vào `docs/`. (Máy chạy Claude không mở được 2 trang này.) | Anh hoặc người được giao |
-| S2 | Xác nhận MMS đã có Basic chưa, token gắn với tài khoản quản lý (MCC) nào, có phải xác minh thương hiệu không | Anh |
-| S3 | Chọn loại công cụ: **toàn phần** (vì có dựng chiến dịch, quy tắc tự động, chặn IP) hay chỉ khai một phần. Đề xuất: toàn phần, vì app đã có trang Dựng chiến dịch và Quản lý chiến dịch | Anh quyết, Claude soạn |
-| S4 | Rà RMF (F0.1) và làm nốt phần thiếu | Claude |
+| S2 ✅ | Đã có Basic · token ở MCC MMS GROUP · đã xác minh thương hiệu | Anh |
+| S3 ✅ | **Đã chọn toàn phần.** Chọn loại công cụ: **toàn phần** (vì có dựng chiến dịch, quy tắc tự động, chặn IP) hay chỉ khai một phần. Đề xuất: toàn phần, vì app đã có trang Dựng chiến dịch và Quản lý chiến dịch | Anh quyết, Claude soạn |
+| S4 | Rà RMF (F0.1) và làm nốt phần thiếu. Bản đầu: `docs/rmf-google-ads-api.md` | Claude |
 | S5 | Soạn mô tả thiết kế: luồng đăng nhập, dữ liệu đọc/ghi, ảnh chụp từng màn hình RMF, cách xử lý dữ liệu cá nhân. Trang công khai cho Google xác minh thương hiệu đã có | Claude soạn, anh nộp |
 | S6 | Nộp đơn, trả lời câu hỏi của Google, sửa nếu bị từ chối | Anh |
 
@@ -257,9 +259,10 @@ Phần này **để sau** theo quyết định ở mục 6. Ghi lại để khô
 
 ## 11. Việc cần anh quyết hoặc làm
 
-1. **S1–S2:** mở 2 trang chính sách của Google và cho em biết tình trạng Basic / MCC / xác minh thương hiệu.
-2. **S3:** đăng ký là công cụ toàn phần (đề xuất)?
-3. **Thứ tự F1 → F2 → F3** có hợp không, hay có chức năng nào anh muốn làm trước?
+1. ✅ Đã có Basic, MCC MMS GROUP, đã xác minh thương hiệu.
+2. ✅ Công cụ toàn phần.
+3. ✅ Thứ tự F1 → F2 → F3.
+4. **Còn lại (S1):** mở 2 trang chính sách của Google, chép danh sách RMF hiện hành vào cuối `docs/rmf-google-ads-api.md`.
 
 ## Nguồn
 
