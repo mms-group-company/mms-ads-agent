@@ -51,6 +51,7 @@ import { catalogView, applyScope } from './scope.js';
 import { maskEmail } from './revenue.js';
 import { savedMoney } from './saved.js';
 import { makeTrail } from './trail.js';
+import { suspectGroups } from './groups.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readPublic = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
@@ -895,6 +896,22 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && p === '/session') { const t = makeTrail(db).timeline(q.get('id')); return t ? json(res, 200, t) : json(res, 404, { error: 'Không tìm thấy phiên (có thể đã quá hạn lưu trữ)' }); }
           if (req.method === 'GET' && p === '/session.txt') { const t = makeTrail(db).text(q.get('id')); if (!t) return json(res, 404, { error: 'Không tìm thấy phiên' }); res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return res.end(t); }
           if (req.method === 'GET' && p === '/ip-sessions') return json(res, 200, { ip: String(q.get('ip') || ''), sessions: makeTrail(db).ofIp(q.get('ip'), Number(q.get('limit')) || 30) });
+          // F1.4 Nhóm nghi cùng một người (cùng thiết bị / cookie qua nhiều IP, nhiều ngày)
+          if (req.method === 'GET' && p === '/groups') return json(res, 200, suspectGroups(db, { days: Math.min(90, Math.max(7, Number(q.get('days')) || 30)) }));
+          if (req.method === 'POST' && p === '/groups/block') {
+            const b = JSON.parse(await readBody(req, 1024) || '{}');
+            const g = suspectGroups(db, { days: Math.min(90, Math.max(7, Number(b.days) || 30)) }).groups.find((x) => x.key === String(b.key || ''));
+            if (!g) return json(res, 404, { error: 'Không còn thấy nhóm này (dữ liệu vừa thay đổi) — tải lại trang' });
+            const why = JSON.stringify([`Nhóm nghi cùng một người (${g.score} điểm): ${g.signs.filter((x) => x.pts > 0).map((x) => x.why).join('; ')}`]);
+            const ins = db.prepare(`INSERT OR IGNORE INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status, kind) VALUES (?,?,?,?,?,?,?,'pending','ip')`);
+            let ok = 0; const errs = [];
+            for (const ip of g.left) {
+              ins.run(ip, g.score, why, 0, 0, g.firstAt, g.lastAt);
+              const r = await ws.actions.decideFlag(ip, 'approve');
+              if (r.ok) ok++; else errs.push(`${ip}: ${r.message}`);
+            }
+            return json(res, 200, { ok: !errs.length, blocked: ok, message: `Đã chặn ${ok}/${g.left.length} IP của nhóm${errs.length ? `. Lỗi: ${errs.slice(0, 3).join('; ')}` : ''}`, errors: errs });
+          }
           if (req.method === 'GET' && p === '/refund') return json(res, 200, pr.refund(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/channels') return json(res, 200, pr.channels(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/channel-ips.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-click-ao-${String(q.get('ch') || '').replace(/[^a-z_]/g, '')}.csv"` }); return res.end(pr.channelIpsCsv(String(q.get('ch') || ''), rangeFromQuery(q, { def: 30 }))); }

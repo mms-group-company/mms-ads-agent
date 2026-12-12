@@ -90,6 +90,9 @@
   .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
   .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
   td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+details.grp { border: 1px solid var(--line, #e5e7eb); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
+details.grp summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.grp-money { margin-left: auto; font-weight: 600; }
 #sReplay tr.sel td { background: var(--soft, rgba(37,99,235,.07)); }
 .rp-head { padding: 10px 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
 .rp-steps { list-style: none; margin: 10px 0 0; padding: 0; border-left: 2px solid var(--line, #e5e7eb); }
@@ -201,6 +204,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <div class="row"><select id="rDays" aria-label="Khoảng ngày của hồ sơ hoàn tiền"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="60">60 ngày qua</option></select>
       <a id="rCsv" href="#"><button>⬇ Tải danh sách chi tiết (CSV)</button></a><button id="rCopy">📋 Sao chép nội dung gửi Google</button></div>
     <div class="mt-3" id="rOut"></div>
+  </section>
+
+  <section class="card" id="sGroups">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Nhóm nghi cùng một người</h2>
+      <select id="gDays" aria-label="Khoảng ngày xét nhóm"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></div>
+    <p class="muted small" style="margin:4px 0 8px">Gom các lượt click quảng cáo của <b>cùng một thiết bị / trình duyệt</b> dù đã đổi IP (4G, VPN) hoặc quay lại nhiều ngày. Chấm điểm theo số IP, số ngày, giờ giấc đều đặn, chỉ bấm chiến dịch đắt; có chuyển đổi thật thì trừ điểm. Chặn từng IP riêng lẻ thường không đủ với kiểu đối thủ này.</p>
+    <div id="gOut"><div class="empty">Đang tải…</div></div>
   </section>
 
   <section class="card" id="sReplay">
@@ -367,6 +377,35 @@ $('#syncNow').addEventListener('click', (e) => busy(e.target, async () => { cons
 $('#retStat').addEventListener('click', (e) => { if (e.target.id === 'retDone') busy(e.target, async () => { if (!await UI.confirm('Bạn đã tải file lên Google Ads và bấm Áp dụng?')) return; const r = await api('/api/protect/retract-done', {}); S = r.status; render(); toast(`Đã đánh dấu ${r.n} chuyển đổi đã rút.`); }); });
 $('#rDays').addEventListener('change', () => loadRefund().catch((e) => toast(e.message)));
 $('#rCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(RF.text); toast('Đã sao chép — dán vào biểu mẫu gửi Google.'); } catch { prompt('Sao chép nội dung:', RF.text); } });
+// ----- 👥 Nhóm nghi cùng một người -----
+const DEVG = { mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
+async function loadGroups() {
+  const d = await api('/api/protect/groups?days=' + $('#gDays').value);
+  $('#gOut').innerHTML = d.groups.length ? `<div class="kpis"><div class="kpi"><div class="l">Nhóm nghi cùng người</div><div class="v">${num(d.total.groups)}</div></div><div class="kpi"><div class="l">Click quảng cáo của các nhóm</div><div class="v">${num(d.total.clicks)}</div></div><div class="kpi"><div class="l">Tiền ước tính</div><div class="v">${money(d.total.money)}</div></div></div>
+    ${d.groups.map((g) => `<details class="grp" data-key="${esc(g.key)}"><summary><span class="badge ${g.score >= 70 ? 'b-red' : 'b-amber'}">${g.score} điểm</span>
+        <b>${num(g.clicks)} click · ${num(g.ips.length)} IP · ${num(g.days)} ngày</b> <span class="muted small">${g.devices.map((x) => esc(DEVG[x] || x)).join(', ')} · ${dt(g.firstAt)} → ${dt(g.lastAt)}</span>
+        <span class="grp-money">≈ ${money(g.money)}</span></summary>
+      <ul class="reasons small">${g.signs.map((x) => `<li>${x.pts > 0 ? '+' : ''}${x.pts} ${esc(x.why)}</li>`).join('')}</ul>
+      ${g.campaigns.length ? `<div class="small muted">Chiến dịch: ${g.campaigns.map((c) => `${esc(c.name)} (${c.n})`).join(' · ')}${g.keywords.length ? ` — Từ khóa: ${g.keywords.map((k) => `${esc(k.text)} (${k.n})`).join(' · ')}` : ''}</div>` : ''}
+      <div class="small mt-1">IP (bấm để xem lại phiên): ${g.ips.map((ip) => `<button type="button" class="link sm" data-ip="${esc(ip)}">${esc(ip)}</button>${g.blockedIps.includes(ip) ? ' <span class="badge b-muted">đã chặn</span>' : ''}`).join(' · ')}</div>
+      <div class="note small mt-2"><b>Cách chặn:</b> ${g.how.map(esc).join(' ')}</div>
+      ${g.left.length ? `<div class="row mt-2"><button type="button" class="sm" data-block="${esc(g.key)}">🚫 Chặn ${g.left.length} IP còn lại</button></div>` : ''}
+    </details>`).join('')}`
+    : UI.empty({ icon: '👥', title: 'Chưa thấy nhóm nào đáng ngờ', text: 'Chưa có thiết bị nào bấm quảng cáo từ nhiều IP hoặc quay lại nhiều ngày với dấu hiệu bất thường. Cần bật thu thập dấu vân tay thiết bị (đồng ý cookie) để gom chính xác.' });
+}
+$('#gDays').addEventListener('change', () => loadGroups().catch((e) => toast(e.message)));
+$('#gOut').addEventListener('click', async (e) => {
+  const ipb = e.target.closest('[data-ip]');
+  if (ipb) { rpLoad(ipb.dataset.ip).then(() => $('#sReplay').scrollIntoView({ behavior: 'smooth' })).catch((er) => toast(er.message)); return; }
+  const b = e.target.closest('[data-block]'); if (!b) return;
+  busy(b, async () => {
+    if (!await UI.confirm('Chặn các IP chưa bị chặn của nhóm này trên Google Ads?')) return;
+    const r = await api('/api/protect/groups/block', { key: b.dataset.block, days: Number($('#gDays').value) });
+    toast(r.message); await loadGroups();
+  });
+});
+loadGroups().catch((e) => toast(e.message));
+
 // ----- 🔍 Xem lại phiên đáng ngờ -----
 let RP = null;
 const DEV = { mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
