@@ -58,13 +58,16 @@ export function savedMoney(db, r, now = Date.now()) {
   const wasted = db.prepare(`SELECT COUNT(*) n FROM sessions s WHERE ${AD} AND s.started_at >= ? AND s.started_at < ? AND s.fraud_score >= ?`).get(start, end, thr).n;
   let retracted = 0; // cột retract do module Chống click ảo thêm khi khởi động
   try { retracted = db.prepare('SELECT COUNT(*) n FROM conversions WHERE retract = 2 AND retract_at >= ? AND retract_at < ?').get(start, end).n; } catch { retracted = 0; }
+  // F1.5 Tiền Google đã hoàn lại (theo tháng phát sinh click chạm kỳ) — bảng có khi đã mở trang / đồng bộ hoá đơn
+  let refunded = 0;
+  try { refunded = db.prepare('SELECT COALESCE(SUM(amount),0) a FROM google_refunds WHERE month >= ? AND month <= ?').get(String(r.from).slice(0, 7), String(r.to).slice(0, 7)).a; } catch { refunded = 0; }
   const spamLeads = db.prepare("SELECT COUNT(*) n FROM leads WHERE (quality = 'spam' OR status = 'junk') AND created_at >= ? AND created_at < ?").get(start, end).n;
 
   return {
     total: ipMoney + negMoney, cpc: Math.round(cpc),
     ips: { active: activeIps, clicks: Math.round(avoided), money: ipMoney },
     negatives: { active: activeNegs, money: negMoney },
-    info: { wastedClicks: wasted, wastedMoney: Math.round(wasted * cpc), googleInvalid: ads.inv, retracted, spamLeads },
+    info: { wastedClicks: wasted, wastedMoney: Math.round(wasted * cpc), googleInvalid: ads.inv, retracted, spamLeads, refunded: Math.round(refunded) },
     how: `IP đã chặn: số click quảng cáo trung bình mỗi ngày trong ${PRE_IP} ngày trước khi chặn (tối đa ${MAX_PER_DAY}) × số ngày đã chặn trong kỳ, `
       + `trừ click vẫn lọt qua, × giá click trung bình. Từ khóa phủ định: chi phí trung bình mỗi ngày trong ${PRE_NEG} ngày trước khi phủ định × số ngày đã phủ định trong kỳ. `
       + 'Đây là ước tính; không gồm click nghi ảo đã bị tính tiền (phần đó nằm ở Hồ sơ đòi hoàn tiền).',

@@ -245,6 +245,40 @@ export async function fetchAdsDaily(from, to) {
 }
 
 // 68. Chi phí / click / chuyển đổi theo thiết bị (máy tính, điện thoại, máy tính bảng) mỗi chiến dịch mỗi ngày
+// F1.5 Tiền Google hoàn lại vì click không hợp lệ: đọc từ hoá đơn (chỉ có khi tài khoản thanh toán bằng hoá đơn hàng tháng).
+// Trả [{ invoiceId, issued: 'YYYY-MM', month: 'YYYY-MM' (tháng phát sinh click), amount (VND, số dương) }].
+// Tài khoản trả bằng thẻ / nạp tiền không có hoá đơn → Google báo lỗi → trả null (người dùng nhập tay).
+const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+export async function fetchInvoiceCredits(months = 3, now = Date.now()) {
+  let setups;
+  try { setups = await adsQuery("SELECT billing_setup.id FROM billing_setup WHERE billing_setup.status = 'APPROVED'"); } catch { return null; }
+  if (!setups.length) return null;
+  const out = [], ym = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
+  const mIdx = (x) => (typeof x === 'number' ? x : MONTHS.indexOf(String(x)) + 1);
+  for (const st of setups) {
+    const bs = `customers/${config.ads.customerId}/billingSetups/${st.billingSetup.id}`;
+    for (let k = 0; k < months; k++) {
+      const d = new Date(now); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - k);
+      const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
+      let res;
+      try { res = await gfetch(`${adsBase()}/invoices?billingSetup=${encodeURIComponent(bs)}&issueYear=${y}&issueMonth=${MONTHS[m - 1]}`, undefined, adsHeaders()); }
+      catch (e) { if (k === 0) return null; continue; } // không có hoá đơn hàng tháng
+      for (const inv of res?.invoices || []) {
+        const sums = inv.invalidActivitySummaries || [];
+        if (sums.length) for (const x of sums) {
+          const amt = Math.abs(Number(x.amountMicros || 0)) / 1e6;
+          if (amt > 0) out.push({ invoiceId: String(inv.id || ''), issued: ym(y, m), month: x.originalYear && x.originalMonthOfYear ? ym(x.originalYear, mIdx(x.originalMonthOfYear)) : ym(y, m), amount: Math.round(amt) });
+        } else {
+          // Bản API cũ: số tiền nằm trong tóm tắt theo ngân sách / tài khoản
+          const amt = [...(inv.accountSummaries || []), ...(inv.accountBudgetSummaries || [])].reduce((a, x) => a + Math.abs(Number(x.invalidActivityAmountMicros || x.totalInvalidActivityAmountMicros || 0)), 0) / 1e6;
+          if (amt > 0) out.push({ invoiceId: String(inv.id || ''), issued: ym(y, m), month: ym(y, m), amount: Math.round(amt) });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export async function fetchAdsDevice(from, to) {
   const rows = await adsQuery(`
     SELECT segments.date, segments.device, campaign.id, campaign.name,

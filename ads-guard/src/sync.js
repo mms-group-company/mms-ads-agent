@@ -5,6 +5,7 @@ import { config, enabled } from './config.js';
 import { saveInventory, inventoryAt } from './inventory.js';
 import { openDb } from './db.js';
 import * as g from './google.js';
+import { makeRefunds } from './refunds.js';
 import { readValues, valueFor } from './values.js';
 import { userIdentifiers } from './hashid.js';
 import { readCheck, decide } from './convcheck.js';
@@ -254,6 +255,15 @@ async function doSync(db) {
       markClickDays(db, [d]);
     }
     return `Tra lại ${days.length} ngày (${n} click)${skipped ? ` · ${skipped} ngày Google không cho tra` : ''}`;
+  });
+
+  // F1.5 Tiền Google hoàn lại vì click không hợp lệ: đọc hoá đơn 3 tháng gần nhất, tối đa 1 lần/ngày
+  const refunds = makeRefunds(db);
+  await step(db, 'google_refunds', enabled.ads && refunds.due(), async () => {
+    const x = await g.fetchInvoiceCredits(3);
+    refunds.markSynced();
+    if (!x) return 'Tài khoản không trả bằng hoá đơn hàng tháng — nhập tay ở trang Chống click ảo';
+    return `${refunds.saveApi(x)} khoản hoàn tiền từ hoá đơn`;
   });
 
   // Dự án chỉ giữ chiến dịch của mình (1 tài khoản Ads chạy cho nhiều website)

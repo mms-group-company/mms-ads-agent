@@ -206,6 +206,19 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <div class="mt-3" id="rOut"></div>
   </section>
 
+  <section class="card" id="sBack">
+    <h2>💸 Google đã hoàn lại bao nhiêu?</h2>
+    <p class="muted small" style="margin:-4px 0 8px">So số tiền Google thực sự hoàn lại vì click không hợp lệ với tiền click ảo Ads Guard phát hiện cùng tháng. Tài khoản trả bằng <b>hoá đơn hàng tháng</b> được đọc tự động mỗi ngày; tài khoản trả bằng thẻ thì nhập tay: Google Ads → <b>Thanh toán</b> → <b>Giao dịch</b> (hoặc <b>Tài liệu</b>) → dòng <b>"Hoạt động không hợp lệ"</b>.</p>
+    <div id="bOut"><div class="empty">Đang tải…</div></div>
+    <form id="bForm" class="row mt-3" autocomplete="off">
+      <label class="small">Tháng phát sinh click <input type="month" id="bMonth" required></label>
+      <label class="small">Số tiền đã hoàn (₫) <input id="bAmount" inputmode="numeric" placeholder="vd. 350.000" required style="width:140px"></label>
+      <label class="small" style="flex:1;min-width:160px">Ghi chú <input id="bNote" maxlength="200" placeholder="vd. Điều chỉnh ngày 05/12"></label>
+      <button type="submit">+ Thêm khoản hoàn</button>
+    </form>
+    <div id="bList" class="mt-2"></div>
+  </section>
+
   <section class="card" id="sGroups">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Nhóm nghi cùng một người</h2>
       <select id="gDays" aria-label="Khoảng ngày xét nhóm"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></div>
@@ -405,6 +418,40 @@ $('#gOut').addEventListener('click', async (e) => {
   });
 });
 loadGroups().catch((e) => toast(e.message));
+
+// ----- 💸 Google đã hoàn lại -----
+const mLabel = (m) => { const [y, mo] = m.split('-'); return `T${Number(mo)}/${y}`; };
+async function loadBack() {
+  const d = await api('/api/protect/refunds');
+  const shown = d.months.filter((m) => m.refunded || m.fraudClicks || m.cost);
+  const gap = d.fraudCost - d.refunded;
+  $('#bOut').innerHTML = shown.length ? `<div class="kpis"><div class="kpi"><div class="l">Google đã hoàn (12 tháng)</div><div class="v">${money(d.refunded)}</div></div>
+      <div class="kpi"><div class="l">Click ảo Ads Guard phát hiện</div><div class="v">${money(d.fraudCost)}</div></div>
+      <div class="kpi"><div class="l">Tỷ lệ Google hoàn</div><div class="v">${d.rate == null ? '–' : d.rate + '%'}</div></div>
+      <div class="kpi"><div class="l">Còn chưa được hoàn</div><div class="v">${money(Math.max(0, gap))}</div></div></div>
+    ${gap > 0 && d.fraudCost ? `<div class="note small mt-2">Google mới hoàn ${d.rate}% số tiền click ảo phát hiện được. Dùng <a href="#sRefund">hồ sơ đòi hoàn tiền</a> ở trên để gửi yêu cầu điều tra phần còn lại.</div>` : ''}
+    <div class="tbl mt-2"><table><thead><tr><th>Tháng</th><th class="num">Chi phí QC</th><th class="num">Click Google tự lọc</th><th class="num">Click ảo phát hiện</th><th class="num">Tiền click ảo</th><th class="num">Google đã hoàn</th></tr></thead><tbody>
+    ${shown.slice().reverse().map((m) => `<tr><td>${mLabel(m.month)}</td><td class="num">${money(m.cost)}</td><td class="num">${num(m.googleInvalid)}</td><td class="num">${num(m.fraudClicks)}</td><td class="num">${money(m.fraudCost)}</td><td class="num"><b>${m.refunded ? money(m.refunded) : '<span class="muted">chưa có</span>'}</b></td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small mt-1">${d.apiAt ? `Đọc hoá đơn Google lần cuối: ${dt(d.apiAt)}.` : 'Chưa đọc được hoá đơn tự động — nhập tay bên dưới.'} Google thường hoàn tiền của tháng trước vào hoá đơn / giao dịch tháng sau.</p>`
+    : UI.empty({ icon: '💸', title: 'Chưa có số liệu', text: 'Khi Ads Guard đã đồng bộ chi phí quảng cáo và phát hiện click ảo, bảng so sánh theo tháng sẽ hiện ở đây.' });
+  $('#bList').innerHTML = d.entries.length ? `<details><summary class="small">Các khoản đã ghi (${d.entries.length})</summary><div class="tbl mt-1"><table><thead><tr><th>Tháng</th><th class="num">Số tiền</th><th>Nguồn</th><th>Ghi chú</th><th></th></tr></thead><tbody>
+    ${d.entries.map((x) => `<tr><td>${mLabel(x.month)}</td><td class="num">${money(x.amount)}</td><td>${x.source === 'api' ? '<span class="badge b-green">Hoá đơn Google</span>' : `<span class="badge b-muted">Nhập tay</span>${x.by ? ` <span class="muted small">${esc(x.by)}</span>` : ''}`}</td>
+      <td class="wrap small">${esc(x.note || '')}</td><td>${x.source === 'manual' ? `<button type="button" class="sm" data-del="${x.id}" aria-label="Xoá khoản ${mLabel(x.month)}">Xoá</button>` : ''}</td></tr>`).join('')}</tbody></table></div></details>` : '';
+}
+{ const d = new Date(Date.now() + 7 * 3600_000); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); $('#bMonth').value = d.toISOString().slice(0, 7); $('#bMonth').max = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7); }
+$('#bAmount').addEventListener('input', (e) => { const v = e.target.value.replace(/[^\d]/g, ''); e.target.value = v ? nf.format(Number(v)) : ''; });
+$('#bForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  busy(e.submitter || $('#bForm button'), async () => {
+    await api('/api/protect/refunds', { month: $('#bMonth').value, amount: $('#bAmount').value, note: $('#bNote').value });
+    $('#bAmount').value = ''; $('#bNote').value = ''; toast('Đã ghi khoản Google hoàn lại'); await loadBack();
+  });
+});
+$('#bList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  busy(b, async () => { if (!await UI.confirm('Xoá khoản hoàn tiền nhập tay này?')) return; await api('/api/protect/refunds/delete', { id: Number(b.dataset.del) }); await loadBack(); });
+});
+loadBack().catch((e) => toast(e.message));
 
 // ----- 🔍 Xem lại phiên đáng ngờ -----
 let RP = null;
