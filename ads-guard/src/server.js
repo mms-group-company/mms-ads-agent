@@ -1277,4 +1277,22 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`ads-guard chạy tại http://localhost:${config.port}`);
     console.log(`Kết nối: Ads=${enabled.ads} GA4=${enabled.ga4} GSC=${enabled.gsc} · ${server.clients.live.size} khách hàng khác`);
   });
+  // Tắt êm: Railway gửi SIGTERM cho bản cũ mỗi lần deploy. Không bắt tín hiệu thì tiến trình thoát với mã lỗi,
+  // Railway báo "Deployment crashed" và SQLite bị cắt ngang. Nay ngừng nhận kết nối mới, đóng DB, thoát mã 0.
+  let stopping = false;
+  const shutdown = (sig) => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`[${sig}] Đang tắt máy chủ…`);
+    const finish = () => {
+      for (const ws of server.clients.live.values()) { try { ws.close(); } catch { /* đã đóng */ } }
+      try { db.close(); } catch { /* đã đóng */ }
+      process.exit(0);
+    };
+    setTimeout(finish, Math.max(1000, Number(process.env.SHUTDOWN_TIMEOUT_MS) || 8000)).unref();
+    server.close(finish);
+    server.closeIdleConnections?.();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
