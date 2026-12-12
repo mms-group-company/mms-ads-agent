@@ -3,7 +3,7 @@
 // click ảo, có IP đã bị chặn — trừ điểm nếu có chuyển đổi thật. Kèm tiền ước tính và cách chặn.
 import { createHash } from 'node:crypto';
 import { config } from './config.js';
-import { paidClick, PAID_SQL, rangeOf, validIp } from './fraud.js';
+import { paidClick, PAID_SQL, rangeOf, validIp, deviceFps } from './fraud.js';
 
 const DAY = 86400_000;
 const vnDate = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
@@ -12,14 +12,17 @@ export const MIN_SCORE = 40;
 
 export function suspectGroups(db, { days = 30, now = Date.now(), minScore = MIN_SCORE } = {}) {
   const since = now - days * DAY;
-  const rows = db.prepare(`SELECT id, ip, fingerprint, visitor_id, gclid, gbraid, wbraid, landing_url, utm_source, utm_medium, started_at, fraud_score, device
+  let rows = db.prepare(`SELECT id, ip, fingerprint, visitor_id, user_agent, gclid, gbraid, wbraid, landing_url, utm_source, utm_medium, started_at, fraud_score, device
     FROM sessions WHERE started_at >= ? AND started_at <= ? AND ${PAID_SQL()} AND (fingerprint IS NOT NULL OR visitor_id IS NOT NULL) ORDER BY started_at LIMIT 50000`).all(since, now);
 
   // Gom bằng hợp nhất (union-find) theo khoá thiết bị / người xem
   const parent = new Map();
   const find = (k) => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
   const join = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
-  const keysOf = (r) => [r.fingerprint && `f:${r.fingerprint}`, r.visitor_id && `v:${r.visitor_id}`].filter(Boolean);
+  // Dấu vân tay chỉ dùng khi đủ riêng (iPhone cùng đời / máy phổ biến trùng dấu vân tay → gộp oan hàng trăm khách thật thành 1 "người")
+  const okFp = new Set(deviceFps(db, rows, now));
+  const keysOf = (r) => [r.fingerprint && okFp.has(r.fingerprint) && `f:${r.fingerprint}`, r.visitor_id && `v:${r.visitor_id}`].filter(Boolean);
+  rows = rows.filter((r) => keysOf(r).length);
   for (const r of rows) { const ks = keysOf(r); for (const k of ks) if (!parent.has(k)) parent.set(k, k); for (let i = 1; i < ks.length; i++) join(ks[0], ks[i]); }
   const comps = new Map();
   for (const r of rows) { const root = find(keysOf(r)[0]); (comps.get(root) || comps.set(root, []).get(root)).push(r); }
@@ -50,7 +53,9 @@ export function suspectGroups(db, { days = 30, now = Date.now(), minScore = MIN_
     // Tiền + chiến dịch / từ khóa đã bấm
     let money = 0, known = 0, knownCost = 0;
     const camps = new Map(), kws = new Map();
+    const counted = new Set(); // tiền tính theo CLICK: phiên tải lại trang cùng mã click không tính thêm lần nữa
     for (const r of list) {
+      const id = paidClick(r)?.id; if (id) { if (counted.has(id)) continue; counted.add(id); }
       const m = r.gclid ? gmap.get(r.gclid) : null;
       const cpc = (m && campCpc.get(String(m.campaign_id))) || avgCpc;
       money += cpc;

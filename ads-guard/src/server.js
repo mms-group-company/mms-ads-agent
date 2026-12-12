@@ -394,7 +394,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const ip = clientIp(req);
         res.setHeader('access-control-allow-origin', '*'); res.setHeader('cache-control', 'no-store');
         if (overLimit(ws, ip, 'v:')) return json(res, 429, {});
-        return json(res, 200, ws.protect.verdict({ vid: url.searchParams.get('vid'), fp: url.searchParams.get('fp'), ip }));
+        return json(res, 200, ws.protect.verdict({ vid: url.searchParams.get('vid'), fp: url.searchParams.get('fp'), ip, ua: req.headers['user-agent'] }));
       }
       // Số điện thoại riêng cho lượt click quảng cáo (theo dõi cuộc gọi)
       if (req.method === 'GET' && url.pathname === '/num') {

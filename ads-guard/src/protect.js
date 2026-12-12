@@ -8,7 +8,7 @@
 import { config, enabled } from './config.js';
 import { ROTATE_BY, EXPIRE_BY } from './ipblocks.js';
 import * as g from './google.js';
-import { OTHER_AD_SQL, PAID_SQL, evaluateIp, FRAUD_SIGNALS, parseFraudRules, validateFraudRules, validIp } from './fraud.js';
+import { OTHER_AD_SQL, PAID_SQL, evaluateIp, FRAUD_SIGNALS, parseFraudRules, validateFraudRules, validIp, paidClick, fpReliable, CLICK_KEY, FLAG_JOIN, BAD_SQL } from './fraud.js';
 import { ipScoped } from './scope.js';
 import { channelOf, CHANNEL } from './channels.js';
 
@@ -61,14 +61,15 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
 
   // ---- 1. Phán quyết cho t.js: thiết bị này có bị nghi click ảo không (chỉ trả có / không) ----
   const thr = () => config.fraudThreshold;
-  function verdict({ vid, fp, ip }, now = Date.now()) {
+  function verdict({ vid, fp, ip, ua = '' }, now = Date.now()) {
     if (ip && config.whitelistIps?.has?.(ip)) return { b: 0 };
     // khách thật (đã để lại lead tốt / đã mua) không bao giờ bị đánh dấu
     if (vid && db.prepare("SELECT 1 FROM leads WHERE visitor_id = ? AND (status IN ('won','contacted') OR quality = 'ok') LIMIT 1").get(String(vid))) return { b: 0 };
     let why = null;
     if (ip && db.prepare("SELECT 1 FROM ip_flags WHERE ip = ? AND status IN ('approved','pushed','push_failed') LIMIT 1").get(ip)) why = 'IP bị chặn';
     else if (vid && db.prepare(`SELECT 1 FROM sessions s WHERE s.visitor_id = ? AND s.started_at >= ? AND s.fraud_score >= ? AND (${AD} OR ${OTHER_AD_SQL('s.')}) LIMIT 1`).get(String(vid), now - 30 * DAY, thr())) why = 'Thiết bị có click ảo';
-    else if (fp && db.prepare(`SELECT 1 FROM sessions s JOIN ip_flags f ON f.ip = s.ip WHERE s.fingerprint = ? AND s.started_at >= ? AND f.status IN ('approved','pushed') LIMIT 1`).get(String(fp), now - 30 * DAY)) why = 'Thiết bị từng dùng IP bị chặn';
+    // dấu vân tay chỉ tính khi đủ riêng (iPhone cùng đời / máy phổ biến trùng dấu vân tay → đánh dấu oan cả loạt khách thật)
+    else if (fp && fpReliable(db, String(fp), String(ua || ''), now) && db.prepare(`SELECT 1 FROM sessions s JOIN ip_flags f ON f.ip = s.ip WHERE s.fingerprint = ? AND s.started_at >= ? AND f.status IN ('approved','pushed') LIMIT 1`).get(String(fp), now - 30 * DAY)) why = 'Thiết bị từng dùng IP bị chặn';
     if (!why) return { b: 0 };
     if (vid) db.prepare('INSERT OR IGNORE INTO fraud_marks (vid, at, reason) VALUES (?,?,?)').run(String(vid).slice(0, 64), now, why);
     return { b: 1 };
@@ -183,10 +184,12 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
   }
 
   // ---- 4. Hồ sơ đòi Google hoàn tiền click ảo ----
+  // Mỗi CLICK một dòng (phiên tải lại trang cùng gclid gộp làm 1), click nghi ảo = phiên điểm cao HOẶC thuộc giai đoạn IP bị gắn cờ
+  // (trước đây chỉ xét điểm phiên → IP click lặp 10 lần nhưng mỗi lần trông bình thường không có trong hồ sơ, lệch với bảng điều khiển)
   function refundRows(R) {
-    return db.prepare(`SELECT s.started_at, s.ip, s.gclid, s.fraud_score, s.fraud_reasons, s.duration_ms, s.device, s.utm_campaign,
-        m.campaign_name, m.keyword FROM sessions s LEFT JOIN gclid_map m ON m.gclid = s.gclid
-      WHERE s.started_at >= ? AND s.started_at <= ? AND ${AD} AND s.fraud_score >= ? ORDER BY s.started_at`).all(R.since, R.until, thr());
+    return db.prepare(`SELECT s.started_at, s.ip, s.gclid, MAX(s.fraud_score) fraud_score, s.fraud_reasons, s.duration_ms, s.device, s.utm_campaign,
+        m.campaign_name, m.keyword, f.reasons ip_reasons FROM sessions s ${FLAG_JOIN()} LEFT JOIN gclid_map m ON m.gclid = s.gclid
+      WHERE s.started_at >= ? AND s.started_at <= ? AND ${AD} AND ${BAD_SQL(thr())} GROUP BY ${CLICK_KEY()} ORDER BY s.started_at`).all(R.since, R.until);
   }
   const vnDay = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
   function refund(R) {
@@ -207,6 +210,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     const out = [['Thời gian (giờ VN)', 'IP', 'GCLID', 'Chiến dịch', 'Từ khóa', 'Thiết bị', 'Ở lại (giây)', 'Điểm nghi ngờ', 'Lý do'].map(q).join(',')];
     for (const r of refundRows(R)) {
       let why = ''; try { why = JSON.parse(r.fraud_reasons || '[]').join('; '); } catch { why = ''; }
+      if (!why && r.ip_reasons) { try { why = 'IP: ' + JSON.parse(r.ip_reasons).join('; '); } catch { why = ''; } }
       out.push([new Date(r.started_at + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 19), r.ip, r.gclid, r.campaign_name || r.utm_campaign || '', r.keyword || '', r.device || '', Math.round((r.duration_ms || 0) / 1000), r.fraud_score, why].map(q).join(','));
     }
     return '﻿' + out.join('\n') + '\n';
@@ -219,16 +223,24 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     coccoc_ads: 'Tải danh sách IP click ảo, gửi kèm khi khiếu nại với Cốc Cốc Ads; nếu trình quản lý quảng cáo có mục loại trừ IP thì dán vào đó.',
     other_ads: 'Tải danh sách IP click ảo để khiếu nại / loại trừ trên nền tảng quảng cáo đó.',
     google_ads: 'Ads Guard tự chặn IP, chặn theo đối tượng và chặn IP cấp tài khoản.' };
+  // Mỗi click một dòng (gộp phiên tải lại cùng mã click); bad = phiên điểm cao hoặc thuộc giai đoạn IP bị gắn cờ — cùng cách tính với bảng điều khiển.
+  // Trước đây lấy đến R.until + 1 ngày (R.until đã là cuối ngày) → đếm lố sang ngày sau khoảng chọn.
   function channelRows(R) {
-    return db.prepare(`SELECT ip, gclid, gbraid, wbraid, utm_source, utm_medium, landing_url, referrer, fraud_score, started_at FROM sessions s
-      WHERE started_at >= ? AND started_at < ? AND webdriver >= 0 AND (${AD} OR ${OTHER_AD_SQL('s.')})`).all(R.since, R.until + DAY)
-      .map((r) => ({ ...r, ch: channelOf(r) })).filter((r) => r.ch === 'google_ads' || r.ch.endsWith('_ads'));
+    const seen = new Set(), out = [];
+    for (const r of db.prepare(`SELECT s.id, s.ip, s.gclid, s.gbraid, s.wbraid, s.utm_source, s.utm_medium, s.landing_url, s.referrer, s.fraud_score, s.started_at,
+        CASE WHEN ${BAD_SQL(thr())} THEN 1 ELSE 0 END bad FROM sessions s ${FLAG_JOIN()}
+      WHERE s.started_at >= ? AND s.started_at <= ? AND (${AD} OR ${OTHER_AD_SQL('s.')}) ORDER BY bad DESC, s.started_at`).all(R.since, R.until)) {
+      const ch = channelOf(r); if (ch !== 'google_ads' && !ch.endsWith('_ads')) continue;
+      const k = paidClick(r)?.id ?? `sid:${r.id}`; if (seen.has(k)) continue; seen.add(k);
+      out.push({ ...r, ch });
+    }
+    return out;
   }
   function channels(R) {
     const by = new Map();
     for (const r of channelRows(R)) {
       const x = by.get(r.ch) || { channel: r.ch, label: CHANNEL[r.ch] || r.ch, visits: 0, fraud: 0, ips: new Set() };
-      x.visits++; if (r.fraud_score >= thr()) { x.fraud++; x.ips.add(r.ip); }
+      x.visits++; if (r.bad) { x.fraud++; x.ips.add(r.ip); }
       by.set(r.ch, x);
     }
     const cpcOf = (ch) => {
@@ -242,7 +254,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
   }
   function channelIpsCsv(ch, R) {
     const m = new Map();
-    for (const r of channelRows(R)) if (r.ch === ch && r.fraud_score >= thr()) { const x = m.get(r.ip) || { n: 0, last: 0, max: 0 }; x.n++; x.last = Math.max(x.last, r.started_at); x.max = Math.max(x.max, r.fraud_score); m.set(r.ip, x); }
+    for (const r of channelRows(R)) if (r.ch === ch && r.bad) { const x = m.get(r.ip) || { n: 0, last: 0, max: 0 }; x.n++; x.last = Math.max(x.last, r.started_at); x.max = Math.max(x.max, r.fraud_score); m.set(r.ip, x); }
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     return '\ufeff' + [['IP', 'Số lượt click nghi ảo', 'Điểm cao nhất', 'Lần cuối (giờ VN)'].map(q).join(','),
       ...[...m].sort((a, b) => b[1].n - a[1].n).map(([ip, x]) => [ip, x.n, x.max, new Date(x.last + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 16)].map(q).join(','))].join('\n') + '\n';
