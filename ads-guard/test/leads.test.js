@@ -145,8 +145,10 @@ test('Telegram: báo lead mới kèm SĐT, nút Đã liên hệ / Rác', async (
     assert.equal(db.prepare('SELECT status FROM leads WHERE id = ?').get(id).status, 'contacted');
 
     // Báo cáo ngày có dòng lead
-    db.prepare('UPDATE leads SET created_at = created_at - 86400000').run();
-    assert.match(tg.dailyText(), /Lead form: <b>1<\/b> hợp lệ, 1 rác\/ảo/);
+    // Đặt lead vào trưa hôm qua (giờ VN) — không lùi đúng 24 giờ, vì chạy lúc 0h–0h10 giờ VN thì lead lùi sang hôm kia
+    const now = Date.now(), yNoon = Date.parse(new Date(now + 7 * 3600_000 - 86400_000).toISOString().slice(0, 10) + 'T12:00:00+07:00');
+    db.prepare('UPDATE leads SET created_at = ?').run(yNoon);
+    assert.match(tg.dailyText(now), /Lead form: <b>1<\/b> hợp lệ, 1 rác\/ảo/);
   } finally { globalThis.fetch = realFetch; }
 });
 
