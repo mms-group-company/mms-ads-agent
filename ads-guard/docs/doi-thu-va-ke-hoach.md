@@ -174,7 +174,7 @@ Mỗi mục dưới đây đã đối chiếu với code hiện tại. Những g
 | F1.2 ✅ | **Ngắt khẩn cấp:** click ảo hoặc chi tiêu tăng đột biến trong 1–2 giờ (đối thủ phá) thì tự tạm dừng chiến dịch, báo Telegram, tự bật lại khi hết | Một số công cụ quốc tế có ("pause hijacked campaigns"); plugin VN thì không. Hiện app chỉ cảnh báo chi tiêu gấp đôi trong ngày | Quy tắc mặc định (bật/tắt được), có test giả lập đợt tấn công |
 | F1.3 ✅ | **Xem lại phiên đáng ngờ** dạng dòng thời gian: vào trang nào, cuộn, chạm, gõ, rời đi, kèm lý do bị chấm điểm. Không quay video màn hình. Đính kèm được vào hồ sơ đòi hoàn tiền | ClickCease chỉ có ở gói giữa. Dữ liệu `page_events` / `click_points` đã có, chỉ cần ghép theo từng phiên | Bấm 1 IP/phiên ở trang Chống click ảo là thấy dòng thời gian |
 | F1.4 ✅ | **Phát hiện đối thủ click lặp:** cùng thiết bị hay dấu vân tay quay lại qua nhiều IP hoặc nhiều ngày, giờ giấc đều đặn, chỉ click từ khoá đắt. Gom thành "nhóm nghi cùng 1 người" | Plugin chỉ thấy IP rời rạc | Bảng "Nhóm nghi cùng người" kèm số tiền và cách chặn |
-| F1.5 | **Theo dõi tiền Google hoàn lại** (click không hợp lệ được hoàn trên hoá đơn), đối chiếu với hồ sơ đã gửi | Hiện chưa ai cho thấy "đòi được bao nhiêu". Cần kiểm tra API có trả số này không; nếu không có thì người dùng nhập tay | Số hoàn lại hiện trong thẻ F0.3 |
+| F1.5 ✅ | **Theo dõi tiền Google hoàn lại** (click không hợp lệ được hoàn trên hoá đơn), đối chiếu với hồ sơ đã gửi | Hiện chưa ai cho thấy "đòi được bao nhiêu". Đã làm: tài khoản trả bằng hoá đơn hàng tháng thì đọc tự động từ InvoiceService (mỗi ngày 1 lần). Tài khoản trả bằng thẻ thì nhập tay, vì API không trả số này | Số hoàn lại hiện trong thẻ F0.3 |
 
 ### Giai đoạn F2: đo khách thật, phần chưa ai làm
 

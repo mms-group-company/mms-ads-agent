@@ -243,7 +243,8 @@ function keptKpi(S) {
   const help = `<span class="ui-help" tabindex="0" title="${esc(S.how)}" aria-label="Cách tính: ${esc(S.how)}">?</span>`;
   const parts = [S.ips.active ? `chặn ${n(S.ips.active)} IP ≈ ${money(S.ips.money)}` : '', S.negatives.active ? `phủ định ${n(S.negatives.active)} từ khóa ≈ ${money(S.negatives.money)}` : ''].filter(Boolean);
   const sub = parts.length ? parts.join(' · ') : `Chưa chặn IP hay phủ định từ khóa nào trong kỳ · <a href="/protect">Chống click ảo →</a>`;
-  return `<div class="card kpi" id="keptKpi"><div class="label">Tiền đã giữ lại ${help}</div><div class="val">${S.total ? money(S.total) : '–'}</div><div class="sub">${sub}</div></div>`;
+  const back = S.info?.refunded ? `<div class="sub">+ Google đã hoàn ${money(S.info.refunded)} · <a href="/protect#sBack">xem</a></div>` : '';
+  return `<div class="card kpi" id="keptKpi"><div class="label">Tiền đã giữ lại ${help}</div><div class="val">${S.total ? money(S.total) : '–'}</div><div class="sub">${sub}</div>${back}</div>`;
 }
 
 function render() {

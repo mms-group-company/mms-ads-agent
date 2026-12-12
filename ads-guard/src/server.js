@@ -52,6 +52,7 @@ import { maskEmail } from './revenue.js';
 import { savedMoney } from './saved.js';
 import { makeTrail } from './trail.js';
 import { suspectGroups } from './groups.js';
+import { makeRefunds } from './refunds.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readPublic = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
@@ -912,6 +913,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             }
             return json(res, 200, { ok: !errs.length, blocked: ok, message: `Đã chặn ${ok}/${g.left.length} IP của nhóm${errs.length ? `. Lỗi: ${errs.slice(0, 3).join('; ')}` : ''}`, errors: errs });
           }
+          // F1.5 Tiền Google đã hoàn lại (đọc từ hoá đơn hoặc nhập tay) so với click ảo Ads Guard phát hiện
+          if (req.method === 'GET' && p === '/refunds') return json(res, 200, makeRefunds(db).summary({ months: Math.min(24, Math.max(3, Number(q.get('months')) || 12)), threshold: Number(config.fraudThreshold) || 60 }));
+          if (req.method === 'POST' && p === '/refunds') { const id = makeRefunds(db).add(JSON.parse(await readBody(req, 2048) || '{}'), req.user?.name || ''); return json(res, 200, { ok: true, id }); }
+          if (req.method === 'POST' && p === '/refunds/delete') { makeRefunds(db).remove(JSON.parse(await readBody(req, 256) || '{}').id); return json(res, 200, { ok: true }); }
           if (req.method === 'GET' && p === '/refund') return json(res, 200, pr.refund(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/channels') return json(res, 200, pr.channels(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/channel-ips.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-click-ao-${String(q.get('ch') || '').replace(/[^a-z_]/g, '')}.csv"` }); return res.end(pr.channelIpsCsv(String(q.get('ch') || ''), rangeFromQuery(q, { def: 30 }))); }
