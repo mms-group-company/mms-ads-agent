@@ -81,9 +81,9 @@
 </header>
 <main>
   <section class="card">
-    <div class="tabs" id="tabs" role="tablist">
-      <button data-t="200-yeu-to" class="active">🏆 Chấm 200 yếu tố</button>
-      <button data-t="quang-cao">Quảng cáo × SEO</button>
+    <div class="tabs" id="tabs">
+      <button data-t="200-yeu-to" class="active" aria-pressed="true">🏆 Chấm 200 yếu tố</button>
+      <button data-t="quang-cao" aria-pressed="false">Quảng cáo × SEO</button>
     </div>
     <div class="mt-3" id="part-200-yeu-to"></div>
     <div class="mt-3" id="part-quang-cao" hidden></div>
@@ -97,7 +97,7 @@ const $ = (s) => document.querySelector(s);
 const PART = { '200-yeu-to': 'seo200', 'quang-cao': 'seo' }, PARTS = {}, LOADED = {};
 let TAB = PART[location.hash.slice(1)] ? location.hash.slice(1) : '200-yeu-to', RP = null;
 function render() {
-  document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('active', b.dataset.t === TAB); b.setAttribute('aria-selected', b.dataset.t === TAB); });
+  document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('active', b.dataset.t === TAB); b.setAttribute('aria-pressed', b.dataset.t === TAB); });
   for (const t of Object.keys(PART)) $('#part-' + t).hidden = t !== TAB;
   PARTS[TAB] = PARTS[TAB] || AGParts.mount(PART[TAB], $('#part-' + TAB), { q: () => RP.query() });
   if (!LOADED[TAB]) { LOADED[TAB] = true; PARTS[TAB].load(); }
