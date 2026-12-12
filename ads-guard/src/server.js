@@ -423,7 +423,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         if (req.method !== 'POST') return json(res, 200, { ok: true }); // Zalo thử đường dẫn
         const rawBody = await readBody(req, 65_536);
         let body = {}; try { body = JSON.parse(rawBody || '{}'); } catch { return json(res, 400, { error: 'Không phải JSON' }); }
-        try { return json(res, 200, ws.convCheck.zaloWebhook(body, { raw: rawBody, signature: req.headers['x-zevent-signature'] || '' })); }
+        try {
+          const r = ws.convCheck.zaloWebhook(body, { raw: rawBody, signature: req.headers['x-zevent-signature'] || '' });
+          const lk = r._lookup; delete r._lookup;
+          json(res, 200, r);
+          // F2.1 Tra hồ sơ Zalo tìm mã click quảng cáo — sau khi đã trả lời Zalo
+          if (lk) ws.zaloAds.lookup(lk.userId, lk).catch((e) => console.error('[zalo-ads]', e.message));
+          return;
+        }
         catch (e) { return json(res, 401, { error: e.message }); }
       }
       // Tổng đài báo cuộc gọi về (khóa bí mật nằm trong đường dẫn)
@@ -867,6 +874,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             return json(res, 200, { cfg: zr.config(), report: zr.report(r), recent: zr.recent(40), range: { from: r.from, to: r.to, days: r.days },
               link: publicBaseUrl(req) + ws.prefix + '/z', oa: { ready: !!ws.convCheck.zaloKey(), last: Number(ws.settings.get('_zaloHookAt') || 0) } });
           }
+          // F2.1 Chat Zalo từ quảng cáo nhắn tin của Google
+          if (req.method === 'GET' && p === '/ads') { const r = rangeFromQuery(url.searchParams, { def: 30, maxDays: 400 }); return json(res, 200, ws.zaloAds.report({ since: r.since, until: r.until + 1 })); }
           if (req.method === 'POST' && p === '/config') return json(res, 200, { ok: true, cfg: zr.save(JSON.parse(await readBody(req, 32_768) || '{}')) });
           if (req.method === 'POST' && p === '/check') {
             const b = JSON.parse(await readBody(req, 4096) || '{}');

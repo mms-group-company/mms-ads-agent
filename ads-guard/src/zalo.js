@@ -131,5 +131,5 @@ export function makeZalo({ db, settings, company = () => '' }) {
       recent: db.prepare('SELECT lead_id, kind, phone, ok, error, at FROM zalo_log ORDER BY id DESC LIMIT 10').all() };
   }
 
-  return { onLead, save, disconnect, state, test, connected, cfg };
+  return { onLead, save, disconnect, state, test, connected, cfg, token };
 }

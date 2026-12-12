@@ -83,7 +83,7 @@ export function decide(db, c, cfg = DEFAULT_CHECK, now = Date.now(), device) {
 const RECHECK = ['Không thấy khách nhắn Zalo%', 'Bấm gọi nhưng không mở trình gọi%', 'Quay lại trang sau%', 'Bấm gọi trên máy tính%'];
 const recheckSql = `(${RECHECK.map(() => 'upload_error LIKE ?').join(' OR ')})`;
 
-export function makeConvCheck({ db, settings, leads = null, telegram = null, dashUrl = () => '', zaloRot = null, now = () => Date.now() }) {
+export function makeConvCheck({ db, settings, leads = null, telegram = null, dashUrl = () => '', zaloRot = null, zaloAds = null, now = () => Date.now() }) {
   db.exec(`CREATE TABLE IF NOT EXISTS zalo_msgs (sender TEXT, at INTEGER, event TEXT, conv_id INTEGER);
     CREATE INDEX IF NOT EXISTS idx_zalo_msgs ON zalo_msgs(sender, at);`);
   try { db.exec('ALTER TABLE zalo_msgs ADD COLUMN msg_id TEXT'); } catch { /* đã có */ }
@@ -156,15 +156,22 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     const c = cfg();
     // Khách cũ đang nhắn tiếp (đã nhắn trong 7 ngày) → không phải lượt liên hệ mới từ quảng cáo
     const prev = db.prepare("SELECT 1 FROM zalo_msgs WHERE sender = ? AND event LIKE 'user_send%' AND at < ? AND at > ? LIMIT 1").get(h, ts - 2 * MIN, ts - 7 * DAY);
-    let match = null;
+    let match = null, ads = null;
     if (!prev) {
-      match = db.prepare(`SELECT id FROM conversions WHERE (name LIKE '%zalo%') AND confirmed_at IS NULL AND suspicious = 0 AND created_at BETWEEN ? AND ?
-        ORDER BY created_at DESC LIMIT 1`).get(ts - c.zaloWindowMin * MIN, ts + MIN)?.id ?? null;
-      if (match) confirm(match, 'zalo_oa', ts);
+      // F2.1 Khách đến từ quảng cáo nhắn tin Zalo (có mã click / mã chiến dịch) → tạo liên hệ riêng, không ghép nhầm vào lượt bấm trên website
+      ads = zaloAds ? zaloAds.onFirstMessage({ body, text: body.message?.text || '', at: ts }) : null;
+      if (ads?.conv) match = ads.conv;
+      else {
+        match = db.prepare(`SELECT id FROM conversions WHERE (name LIKE '%zalo%') AND confirmed_at IS NULL AND suspicious = 0 AND created_at BETWEEN ? AND ?
+          ORDER BY created_at DESC LIMIT 1`).get(ts - c.zaloWindowMin * MIN, ts + MIN)?.id ?? null;
+        if (match) confirm(match, 'zalo_oa', ts);
+      }
     }
     db.prepare('INSERT INTO zalo_msgs (sender, at, event, conv_id, msg_id) VALUES (?,?,?,?,?)').run(h, ts, ev.slice(0, 40), match, msgId);
     db.prepare('DELETE FROM zalo_msgs WHERE at < ?').run(at - 30 * DAY);
-    return { ok: true, matched: match, returning: !!prev };
+    // Chưa rõ nguồn → tra hồ sơ Zalo (server gọi zaloAds.lookup sau khi trả lời Zalo, ID người gửi không lưu)
+    const lookup = ads?.lookup && (!match || ads.conv) ? { userId: sender, senderHash: h, conv: ads.conv || null, at: ts } : null;
+    return { ok: true, matched: match, returning: !!prev, ...(ads?.conv ? { messageAds: ads.conv } : {}), ...(lookup ? { _lookup: lookup } : {}) };
   }
 
   // Đánh dấu liên hệ thật; nếu trước đó bị bỏ qua vì chưa xác nhận → đưa lại hàng chờ đẩy
@@ -188,9 +195,9 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     const zl = zaloRot ? zaloRot.linesOf(rows.filter((r) => isZalo(r.name)).map((r) => r.id)) : new Map();
     const items = rows.map((r) => ({
       id: r.id, at: r.created_at, kind: isZalo(r.name) ? 'zalo' : 'call', ads: clickId(r), ...(zl.get(r.id) ? { sale: zl.get(r.id) } : {}),
-      campaign: r.campaign_name || r.utm_campaign || (clickId(r) ? '(Google Ads)' : ''), keyword: r.keyword || '',
+      campaign: r.campaign_name || r.utm_campaign || (clickId(r) || r.name === 'zalo_ads' ? '(Google Ads)' : ''), keyword: r.keyword || '',
       device: r.device || '', page: r.page_url ? String(r.page_url).replace(/^https?:\/\/[^/]+/, '').split('?')[0] || '/' : '',
-      confirmed: r.confirmed_at ? (r.confirm_src === 'zalo_oa' ? 'Đã nhắn Zalo OA' : 'Sale xác nhận') : '',
+      confirmed: r.name === 'zalo_ads' ? 'Nhắn Zalo OA từ quảng cáo nhắn tin' : r.confirmed_at ? (r.confirm_src === 'zalo_oa' ? 'Đã nhắn Zalo OA' : 'Sale xác nhận') : '',
       signal: isZalo(r.name) ? '' : r.chk_left === 1 ? (r.chk_away == null ? 'Đã mở trình gọi' : `Đã mở trình gọi, rời trang ${Math.round(r.chk_away / 1000)} giây`) : r.chk_left === 0 ? 'Không mở trình gọi' : '',
       upload: r.uploaded_to_ads === 1 ? 'sent' : r.uploaded_to_ads === -1 ? 'error' : r.uploaded_to_ads === 2 ? 'skipped' : clickId(r) ? 'pending' : 'none',
       old: at - r.created_at > DAY,

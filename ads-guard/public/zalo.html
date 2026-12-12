@@ -53,6 +53,7 @@
   .rt { display: grid; grid-template-columns: 130px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; }
   code.k { background: var(--soft); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
   .copy { display: flex; gap: 6px; align-items: center; margin: 6px 0; } .copy input { flex: 1; min-width: 0; }
+  .qc-code { padding: 8px 0; border-bottom: 1px solid var(--line, #e5e7eb); }
   .sim { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
   @media (max-width: 640px) {
     .line .f { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -74,6 +75,7 @@
       <button data-t="cai-dat">⚙️ Số Zalo &amp; cách chia</button>
       <button data-t="gan">🔗 Gắn lên website</button>
       <button data-t="oa">🏢 Zalo OA</button>
+      <button data-t="qc">📣 Quảng cáo nhắn tin</button>
     </div>
     <div class="mt-3" id="body"></div>
   </section>
@@ -273,9 +275,41 @@ document.addEventListener('click', async (e) => {
   else { const box = t.closest('[data-z]'); busy(t, async () => { await api('/api/zalo', zBody()); const r = await api('/api/zalo/test', { kind: box.dataset.z, phone: box.querySelector('.zPhone').value }); toast(r.message); }); }
 });
 
+// ---------- 📣 Quảng cáo nhắn tin Zalo của Google (F2.1) ----------
+let QA = null;
+async function loadQc() {
+  try { QA = await api('/api/zrot/ads?' + RP.query()); } catch (e) { if (e.message !== 'login') toast(e.message); return; }
+  if (TAB === 'qc') render();
+}
+function qc() {
+  const q = QA;
+  const cp = (v) => `<div class="copy"><input readonly aria-label="Tin nhắn mở đầu cần chép" value="${esc(v)}"><button class="sm" data-copy="${esc(v)}">Chép</button></div>`;
+  let h = `<p>Google cho quảng cáo Tìm kiếm / Performance Max mở thẳng chat <b>Zalo OA</b> (tài sản tin nhắn, "Message Ads x Zalo"). Khách không vào website nên mã theo dõi không thấy.
+    Ads Guard nhận tin đầu tiên qua webhook Zalo OA, tìm <b>mã click Google</b> (trong hồ sơ người dùng Zalo) hoặc <b>mã chiến dịch</b> trong tin nhắn mở đầu, rồi tạo liên hệ Zalo có đúng chiến dịch trong <a href="/leads#inbox">hộp liên hệ</a>.</p>`;
+  h += `<div class="note ${q.hook.ready ? 'ok' : 'warn'}">${q.hook.ready ? `① Webhook Zalo OA: đã nối · nhận gần nhất ${dt(q.hook.last)}.` : '① Chưa nối webhook Zalo OA — làm ở <a href="/conversions#xac-nhan">Danh sách chuyển đổi → Xác nhận liên hệ</a>, bật sự kiện "Người dùng gửi tin nhắn".'}</div>
+    <div class="note ${q.api.connected ? (q.api.lastErr ? 'warn' : 'ok') : 'warn'} mt-2">${q.api.connected
+      ? `② Zalo OA API: đã nối — tự đọc mã click của khách mới.${q.api.lastErr ? ` Lần đọc gần nhất lỗi: ${esc(q.api.lastErr)}.` : q.api.lastAt ? ` Đọc gần nhất ${dt(q.api.lastAt)}${q.api.lastFound ? `, thấy mã click lần cuối ${dt(q.api.lastFound)}` : ', chưa thấy mã click'}.` : ''}`
+      : '② Chưa nối Zalo OA API (App ID, Secret key, Refresh token ở tab <a href="#oa" data-go="oa">Zalo OA</a>) — chỉ nhận ra khách qua mã chiến dịch trong tin nhắn mở đầu.'}</div>`;
+  const k = (l, v, s = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  h += `<div class="kpis mt-3">${k('Chat từ quảng cáo', n0(q.total), `${n0(q.click)} có mã click · ${n0(q.code)} theo mã chiến dịch`)}${k('Thành khách', n0(q.leads), q.total ? pc(q.leads / q.total) : '')}${k('Chốt đơn', n0(q.won))}
+    ${k('Khách mới chưa rõ nguồn', n0(q.unknown), 'nhắn OA lần đầu, không khớp lượt bấm nào')}</div>`;
+  if (q.campaigns.length) h += `<h3>Theo chiến dịch</h3><div class="tbl"><table><thead><tr><th>Chiến dịch</th><th class="num">Chat</th><th class="num">Thành khách</th><th class="num">Chốt</th></tr></thead><tbody>
+    ${q.campaigns.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${n0(c.chats)}</td><td class="num">${n0(c.leads)}</td><td class="num">${n0(c.won)}</td></tr>`).join('')}</tbody></table></div>`;
+  if (q.items.length) h += `<h3 class="mt-3">Gần đây</h3><div class="tbl"><table><thead><tr><th>Lúc</th><th>Chiến dịch</th><th>Từ khoá</th><th>Nhận ra nhờ</th><th>Google Ads</th><th>Trạng thái</th></tr></thead><tbody>
+    ${q.items.map((x) => `<tr><td>${dt(x.at)}</td><td>${esc(x.campaign || '–')}</td><td>${esc(x.keyword || '–')}</td><td class="small">${esc(x.how)}</td><td class="small">${esc(x.upload)}</td><td>${esc(x.status)}</td></tr>`).join('')}</tbody></table></div>`;
+  else h += UI.empty({ icon: '📣', title: 'Chưa có chat Zalo nào từ quảng cáo nhắn tin', text: 'Khi khách bấm quảng cáo có tài sản tin nhắn Zalo và nhắn OA, liên hệ sẽ hiện ở đây và trong hộp liên hệ chờ xử lý.' });
+  h += `<h3 class="mt-4">Tin nhắn mở đầu cho từng chiến dịch</h3>
+    <p class="small">Trong Google Ads → <b>Tài sản</b> → <b>Tin nhắn</b> → Zalo, dán tin nhắn mở đầu tương ứng với chiến dịch. Mã <code class="k">QC…</code> giúp Ads Guard biết khách đến từ chiến dịch nào kể cả khi Zalo không gửi mã click. Khách có thể xoá mã khi sửa tin — khi đó dựa vào mã click.</p>`;
+  h += q.codes.length ? `<div class="qc-codes">${q.codes.map((c) => `<div class="qc-code"><div><b>${esc(c.name || c.id)}</b> <code class="k" style="white-space:nowrap">${esc(c.code)}</code></div>${cp(c.starter)}</div>`).join('')}</div>`
+    : '<div class="empty">Chưa có chiến dịch Google Ads nào (đồng bộ Google Ads trước).</div>';
+  h += `<div class="note small mt-3"><b>Tránh tính 2 lần:</b> Google tự đếm mục tiêu "Khách hàng tiềm năng từ tin nhắn". Nếu dùng chuyển đổi Ads Guard đẩy về (đã lọc rác, có giá trị theo chất lượng khách), đặt mục tiêu của Google thành <b>phụ</b> để Google tối ưu theo một nguồn.</div>`;
+  return h;
+}
+
 function render() {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === TAB));
   if (TAB === 'cai-dat') { if (!E) E = draft(); rerenderSettings(); return; }
+  if (TAB === 'qc') { $('#body').innerHTML = QA ? qc() : '<div class="empty">Đang tải…</div>'; if (!QA) loadQc(); return; }
   $('#body').innerHTML = TAB === 'gan' ? embed() : TAB === 'oa' ? oa() + zns() : report();
 }
 function go(t) { TAB = t; history.replaceState(null, '', '#' + t); render(); }
@@ -339,8 +373,8 @@ document.addEventListener('change', (e) => {
   }
 });
 
-window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t !== TAB && ['bao-cao', 'cai-dat', 'gan', 'oa'].includes(t)) { TAB = t; if (D) render(); } });
-async function load() { D = await api('/api/zrot?' + RP.query()); state(); kpis(); if (TAB !== 'cai-dat' || !E) render(); }
+window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t !== TAB && ['bao-cao', 'cai-dat', 'gan', 'oa', 'qc'].includes(t)) { TAB = t; if (D) render(); } });
+async function load() { D = await api('/api/zrot?' + RP.query()); QA = null; state(); kpis(); if (TAB !== 'cai-dat' || !E) render(); }
 RP = AGRange.mount($('#range'), { key: 'zalo', preset: 'thisMonth', onChange: () => load().catch((e) => e.message !== 'login' && toast(e.message)) });
 load().catch((e) => e.message !== 'login' && toast(e.message));
 loadZns();

@@ -457,6 +457,12 @@ Mỗi sale có 1 số Zalo công ty cấp. Zalo cá nhân không có API chính 
 - **Báo cáo**: theo sale (lượt bấm, tỉ trọng, nghi click ảo, thành khách, chốt, doanh thu, chưa xử lý, thời gian xử lý trung vị), bản đồ **giờ × thứ khách bấm Zalo** + giờ cao điểm, theo chiến dịch / từ khóa, trang khách bấm, lượt chia gần nhất kèm lý do.
 - **Hộp liên hệ chờ xử lý** (trang Khách liên hệ) hiện "→ tên sale" cho lượt Zalo; bấm Thành khách / Chốt đơn thì lead tự giao cho sale có số Zalo khách đã nhắn (không phải người bấm).
 - **Zalo OA (tuỳ chọn, cho khách có OA)**: nối webhook ở Danh sách chuyển đổi → Xác nhận liên hệ, bật thêm sự kiện `oa_send_*` → tab Zalo OA có giờ khách nhắn thật, số cuộc trò chuyện, tỉ lệ khớp lượt bấm, thời gian OA trả lời, số chưa trả lời.
+- **Quảng cáo nhắn tin Zalo của Google ("Message Ads x Zalo")** (tab **Zalo sale → Quảng cáo nhắn tin**): quảng cáo mở thẳng chat Zalo OA nên khách không qua website. Ads Guard nhận tin đầu tiên qua webhook Zalo OA và tìm nguồn theo 3 cách:
+  1. mã click Google trong dữ liệu webhook;
+  2. mã click trong hồ sơ người dùng Zalo (`dynamic_param`, cần nối Zalo OA API ở tab Zalo OA, đọc ngay sau tin đầu tiên, không lưu ID Zalo);
+  3. mã chiến dịch `QC…` trong tin nhắn mở đầu. Mỗi chiến dịch có 1 mã và 1 tin mẫu để chép vào tài sản tin nhắn.
+
+  Tìm được thì tạo liên hệ Zalo (đã nhắn thật) có chiến dịch / từ khoá trong hộp liên hệ chờ xử lý. Liên hệ có mã click thì được đẩy về Google Ads như các chuyển đổi Zalo khác. Tab này hiện số chat theo chiến dịch, thành khách, chốt đơn, số khách mới chưa rõ nguồn, và nhắc đặt mục tiêu "Khách hàng tiềm năng từ tin nhắn" của Google thành phụ để không tính 2 lần. API: `GET /api/zrot/ads`.
 - API: `GET /api/zrot?from=&to=` (convert.view), `POST /api/zrot/config`, `POST /api/zrot/simulate` (convert.edit); công khai: `GET /z?sid=&vid=&p=&s=` (giới hạn lượt theo IP).
 
 ## 3p. Dự báo cuối tháng & giới hạn khi tự động
