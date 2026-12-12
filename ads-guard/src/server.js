@@ -50,6 +50,7 @@ import { legalPage, langOf } from './legal.js';
 import { catalogView, applyScope } from './scope.js';
 import { maskEmail } from './revenue.js';
 import { savedMoney } from './saved.js';
+import { makeTrail } from './trail.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readPublic = (f) => fs.readFileSync(path.join(ROOT, 'public', f));
@@ -890,6 +891,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && p === '/retract.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="rut-chuyen-doi.csv"' }); return res.end(pr.retractCsv()); }
           if (req.method === 'POST' && p === '/retract-done') return json(res, 200, { ...pr.retractDone(), status: pr.status() });
           if (req.method === 'GET' && p === '/learn') return json(res, 200, fraudLearn(db, Number(config.fraudThreshold) || 60, { days: Math.min(180, Math.max(30, Number(q.get('days')) || 90)) }));
+          // F1.3 Xem lại phiên đáng ngờ: dòng thời gian 1 lượt click, các lượt click của 1 IP, bản chữ cho hồ sơ hoàn tiền
+          if (req.method === 'GET' && p === '/session') { const t = makeTrail(db).timeline(q.get('id')); return t ? json(res, 200, t) : json(res, 404, { error: 'Không tìm thấy phiên (có thể đã quá hạn lưu trữ)' }); }
+          if (req.method === 'GET' && p === '/session.txt') { const t = makeTrail(db).text(q.get('id')); if (!t) return json(res, 404, { error: 'Không tìm thấy phiên' }); res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return res.end(t); }
+          if (req.method === 'GET' && p === '/ip-sessions') return json(res, 200, { ip: String(q.get('ip') || ''), sessions: makeTrail(db).ofIp(q.get('ip'), Number(q.get('limit')) || 30) });
           if (req.method === 'GET' && p === '/refund') return json(res, 200, pr.refund(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/channels') return json(res, 200, pr.channels(rangeFromQuery(q, { def: 30 })));
           if (req.method === 'GET' && p === '/channel-ips.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-click-ao-${String(q.get('ch') || '').replace(/[^a-z_]/g, '')}.csv"` }); return res.end(pr.channelIpsCsv(String(q.get('ch') || ''), rangeFromQuery(q, { def: 30 }))); }

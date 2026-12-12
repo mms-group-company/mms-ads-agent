@@ -2,6 +2,7 @@
 import { config } from './config.js';
 import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, deviceOf, paidClick } from './fraud.js';
 import { bump } from './dataquality.js';
+import { makeTrail } from './trail.js';
 
 const str = (v, n = 500) => (v == null ? null : String(v).slice(0, n));
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e12) : 0; };
@@ -31,6 +32,7 @@ export function makeCollector(db, hooks = {}) {
     WHERE id = :sid`);
   const setLoad = db.prepare('UPDATE sessions SET load_ms = ? WHERE id = ? AND pageviews <= 1');
   const setScore = db.prepare('UPDATE sessions SET fraud_score = ?, fraud_reasons = ?, finalized = ? WHERE id = ?');
+  const trail = makeTrail(db);
 
   // Mã click (gclid / gbraid / wbraid) có từng xuất hiện ở 1 phiên mở từ quảng cáo không (cookie t.js giữ 90 ngày,
   // phiên cũ hơn hạn lưu trữ đã xoá → chấp nhận thêm nếu Google Ads đã nhận 1 chuyển đổi khác của mã này)
@@ -53,6 +55,7 @@ export function makeCollector(db, hooks = {}) {
     }
   }
 
+  const eidDup = (ev) => { const id = str(ev.eid, 100); return !!id && !!db.prepare('SELECT 1 FROM conversions WHERE event_id = ?').get(id); };
   function handle(ev, { ip, userAgent }, now = Date.now()) {
     const sid = str(ev.sid, 64);
     if (!sid || !ev.type) { bump(db, 'reject', 'no_sid', now); return { ok: false }; }
@@ -85,6 +88,8 @@ export function makeCollector(db, hooks = {}) {
       if (ev.load_ms) { const lm = num(ev.load_ms); if (lm > 0 && lm <= 60000) setLoad.run(Math.round(lm), sid); }
     }
     if (hooks.cro) { try { hooks.cro.ingest(ev, s, now); } catch (e) { console.error('[cro]', e.message); } }
+    // Dòng thời gian phiên click quảng cáo (xem lại phiên đáng ngờ)
+    if (!(ev.type === 'conv' && eidDup(ev))) { try { trail.record(ev, s, now); } catch (e) { console.error('[trail]', e.message); } }
 
     // Chống ghi trùng: cùng mã sự kiện (t.js gửi lại, tải lại trang cảm ơn có mã đơn) → bỏ qua
     const eid = ev.type === 'conv' ? str(ev.eid, 100) : null;

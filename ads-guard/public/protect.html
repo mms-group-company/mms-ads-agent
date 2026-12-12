@@ -90,6 +90,13 @@
   .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
   .fix { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
   td.wrap { overflow-wrap: anywhere; min-width: 140px; } .tbl td.small { min-width: 240px; }
+#sReplay tr.sel td { background: var(--soft, rgba(37,99,235,.07)); }
+.rp-head { padding: 10px 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
+.rp-steps { list-style: none; margin: 10px 0 0; padding: 0; border-left: 2px solid var(--line, #e5e7eb); }
+.rp-steps li { display: flex; gap: 8px; align-items: baseline; padding: 4px 0 4px 10px; position: relative; }
+.rp-t { min-width: 56px; color: var(--muted, #6b7280); font-variant-numeric: tabular-nums; font-size: 12px; }
+.rp-i { width: 1.4em; text-align: center; }
+button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563eb); text-decoration: underline; cursor: pointer; min-height: 0; }
 </style>
 </head>
 <body>
@@ -195,6 +202,14 @@
       <a id="rCsv" href="#"><button>⬇ Tải danh sách chi tiết (CSV)</button></a><button id="rCopy">📋 Sao chép nội dung gửi Google</button></div>
     <div class="mt-3" id="rOut"></div>
   </section>
+
+  <section class="card" id="sReplay">
+    <h2>🔍 Xem lại phiên đáng ngờ</h2>
+    <p class="muted small" style="margin:-4px 0 8px">Dòng thời gian từng lượt click quảng cáo: vào trang nào, cuộn, chạm, bấm, gõ, bao lâu thì rời đi, kèm lý do bị chấm điểm. Không quay màn hình, không ghi nội dung khách gõ. Sao chép để đính kèm vào hồ sơ gửi Google.</p>
+    <form class="row" id="rpForm"><input id="rpIp" aria-label="Địa chỉ IP cần xem" placeholder="Nhập IP, ví dụ 113.161.10.20" style="flex:1;min-width:180px" autocomplete="off"><button class="primary" type="submit">Xem các lượt click</button></form>
+    <div class="mt-3" id="rpList"></div>
+    <div class="mt-3" id="rpOut"></div>
+  </section>
   <section class="card" id="sLearn">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Ngưỡng click ảo học từ kết quả thật</h2>
       <select id="lDays" aria-label="Khoảng ngày học ngưỡng"><option value="30">30 ngày</option><option value="90" selected>90 ngày</option><option value="180">180 ngày</option></select></div>
@@ -276,7 +291,7 @@ async function loadRefund() {
   const max = Math.max(1, ...RF.byDay.map((x) => x.n));
   $('#rOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Click ảo Ads Guard phát hiện</div><div class="v">${num(RF.clicks)}</div></div><div class="kpi"><div class="l">Từ số IP</div><div class="v">${num(RF.ips)}</div></div>`
     + `<div class="kpi"><div class="l">Google đã tự loại</div><div class="v">${num(RF.googleInvalid)}</div></div><div class="kpi"><div class="l">Chi phí ước tính (CPC ${money(RF.cpc)})</div><div class="v">${money(RF.estCost)}</div></div></div>`
-    + (RF.clicks ? `<div class="muted small">Nhiều nhất: ${RF.top.map((t) => `${esc(t.ip)} (${num(t.n)})`).join(' · ')}</div>` : '<div class="empty">Chưa có click ảo nào trong khoảng này.</div>')
+    + (RF.clicks ? `<div class="muted small">Nhiều nhất (bấm để xem lại phiên): ${RF.top.map((t) => `<button type="button" class="link sm" data-ip="${esc(t.ip)}">${esc(t.ip)}</button> (${num(t.n)})`).join(' · ')}</div>` : '<div class="empty">Chưa có click ảo nào trong khoảng này.</div>')
     + (RF.byDay.length ? `<div style="display:flex;gap:2px;align-items:flex-end;height:60px;margin-top:8px" title="Số click ảo theo ngày">${RF.byDay.map((x) => `<i title="${esc(x.d)}: ${x.n}" style="flex:1;background:var(--red);opacity:.7;height:${Math.max(4, x.n / max * 60)}px;border-radius:2px"></i>`).join('')}</div>` : '');
 }
 
@@ -352,7 +367,41 @@ $('#syncNow').addEventListener('click', (e) => busy(e.target, async () => { cons
 $('#retStat').addEventListener('click', (e) => { if (e.target.id === 'retDone') busy(e.target, async () => { if (!await UI.confirm('Bạn đã tải file lên Google Ads và bấm Áp dụng?')) return; const r = await api('/api/protect/retract-done', {}); S = r.status; render(); toast(`Đã đánh dấu ${r.n} chuyển đổi đã rút.`); }); });
 $('#rDays').addEventListener('change', () => loadRefund().catch((e) => toast(e.message)));
 $('#rCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(RF.text); toast('Đã sao chép — dán vào biểu mẫu gửi Google.'); } catch { prompt('Sao chép nội dung:', RF.text); } });
+// ----- 🔍 Xem lại phiên đáng ngờ -----
+let RP = null;
+const DEV = { mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
+async function rpLoad(ip) {
+  ip = String(ip || '').trim(); if (!ip) return;
+  $('#rpIp').value = ip; $('#rpOut').innerHTML = '';
+  const r = await api('/api/protect/ip-sessions?ip=' + encodeURIComponent(ip));
+  $('#rpList').innerHTML = r.sessions.length ? `<div class="tbl"><table><thead><tr><th>Lúc</th><th>Thiết bị</th><th>Trang vào</th><th class="num">Ở lại</th><th class="num">Điểm</th><th></th></tr></thead><tbody>${r.sessions.map((x) => `<tr>
+      <td>${dt(x.at)}</td><td>${esc(DEV[x.device] || x.device)}</td><td class="wrap small">${esc(x.page)}${x.pages > 1 ? ` <span class="muted">+${x.pages - 1} trang</span>` : ''}</td><td class="num">${num(x.duration)} giây</td>
+      <td class="num"><span class="badge ${x.fraud ? 'b-red' : 'b-muted'}">${x.score}</span></td><td><button type="button" class="sm" data-sid="${esc(x.id)}">Xem dòng thời gian</button></td></tr>`).join('')}</tbody></table></div>`
+    : UI.empty({ icon: '🔍', title: 'Không có lượt click quảng cáo nào từ IP này', text: 'Có thể IP chưa từng bấm quảng cáo, hoặc dữ liệu đã quá hạn lưu trữ.' });
+  const first = r.sessions.find((x) => x.fraud) || r.sessions[0];
+  if (first) await rpShow(first.id);
+}
+async function rpShow(sid) {
+  const t = RP = await api('/api/protect/session?id=' + encodeURIComponent(sid));
+  document.querySelectorAll('#rpList tr').forEach((tr) => tr.classList.toggle('sel', !!tr.querySelector(`[data-sid="${CSS.escape(sid)}"]`)));
+  const meta = [DEV[t.device] || t.device, t.browser, t.screen && `màn hình ${t.screen}`, t.timezone && `múi giờ ${t.timezone}`, t.language].filter(Boolean).map(esc).join(' · ');
+  $('#rpOut').innerHTML = `<div class="rp-head"><div><b>${dt(t.started_at)}</b> · IP <b>${esc(t.ip)}</b> · ${meta}${t.webdriver ? ' · <span class="badge b-red">Trình duyệt tự động</span>' : ''}</div>
+      ${t.campaign ? `<div class="muted small">Chiến dịch: ${esc(t.campaign)}${t.keyword ? ` · Từ khóa: ${esc(t.keyword)}` : ''}${t.gclid ? ` · GCLID ${esc(t.gclid.slice(0, 18))}…` : ''}</div>` : ''}
+      <div class="mt-1"><span class="badge ${t.fraud ? 'b-red' : 'b-muted'}">${t.score} điểm</span> ${t.reasons.length ? `<span class="small">${t.reasons.map(esc).join(' · ')}</span>` : '<span class="muted small">Không có dấu hiệu nghi ngờ</span>'}</div></div>
+    <ol class="rp-steps">${t.steps.map((x) => `<li><span class="rp-t">+${num(x.t)}s</span><span class="rp-i" aria-hidden="true">${x.icon}</span><span>${esc(x.text)}</span></li>`).join('')}</ol>
+    ${t.detailed ? '' : '<div class="muted small">Phiên này có trước khi Ads Guard ghi dòng thời gian chi tiết, nên chỉ có số liệu tổng theo trang.</div>'}
+    <div class="row mt-2"><button type="button" id="rpCopy">📋 Sao chép làm bằng chứng</button></div>`;
+}
+$('#rpForm').addEventListener('submit', (e) => { e.preventDefault(); rpLoad($('#rpIp').value).catch((er) => toast(er.message)); });
+$('#rpList').addEventListener('click', (e) => { const b = e.target.closest('[data-sid]'); if (b) rpShow(b.dataset.sid).catch((er) => toast(er.message)); });
+$('#rOut').addEventListener('click', (e) => { const b = e.target.closest('[data-ip]'); if (b) { rpLoad(b.dataset.ip).then(() => $('#sReplay').scrollIntoView({ behavior: 'smooth' })).catch((er) => toast(er.message)); } });
+$('#rpOut').addEventListener('click', async (e) => {
+  if (e.target.id !== 'rpCopy' || !RP) return;
+  const r = await fetch('/api/protect/session.txt?id=' + encodeURIComponent(RP.id)); const txt = await r.text();
+  try { await navigator.clipboard.writeText(txt); toast('Đã sao chép — dán vào hồ sơ gửi Google.'); } catch { prompt('Sao chép nội dung:', txt); }
+});
 load().catch((e) => { if (e.message !== 'login') toast(e.message); });
+{ const ip = new URLSearchParams(location.search).get('ip'); if (ip) rpLoad(ip).then(() => $('#sReplay').scrollIntoView()).catch((e) => toast(e.message)); }
 </script>
 </body>
 </html>

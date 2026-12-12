@@ -71,6 +71,7 @@ export function makePrivacy({ db, settings }) {
       aggregate(cut);
       const ids = 'SELECT id FROM sessions WHERE started_at < ?';
       db.prepare(`DELETE FROM pages WHERE sid IN (${ids})`).run(cut);
+      if (hasTable('session_trail')) out.events += db.prepare('DELETE FROM session_trail WHERE at < ?').run(cut).changes; // dòng thời gian phiên
       db.prepare(`DELETE FROM ab_exposures WHERE sid IN (${ids})`).run(cut);
       out.events += db.prepare('DELETE FROM page_events WHERE at < ?').run(cut).changes;
       out.events += db.prepare('DELETE FROM click_points WHERE at < ?').run(cut).changes;
@@ -123,6 +124,7 @@ export function makePrivacy({ db, settings }) {
       if (f.visitors.length) {
         const ph = f.visitors.map(() => '?').join(',');
         db.prepare(`DELETE FROM pages WHERE sid IN (SELECT id FROM sessions WHERE visitor_id IN (${ph}))`).run(...f.visitors);
+        if (hasTable('session_trail')) db.prepare(`DELETE FROM session_trail WHERE sid IN (SELECT id FROM sessions WHERE visitor_id IN (${ph}))`).run(...f.visitors);
         db.prepare(`DELETE FROM sessions WHERE visitor_id IN (${ph})`).run(...f.visitors);
         db.prepare(`DELETE FROM conversions WHERE visitor_id IN (${ph})`).run(...f.visitors);
         db.prepare(`DELETE FROM ab_exposures WHERE vid IN (${ph})`).run(...f.visitors);
