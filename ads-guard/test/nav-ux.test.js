@@ -57,7 +57,7 @@ test('Việc cần làm (agency): gom việc gấp / nên làm của mọi khác
   assert.equal((await fetch(base + '/api/tasks/today')).status, 401);
 });
 
-test('[UI] menu gọn: 7 nhóm cho khách + 3 mục agency; trang cùng nhóm thành tab; Việc cần làm có lọc', async (t) => {
+test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm thành tab; Việc cần làm có lọc', async (t) => {
   await uiRun(t, async (newPage) => {
     const page = await newPage({ viewport: { width: 1280, height: 860 } });
     const [name, value] = owner.split('=');
@@ -66,7 +66,7 @@ test('[UI] menu gọn: 7 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.goto(base + pre + '/optimize');
     await page.waitForSelector('.ag-side .ag-link');
     const side = await page.locator('.ag-scroll .ag-link').allInnerTexts();
-    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Website', 'Chống click ảo', 'Thiết lập']);
+    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Báo cáo', 'Tối ưu', 'Website', 'SEO', 'Chống click ảo', 'Thiết lập']);
     assert.equal((await page.locator('.ag-scroll [aria-current="page"]').innerText()).trim(), 'Tối ưu');
     assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc cần làm', 'Tối ưu tự động', 'Chiến dịch', 'Ads nâng cao']);
     assert.equal(await page.locator('.ag-sub a[aria-current="page"]').innerText(), 'Tối ưu tự động');
@@ -316,7 +316,7 @@ test('[UI] Giai đoạn 4: mỗi chủ đề một chỗ — Cơ hội tăng tr�
     assert.equal(await page.locator('#pg-ds').isVisible(), true);
     // Đường dẫn cũ tự chuyển tới chỗ mới
     for (const [old, now, sel] of [['/convert#sale', /\/leads#goi-khach$/, '#salesPart h2'], ['/growth#chat-luong', /\/leads#chat-luong$/, '#qualityPart h2'],
-      ['/growth#seo', /\/analytics#seo$/, '#partSeo h2'], ['/growth#da-kenh', /\/analytics#da-kenh$/, '#partCh h2'], ['/growth#pheu', /\/kpi#pheu$/, '#funPart h2'],
+      ['/growth#seo', /\/seo#quang-cao$/, '#part-quang-cao h2'], ['/analytics#seo200', /\/seo#200-yeu-to$/, '#part-200-yeu-to h2'], ['/growth#da-kenh', /\/analytics#da-kenh$/, '#partCh h2'], ['/growth#pheu', /\/kpi#pheu$/, '#funPart h2'],
       ['/growth#trang-dich', /\/convert#trang-dich$/, '#lpPart h2'], ['/growth', /\/coach$/, '#list'], ['/business#ngan-sach', /\/optimize#ngan-sach$/, '#allocPart h2'], ['/kpi#cro', /\/convert#phan-tich$/, '#croFunnel']]) {
       await page.goto(base + pre + old);
       await page.waitForURL(now);

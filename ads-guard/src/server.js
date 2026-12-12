@@ -62,11 +62,11 @@ const file = (f) => {
   return String(b).replace(/src="\/(range\.js|core\.js|(?:cro5|parts)\/[a-z0-9-]+\.js)"/g, (m, a) => { try { return `src="/${a}?v=${verOf(a)}"`; } catch { return m; } });
 };
 // Trang Cơ hội tăng trưởng cũ đã chia về đúng chủ đề (giai đoạn 4): tab cũ → chỗ mới
-const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/analytics#seo', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich', 'chat-luong': '/leads#chat-luong', 'do-luong': '/measure#doi-chieu', 'co-hoi': '/coach' };
+const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/seo#quang-cao', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich', 'chat-luong': '/leads#chat-luong', 'do-luong': '/measure#doi-chieu', 'co-hoi': '/coach' };
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html'), measure: () => file('measure.html') };
+const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), seo: () => file('seo.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html'), measure: () => file('measure.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
 const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas', 'platform']);
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
@@ -146,7 +146,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     return pickClientIp(req.headers, req.socket.remoteAddress, { trustProxy: config.trustProxy, hops: config.trustProxyHops });
   }
   // Trang của 1 dự án (menu chính) — trang nào không ai mở trong 30 ngày thì báo cáo liệt kê ra
-  const USAGE_PAGES = ['/', '/leads', '/zalo', '/kpi', '/analytics', '/conversions', '/business', '/coach', '/optimize', '/campaigns', '/adsplus', '/convert', '/protect', '/start', '/measure', '/settings', '/setup', '/connect'];
+  const USAGE_PAGES = ['/', '/leads', '/zalo', '/kpi', '/analytics', '/conversions', '/business', '/coach', '/optimize', '/campaigns', '/adsplus', '/convert', '/seo', '/protect', '/start', '/measure', '/settings', '/setup', '/connect'];
   // Sự kiện dùng app ẩn danh (giai đoạn 5): mỗi dự án tự lưu; muối băm người dùng tạo 1 lần cho cả hệ thống
   const usages = new WeakMap();
   const usageSalt = () => rootSettings.get('_usageSalt') || (rootSettings.set({ _usageSalt: crypto.randomBytes(16).toString('hex') }), rootSettings.get('_usageSalt'));
@@ -873,6 +873,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         } catch (e) { return json(res, 400, { error: e.message }); }
       }
       // ----- 📐 Chỉ số Digital Marketing -----
+      if (req.method === 'GET' && url.pathname === '/seo') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.seo()); }
       if (req.method === 'GET' && url.pathname === '/protect') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.protect()); }
       // 🛡 Bảo vệ nâng cao
       if (url.pathname.startsWith('/api/protect')) {

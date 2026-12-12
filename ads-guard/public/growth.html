@@ -14,7 +14,7 @@
   <ul id="where">
     <li><a href="/coach">Cơ hội tuần này</a> → Tối ưu · Việc cần làm</li>
     <li><a href="/kpi#pheu">Phễu Ads → chốt đơn</a> → Báo cáo · Chỉ số chính</li>
-    <li><a href="/analytics#seo">Quảng cáo × SEO</a>, <a href="/analytics#da-kenh">Đa kênh</a> → Báo cáo · Số liệu chi tiết</li>
+    <li><a href="/analytics#da-kenh">Đa kênh</a> → Báo cáo · Số liệu chi tiết; <a href="/seo#quang-cao">Quảng cáo × SEO</a> → SEO</li>
     <li><a href="/convert#trang-dich">Khách có đọc trang? · Hành trình khách</a> → Website · Trang đích</li>
     <li><a href="/leads#chat-luong">Từ khóa ra khách thật</a> → Khách liên hệ · Chất lượng</li>
   </ul>
@@ -22,7 +22,7 @@
 <script>
 // Đường dẫn cũ /growth#<tab> (tin Telegram, việc đã giao, dấu trang) → trang mới
 (function () {
-  var MAP = { pheu: '/kpi#pheu', seo: '/analytics#seo', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich',
+  var MAP = { pheu: '/kpi#pheu', seo: '/seo#quang-cao', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich',
     'chat-luong': '/leads#chat-luong', 'do-luong': '/measure#doi-chieu', 'co-hoi': '/coach' };
   var t = location.hash.slice(1);
   location.replace((window.BASE || '') + (MAP[t] || '/coach'));

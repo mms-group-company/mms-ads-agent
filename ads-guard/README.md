@@ -478,7 +478,12 @@ Thêm trong trang Cơ hội:
 - **⭐ Chất lượng khách**: kênh / chiến dịch / từ khóa nào ra khách chốt được, khách rác, lợi nhuận theo biên lãi.
 - **Kiểm tra đo lường** (trong 📏): thẻ trên website, gclid, thẻ chuyển đổi, Consent Mode — chỉ chỗ thiếu và cách sửa.
 
-## 3q2. 🏆 Chấm SEO theo 200 yếu tố (Báo cáo → Số liệu chi tiết → tab **SEO 200 yếu tố**, `/analytics#seo200`)
+## 3q2. 🏆 SEO — menu cấp 1 (trang `/seo`): Chấm 200 yếu tố · Quảng cáo × SEO
+
+Trang **SEO** nằm ngay trên **Chống click ảo** ở menu trái, gồm 2 tab: **🏆 Chấm 200 yếu tố** (`/seo#200-yeu-to`) và **Quảng cáo × SEO** (`/seo#quang-cao`,
+trước ở Số liệu chi tiết). Đường dẫn cũ `/analytics#seo`, `/analytics#seo200`, `/growth#seo` tự chuyển sang đây. Quyền xem: Tối ưu.
+
+### Chấm 200 yếu tố
 
 Nhập địa chỉ trang + từ khóa chính (để trống = từ khóa quảng cáo ra nhiều click nhất vào trang đó) → bấm **Chấm 200 yếu tố** (30–90 giây).
 
