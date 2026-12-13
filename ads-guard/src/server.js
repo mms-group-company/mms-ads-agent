@@ -14,11 +14,12 @@ import { bump, dataQuality } from './dataquality.js';
 import { makeMaps } from './maps.js';
 import { makeCampaignTypes } from './campaigntypes.js';
 import { makePlatform } from './platform.js';
+import { makeWebDeep, inspectBatch } from './webdeep.js';
 import { makeDeepAds } from './deepads.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
-import { onAdsVersionDetected, fetchTrackingTemplates, setAccountTrackingTemplate } from './google.js';
+import { onAdsVersionDetected, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl } from './google.js';
 import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
@@ -1264,6 +1265,16 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         } catch (e) { return json(res, 400, { error: e.message }); }
       }
       if (req.method === 'GET' && url.pathname === '/analytics') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.analytics()); }
+      // Search Console & GA4 chi tiết + kiểm tra index (webdeep.js)
+      if (req.method === 'GET' && url.pathname === '/api/web/deep') return json(res, 200, { deep: makeWebDeep(db).report() });
+      if (req.method === 'POST' && url.pathname === '/api/web/inspect') {
+        try {
+          const b = JSON.parse(await readBody(req, 4096) || '{}'), u = String(b.url || '').trim();
+          if (!/^https?:\/\/[^/]+\.[^/]+/i.test(u)) throw new Error('Nhập địa chỉ trang đầy đủ, bắt đầu bằng https://');
+          await inspectBatch(db, { inspectUrl }, { urls: [u] });
+          return json(res, 200, { index: makeWebDeep(db).index() });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
       // Dữ liệu sâu Google Ads (deepads.js): mục tiêu chuyển đổi đặt giá thầu, giả lập ngân sách / CPA
       if (req.method === 'GET' && url.pathname === '/api/ads/deep/goals') return json(res, 200, { goals: makeDeepAds(db).goals() });
       if (req.method === 'GET' && url.pathname === '/api/ads/deep/sims') return json(res, 200, { sims: makeDeepAds(db).simulations() });
