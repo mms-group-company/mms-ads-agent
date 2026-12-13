@@ -7,6 +7,7 @@ import { openDb } from './db.js';
 import { normalizeIp, validIpOrCidr } from './fraud.js';
 import { pickClientIp } from './clientip.js';
 import { makeIngestKey } from './ingest.js';
+import { allowedHosts, redirectTarget, recordClick, landingStats, _resetHostCache } from './clicklog.js';
 import { verifyHook, hookSigStatus, setHookSig } from './hooksig.js';
 import { fraudLearn } from './fraudlearn.js';
 import { bump, dataQuality } from './dataquality.js';
@@ -388,6 +389,16 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), ...(priv ? { priv } : {}), ...(zr ? { zr } : {}), k: ingestOf(ws).current() }).replace(/</g, '\\u003c');
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
         return res.end(String(TRACKER).replace('/*__AG_CFG__*/null', () => cfg));
+      }
+      // 🛡 Mẫu theo dõi Google Ads: https://<máy chủ>/r?u={lpurl} — ghi click trên máy chủ rồi chuyển sang trang thật (clicklog.js)
+      if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/r') {
+        const t = redirectTarget(url.searchParams, allowedHosts(db, ws.settings));
+        res.setHeader('cache-control', 'no-store'); res.setHeader('referrer-policy', 'no-referrer');
+        if (t.error) { res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }); return res.end(t.error); }
+        const ip = clientIp(req);
+        // Vượt giới hạn: vẫn chuyển khách sang trang (không làm hỏng quảng cáo), chỉ không ghi
+        if (req.method === 'GET' && !overLimit(ws, ip, 'r:')) { try { recordClick(db, { ...t, url: t.dest, ip, userAgent: req.headers['user-agent'] }); } catch (e) { console.error('[click-log]', e.message); } }
+        res.writeHead(302, { location: t.dest }); return res.end();
       }
       // 🛡 t.js hỏi: thiết bị này có bị nghi click ảo không? (chỉ trả có / không)
       if (req.method === 'GET' && url.pathname === '/v') {
@@ -901,6 +912,16 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && p === '/sync') { await pr.tick(); return json(res, 200, { ok: true, status: pr.status() }); }
           if (req.method === 'GET' && p === '/retract.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="rut-chuyen-doi.csv"' }); return res.end(pr.retractCsv()); }
           if (req.method === 'POST' && p === '/retract-done') return json(res, 200, { ...pr.retractDone(), status: pr.status() });
+          if (req.method === 'GET' && p === '/landing') return json(res, 200, { ...landingStats(db, Math.min(90, Math.max(1, Number(q.get('days')) || 7))),
+            template: `${publicBaseUrl(req)}${ws.prefix || ''}/r?u={lpurl}`, hosts: [...allowedHosts(db, ws.settings)].slice(0, 50), clickHosts: ws.settings.get('clickHosts') || '' });
+          if (req.method === 'POST' && p === '/landing') {
+            const b = JSON.parse(await readBody(req, 4096) || '{}');
+            const hs = String(b.clickHosts || '').split(/[\s,]+/).filter(Boolean).map((h) => h.toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''));
+            const bad = hs.find((h) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(h)); if (bad) throw new Error(`Tên miền không hợp lệ: ${bad.slice(0, 60)}`);
+            ws.settings.set({ clickHosts: hs.join(',') }); _resetHostCache(db);
+            return json(res, 200, { ok: true });
+          }
+          if (req.method === 'GET' && p === '/accuracy') return json(res, 200, pr.accuracy(Math.min(180, Math.max(7, Number(q.get('days')) || 30))));
           if (req.method === 'GET' && p === '/learn') return json(res, 200, fraudLearn(db, Number(config.fraudThreshold) || 60, { days: Math.min(180, Math.max(30, Number(q.get('days')) || 90)) }));
           // F1.3 Xem lại phiên đáng ngờ: dòng thời gian 1 lượt click, các lượt click của 1 IP, bản chữ cho hồ sơ hoàn tiền
           if (req.method === 'GET' && p === '/session') { const t = makeTrail(db).timeline(q.get('id')); return t ? json(res, 200, t) : json(res, 404, { error: 'Không tìm thấy phiên (có thể đã quá hạn lưu trữ)' }); }

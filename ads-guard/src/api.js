@@ -1,5 +1,6 @@
 // Truy vấn tổng hợp cho dashboard.
 import { CLICK_KEY, FLAG_JOIN } from './fraud.js';
+import { clickMoney } from './wasted.js';
 import { config, enabled } from './config.js';
 import { wastedTerms } from './terms.js';
 import { toRange, vnDate } from './range.js';
@@ -50,6 +51,11 @@ export function summary(db, days = 30) {
   const adCost = totals(adsDaily, 'cost'), adClicks = totals(adsDaily, 'clicks');
   const avgCpc = adClicks ? adCost / adClicks : 0;
   const suspiciousAd = totals(siteDaily, 'suspicious_ad_sessions');
+  // Tiền mất: giá click theo chiến dịch-ngày, trừ phần Google đã tự loại (wasted.js)
+  const badClicks = db.prepare(`SELECT MIN(s.gclid) gclid, MIN(s.started_at) t FROM sessions s ${FLAG_JOIN()}
+    WHERE s.started_at BETWEEN ? AND ? AND (s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)
+      AND (s.fraud_score >= ? OR f.ip IS NOT NULL) GROUP BY ${CLICK_KEY()}`).all(since, until, config.fraudThreshold);
+  const money = clickMoney(db, badClicks, { from: fromDate, to: toDate });
   const trackedAd = totals(siteDaily, 'ad_sessions');
 
   // Click quảng cáo theo giờ trong ngày & theo thiết bị (hợp lệ vs nghi ảo)
@@ -75,7 +81,7 @@ export function summary(db, days = 30) {
       siteConversions: totals(convByName, 'n') - totals(convByName, 'suspicious'),
       trackedAdSessions: trackedAd, suspiciousAdSessions: suspiciousAd,
       suspiciousRate: trackedAd ? suspiciousAd / trackedAd : 0,
-      estWasted: suspiciousAd * avgCpc,
+      estWasted: money.extra, estWastedRaw: money.raw, suspiciousExtra: money.extraClicks, invalidValue: money.googleInvalidValue,
       pendingFlags: flags.filter((f) => f.status === 'pending').length,
       blockedIps: flags.filter((f) => f.status === 'pushed').length,
       gscClicks: totals(gscDaily, 'clicks'), gscImpressions: totals(gscDaily, 'impressions'),

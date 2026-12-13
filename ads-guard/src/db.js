@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { ensureClickLog } from './clicklog.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
@@ -345,5 +346,6 @@ export function openDb(file = config.dbPath) {
     );
     CREATE INDEX IF NOT EXISTS idx_ads_change_log ON ads_change_log(created_at);
   `);
+  ensureClickLog(db); // click ghi qua mẫu theo dõi Google Ads (clicklog.js)
   return db;
 }
