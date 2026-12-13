@@ -62,6 +62,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/conversions/settings' || p === '/api/conversions/weekly-test') return GET ? 'dashboard.view' : 'ads.edit';
   if (p === '/api/conversions' || /^\/api\/conversions\/\d+$/.test(p)) return GET ? 'dashboard.view' : 'system';
   if (p === '/api/inbox') return 'leads.view';
+  if (p === '/api/inbox/mode') return 'settings'; // bật / tạm tắt hộp liên hệ
   if (/^\/api\/inbox\/\d+$/.test(p)) return 'leads.edit';
   if (p === '/api/convcheck/unique' || p === '/api/convcheck/health') return 'dashboard.view';
   if (p === '/api/convcheck' || p.startsWith('/api/convcheck/')) return GET ? 'dashboard.view' : 'settings';

@@ -156,6 +156,27 @@ test('C1 hộp liên hệ: chỉ gọi / Zalo chưa xử lý; thành khách → 
   assert.equal(row(db, zalo2).retract, 1, 'được đánh dấu rút lại');
 });
 
+test('C1 hộp liên hệ tạm tắt (phòng sales chưa dùng): không đếm, không nhắc; bật lại chỉ tính từ lúc bật', async () => {
+  const { db, cc, sent } = setup();
+  const at = Date.parse('2026-12-09T10:00:00+07:00');
+  conv(db, { name: 'zalo_click', at: at - 2 * DAY });
+  conv(db, { name: 'call_click', at: at - 3 * HOUR });
+  assert.equal(cc.inbox({ at }).total, 2, 'mặc định bật: đếm như cũ');
+  assert.deepEqual(cc.setInbox(false, at), { on: false, since: null });
+  const I = cc.inbox({ at });
+  assert.equal(I.on, false); assert.equal(I.total, 0); assert.equal(I.old, 0);
+  cc.save({ health: false });
+  await cc.tick(at);
+  assert.ok(!sent.some((t) => /chưa xử lý quá 24 giờ/.test(t)), 'tắt thì không nhắc liên hệ quá 24 giờ');
+  // Bật lúc 10:00 → liên hệ trước đó không tính, liên hệ mới tính
+  cc.setInbox(true, at);
+  assert.equal(cc.inbox({ at }).total, 0, 'liên hệ trước lúc bật không tính');
+  const n = conv(db, { name: 'zalo_click', at: at + 5 * MIN });
+  const J = cc.inbox({ at: at + 10 * MIN });
+  assert.deepEqual(J.items.map((x) => x.id), [n]); assert.equal(J.on, true); assert.equal(J.since, at);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM conversions').get().n, 3, 'không xoá dữ liệu cũ');
+});
+
 test('C1 nhắc Telegram 1 lần / ngày khi có liên hệ quá 24 giờ; C3 cảnh báo mất đo lường', async () => {
   const { db, cc, sent } = setup();
   // 10 giờ sáng giờ Việt Nam
@@ -258,6 +279,10 @@ test('[route] hộp liên hệ: sale xem và xử lý được; cài đặt xác
   assert.equal(r.handled, 'lead');
   assert.equal(row(A.db, id).handled_by, 'Sale B');
   assert.equal((await req(sale, pre + `/api/inbox/${id}`, { action: 'none' })).status, 400);
+  assert.equal((await req(sale, pre + '/api/inbox/mode', { on: false })).status, 403, 'sale không tắt được hộp liên hệ');
+  assert.equal((await (await req(owner, pre + '/api/inbox/mode', { on: false })).json()).on, false);
+  assert.equal((await (await req(sale, pre + '/api/inbox')).json()).on, false);
+  assert.equal((await (await req(owner, pre + '/api/inbox/mode', { on: true })).json()).on, true);
 
   assert.equal((await req(sale, pre + '/api/convcheck', { call: 'all' })).status, 403, 'sale không đổi cài đặt');
   assert.equal((await req(owner, pre + '/api/convcheck', { verifier: 'bad code!' })).status, 400);
