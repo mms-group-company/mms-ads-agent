@@ -46,17 +46,17 @@
   // Menu trái chỉ hiện 1 mục / nhóm; các trang cùng nhóm hiện thành thanh tab ở đầu trang (.ag-sub).
   // m: hiện ở thanh dưới đáy trên điện thoại.
   var GROUPS = [
+    // Menu 7 mục (Giai đoạn 4): Tổng quan · Khách hàng · Quảng cáo · Website & SEO · Chống click ảo · Lợi nhuận & mục tiêu · Thiết lập
     { k: 'home', t: 'Tổng quan', i: 'home', m: 1, items: [['/', 'Tổng quan', 'home']] },
-    { k: 'lead', t: 'Khách liên hệ', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead'], ['/zalo', 'Zalo sale', 'chat']] },
-    { k: 'rep', t: 'Báo cáo', i: 'chart', m: 1, items: [['/kpi', 'Chỉ số chính', 'gauge'], ['/analytics', 'Số liệu chi tiết', 'chart'], ['/conversions', 'Danh sách chuyển đổi', 'list'], ['/business', 'Lợi nhuận & mục tiêu', 'wallet']] },
-    { k: 'opt', t: 'Tối ưu', mt: 'Việc cần làm', i: 'target', m: 1, badge: 'urgent', items: [['/coach', 'Việc cần làm', 'target'], ['/optimize', 'Tối ưu tự động', 'target'], ['/campaigns', 'Chiến dịch', 'list'], ['/adsplus', 'Ads nâng cao', 'rocket']] },
-    { k: 'web', t: 'Website', i: 'funnel', items: [['/convert', 'Website', 'funnel']] },
-    { k: 'seo', t: 'SEO', i: 'trend', items: [['/seo', 'SEO', 'trend']] },
-    { k: 'prot', t: 'Chống click ảo', i: 'shield', items: [['/protect', 'Chống click ảo', 'shield']] },
-    { k: 'setup', t: 'Thiết lập', i: 'gear', items: [['/start', 'Kết nối', 'plug'], ['/measure', 'Đo lường chuyển đổi', 'check'], ['/settings', 'Cài đặt', 'gear'], ['/setup', 'Dựng chiến dịch mới', 'wand'], ['/connect', 'Tích hợp nâng cao', 'swap']] }
+    { k: 'lead', t: 'Khách hàng', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead'], ['/zalo', 'Zalo sale', 'chat'], ['/conversions', 'Danh sách chuyển đổi', 'list']] },
+    { k: 'ads', t: 'Quảng cáo', mt: 'Việc cần làm', i: 'target', m: 1, badge: 'urgent', items: [['/coach', 'Việc cần làm', 'target'], ['/kpi', 'Chỉ số chính', 'gauge'], ['/analytics', 'Số liệu chi tiết', 'chart'], ['/optimize', 'Tối ưu tự động', 'target'], ['/campaigns', 'Chiến dịch', 'list'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/setup', 'Dựng chiến dịch mới', 'wand']] },
+    { k: 'web', t: 'Website & SEO', i: 'funnel', items: [['/web-audit', 'Audit Website', 'check'], ['/convert', 'Website', 'funnel'], ['/seo', 'SEO', 'trend']] },
+    { k: 'prot', t: 'Chống click ảo', mt: 'Click ảo', i: 'shield', m: 1, items: [['/protect', 'Chống click ảo', 'shield']] },
+    { k: 'biz', t: 'Lợi nhuận & mục tiêu', i: 'wallet', items: [['/business', 'Lợi nhuận & mục tiêu', 'wallet']] },
+    { k: 'setup', t: 'Thiết lập', i: 'gear', items: [['/start', 'Kết nối', 'plug'], ['/measure', 'Đo lường chuyển đổi', 'check'], ['/settings', 'Cài đặt', 'gear'], ['/connect', 'Tích hợp nâng cao', 'swap']] }
   ];
   // Trang cũ không còn trong menu nhưng vẫn mở được (tự chuyển tới chỗ mới) → vẫn tô đúng nhóm
-  var MOVED = { '/growth': 'opt' };
+  var MOVED = { '/growth': 'ads' };
   var AGROUPS = [
     { k: 'ag-cli', t: 'Tất cả khách hàng', i: 'building', items: [['/clients', 'Danh sách khách hàng', 'building'], ['/mcc', 'Tài khoản MCC', 'tree'], ['/audits', 'Audit khách mới', 'search']] },
     { k: 'ag-task', t: 'Việc cần làm', i: 'check', badge: 'tasks', items: [['/tasks', 'Việc cần làm', 'check']] },
@@ -74,6 +74,7 @@
     '/coach': 'Bắt đầu từ đây: điểm sức khỏe tài khoản và MỘT danh sách mọi việc nên làm — cảnh báo, việc được giao, kiểm tra định kỳ, cơ hội, gợi ý từ số liệu.',
     '/optimize': 'Hệ thống tự canh tài khoản: quy tắc tự động, ngân sách (giữ tháng, dự báo, chia lại giữa chiến dịch), quảng cáo bị từ chối, biến động bất thường, đối thủ.',
     '/adsplus': 'Công cụ chuyên sâu cho người đã quen Google Ads: điểm chất lượng, phủ định chung, gợi ý từ khóa, thử nghiệm.',
+    '/web-audit': 'Một điểm sức khỏe website 0–100 từ 5 phần: đo lường, tốc độ trên điện thoại, trang đích, SEO kỹ thuật, tin cậy & pháp lý — và việc nên sửa trước.',
     '/convert': 'Biến click thành khách trên website: trang đích, website rơi khách ở đâu, phễu & form, nút gọi/Zalo, bản đồ click, A/B, cuộc gọi, nhập doanh thu.',
     '/campaigns': 'Bật / tạm dừng chiến dịch, đổi ngân sách và giá thầu ngay tại đây.',
     '/setup': 'Làm theo từng bước khi tạo chiến dịch mới: tính ngân sách, kiểm tra đo lường, từ khóa, tiện ích, lịch 30 ngày đầu.',
@@ -90,7 +91,7 @@
     '/platform': 'Dành cho superadmin: mọi dự án trên toàn hệ thống, kể cả khách thuê phần mềm.'
   };
   // Tên cũ của trang — vẫn tìm được bằng Ctrl K
-  var OLDNAME = { '/seo': 'seo 200 yếu tố chấm điểm onpage kỹ thuật backlink title meta h1 sitemap robots quảng cáo × seo search console tự nhiên hạ thầu', '/kpi': 'chỉ số digital marketing phễu', '/analytics': 'phân tích chỉ số', '/business': 'kinh doanh', '/optimize': 'dồn tiền vào đâu chia ngân sách', '/coach': 'trợ lý tuần việc tuần này cơ hội tuần này gợi ý nhanh nên sửa gì trước', '/convert': 'tối ưu chuyển đổi website cơ hội tăng trưởng khách có đọc trang hành trình', '/leads': 'gọi khách sale sla chất lượng lead cơ hội tăng trưởng từ khóa ra khách thật', '/campaigns': 'quản lý chiến dịch', '/measure': 'đo lường tracking kiểm tra chuyển đổi', '/setup': 'dựng chiến dịch chuẩn chuyên gia', '/exec': 'điều hành', '/status': 'kiểm tra hệ thống', '/platform': 'tổng quan hệ thống superadmin', '/start': 'cài đặt google ads mã theo dõi telegram ga4 search console bắt đầu', '/connect': 'kết nối wordpress gtm mcp sheets looker' };
+  var OLDNAME = { '/seo': 'seo 200 yếu tố chấm điểm onpage kỹ thuật backlink title meta h1 sitemap robots quảng cáo × seo search console tự nhiên hạ thầu', '/kpi': 'chỉ số digital marketing phễu', '/analytics': 'phân tích chỉ số', '/business': 'kinh doanh', '/optimize': 'dồn tiền vào đâu chia ngân sách', '/coach': 'trợ lý tuần việc tuần này cơ hội tuần này gợi ý nhanh nên sửa gì trước', '/convert': 'tối ưu chuyển đổi website cơ hội tăng trưởng khách có đọc trang hành trình', '/leads': 'gọi khách sale sla chất lượng lead cơ hội tăng trưởng từ khóa ra khách thật', '/campaigns': 'quản lý chiến dịch', '/measure': 'đo lường tracking kiểm tra chuyển đổi', '/web-audit': 'audit website kiểm tra website sức khỏe website điểm website tốc độ pagespeed ssl pháp lý nghị định 13', '/setup': 'dựng chiến dịch chuẩn chuyên gia', '/exec': 'điều hành', '/status': 'kiểm tra hệ thống', '/platform': 'tổng quan hệ thống superadmin', '/start': 'cài đặt google ads mã theo dõi telegram ga4 search console bắt đầu', '/connect': 'kết nối wordpress gtm mcp sheets looker' };
   // Chế độ Cơ bản: ẩn các trang chuyên sâu cho người mới (đổi ở cuối menu trái)
   var EXPERT_ONLY = { '/adsplus': 1, '/analytics': 1, '/connect': 1, '/mcc': 1, '/saas': 1, '/platform': 1 };
   // Phần trùng chủ đề giữa các trang → gắn dòng "Cùng chủ đề" ở đầu tab để người mới biết nên xem ở đâu.
@@ -287,7 +288,7 @@
     function setBadge(k, v) { doc.querySelectorAll('[data-badge="' + k + '"]').forEach(function (b) { b.textContent = v && v !== '0' ? v : ''; }); }
     setBadge('tasks', me.tasksOpen ? String(me.tasksOpen) : '');
     // Việc gấp về tài khoản quảng cáo (không tính khách chờ gọi — đã có số ở Khách liên hệ)
-    if (wsGroups.some(function (x) { return x.k === 'opt'; })) {
+    if (wsGroups.some(function (x) { return x.k === 'ads'; })) {
       fetch(wsBase + '/api/today').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
         if (!d || !d.items) return;
         var n = d.items.filter(function (x) { return x.level === 'critical' && x.src !== 'task' && !/^leads\./.test(x.perm || '') && x.key !== 'fresh_leads' && x.key !== 'inbox'; }).length;

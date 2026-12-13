@@ -49,6 +49,7 @@ import { makeCampaigns } from './campaigns.js';
 import { makeCoach } from './coach.js';
 import { fetchKeywordHistory, fetchOfflineUploadDiagnostics } from './google.js';
 import { makeMeasureCheck } from './measurecheck.js';
+import { makeSiteAudit } from './siteaudit.js';
 import { makeFixes } from './fixes.js';
 import { makePmax } from './pmax.js';
 import { makeAdTest } from './adtest.js';
@@ -194,9 +195,10 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       if (!monitorFetch) timers.push(...monitor.start());
     }
 
+    const siteAudit = makeSiteAudit({ seo200, lpaudit, measureCheck }); // Audit Website: 1 điểm gộp 5 trụ
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, zaloAds, measureCheck, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, convCheck, zaloRot, zaloAds, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };
