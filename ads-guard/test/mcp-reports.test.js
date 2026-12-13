@@ -97,3 +97,28 @@ test('ads_hours / ads_audience / ads_calls / conversion_goals / budget_simulatio
   assert.equal(S.current_budget, 500000); assert.equal(S.points[1].marginal_cpa, 200000);
   assert.equal((await call('budget_simulations', { campaign: 'khác' })).structuredContent.list.length, 0);
 });
+
+test('search_console_pages / index_status / ga4_breakdown: chưa có → ghi chú; có → trang × từ khóa, index, GA4 theo phần', async () => {
+  const { db, call } = setup();
+  const { syncWebDeep } = await import('../src/webdeep.js');
+  assert.match((await call('search_console_pages')).structuredContent.note, /Search Console/);
+  assert.match((await call('index_status')).structuredContent.note, /Chưa kiểm tra/);
+  assert.match((await call('ga4_breakdown')).structuredContent.note, /GA4/);
+  const S = 'https://mms.vn';
+  const g = {
+    fetchGscPageQueries: async () => [{ page: S + '/dich-vu', query: 'dịch vụ seo', clicks: 5, impressions: 400, position: 6.234 }, { page: S + '/', query: 'mms', clicks: 3, impressions: 300, position: 2 }],
+    fetchGscBy: async (dim) => (dim === 'device' ? [{ key: 'MOBILE', clicks: 7, impressions: 700, ctr: 0.01, position: 5 }] : []),
+    fetchGa4By: async (dims) => (dims[0] === 'sessionSource' ? [{ sessionSource: 'google', sessionMedium: 'cpc', sessions: 100, totalUsers: 80, newUsers: 70, engagedSessions: 60, keyEvents: 8, totalRevenue: 0 }]
+      : dims[0] === 'newVsReturning' ? [{ newVsReturning: 'new', sessions: 100, totalUsers: 90, engagedSessions: 50, keyEvents: 2 }, { newVsReturning: 'returning', sessions: 50, totalUsers: 20, engagedSessions: 40, keyEvents: 6 }] : []),
+    inspectUrl: async (u) => ({ url: u, verdict: u.endsWith('/dich-vu') ? 'NEUTRAL' : 'PASS', coverage: 'x', indexing: '', robots: '', fetch: '', lastCrawl: '2026-12-10T03:00:00Z', googleCanonical: u, userCanonical: u, mobile: '', link: '' }),
+  };
+  await syncWebDeep(db, g, { gsc: true, ga4: true }, '2026-11-15', '2026-12-12');
+  const P = (await call('search_console_pages', { page: 'dich' })).structuredContent;
+  assert.equal(P.pages.length, 1); assert.equal(P.pages[0].position, 6.2); assert.equal(P.pages[0].queries[0].query, 'dịch vụ seo'); assert.equal(P.device[0].key, 'MOBILE');
+  assert.ok(P.notes.some((n) => /vị trí 4–15/.test(n.text)));
+  const I = (await call('index_status', { only_problems: true })).structuredContent;
+  assert.equal(I.total, 2); assert.equal(I.indexed, 1); assert.deepEqual(I.items.map((x) => x.url), [S + '/dich-vu']); assert.equal(I.items[0].status, 'Chưa index');
+  const G = (await call('ga4_breakdown', { part: 'sources' })).structuredContent;
+  assert.equal(G.sources[0].sessionMedium, 'cpc'); assert.equal(G.events, undefined);
+  assert.ok((await call('ga4_breakdown')).structuredContent.notes.some((n) => /remarketing/.test(n.text)));
+});
