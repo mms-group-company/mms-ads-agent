@@ -10,6 +10,7 @@ import { ROTATE_BY, EXPIRE_BY } from './ipblocks.js';
 import * as g from './google.js';
 import { OTHER_AD_SQL, PAID_SQL, evaluateIp, FRAUD_SIGNALS, parseFraudRules, validateFraudRules, validIp, paidClick, fpReliable, CLICK_KEY, FLAG_JOIN, BAD_SQL } from './fraud.js';
 import { ipScoped } from './scope.js';
+import { clickMoney } from './wasted.js';
 import { channelOf, CHANNEL } from './channels.js';
 
 const DAY = 86400_000;
@@ -17,7 +18,7 @@ export const FRAUD_LIST = 'Ads Guard - Click ảo';
 export { EXPIRE_BY };
 export const ACCOUNT_LIMIT = 500;
 const AD = '(s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)';
-const DEF = { audience: true, aw: '', awLoad: false, meta: false, tiktok: false, guard: true, account: true, retract: true, expiryDays: 0, preset: '' };
+const DEF = { audience: true, aw: '', awLoad: false, meta: false, tiktok: false, guard: true, account: true, retract: true, expiryDays: 0, sharedExpiryDays: 3, preset: '' };
 
 // Bộ cấu hình mẫu theo ngành: ngưỡng nghi ngờ, ngưỡng tự chặn, chặn cả dải IP, số ngày IP tự hết hạn
 export const PRESETS = {
@@ -30,7 +31,7 @@ export const PRESETS = {
   local: { label: 'Dịch vụ tại nhà (sửa chữa, vận chuyển, cứu hộ)', threshold: 60, auto: 90, ranges: false, expiry: 30, why: 'Khách gấp hay bấm lại nhiều lần từ 4G → không chặn cả dải IP.' },
 };
 
-export function makeProtect({ db, settings, ipBlocks, adsScript }) {
+export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }) {
   db.exec(`CREATE TABLE IF NOT EXISTS fraud_marks (vid TEXT PRIMARY KEY, at INTEGER, reason TEXT);
     CREATE TABLE IF NOT EXISTS acct_ip_ours (ip TEXT PRIMARY KEY, id TEXT, added_at INTEGER);`);
   const cols = db.prepare('PRAGMA table_info(conversions)').all().map((c) => c.name);
@@ -47,6 +48,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
       if (aw && !/^AW-\d{6,12}$/.test(aw)) throw new Error('Mã thẻ Google Ads phải dạng AW-123456789 (Google Ads → Mục tiêu → Chuyển đổi → Thẻ Google)');
       out.aw = aw;
     }
+    if ('sharedExpiryDays' in b) { const n = Number(b.sharedExpiryDays); if (!Number.isInteger(n) || n < 0 || n > 90) throw new Error('Số ngày gỡ chặn IP dùng chung phải từ 0 (không tự gỡ) đến 90'); out.sharedExpiryDays = n; }
     if ('expiryDays' in b) { const n = Number(b.expiryDays); if (!Number.isInteger(n) || n < 0 || n > 365) throw new Error('Số ngày phải từ 0 (không tự gỡ) đến 365'); out.expiryDays = n; }
     settings.set({ protect: JSON.stringify(out) });
     return out;
@@ -171,14 +173,25 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
   function retractDone() { return { ok: true, n: Number(db.prepare('UPDATE conversions SET retract = 2, retract_at = ? WHERE retract = 1').run(Date.now()).changes) }; }
 
   // ---- 5. IP tự hết hạn: gỡ IP Ads Guard chặn đã quá N ngày và không còn click quảng cáo ----
-  async function expireTick(now = Date.now()) {
-    const days = cfg().expiryDays; if (!days || !ipBlocks) return { queued: 0 };
-    const m = ipBlocks.mode(); if (m !== 'api' && m !== 'script') return { queued: 0 };
-    const ips = db.prepare(`SELECT f.ip FROM ip_flags f WHERE f.status = 'pushed' AND COALESCE(f.kind, 'ip') = 'ip' AND f.decided_at < ?
+  // IP dùng chung (4G nhà mạng / wifi công ty): nhà mạng cấp lại IP cho người khác sau vài giờ – vài ngày → chặn lâu là chặn
+  // khách thật và chiếm chỗ trong giới hạn 500 IP. Gỡ sau sharedExpiryDays ngày kể từ lần cuối IP còn bị nghi (không chờ "hết
+  // click quảng cáo": IP dùng chung lúc nào cũng có khách khác click).
+  function expireCandidates(now = Date.now()) {
+    const c = cfg(), days = c.expiryDays, sd = c.sharedExpiryDays;
+    const base = `f.status = 'pushed' AND COALESCE(f.kind, 'ip') = 'ip'
         AND EXISTS (SELECT 1 FROM ads_ip_blocks b WHERE b.ip = f.ip)
-        AND NOT EXISTS (SELECT 1 FROM ip_unblock_queue q WHERE q.ip = f.ip AND q.status = 'queued')
+        AND NOT EXISTS (SELECT 1 FROM ip_unblock_queue q WHERE q.ip = f.ip AND q.status = 'queued')`;
+    const shared = sd ? db.prepare(`SELECT f.ip FROM ip_flags f WHERE ${base} AND COALESCE(f.shared, 0) > 0
+        AND COALESCE(f.decided_at, 0) < ? AND COALESCE(f.last_seen, 0) < ? ORDER BY f.decided_at LIMIT 500`).all(now - sd * DAY, now - sd * DAY).map((r) => r.ip) : [];
+    const normal = days ? db.prepare(`SELECT f.ip FROM ip_flags f WHERE ${base} AND COALESCE(f.shared, 0) = 0 AND f.decided_at < ?
         AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.ip = f.ip AND s.started_at >= ? AND ${AD})
-      ORDER BY f.decided_at LIMIT 500`).all(now - days * DAY, now - days * DAY).map((r) => r.ip);
+      ORDER BY f.decided_at LIMIT 500`).all(now - days * DAY, now - days * DAY).map((r) => r.ip) : [];
+    return [...new Set([...shared, ...normal])].slice(0, 500);
+  }
+  async function expireTick(now = Date.now()) {
+    if (!ipBlocks) return { queued: 0 };
+    const m = ipBlocks.mode(); if (m !== 'api' && m !== 'script') return { queued: 0 };
+    const ips = expireCandidates(now);
     if (!ips.length) return { queued: 0 };
     const r = await ipBlocks.unblock({ ips, by: EXPIRE_BY });
     return { queued: r.queued || r.done || 0 };
@@ -198,12 +211,14 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     const ads = db.prepare('SELECT COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(cost),0) cost, COALESCE(SUM(invalid_clicks),0) inv FROM ads_daily WHERE date >= ? AND date <= ?').get(d0, d1);
     const cpc = ads.clicks ? ads.cost / ads.clicks : 0, ips = new Set(rows.map((r) => r.ip));
     const byDay = new Map(); for (const r of rows) byDay.set(vnDay(r.started_at), (byDay.get(vnDay(r.started_at)) || 0) + 1);
-    const est = Math.round(rows.length * cpc), extra = Math.max(0, rows.length - ads.inv);
+    // Giá click theo chiến dịch-ngày; "extra" = click nghi ảo VƯỢT phần Google đã tự loại (wasted.js) — đó là phần đáng đòi hoàn
+    const money = clickMoney(db, rows.map((r) => ({ gclid: r.gclid, t: r.started_at })), { from: d0, to: d1 });
+    const est = money.extra, extra = money.extraClicks;
     const text = `Kính gửi Google Ads,\n\nTừ ${d0} đến ${d1}, hệ thống theo dõi trên website của chúng tôi ghi nhận ${rows.length} lượt click quảng cáo có dấu hiệu không hợp lệ `
       + `từ ${ips.size} địa chỉ IP (click lặp lại nhiều lần, thoát ngay không tương tác, trình duyệt tự động, IP trung tâm dữ liệu/VPN, cùng thiết bị đổi nhiều IP). `
-      + `Google Ads đã tự loại ${ads.inv} lượt click không hợp lệ trong cùng kỳ. Chi phí ước tính của các lượt click nghi ngờ: khoảng ${est.toLocaleString('vi-VN')} đ.\n\n`
+      + `Google Ads đã tự loại ${ads.inv} lượt click không hợp lệ trong cùng kỳ. Sau khi trừ phần Google đã tự loại, còn ${extra} lượt click nghi ngờ, chi phí ước tính khoảng ${est.toLocaleString('vi-VN')} đ (theo giá click của từng chiến dịch).\n\n`
       + `Đính kèm danh sách chi tiết (thời gian, IP, GCLID, chiến dịch, từ khóa, lý do). Đề nghị Google điều tra và hoàn tiền các lượt click không hợp lệ.\n\nTrân trọng.`;
-    return { from: d0, to: d1, clicks: rows.length, ips: ips.size, googleInvalid: ads.inv, adClicks: ads.clicks, cpc: Math.round(cpc), estCost: est, extra,
+    return { from: d0, to: d1, clicks: rows.length, ips: ips.size, googleInvalid: ads.inv, adClicks: ads.clicks, cpc: Math.round(cpc), estCost: est, estRaw: money.raw, extra,
       byDay: [...byDay].map(([d, n]) => ({ d, n })), top: [...rows.reduce((m, r) => m.set(r.ip, (m.get(r.ip) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([ip, n]) => ({ ip, n })), text };
   }
   function refundCsv(R) {
@@ -238,8 +253,8 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     return out;
   }
   function channels(R) {
-    const by = new Map();
-    for (const r of channelRows(R)) {
+    const by = new Map(), rows = channelRows(R);
+    for (const r of rows) {
       const x = by.get(r.ch) || { channel: r.ch, label: CHANNEL[r.ch] || r.ch, visits: 0, fraud: 0, ips: new Set() };
       x.visits++; if (r.bad) { x.fraud++; x.ips.add(r.ip); }
       by.set(r.ch, x);
@@ -249,8 +264,11 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
         : (() => { try { return db.prepare('SELECT COALESCE(SUM(spend),0) c, COALESCE(SUM(clicks),0) k FROM channel_daily WHERE channel = ? AND date BETWEEN ? AND ?').get(ch, R.from, R.to); } catch { return { c: 0, k: 0 }; } })();
       return t.k ? t.c / t.k : 0;
     };
+    // Google Ads: giá click theo chiến dịch-ngày, trừ phần Google đã tự loại; kênh khác: giá click trung bình kênh
+    const gMoney = clickMoney(db, rows.filter((r) => r.ch === 'google_ads' && r.bad && r.gclid).map((r) => ({ gclid: r.gclid, t: r.started_at }))
+      .concat(rows.filter((r) => r.ch === 'google_ads' && r.bad && !r.gclid).map((r) => ({ gclid: null, t: r.started_at }))), { from: R.from, to: R.to });
     const items = [...by.values()].map((x) => { const cpc = cpcOf(x.channel); return { channel: x.channel, label: x.label, visits: x.visits, fraud: x.fraud, pct: x.visits ? Math.round(x.fraud / x.visits * 1000) / 10 : 0,
-      ips: x.ips.size, cpc: Math.round(cpc), waste: Math.round(cpc * x.fraud), how: ADV[x.channel] || ADV.other_ads }; }).sort((a, b) => b.visits - a.visits);
+      ips: x.ips.size, cpc: Math.round(cpc), waste: x.channel === 'google_ads' ? gMoney.extra : Math.round(cpc * x.fraud), how: ADV[x.channel] || ADV.other_ads }; }).sort((a, b) => b.visits - a.visits);
     return { from: R.from, to: R.to, items, total: { visits: items.reduce((a, x) => a + x.visits, 0), fraud: items.reduce((a, x) => a + x.fraud, 0), waste: items.reduce((a, x) => a + x.waste, 0) } };
   }
   function channelIpsCsv(ch, R) {
@@ -272,7 +290,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
         listAt: n('_fraudListAt') || null, size: n('_fraudListSize'), camps: n('_fraudListCamps'), error: settings.get('_fraudListErr') || '', name: FRAUD_LIST },
       account: { at: n('_acctIpsAt') || null, total: n('_acctIpsN'), other: n('_acctIpsOther'), ours: db.prepare('SELECT COUNT(*) n FROM acct_ip_ours').get().n, want: accountWant().length, limit: ACCOUNT_LIMIT, error: settings.get('_acctIpsErr') || '' },
       retract: { queued: rq.q, done: rq.done, failed: rq.err, auto: mode === 'api' && enabled.offlineConversions },
-      expiry: { days: c.expiryDays, done30: db.prepare("SELECT COUNT(*) n FROM ip_unblock_queue WHERE by = ? AND status = 'done' AND done_at >= ?").get(EXPIRE_BY, Date.now() - 30 * DAY).n },
+      expiry: { days: c.expiryDays, sharedDays: c.sharedExpiryDays, done30: db.prepare("SELECT COUNT(*) n FROM ip_unblock_queue WHERE by = ? AND status = 'done' AND done_at >= ?").get(EXPIRE_BY, Date.now() - 30 * DAY).n },
     };
   }
 
@@ -332,16 +350,56 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     return out;
   }
 
+  // ---- 7. Tỉ lệ chặn nhầm: IP / thiết bị bị đánh dấu click ảo mà SAU ĐÓ vẫn ra khách tiềm năng tốt hoặc đơn chốt ----
+  // Đây là cách đo "sai số" trực tiếp nhất: hệ thống nói là ảo, nhưng thực tế là khách thật.
+  const GOOD_LEAD = "(l.status = 'won' OR (l.quality = 'ok' AND COALESCE(l.status, '') != 'junk'))";
+  function accuracy(days = 30, now = Date.now()) {
+    const since = now - days * DAY;
+    const ips = db.prepare(`SELECT f.ip, f.status, f.shared, f.first_seen,
+        (SELECT COUNT(*) FROM leads l WHERE ${GOOD_LEAD} AND l.created_at >= COALESCE(f.first_seen, 0)
+           AND (l.ip = f.ip OR l.session_id IN (SELECT s.id FROM sessions s WHERE s.ip = f.ip AND s.started_at >= COALESCE(f.first_seen, 0)))) leads,
+        (SELECT COUNT(*) FROM leads l WHERE l.status = 'won' AND l.created_at >= COALESCE(f.first_seen, 0)
+           AND (l.ip = f.ip OR l.session_id IN (SELECT s.id FROM sessions s WHERE s.ip = f.ip AND s.started_at >= COALESCE(f.first_seen, 0)))) won
+      FROM ip_flags f WHERE COALESCE(f.kind, 'ip') = 'ip' AND f.status IN ('pending','approved','pushed','push_failed') AND COALESCE(f.first_seen, f.decided_at, 0) >= ?`).all(since);
+    const devs = db.prepare(`SELECT m.vid, (SELECT COUNT(*) FROM leads l WHERE l.visitor_id = m.vid AND ${GOOD_LEAD} AND l.created_at >= m.at) leads
+      FROM fraud_marks m WHERE m.at >= ?`).all(since);
+    const badIps = ips.filter((x) => x.leads > 0), badDevs = devs.filter((x) => x.leads > 0);
+    const n = ips.length + devs.length, fp = badIps.length + badDevs.length;
+    return {
+      days, rate: n ? fp / n : null, alertPct: Number(settings.get('fpAlertPct') || 10),
+      ips: { flagged: ips.length, wrong: badIps.length, rate: ips.length ? badIps.length / ips.length : null, shared: badIps.filter((x) => x.shared > 0).length,
+        list: badIps.sort((a, b) => b.won - a.won || b.leads - a.leads).slice(0, 10).map((x) => ({ ip: x.ip, status: x.status, shared: x.shared || 0, leads: x.leads, won: x.won })) },
+      devices: { marked: devs.length, wrong: badDevs.length, rate: devs.length ? badDevs.length / devs.length : null },
+    };
+  }
+  // Cảnh báo Telegram tối đa 1 lần / 7 ngày khi tỉ lệ chặn nhầm vượt mức (cần ≥ 10 IP / thiết bị để tránh báo nhầm khi ít dữ liệu)
+  async function accuracyAlert(now = Date.now()) {
+    if (!notify) return null;
+    if (now - Number(settings.get('_fpAlertAt') || 0) < 7 * DAY) return null;
+    const a = accuracy(30, now), n = a.ips.flagged + a.devices.marked;
+    if (n < 10 || a.rate == null || a.rate * 100 <= a.alertPct) return null;
+    settings.set({ _fpAlertAt: String(now) });
+    const pct = (v) => `${Math.round((v || 0) * 1000) / 10}%`;
+    const text = `⚠️ <b>Chống click ảo đang chặn nhầm ${pct(a.rate)}</b> (mức cho phép ${a.alertPct}%) trong 30 ngày\n`
+      + `• ${a.ips.wrong}/${a.ips.flagged} IP bị gắn cờ sau đó vẫn ra khách tốt / đơn chốt${a.ips.shared ? ` (${a.ips.shared} IP dùng chung)` : ''}\n`
+      + `• ${a.devices.wrong}/${a.devices.marked} thiết bị bị đánh dấu sau đó vẫn ra khách tốt\n`
+      + (a.ips.list.length ? `IP nên xem lại: ${a.ips.list.slice(0, 5).map((x) => x.ip).join(', ')}\n` : '')
+      + 'Xem trang 🛡 Bảo vệ → "Tỉ lệ chặn nhầm"; cân nhắc nâng ngưỡng hoặc bỏ chặn các IP trên.';
+    await notify(text);
+    return a;
+  }
+
   async function tick() {
     markRetractions();
     await retractApi().catch((e) => console.error('[retract]', e.message));
     await expireTick().catch((e) => console.error('[expire]', e.message));
     await syncAccountApi().catch((e) => console.error('[acct-ip]', e.message));
     await syncAudienceApi().catch((e) => console.error('[audience]', e.message));
+    await accuracyAlert().catch((e) => console.error('[fp-alert]', e.message));
   }
 
   return { cfg, save, applyPreset, scoring, saveScoring, preview, verdict, trackerConfig, accountWant, accountPlan, accountReport, syncAccountApi, audienceReport, syncAudienceApi,
-    markRetractions, retractQueue, retractApi, retractCsv, retractDone, expireTick, refund, refundCsv, channels, channelIpsCsv, status, tick };
+    markRetractions, retractQueue, retractApi, retractCsv, retractDone, expireTick, expireCandidates, accuracy, accuracyAlert, refund, refundCsv, channels, channelIpsCsv, status, tick };
 }
 
 export const REMOVED_BY_AUTO = [ROTATE_BY, EXPIRE_BY];

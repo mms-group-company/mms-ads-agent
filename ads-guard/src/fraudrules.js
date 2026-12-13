@@ -18,6 +18,7 @@ export const FRAUD_SIGNALS = [
   { k: 'rapid', g: 'ip', pts: 15, p: { sec: 120 }, label: 'Click dồn dập', help: 'Hai click quảng cáo khác nhau từ cùng IP cách nhau dưới {sec} giây.' },
   { k: 'ip_hop', g: 'ip', pts: 30, p: { n: 3 }, label: 'Một thiết bị đổi nhiều IP', help: 'Cùng một thiết bị click quảng cáo từ {n} IP khác nhau trở lên trong 24 giờ (đổi 4G / VPN để né chặn).' },
   { k: 'returning', g: 'ip', pts: 40, label: 'Thiết bị từng bị chặn quay lại', help: 'Thiết bị đã bị chặn trong 30 ngày quay lại bằng IP mới.' },
+  { k: 'no_land', g: 'ip', pts: 25, p: { n: 3 }, label: 'Click không tới trang', help: 'Từ {n} click quảng cáo trong 24 giờ (ghi qua mẫu theo dõi Google Ads) mà trình duyệt không bao giờ mở trang — bot không chạy JavaScript, hoặc click rồi tắt ngay. Cần cài mẫu theo dõi (trang Bảo vệ).' },
   { k: 'low_dwell', g: 'ip', pts: 15, p: { sec: 5 }, label: 'Thời gian ở lại trung bình quá ngắn', help: 'IP có từ 2 click, thời gian ở lại trung bình dưới {sec} giây.' },
   { k: 'conv_bonus', g: 'ip', pts: 40, minus: true, label: 'Trừ điểm khi có chuyển đổi thật', help: 'IP có chuyển đổi hợp lệ (ở lại ≥ 5 giây, không phải tool) → trừ điểm để không chặn nhầm khách thật hoặc mạng dùng chung.' },
 ];

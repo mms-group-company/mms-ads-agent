@@ -60,7 +60,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const adsScript = makeAdsScript({ db, settings });
     const ipBlocks = makeIpBlocks({ db, settings, adsScript });
     const actions = makeActions({ db, adsScript, ipBlocks });
-    const protect = makeProtect({ db, settings, ipBlocks, adsScript });
+    const protect = makeProtect({ db, settings, ipBlocks, adsScript, notify: (text) => telegram.enabled() ? telegram.sendAs('fraud')(text) : null });
     adsScript.setProtect?.(protect);
     let sales = null;
     let zalo = null;

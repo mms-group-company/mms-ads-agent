@@ -3,6 +3,7 @@
 import net from 'node:net';
 import { config, loadDatacenterCidrs } from './config.js';
 import { parseFraudRules } from './fraudrules.js';
+import { ghostClicks } from './clicklog.js';
 export { FRAUD_SIGNALS, parseFraudRules, validateFraudRules } from './fraudrules.js';
 
 const BOT_UA = /headless|phantomjs|selenium|puppeteer|playwright|webdriver|bot\b|crawler|spider|python-requests|curl\/|wget|httpclient|okhttp|go-http/i;
@@ -170,7 +171,9 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
     `SELECT * FROM sessions WHERE ip = ? AND started_at >= ? AND started_at <= ? ORDER BY started_at`
   ).all(ip, since, now);
   const adRows = rows.filter((r) => paidClick(r));
-  if (adRows.length === 0) return null; // chỉ quan tâm IP có click quảng cáo (tốn tiền) — mọi kênh
+  // Click ghi qua mẫu theo dõi mà không bao giờ tới trang (bot không chạy JavaScript / click rồi tắt) — xem clicklog.js
+  const ghosts = R.no_land?.on ? ghostClicks(db, ip, since, now).map((c) => ({ ...c, started_at: c.at, screen: '', language: '', duration_ms: 0, ghost: 1 })) : [];
+  if (adRows.length === 0 && ghosts.length < (R.no_land?.n || Infinity)) return null; // chỉ quan tâm IP có click quảng cáo (tốn tiền) — mọi kênh
 
   const reasons = [], hits = [];
   let score = 0;
@@ -178,8 +181,8 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
   const on = (k) => R[k]?.on && R[k].pts > 0;
 
   // Điểm session tệ nhất làm nền (chấm lại theo bộ điểm đang dùng — đổi điểm có hiệu lực ngay, không phải chờ lượt mới)
-  let worst = null;
-  for (const r of adRows) { const x = scoreSession(r, now, R); if (!worst || x.score > worst.score) worst = x; }
+  let worst = { score: 0 };
+  for (const r of adRows) { const x = scoreSession(r, now, R); if (x.score > worst.score) worst = x; }
   if (worst.score > 0) { score += worst.score; reasons.push(...worst.reasons); hits.push(...worst.hits); }
 
   // IP dùng chung (4G nhà mạng CGNAT, wifi công ty / quán cà phê): nhiều thiết bị khác nhau ra Internet bằng CÙNG 1 IP.
@@ -187,7 +190,9 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
   // → chặn IP, chặn luôn khách thật. Nay: IP có ≥ SHARED_MIN thiết bị khác nhau (trình duyệt + màn hình + ngôn ngữ) trong 7 ngày
   // thì xét click / click dồn dập / thời gian ở lại theo TỪNG thiết bị, lấy thiết bị tệ nhất.
   const shared = sharedDevices(db, ip, now);
-  const groups = shared >= SHARED_MIN ? [...Map.groupBy(adRows, devSig).values()] : [adRows];
+  // Click không tới trang cũng là click tính tiền: đếm vào số click / click dồn dập (thời gian ở lại chỉ xét phiên thật)
+  const clickRows = [...adRows, ...ghosts].sort((a, b) => a.started_at - b.started_at);
+  const groups = shared >= SHARED_MIN ? [...Map.groupBy(clickRows, devSig).values()] : [clickRows];
   const sec = (x) => (x >= 120 && x % 60 === 0 ? x / 60 + ' phút' : x + ' giây');
   let best = [], bestPts = -1;
   for (const g of groups) {
@@ -201,13 +206,14 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
       if (g[i].started_at - g[i - 1].started_at < R.rapid.sec * 1000 && clickId(g[i]) !== clickId(g[i - 1])) { out.push(['rapid', `Nhiều click quảng cáo liên tiếp trong vòng ${sec(R.rapid.sec)}`]); break; }
     }
     // Click nhiều nhưng không tương tác
-    const avgDur = g.reduce((a, r) => a + (r.duration_ms || 0), 0) / g.length;
-    if (g.length >= 2 && on('low_dwell') && avgDur < R.low_dwell.sec * 1000) out.push(['low_dwell', `Thời gian ở lại trung bình chỉ ${(avgDur / 1000).toFixed(1)} giây`]);
+    const real = g.filter((r) => !r.ghost), avgDur = real.reduce((a, r) => a + (r.duration_ms || 0), 0) / Math.max(1, real.length);
+    if (real.length >= 2 && on('low_dwell') && avgDur < R.low_dwell.sec * 1000) out.push(['low_dwell', `Thời gian ở lại trung bình chỉ ${(avgDur / 1000).toFixed(1)} giây`]);
     const pts = out.reduce((a, [k]) => a + R[k].pts, 0);
     if (pts > bestPts) { best = out; bestPts = pts; }
   }
   for (const [k, why] of best) add(k, why);
-  const clicks = new Set(adRows.map(clickId)).size;
+  const clicks = new Set(clickRows.map(clickId)).size;
+  if (ghosts.length >= (R.no_land?.n || Infinity)) add('no_land', `${ghosts.length} click quảng cáo trong 24h không bao giờ tới trang (bot không chạy JavaScript / click rồi tắt ngay)`);
   if (shared >= SHARED_MIN) reasons.push(`IP dùng chung (4G nhà mạng / wifi công ty): ${shared} thiết bị khác nhau trong 7 ngày — chỉ tính click theo từng thiết bị, không tự chặn (chặn IP sẽ chặn cả khách thật; nên chặn theo đối tượng)`);
 
   // Cùng 1 thiết bị nhảy qua nhiều IP để click → đổi IP/4G/VPN. Thiết bị = cookie (mã người xem) hoặc dấu vân tay ĐỦ RIÊNG
@@ -245,9 +251,9 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
     reasons: [...new Set(reasons)],
     hits: [...new Set(hits)], conv, shared: shared >= SHARED_MIN ? shared : 0,
     adClicks: clicks,
-    sessions: rows.length,
-    firstSeen: rows[0].started_at,
-    lastSeen: rows[rows.length - 1].last_seen_at || rows[rows.length - 1].started_at,
+    sessions: rows.length, ghosts: ghosts.length,
+    firstSeen: Math.min(rows[0]?.started_at ?? Infinity, ghosts[0]?.at ?? Infinity),
+    lastSeen: Math.max(rows.length ? rows[rows.length - 1].last_seen_at || rows[rows.length - 1].started_at : 0, ghosts.length ? ghosts[ghosts.length - 1].at : 0),
   };
 }
 
@@ -271,6 +277,25 @@ export function upsertIpFlag(db, ev) {
       auto ? 'approved' : 'pending', auto ? 1 : 0, auto ? Date.now() : null, ev.shared || 0);
   if (auto) return 'auto';
   return existing ? 'updated' : 'new';
+}
+
+// ---------- Chấm lại IP đang chờ duyệt ----------
+// Điểm của IP "chờ duyệt" trước đây giữ nguyên mãi: đổi bộ điểm, sửa lỗi chấm điểm, thêm IP vào danh sách không chặn… đều
+// không cập nhật. Chấm lại ĐÚNG khung 24 giờ đã làm IP bị nghi (tính đến lần cuối bị nghi + 61 giây) bằng bộ điểm hiện tại:
+// vẫn ≥ ngưỡng → cập nhật điểm / lý do; không còn đủ → rút khỏi danh sách chờ (chưa ai duyệt nên không mất quyết định nào).
+// Không dùng "bây giờ" làm mốc: click cũ trôi khỏi 24 giờ sẽ làm IP tự hết nghi dù Sếp chưa kịp xem.
+export function rescorePending(db, now = Date.now()) {
+  const rows = db.prepare("SELECT ip, last_seen FROM ip_flags WHERE status = 'pending' AND COALESCE(kind, 'ip') = 'ip'").all();
+  const del = db.prepare("DELETE FROM ip_flags WHERE ip = ? AND status = 'pending'");
+  const upd = db.prepare("UPDATE ip_flags SET score = ?, reasons = ?, ad_clicks = ?, shared = ? WHERE ip = ? AND status = 'pending'");
+  const out = { checked: rows.length, updated: 0, dropped: [] };
+  for (const f of rows) {
+    const at = Math.min(now, (f.last_seen || now) + 61_000);
+    const ev = validIp(f.ip) ? evaluateIp(db, f.ip, at) : null;
+    if (!ev || ev.score < config.fraudThreshold) { if (validIp(f.ip)) { del.run(f.ip); out.dropped.push(f.ip); } continue; }
+    upd.run(ev.score, JSON.stringify(ev.reasons), ev.adClicks, ev.shared || 0, f.ip); out.updated++;
+  }
+  return out;
 }
 
 // ---------- Gom IP cùng dải (4G/nhà mạng xoay IP trong cùng dải) ----------

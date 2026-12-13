@@ -193,6 +193,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <h2>IP tự hết hạn</h2>
     <p class="muted small" style="margin:-4px 0 8px">Gỡ IP do Ads Guard chặn sau N ngày nếu IP đó không còn click quảng cáo — tránh chặn nhầm lâu dài khách dùng chung IP (4G, wifi quán), và giữ chỗ trong giới hạn 500 IP. IP quay lại click ảo sẽ bị phát hiện và chặn lại.</p>
     <div class="row">Tự gỡ sau <input type="number" id="cExpiry" aria-label="Số ngày tự gỡ chặn IP" min="0" max="365" style="width:90px"> ngày <span class="muted small">(0 = không tự gỡ)</span></div>
+    <div class="row mt-2">IP dùng chung (4G nhà mạng / wifi công ty) tự gỡ sau <input type="number" id="cSharedExpiry" aria-label="Số ngày tự gỡ chặn IP dùng chung" min="0" max="90" style="width:90px"> ngày kể từ lần cuối còn bị nghi <span class="muted small">(nhà mạng cấp lại IP cho người khác rất nhanh; 0 = không tự gỡ)</span></div>
     <div id="expStat" class="muted small mt-2"></div>
   </section>
 
@@ -233,6 +234,23 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <div class="mt-3" id="rpList"></div>
     <div class="mt-3" id="rpOut"></div>
   </section>
+  <section class="card" id="sLanding">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Click không tới trang (mẫu theo dõi)</h2>
+      <select id="ldDays" aria-label="Khoảng ngày click không tới trang"><option value="1">24 giờ</option><option value="7" selected>7 ngày</option><option value="30">30 ngày</option></select></div>
+    <p class="muted small">Mã t.js chỉ thấy khách chạy được JavaScript. Bot không chạy JavaScript, hoặc click rồi tắt ngay, thì không để lại dấu vết — nhưng vẫn tốn tiền.
+      Dán mẫu dưới đây vào Google Ads → <b>Tài khoản → Cài đặt → Tuỳ chọn URL theo dõi → Mẫu theo dõi</b>: mọi click được ghi trên máy chủ rồi chuyển sang trang thật
+      (Google Search gọi mẫu theo dõi ngầm nên không làm chậm trang).</p>
+    <div class="row"><input id="ldTpl" readonly aria-label="Mẫu theo dõi" style="flex:1;min-width:260px"><button class="sm" id="ldCopy">Chép</button></div>
+    <div class="row mt-2"><label for="ldHosts" class="small">Tên miền website</label><input id="ldHosts" style="flex:1;min-width:220px" placeholder="vd: nhakhoa.vn, landing.nhakhoa.vn"><button class="sm" id="ldSave">Lưu</button></div>
+    <p class="muted small" id="ldAuto"></p>
+    <div id="ldOut"><div class="empty">Đang tải…</div></div>
+  </section>
+  <section class="card" id="sAccuracy">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Tỉ lệ chặn nhầm</h2>
+      <select id="aDays" aria-label="Khoảng ngày đo chặn nhầm"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select></div>
+    <p class="muted small">IP / thiết bị bị coi là click ảo mà sau đó vẫn để lại khách tiềm năng tốt hoặc chốt đơn = chặn nhầm khách thật. Vượt mức cho phép, hệ thống báo Telegram (tối đa 1 lần / tuần).</p>
+    <div id="aOut"><div class="empty">Đang tải…</div></div>
+  </section>
   <section class="card" id="sLearn">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Ngưỡng click ảo học từ kết quả thật</h2>
       <select id="lDays" aria-label="Khoảng ngày học ngưỡng"><option value="30">30 ngày</option><option value="90" selected>90 ngày</option><option value="180">180 ngày</option></select></div>
@@ -267,7 +285,7 @@ function render() {
   showPreset();
   $('#presetCur').textContent = `Đang dùng: nghi ngờ từ ${s.current.threshold} điểm · ${s.current.auto ? 'tự chặn từ ' + s.current.auto + ' điểm' : 'không tự chặn (Bạn duyệt)'} · ${s.current.ranges ? 'có' : 'không'} chặn cả dải IP · ${c.expiryDays ? 'IP hết hạn sau ' + c.expiryDays + ' ngày' : 'không tự gỡ IP'}`;
   $('#cAudience').checked = c.audience; $('#cAw').value = c.aw || ''; $('#cAwLoad').checked = c.awLoad; $('#cMeta').checked = c.meta; $('#cTiktok').checked = c.tiktok;
-  $('#cAccount').checked = c.account; $('#cGuard').checked = c.guard; $('#cRetract').checked = c.retract; $('#cExpiry').value = c.expiryDays;
+  $('#cAccount').checked = c.account; $('#cGuard').checked = c.guard; $('#cRetract').checked = c.retract; $('#cExpiry').value = c.expiryDays; $('#cSharedExpiry').value = c.sharedExpiryDays ?? 3;
   const a = s.audience, au = [];
   au.push(`<div class="kpis"><div class="kpi"><div class="l">Thiết bị đã đánh dấu (18 tháng)</div><div class="v">${num(a.marked)}</div></div><div class="kpi"><div class="l">7 ngày qua</div><div class="v">${num(a.marked7)}</div></div>`
     + `<div class="kpi"><div class="l">Danh sách trên Google Ads</div><div class="v">${a.listAt ? num(a.size) + ' người' : '–'}</div></div><div class="kpi"><div class="l">Chiến dịch đang loại trừ</div><div class="v">${a.listAt ? num(a.camps) : '–'}</div></div></div>`);
@@ -282,10 +300,10 @@ function render() {
   $('#retStat').innerHTML = c.retract ? `<div class="muted small">Chờ rút: <b>${num(r.queued)}</b> · đã rút: ${num(r.done)}${r.failed ? ` · <span class="down">lỗi: ${num(r.failed)}</span>` : ''}</div>`
     + (r.auto ? '<div class="muted small">Google Ads API: tự rút mỗi 10 phút.</div>'
       : r.queued ? `<div class="row mt-2"><a href="${(window.BASE || '')}/api/protect/retract.csv"><button class="sm">⬇ Tải file rút chuyển đổi</button></a><button class="sm" id="retDone">✓ Đã tải lên Google Ads</button></div><div class="muted small">Google Ads → Mục tiêu → Chuyển đổi → <b>Tải lên</b> → chọn file → Áp dụng. (Google Ads Script chưa tự rút được chuyển đổi.)</div>` : '') : '';
-  $('#expStat').textContent = s.expiry.days ? `30 ngày qua đã tự gỡ ${num(s.expiry.done30)} IP hết hạn.` : '';
+  $('#expStat').textContent = (s.expiry.days || s.expiry.sharedDays) ? `30 ngày qua đã tự gỡ ${num(s.expiry.done30)} IP hết hạn.` : '';
 }
 function showPreset() { const p = S.presets.find((x) => x.key === $('#preset').value); $('#presetWhy').innerHTML = p ? `<b>${esc(p.label)}:</b> nghi ngờ từ ${p.threshold} điểm · ${p.auto ? 'tự chặn từ ' + p.auto + ' điểm' : 'không tự chặn'} · ${p.ranges ? 'chặn cả dải IP' : 'không chặn cả dải'} · ${p.expiry ? 'IP hết hạn sau ' + p.expiry + ' ngày' : 'không tự gỡ'}<br><span class="muted">${esc(p.why)}</span>` : ''; }
-async function load() { S = await api('/api/protect'); render(); scLoad().catch((e) => toast(e.message)); loadRefund(); loadChannels().catch((e) => toast(e.message)); loadLearn().catch((e) => toast(e.message)); }
+async function load() { S = await api('/api/protect'); render(); scLoad().catch((e) => toast(e.message)); loadRefund(); loadChannels().catch((e) => toast(e.message)); loadLearn().catch((e) => toast(e.message)); loadAccuracy().catch((e) => toast(e.message)); loadLanding().catch((e) => toast(e.message)); }
 async function loadChannels() {
   const d = await api('/api/protect/channels?days=' + $('#chDays').value);
   if (!d.items.length) { $('#chOut').innerHTML = '<div class="empty">Chưa có lượt click quảng cáo nào trong khoảng này.</div>'; return; }
@@ -296,6 +314,32 @@ async function loadChannels() {
 }
 $('#chDays').addEventListener('change', () => loadChannels().catch((e) => toast(e.message)));
 
+async function loadLanding() {
+  const d = await api('/api/protect/landing?days=' + $('#ldDays').value);
+  const pc = (v) => (v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%');
+  $('#ldTpl').value = d.template; if (document.activeElement !== $('#ldHosts')) $('#ldHosts').value = d.clickHosts;
+  $('#ldAuto').textContent = d.hosts.length ? `Tự nhận từ lượt vào web: ${d.hosts.slice(0, 8).join(', ')}${d.hosts.length > 8 ? '…' : ''}. Chỉ chuyển tới các tên miền này (chống dùng máy chủ để lừa đảo).` : 'Chưa có lượt vào web nào — nhập tên miền website trước khi dán mẫu theo dõi, nếu không click sẽ báo lỗi.';
+  $('#ldOut').innerHTML = !d.clicks ? `<div class="empty">${d.lastAt ? 'Không có click nào trong khoảng này.' : 'Chưa nhận click nào qua mẫu theo dõi — chưa dán mẫu vào Google Ads?'}</div>`
+    : `<div class="row"><span class="badge ${d.rate < 0.7 ? 'b-red' : d.rate < 0.85 ? 'b-amber' : 'b-green'}">${pc(d.rate)} click tới trang</span>
+      <span>${num(d.clicks)} click · <b>${num(d.ghost)}</b> không tới trang</span></div>
+      <p class="muted small">Một phần click không tới trang là bình thường (trình chặn quảng cáo chặn t.js, khách bấm nhầm rồi quay lại ngay). Tỉ lệ thấp đột ngột hoặc dồn vào vài IP = dấu hiệu bot.</p>
+      ${d.topIps.length ? `<p class="small my-2">IP nhiều click không tới trang: ${d.topIps.map((x) => `<code>${esc(x.ip || '?')}</code> ${x.n}`).join(' · ')}</p>` : ''}`;
+}
+$('#ldDays').onchange = () => loadLanding().catch((e) => toast(e.message));
+$('#ldCopy').onclick = () => { navigator.clipboard?.writeText($('#ldTpl').value).then(() => toast('Đã chép mẫu theo dõi'), () => { $('#ldTpl').select(); }); };
+$('#ldSave').onclick = async () => { try { await api('/api/protect/landing', { clickHosts: $('#ldHosts').value }); toast('Đã lưu tên miền'); loadLanding(); } catch (e) { toast(e.message); } };
+async function loadAccuracy() {
+  const d = await api('/api/protect/accuracy?days=' + $('#aDays').value);
+  const pc = (v) => (v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%');
+  const bad = d.rate != null && d.rate * 100 > d.alertPct;
+  $('#aOut').innerHTML = `<div class="row"><span class="badge ${d.rate == null ? 'b-amber' : bad ? 'b-red' : 'b-green'}">${d.rate == null ? 'Chưa có IP / thiết bị bị đánh dấu' : 'Chặn nhầm ' + pc(d.rate)}</span><span class="muted small">mức cho phép ${d.alertPct}%</span></div>
+    <div class="tbl"><table><thead><tr><th></th><th class="num">Bị đánh dấu</th><th class="num">Sau đó vẫn ra khách tốt</th><th class="num">Tỉ lệ</th></tr></thead><tbody>
+    <tr><td>IP</td><td class="num">${num(d.ips.flagged)}</td><td class="num">${num(d.ips.wrong)}${d.ips.shared ? ` <span class="muted small">(${d.ips.shared} IP dùng chung)</span>` : ''}</td><td class="num">${pc(d.ips.rate)}</td></tr>
+    <tr><td>Thiết bị</td><td class="num">${num(d.devices.marked)}</td><td class="num">${num(d.devices.wrong)}</td><td class="num">${pc(d.devices.rate)}</td></tr>
+    </tbody></table></div>
+    ${d.ips.list.length ? `<p class="small my-2">IP nên xem lại (có khách thật sau khi bị gắn cờ): ${d.ips.list.map((x) => `<code>${esc(x.ip)}</code> ${x.won ? `<b>${x.won} đơn chốt</b>` : `${x.leads} khách tốt`}${x.shared ? ' · dùng chung' : ''}`).join(' · ')}</p>` : ''}`;
+}
+$('#aDays').onchange = () => loadAccuracy().catch((e) => toast(e.message));
 async function loadLearn() {
   const d = await api('/api/protect/learn?days=' + $('#lDays').value);
   const pc = (v) => (v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%');
@@ -383,7 +427,7 @@ $('#preset').addEventListener('change', showPreset);
 $('#presetGo').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Áp dụng mẫu này? Ngưỡng nghi ngờ / tự chặn / chặn dải IP / IP hết hạn sẽ thay đổi.')) return; const r = await api('/api/protect/preset', { key: $('#preset').value }); toast(r.message); S = r.status; render(); scLoad().catch((er) => toast(er.message)); }));
 $('#save').addEventListener('click', (e) => busy(e.target, async () => {
   const r = await api('/api/protect/settings', { audience: $('#cAudience').checked, aw: $('#cAw').value, awLoad: $('#cAwLoad').checked, meta: $('#cMeta').checked, tiktok: $('#cTiktok').checked,
-    account: $('#cAccount').checked, guard: $('#cGuard').checked, retract: $('#cRetract').checked, expiryDays: Number($('#cExpiry').value || 0) });
+    account: $('#cAccount').checked, guard: $('#cGuard').checked, retract: $('#cRetract').checked, expiryDays: Number($('#cExpiry').value || 0), sharedExpiryDays: Number($('#cSharedExpiry').value || 0) });
   S = r.status; render(); toast('Đã lưu. Mã theo dõi trên website cập nhật trong vòng 5 phút.');
 }));
 $('#syncNow').addEventListener('click', (e) => busy(e.target, async () => { const r = await api('/api/protect/sync', {}); S = r.status; render(); toast(S.mode === 'script' ? 'Đã cập nhật. Việc trên Google Ads sẽ chạy trong lần Script chạy tới.' : 'Đã chạy xong.'); }));

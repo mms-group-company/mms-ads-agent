@@ -273,9 +273,9 @@ function render() {
     kpi('Chuyển đổi (Ads)', n(k.adsConversions, 1), k.adsConversions ? 'CPA ' + money(k.cost / k.adsConversions) : '', delta(k.adsConversions, P.adsConversions, 1)),
     kpi('Chuyển đổi website', n(k.siteConversions), 'đã loại chuyển đổi nghi ảo', delta(k.siteConversions, P.siteConversions, 1)),
     kpi('Click QC nghi ảo', n(k.suspiciousAdSessions), `${pct(k.suspiciousRate)} số click về web`, delta(k.suspiciousAdSessions, P.suspiciousAdSessions, -1)),
-    kpi('Ước tính tiền mất', money(k.estWasted), 'click nghi ảo × CPC TB', delta(k.estWasted, P.estWasted, -1)),
+    kpi('Ước tính tiền mất', money(k.estWasted), 'click nghi ảo Google chưa tự loại × giá click chiến dịch', delta(k.estWasted, P.estWasted, -1)),
     kpi('IP chờ duyệt', n(k.pendingFlags), `${n(k.blockedIps)} IP đã chặn`),
-    kpi('Google báo click lỗi', n(k.invalidClicks), 'Google tự hoàn tiền', delta(k.invalidClicks, P.invalidClicks, -1)),
+    kpi('Google báo click lỗi', n(k.invalidClicks), `Google không tính tiền${k.invalidValue ? ' (~' + money(k.invalidValue) + ')' : ''}`, delta(k.invalidClicks, P.invalidClicks, -1)),
     kpi('Search Console', n(k.gscClicks) + ' click', n(k.gscImpressions) + ' lượt hiển thị', delta(k.gscClicks, P.gscClicks, 1)),
     kpi('GA4 phiên', n(k.ga4Sessions), '', delta(k.ga4Sessions, P.ga4Sessions, 1)),
   ].join('');

@@ -1,7 +1,8 @@
 // Nhận sự kiện từ t.js, cập nhật session, chấm điểm click ảo.
 import { config } from './config.js';
-import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, deviceOf, paidClick } from './fraud.js';
+import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, rescorePending, deviceOf, paidClick } from './fraud.js';
 import { bump } from './dataquality.js';
+import { ghostIps } from './clicklog.js';
 import { makeTrail } from './trail.js';
 
 const str = (v, n = 500) => (v == null ? null : String(v).slice(0, n));
@@ -141,6 +142,11 @@ export function makeCollector(db, hooks = {}) {
     for (const r of rows) rescore(r.id, now, true);
     if (now - lastRangeCheck > 5 * 60_000) {
       lastRangeCheck = now;
+      try { rescorePending(db, now); } catch (e) { console.error('[rescore-pending]', e.message); }
+      // IP chỉ có click không tới trang (không có phiên t.js nào) → không bao giờ được chấm khi nhận sự kiện; chấm ở đây
+      try {
+        for (const g of ghostIps(db, now)) { const r = upsertIpFlag(db, evaluateIp(db, g.ip, now)); if (r === 'new' || r === 'auto') onFlag(g.ip, r); }
+      } catch (e) { console.error('[ghost-clicks]', e.message); }
       for (const range of evaluateRanges(db, now)) onFlag(range, 'new');
     }
     return rows.length;
