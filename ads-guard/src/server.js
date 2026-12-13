@@ -40,7 +40,8 @@ import { makeMcc } from './mcc.js';
 import { clickDaysStatus } from './clickdays.js';
 import { sendMail } from './mailer.js';
 import { can } from './roles.js';
-import { trackingSince, fullyTracked } from './tracking.js';
+import { trackingSince, fullyTracked, trackedCostBy } from './tracking.js';
+import { METRIC_DEFS, realByCampaign } from './metrics.js';
 import { publicBaseUrl, isHttps } from './auth.js';
 import crypto from 'node:crypto';
 import { readValues, validateValues, suggestValues, valueReport, marginOf } from './values.js';
@@ -77,7 +78,7 @@ const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'ex
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
 // Khung app dùng chung: ui.css (bộ giao diện) + nav.js (menu). Không có JS vẫn xem được trang như cũ.
 function shell(html, ag) {
-  const cfg = JSON.stringify(ag).replace(/</g, '\\u003c');
+  const cfg = JSON.stringify({ ...ag, metrics: METRIC_DEFS }).replace(/</g, '\\u003c');
   const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script src="/core.js?v=${verOf('core.js')}"></script><script>window.AG=${cfg}</script>`;
   return String(html).replace('</head>', () => head + '</head>')
     .replace('<body>', () => '<body><div id="agShell">' + (ag.wsName ? `<div class="ag-pre">Khách hàng: <b>${esc(ag.wsName)}</b></div>` : '') + '<span id="agMe"></span></div>')
@@ -545,6 +546,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const r = rangeFromQuery(url.searchParams);
         const cr = compareRange(r, url.searchParams.get('cmp'));
         const out = { ...summary(db, r), leadStats: leads.stats(r), health: healthSummary(db), trend: ws.today.trend(r), saved: savedMoney(db, r) };
+        // Khách thật theo chiến dịch (cạnh số Google tự đếm) — cùng định nghĩa với src/metrics.js
+        const real = realByCampaign({ leadsRows: leads.byCampaign(r), campaigns: out.campaigns, trackedBy: trackedCostBy(db, r.from, r.to) });
+        out.campaigns = out.campaigns.map((c) => ({ ...c, real: real.get(c.campaign_name) || null }));
         // Kỳ so sánh có ngày trước khi bắt đầu ghi nhận khách → không so số khách (chỉ so số Google Ads), kèm lý do để giao diện ghi chú
         const since = trackingSince(db);
         out.tracking = { since, note: out.leadStats?.tracking || null };

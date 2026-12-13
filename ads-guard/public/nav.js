@@ -197,7 +197,7 @@
     var brand = AG.logo ? '<img src="' + e(AG.logo) + '" alt="">' : '<span class="ag-logo">' + ico('shield') + '</span>';
     var side = doc.createElement('aside');
     side.className = 'ag-side'; side.id = 'agSide'; side.setAttribute('aria-label', 'Menu chính');
-    side.innerHTML = '<a class="ag-brand" href="' + e(wsHref('/')) + '">' + brand + '<span>' + e(AG.app || 'Ads Guard') + '</span></a>' +
+    side.innerHTML = '<a class="ag-brand" href="' + e(wsHref('/')) + '">' + brand + '<span>' + e(AG.app || 'MMS Ads Guard') + '</span></a>' +
       '<button type="button" class="ag-find" data-ag-search>' + ico('search') + '<span>Tìm nhanh…</span><kbd>Ctrl K</kbd></button><nav class="ag-scroll">' +
       (isAgency ? '<div class="ag-gt">Agency</div>' + agencyHtml + '<div class="ag-gt">Khách hàng đang xem</div>' : '') +
       '<div class="ag-ws">' + (isAgency ? wsBox.replace(/^<small>[^<]*<\/small>/, '') : wsBox) + '</div>' + wsHtml + (isAgency ? '' : agencyHtml) + '</nav>' +
@@ -235,8 +235,13 @@
       header.after(sub);
     }
     // Dòng "Trang này để…" (ẩn được, nhớ theo từng trang)
-    var desc = DESC[cur], hideKey = 'agDescOff:' + cur, hidden = false;
-    try { hidden = localStorage.getItem(hideKey) === '1'; } catch (x) { /* chế độ riêng tư */ }
+    // Tự ẩn sau 3 lần xem (người dùng đã quen trang), vẫn bấm × để ẩn ngay được
+    var desc = DESC[cur], hideKey = 'agDescOff:' + cur, seenKey = 'agDescSeen:' + cur, hidden = false;
+    try {
+      hidden = localStorage.getItem(hideKey) === '1';
+      var seen = Number(localStorage.getItem(seenKey) || 0) + 1;
+      if (!hidden) { if (seen > 3) { hidden = true; localStorage.setItem(hideKey, '1'); } else localStorage.setItem(seenKey, String(seen)); }
+    } catch (x) { /* chế độ riêng tư */ }
     if (desc && header && !hidden) {
       var dd = doc.createElement('div'); dd.className = 'ag-desc';
       dd.innerHTML = '<span><b>Trang này để:</b> ' + e(desc) + '</span><button type="button" aria-label="Ẩn mô tả trang" title="Đã hiểu, ẩn dòng này">×</button>';
@@ -307,9 +312,10 @@
 
     // --- Còn bước kết nối chưa xong → dải nhắc trên mọi trang của khách hàng (ẩn được trong phiên) ---
     // Vẽ cùng lúc với menu (st lấy song song với /api/me) — chèn sau sẽ đẩy thanh tab xuống đúng lúc người dùng bấm
-    if (inWs && pages['/start'] && st && st.left) {
+    // Chỉ người cài đặt được mới thấy (lãnh đạo / sale / chỉ xem không làm được gì với dải này)
+    if (inWs && pages['/start'] && st && st.left && (perms.indexOf('settings') >= 0 || me.role === 'owner')) {
       var d = doc.createElement('div'); d.className = 'ag-note warn ag-start'; d.setAttribute('role', 'status');
-      d.innerHTML = '<span>Còn <b>' + st.left + ' bước</b> để có số liệu thật (đã xong ' + st.done + '/' + st.total + ').</span> <a href="' + e(B) + '/start">Tiếp tục kết nối →</a>' +
+      d.innerHTML = '<span>Còn <b>' + st.left + ' bước</b><span class="ag-long"> để có số liệu thật (đã xong ' + st.done + '/' + st.total + ')</span>.</span> <a href="' + e(B) + '/start">Tiếp tục kết nối →</a>' +
         '<button type="button" aria-label="Ẩn nhắc kết nối" title="Ẩn đến lần mở sau">×</button>';
       d.querySelector('button').onclick = function () { try { sessionStorage.setItem(START_SKIP, '1'); } catch (x) { /* bỏ qua */ } d.remove(); };
       doc.body.insertBefore(d, shell.nextSibling);
@@ -433,7 +439,7 @@
   function gloss() {
     var els = doc.querySelectorAll('th, .kpi .l, .kpi .label, .label, dt, h2, h3, .ag-glossable');
     for (var i = 0; i < els.length; i++) {
-      var el = els[i]; if (el.querySelector('.ag-gl') || el.closest('.ag-side, .ag-bottom, nav, #toast, .ui-dlg')) continue;
+      var el = els[i]; if (el.querySelector('.ag-gl, .ui-help') || el.closest('.ag-side, .ag-bottom, nav, #toast, .ui-dlg')) continue;
       var tx = (el.textContent || '').trim(); if (!tx || tx.length > 70) continue;
       for (var j = 0; j < GL.length; j++) if (GL[j][1].test(tx)) {
         var q = doc.createElement('span'); q.className = 'ag-gl'; q.setAttribute('data-gl', GL[j][0]); q.setAttribute('tabindex', '0'); q.setAttribute('aria-label', 'Giải thích'); q.textContent = '?';
