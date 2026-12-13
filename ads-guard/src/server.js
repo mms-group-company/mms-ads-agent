@@ -36,6 +36,7 @@ import { makeAudits } from './audit.js';
 import { makeBackup } from './backup.js';
 import { makeTeam } from './team.js';
 import { makeExec } from './exec.js';
+import { makeChairman } from './chairman.js';
 import { makeMcc } from './mcc.js';
 import { clickDaysStatus } from './clickdays.js';
 import { sendMail } from './mailer.js';
@@ -72,9 +73,9 @@ const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/seo#quang-cao', seo200: '/seo#20
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), seo: () => file('seo.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html'), measure: () => file('measure.html') };
+const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), seo: () => file('seo.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), chairman: () => file('chairman.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html'), measure: () => file('measure.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
-const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'mcc', 'audits', 'saas', 'platform']);
+const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'chairman', 'mcc', 'audits', 'saas', 'platform']);
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
 // Khung app dùng chung: ui.css (bộ giao diện) + nav.js (menu). Không có JS vẫn xem được trang như cũ.
 function shell(html, ag) {
@@ -121,6 +122,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     sendMail: (c, m) => (c.user && c.pass ? sendMail(c, m) : Promise.reject(new Error('Chưa cài email gửi (SMTP)'))), smtp: smtpOf,
     notify: (t) => root.run(() => root.telegram.sendAgency(t)) });
   if (background && !monitorFetch) exec.start();
+  // Phòng điều hành tập đoàn (Chủ tịch): gộp mọi dự án theo đơn vị, bản tin sáng qua Telegram agency
+  const chairman = makeChairman({ rootDb: db, rootSettings, clients, exec, canSee: team.canSee, notify: (t) => root.run(() => root.telegram.sendAgency(t)) });
+  if (background && !monitorFetch) chairman.start();
   // 🏢 Quản lý cả MCC
   const mcc = makeMcc({ rootDb: db, rootSettings, clients, root, auth,
     notify: (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : null) });
@@ -309,6 +313,27 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       if (await checkup.handle(req, res, raw, pages)) return;
       if (await exec.handle(req, res, raw, pages)) return;
+      if (raw.pathname === '/chairman' || raw.pathname.startsWith('/api/chairman')) {
+        const u = req.user || auth.user(req);
+        if (!u) { if (raw.pathname === '/chairman') { res.writeHead(302, { location: '/login?next=/chairman' }); return res.end(); } return json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' }); }
+        req.user = u;
+        try {
+          if (raw.pathname === '/chairman' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.chairman()); }
+          if (raw.pathname === '/api/chairman' && req.method === 'GET') return json(res, 200, { ...chairman.overview(req), canEdit: u.role === 'owner' });
+          if (raw.pathname === '/api/chairman/brief' && req.method === 'GET') return json(res, 200, { text: chairman.brief(req).text, config: chairman.cfg().brief });
+          if (raw.pathname === '/api/chairman/config' && req.method === 'GET') return json(res, 200, { ...chairman.cfg(), projects: clients.all().filter((e) => e.ws).map((e) => ({ id: e.row.id, name: e.row.name || 'Dự án gốc' })) });
+          if (raw.pathname === '/api/chairman/config' && req.method === 'POST') {
+            if (u.role !== 'owner') return json(res, 403, { error: 'Chỉ chủ tài khoản đổi đơn vị và kế hoạch' });
+            return json(res, 200, chairman.saveCfg(JSON.parse(await readBody(req, 65536) || '{}')));
+          }
+          if (raw.pathname === '/api/chairman/brief/test' && req.method === 'POST') {
+            if (u.role !== 'owner') return json(res, 403, { error: 'Chỉ chủ tài khoản gửi thử' });
+            await root.run(() => root.telegram.sendAgency(chairman.brief(req).text));
+            return json(res, 200, { ok: true, message: 'Đã gửi bản tin thử qua Telegram' });
+          }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
       if (await platform.handle(req, res, raw, pages)) return;
       if (await mcc.handle(req, res, raw, pages)) return;
       if (await portal.handle(req, res, raw, pages)) return;
