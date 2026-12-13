@@ -83,6 +83,27 @@ test('76: chia ngân sách theo chi phí biên → đề xuất chờ duyệt', 
   assert.ok(made.find((x) => x.campaign_id === 'A').params.amount > 500_000);
 });
 
+test('76: có giả lập ngân sách của Google → dùng chi phí biên của Google (tăng / giảm), tối đa 3 cặp chuyển tiền', () => {
+  const { db, settings } = fresh();
+  seedAds(db);
+  const ad = db.prepare('INSERT INTO ads_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+  for (let i = 1; i <= 60; i++) { const hi = i % 2 === 0; ad.run(day(i), 'C', 'Search C', 'SEARCH', 'ENABLED', 1000, 50, hi ? 400_000 : 200_000, hi ? 5 : 2.5, 0, 0, 400_000); }
+  const pts = (rows) => rows.map(([budget, cost, conversions]) => ({ budget, target_cpa: null, cost, conversions }));
+  settings.set({ _adsSims: JSON.stringify({ at: 1, list: [
+    { campaign_id: 'A', type: 'TARGET_CPA', start: '2026-12-01', end: '2026-12-07', points: pts([[300_000, 2_100_000, 21], [500_000, 3_150_000, 28], [800_000, 4_200_000, 31]]) },
+    { campaign_id: 'B', type: 'BUDGET', start: '2026-12-01', end: '2026-12-07', points: pts([[400_000, 2_800_000, 14], [700_000, 4_200_000, 14.5], [1_000_000, 5_600_000, 14.6]]) },
+    { campaign_id: 'C', type: 'TARGET_CPA', start: '2026-12-01', end: '2026-12-07', points: [{ budget: 300_000, target_cpa: 50_000, cost: 2_000_000, conversions: 20 }, { budget: 500_000, target_cpa: 90_000, cost: 3_000_000, conversions: 25 }] },
+  ] }) });
+  const al = makeBusiness({ db, settings }).allocation();
+  const a = al.items.find((x) => x.id === 'A'), b = al.items.find((x) => x.id === 'B'), c = al.items.find((x) => x.id === 'C');
+  assert.equal(a.source, 'google'); assert.equal(a.marginal, 350_000); assert.equal(a.marginalDown, 150_000); assert.equal(a.confidence, 'khá');
+  assert.equal(b.source, 'google'); assert.equal(b.marginalDown, 2_800_000); assert.equal(b.saturated, false);
+  assert.equal(c.source, 'history', 'giả lập CPA mục tiêu không dùng cho ngân sách');
+  assert.equal(al.moves[0].from.id, 'B'); assert.equal(al.moves[0].to.id, 'C', 'C có chi phí biên lịch sử thấp nhất'); assert.equal(al.moves[0].source, 'google');
+  assert.ok(al.moves.length <= 3 && new Set(al.moves.flatMap((m) => [m.from.id, m.to.id])).size === al.moves.length * 2, 'mỗi chiến dịch chỉ 1 lần');
+  assert.match(al.moves[0].text, /bớt tiền chỉ mất 1 chuyển đổi mỗi 2\.800\.000/);
+});
+
 test('82–83: sổ thí nghiệm — so trước/sau, đo hiệu quả thật khi tạm tắt quảng cáo', () => {
   const { db, settings } = fresh();
   const biz = makeBusiness({ db, settings });

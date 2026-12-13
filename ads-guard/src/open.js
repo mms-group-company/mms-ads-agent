@@ -647,7 +647,7 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
     risks: (u.risks || []).map((r) => ({ level: r.level, text: r.text })), pending_approvals: u.pending,
     websites: (u.projects || []).map((p) => ({ name: p.name, spend_month: r0g(p.spend), leads_month: p.leads ?? null, revenue_month: r0g(p.revenue), error: p.error || undefined })) });
   const GROUP_TOOLS = [
-    { name: 'group_overview', description: 'Cấp tập đoàn: tổng chi marketing mọi kênh (Google, Facebook, TikTok…), doanh thu, khách, ROAS, so kế hoạch tháng và dự báo cuối tháng, đèn xanh / vàng / đỏ và rủi ro của TỪNG ĐƠN VỊ (gộp nhiều website), việc lãnh đạo cần quyết hôm nay. Dùng để trả lời "đơn vị nào lãng phí nhất", "tháng này có vượt kế hoạch không". Tiền là VND, kỳ là từ đầu tháng đến hôm nay.',
+    { name: 'group_overview', description: 'Cấp tập đoàn: tổng chi marketing mọi kênh (Google, Facebook, TikTok…), doanh thu, khách, ROAS, so kế hoạch tháng và dự báo cuối tháng, đèn xanh / vàng / đỏ và rủi ro của TỪNG ĐƠN VỊ (gộp nhiều website), việc lãnh đạo cần quyết hôm nay, gợi ý chuyển ngân sách Google Ads giữa đơn vị (chỉ đề xuất). Dùng để trả lời "đơn vị nào lãng phí nhất", "tháng này có vượt kế hoạch không". Tiền là VND, kỳ là từ đầu tháng đến hôm nay.',
       input: { unit: { type: 'string', description: 'Tên đơn vị để chỉ xem 1 đơn vị (bỏ trống = tất cả)' } },
       run(a) {
         const o = groupProvider.overview(), want = String(a?.unit || '').trim().toLowerCase();
@@ -655,6 +655,7 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
         if (want && !units.length) throw new Error(`Không có đơn vị "${a.unit}". Các đơn vị: ${o.units.map((u) => u.name).join(', ')}`);
         return { group: o.group, month: o.month, day: o.day, days_in_month: o.daysInMonth, total: want ? undefined : unitOut({ ...o.total, name: o.group }),
           units: units.map(unitOut), decisions_today: o.decisions.map((d) => ({ unit: d.unit, text: d.text })),
+          budget_shift_suggestions: want ? undefined : o.realloc,
           definitions: 'cost_per_lead, roas: chỉ tính chi phí Google Ads từ ngày bắt đầu ghi nhận khách. roas_all_channels: doanh thu ÷ chi mọi kênh (chỉ có khi có chi ngoài Google).' };
       } },
     { name: 'group_approvals', description: 'Cấp tập đoàn: các thay đổi ngân sách đang chờ lãnh đạo duyệt theo ma trận duyệt (tăng > 10% cần Trưởng nhóm, > 30% cần Chủ tịch), ở mọi website: đơn vị, chiến dịch, ngân sách cũ → mới, % tăng, cấp cần duyệt, lý do. Chỉ đọc — duyệt trên app hoặc Telegram.',

@@ -68,6 +68,7 @@ test('MCP dự án gốc có công cụ cấp tập đoàn; khoá của từng k
   const out = g.result.structuredContent;
   assert.equal(g.result.isError, false);
   assert.ok(out.units.length >= 2);
+  assert.ok(out.budget_shift_suggestions && Array.isArray(out.budget_shift_suggestions.moves), 'có mục gợi ý chuyển ngân sách giữa đơn vị');
   const land = out.units.find((u) => u.name === 'MMS Land');
   assert.equal(land.month.spend_by_channel.facebook_ads, 300_000);
   assert.ok(land.month.spend_all_channels >= 300_000);
