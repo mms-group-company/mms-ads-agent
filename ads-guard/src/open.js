@@ -9,6 +9,7 @@ import { config } from './config.js';
 import { rangeFromQuery, compareRange } from './range.js';
 import { nameLabel } from './convlist.js';
 import { trackedCost } from './tracking.js';
+import { makeDeepAds } from './deepads.js';
 
 const DAY = 86400_000;
 const VN = "date(started_at / 1000 + 25200, 'unixepoch')";
@@ -72,6 +73,11 @@ Dữ liệu lấy từ connector MCP **MMS ADS GUARD**. Đường dẫn thườn
 | Từ khóa / cụm tìm kiếm tốn tiền không ra khách | \`wasted_terms\` |
 | Từng từ khóa: chi phí, CPA, điểm chất lượng 1–10 và 3 thành phần, khách từ website | \`keyword_performance\` (sort: cost / waste / low_qs / best) |
 | Click ảo theo giờ trong ngày và theo thiết bị, giờ nào nên giảm giá thầu | \`click_quality\` |
+| Giờ / thứ nào ra chuyển đổi, nên chạy lịch nào (số Google báo) | \`ads_hours\` |
+| Độ tuổi, giới tính, tỉnh thành; tiền rơi vào người ngoài vùng nhắm | \`ads_audience\` |
+| Cuộc gọi từ quảng cáo, gọi nhỡ | \`ads_calls\` |
+| Google đang tối ưu theo mục tiêu nào, có đúng là khách thật không | \`conversion_goals\` |
+| Tăng / giảm ngân sách hoặc CPA mục tiêu thì được thêm bao nhiêu chuyển đổi | \`budget_simulations\` |
 | Số khách tiềm năng, chất lượng, nguồn | \`leads_summary\` |
 | Chuyển đổi: loại, hợp lệ / đáng ngờ / trùng, đã đẩy về Ads chưa | \`conversions_summary\`, chi tiết từng dòng \`conversions\` |
 | Tài khoản đang khỏe không, điểm sức khỏe, tuần này cần làm gì | \`weekly_coach\` |
@@ -429,7 +435,34 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
     { name: 'click_quality', description: 'Chất lượng click quảng cáo về website theo GIỜ trong ngày (0–23h, giờ Việt Nam) và theo THIẾT BỊ: số click quảng cáo, click nghi ảo và %, thời gian ở lại TB, tỉ lệ có tương tác, số khách tiềm năng; kèm chi phí / click / chuyển đổi Google Ads theo thiết bị và click không hợp lệ Google đã tự loại. Dùng để quyết định giảm giá thầu / tắt quảng cáo theo khung giờ hoặc thiết bị.',
       input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
       run(a) { return clickQuality(rangeOf(a)); } },
+    { name: 'ads_hours', description: 'Google Ads theo GIỜ trong ngày (0–23h) và THỨ trong tuần do chính Google báo (không ước tính): hiển thị, click, chi phí, chuyển đổi, CPA từng giờ / thứ, kèm nhận xét giờ tiêu tiền không ra chuyển đổi và giờ CPA tốt. Dùng để lập lịch quảng cáo / điều chỉnh giá thầu theo giờ.',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
+      run(a) { const R = rangeOf(a), H = deep.hours(R); return H ? { from: R.from, to: R.to, totals: rnd(H.totals), hours: H.hours.map(rnd), weekdays: H.weekdays.map(rnd), notes: H.notes } : noDeep(R); } },
+    { name: 'ads_audience', description: 'Google Ads theo ĐỘ TUỔI, GIỚI TÍNH và VỊ TRÍ THẬT của người click (trong / ngoài vùng nhắm, theo tỉnh thành): chi phí, chuyển đổi, CPA, tỉ trọng, nhóm kém / tốt, % chi phí đến từ người ở ngoài vùng nhắm.',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
+      run(a) {
+        const R = rangeOf(a), D = deep.demographics(R), L = deep.locations(R);
+        if (!D && !L) return noDeep(R);
+        return { from: R.from, to: R.to, age: (D?.age || []).map(rnd), gender: (D?.gender || []).map(rnd), inside_area: (L?.inside || []).slice(0, 30).map(rnd), outside_area: (L?.outside || []).slice(0, 30).map(rnd),
+          outside_cost: r0(L?.outsideCost), outside_share_pct: L ? r1(L.outsideShare * 100) : null, notes: [...(D?.notes || []), ...(L?.notes || [])] };
+      } },
+    { name: 'ads_calls', description: 'Cuộc gọi từ quảng cáo Google Ads (tiện ích gọi / quảng cáo gọi / số trên trang đích do Google ghi nhận): tổng, nghe máy, NHỠ, gọi ≥ 60 giây, thời lượng TB, theo chiến dịch và theo giờ, 50 cuộc gần nhất (chỉ mã vùng, không có số khách).',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
+      run(a) { const R = rangeOf(a), C = deep.calls(R); return C ? { from: R.from, to: R.to, ...C, rows: (C.rows || []).slice(0, 50) } : noDeep(R); } },
+    { name: 'conversion_goals', description: 'Mục tiêu chuyển đổi Google Ads đang dùng để ĐẶT GIÁ THẦU (cấp tài khoản và từng chiến dịch): loại (gửi form, cuộc gọi, chỉ đường…), nguồn, có dùng đặt giá thầu không, và cảnh báo khi Google đang tối ưu theo tương tác nhẹ (xem trang, chỉ đường…) thay vì khách thật.',
+      input: {}, run: () => deep.goals() || { note: 'Chưa có dữ liệu. Ads Guard lấy mục tiêu chuyển đổi khi đồng bộ Google Ads (6 giờ / lần).' } },
+    { name: 'budget_simulations', description: 'Giả lập của Google Ads cho từng chiến dịch: nếu đổi NGÂN SÁCH ngày hoặc CPA MỤC TIÊU thì chi phí, click, chuyển đổi dự kiến bao nhiêu; so với mức hiện tại: thêm bao nhiêu tiền được thêm bao nhiêu chuyển đổi (CPA biên). Dùng để quyết định tăng / giảm ngân sách.',
+      input: { campaign: { type: 'string', description: 'Lọc theo tên chiến dịch (chứa chuỗi này)' } },
+      run(a) {
+        const S = deep.simulations(); if (!S) return { list: [], note: 'Google chưa có giả lập (chiến dịch cần chạy đủ lâu, đủ dữ liệu) hoặc chưa đồng bộ.' };
+        const c = String(a?.campaign || '').trim().toLowerCase();
+        return { at: new Date(S.at).toISOString(), list: S.list.filter((x) => !c || String(x.campaign).toLowerCase().includes(c)).map((x) => ({ ...x, points: x.points.map(rnd) })) };
+      } },
   ];
+  const deep = makeDeepAds(db);
+  // Làm tròn số cho gọn (tiền: đồng, còn lại 1 chữ số thập phân)
+  const rnd = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v !== 'number' ? v : /cost|cpa|value|budget|cpc/i.test(k) ? r0(v) : /share|ctr|rate/i.test(k) ? Math.round(v * 1000) / 1000 : r1(v)]));
+  const noDeep = (R) => ({ from: R.from, to: R.to, note: 'Chưa có số liệu trong khoảng này. Ads Guard lấy dữ liệu này từ Google Ads mỗi 6 giờ khi đã kết nối Google Ads.' });
 
   // ---------- Báo cáo sâu cho MCP ----------
   const QS_LABEL = { 0: null, 1: 'Dưới trung bình', 2: 'Trung bình', 3: 'Trên trung bình' };

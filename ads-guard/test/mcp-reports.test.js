@@ -70,3 +70,30 @@ test('click_quality: 24 giờ (giờ VN) + thiết bị, % nghi ảo, tương t�
   assert.equal(mob.google_cost, 600000); assert.equal(mob.google_cpa, null); assert.equal(mob.leads, 1);
   assert.equal(r.google_invalid_clicks, 3);
 });
+
+test('ads_hours / ads_audience / ads_calls / conversion_goals / budget_simulations: chưa có → ghi chú; có → số Google báo, làm tròn, có nhận xét', async () => {
+  const { db, call } = setup();
+  const { saveSegments, saveCalls, saveGoals, saveSims } = await import('../src/deepads.js');
+  assert.match((await call('ads_hours', { days: 7 })).structuredContent.note, /Chưa có số liệu/);
+  assert.match((await call('conversion_goals')).structuredContent.note, /Chưa có dữ liệu/);
+  assert.deepEqual((await call('budget_simulations')).structuredContent.list, []);
+  const y = vnDate(Date.now() - DAY);
+  const row = (dim, key, cost, conv) => ({ date: y, campaign_id: '1', campaign_name: 'Search A', dim, key, impressions: 100, clicks: 10, cost, conversions: conv, conv_value: 0 });
+  saveSegments(db, [row('hour', '9', 300000.4, 3), row('hour', '23', 200000, 0), row('age', '25–34', 400000, 3), row('age', '65+', 100000, 0),
+    row('gender', 'Nam', 500000, 3), row('loc_in', 'Hồ Chí Minh', 400000, 3), row('loc_out', 'Hà Nội', 100000, 0)], [['hour', y, y], ['age', y, y], ['gender', y, y], ['loc_in', y, y], ['loc_out', y, y]]);
+  saveCalls(db, [{ id: 'c1', started: y + ' 09:00:00', duration: 90, status: 'RECEIVED', campaign_id: '1', campaign_name: 'Search A' }, { id: 'c2', started: y + ' 12:00:00', duration: 0, status: 'MISSED', campaign_id: '1', campaign_name: 'Search A' }]);
+  saveGoals(db, { account: [{ category: 'GET_DIRECTIONS', origin: 'GOOGLE_HOSTED', biddable: true, weak: true }], campaigns: [] });
+  db.prepare("INSERT INTO ads_daily (date, campaign_id, campaign_name, channel, status, impressions, clicks, cost, conversions, conv_value, invalid_clicks, budget) VALUES (?, '1', 'Search A', 'SEARCH', 'ENABLED', 100, 10, 500000, 3, 0, 0, 500000)").run(y);
+  saveSims(db, [{ campaign_id: '1', type: 'BUDGET', start: y, end: y, points: [{ budget: 500000, cost: 3000000, clicks: 300, impressions: 3000, conversions: 30, conv_value: 0 }, { budget: 1000000, cost: 5000000, clicks: 450, impressions: 4500, conversions: 40, conv_value: 0 }] }]);
+  const H = (await call('ads_hours', { days: 7 })).structuredContent;
+  assert.equal(H.hours.length, 24); assert.equal(H.hours[9].cost, 300000, 'tiền làm tròn đồng'); assert.equal(H.weekdays.length, 7);
+  assert.ok(H.notes.some((n) => /23h/.test(n.text)));
+  const A = (await call('ads_audience', { days: 7 })).structuredContent;
+  assert.equal(A.age.find((x) => x.key === '65+').flag, 'bad'); assert.equal(A.outside_area[0].key, 'Hà Nội'); assert.equal(A.outside_share_pct, 20);
+  const C = (await call('ads_calls', { days: 7 })).structuredContent;
+  assert.equal(C.total, 2); assert.equal(C.missed, 1); assert.equal(C.rows.length, 2);
+  assert.match((await call('conversion_goals')).structuredContent.notes[0].text, /Chỉ đường/);
+  const S = (await call('budget_simulations', { campaign: 'search a' })).structuredContent.list[0];
+  assert.equal(S.current_budget, 500000); assert.equal(S.points[1].marginal_cpa, 200000);
+  assert.equal((await call('budget_simulations', { campaign: 'khác' })).structuredContent.list.length, 0);
+});
