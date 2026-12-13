@@ -5,7 +5,8 @@
 // Cả 8 và 9 dùng chung 1 "khoá dữ liệu" nằm trong đường dẫn; đổi khoá là link cũ hết hiệu lực.
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
-import { config } from './config.js';
+import { config, enabled } from './config.js';
+import { fetchGa4Realtime } from './google.js';
 import { rangeFromQuery, compareRange } from './range.js';
 import { nameLabel } from './convlist.js';
 import { trackedCost } from './tracking.js';
@@ -88,6 +89,9 @@ Dữ liệu lấy từ connector MCP **MMS ADS GUARD**. Đường dẫn thườn
 | Từ khóa đã lên top SEO mà vẫn trả tiền / chỉ có khách nhờ quảng cáo | \`paid_vs_organic\` |
 | Chiến dịch Hiển thị / YouTube: chủ đề, từ khóa, video | \`display_video\` |
 | Lead Form của Google | \`lead_forms\` |
+| Sitemap đã gửi có lỗi không, Google tải lần cuối khi nào | \`sitemaps\` |
+| Khách rơi ở bước nào trên web (phễu GA4) | \`ga4_funnel\` |
+| Đang có bao nhiêu người trên web ngay lúc này | \`ga4_realtime\` |
 | Số khách tiềm năng, chất lượng, nguồn | \`leads_summary\` |
 | Chuyển đổi: loại, hợp lệ / đáng ngờ / trùng, đã đẩy về Ads chưa | \`conversions_summary\`, chi tiết từng dòng \`conversions\` |
 | Tài khoản đang khỏe không, điểm sức khỏe, tuần này cần làm gì | \`weekly_coach\` |
@@ -468,7 +472,7 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
         const c = String(a?.campaign || '').trim().toLowerCase();
         return { at: new Date(S.at).toISOString(), list: S.list.filter((x) => !c || String(x.campaign).toLowerCase().includes(c)).map((x) => ({ ...x, points: x.points.map(rnd) })) };
       } },
-    { name: 'search_console_pages', description: 'Google Search Console 28 ngày (cập nhật 6 giờ / lần): từ khóa tự nhiên theo TỪNG TRANG (click, hiển thị, CTR, vị trí TB, 10 từ khóa chính mỗi trang), theo thiết bị, quốc gia, kiểu hiển thị đặc biệt; nhận xét trang gần top (vị trí 4–15) và trang top 5 nhưng CTR thấp.',
+    { name: 'search_console_pages', description: 'Google Search Console 28 ngày (cập nhật 6 giờ / lần): từ khóa tự nhiên theo TỪNG TRANG (click, hiển thị, CTR, vị trí TB, click 28 ngày trước — prevClicks, 10 từ khóa chính mỗi trang), theo thiết bị, quốc gia, kiểu hiển thị đặc biệt; nhận xét trang gần top (vị trí 4–15) và trang top 5 nhưng CTR thấp.',
       input: { page: { type: 'string', description: 'Lọc trang có đường dẫn chứa chuỗi này' }, limit: { type: 'integer', description: 'Số trang tối đa (1–100)' } },
       run(a) {
         const D = web().report(); if (!D?.gsc) return { note: 'Chưa có số liệu Search Console. Kết nối Search Console ở trang Thiết lập; Ads Guard lấy 6 giờ / lần.' };
@@ -485,7 +489,7 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
           .map((x) => ({ url: x.url, status: x.label, coverage: x.coverage, last_crawl: x.lastCrawl, canonical_differs: x.canonicalDiff, google_canonical: x.canonicalDiff ? x.googleCanonical : undefined, ad_landing_page: x.ads, error: x.error || undefined, checked_at: new Date(x.at).toISOString() }));
         return { total: I.total, indexed: I.indexed, items: items.slice(0, 200), notes: I.notes };
       } },
-    { name: 'ga4_breakdown', description: 'Google Analytics 4, 28 ngày (cập nhật 6 giờ / lần): nguồn / phương tiện, sự kiện (sự kiện chính = chuyển đổi), trang đích mọi kênh, tỉnh thành, khách mới / quay lại; nhận xét khi khách quay lại chuyển đổi tốt hơn hẳn (nên remarketing).',
+    { name: 'ga4_breakdown', description: 'Google Analytics 4, 28 ngày (cập nhật 6 giờ / lần): nguồn / phương tiện (kèm phiên & sự kiện chính 28 ngày trước — prevSessions, prevKeyEvents), sự kiện (sự kiện chính = chuyển đổi), trang đích mọi kênh, tỉnh thành, khách mới / quay lại; nhận xét khi khách quay lại chuyển đổi tốt hơn hẳn (nên remarketing).',
       input: { part: { type: 'string', enum: ['all', 'sources', 'events', 'landing', 'geo', 'new_vs_returning'], description: 'Phần cần lấy (mặc định all)' } },
       run(a) {
         const D = web().report(); if (!D?.ga4) return { note: 'Chưa có số liệu GA4. Kết nối Google Analytics 4 ở trang Thiết lập; Ads Guard lấy 6 giờ / lần.' };
@@ -506,13 +510,21 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
       input: {}, run() { const X = more().display(); return X ? { from: X.from, to: X.to, videos: X.videos.slice(0, 50).map(rnd), topics: X.topics.slice(0, 50).map(rnd), keywords: X.keywords.slice(0, 50).map(rnd), notes: X.notes } : noMore(); } },
     { name: 'lead_forms', description: 'Form khách hàng tiềm năng (Lead Form) gửi ngay trên quảng cáo Google: tổng số bài gửi đã nhận, đã chuyển vào Khách hàng, lần gửi gần nhất (không có tên / SĐT — xem ở trang Khách hàng).',
       input: {}, run: () => more().leadForms() || { total: 0, note: 'Chưa có bài gửi Lead Form nào (hoặc tài khoản không dùng Lead Form).' } },
+    { name: 'sitemaps', description: 'Sitemap đã gửi lên Google Search Console: số URL đã gửi, lỗi, cảnh báo, lần Google tải gần nhất, đang xử lý không; nhận xét khi chưa gửi sitemap, sitemap có lỗi hoặc Google lâu chưa tải lại.',
+      input: {}, run() { const D = web().report(); if (!D?.gsc) return { note: 'Chưa có số liệu Search Console. Kết nối Search Console ở trang Thiết lập; Ads Guard lấy 6 giờ / lần.' };
+        return { sitemaps: D.gsc.sitemaps || [], notes: D.notes.filter((n) => /sitemap/i.test(n.text)) }; } },
+    { name: 'ga4_funnel', description: 'Phễu chuyển đổi GA4 (28 ngày): số người dùng ở từng bước (vào web → xem trang → cuộn → xem sản phẩm → bắt đầu form → gửi form → thành khách → thanh toán → mua, chỉ các bước có sự kiện), % so với bước đầu và bước trước, bước rơi khách lớn nhất.',
+      input: {}, run() { const D = web().report(); if (!D?.funnel) return { note: 'Chưa đủ sự kiện GA4 để dựng phễu (cần ít nhất 2 bước, ví dụ page_view và generate_lead).' };
+        return { from: D.from, to: D.to, steps: D.funnel.map(rnd), notes: D.notes.filter((n) => /Phễu/.test(n.text)) }; } },
+    { name: 'ga4_realtime', description: 'GA4 THỜI GIAN THỰC: số người đang trên website trong 5 phút và 30 phút gần nhất, trang họ đang xem, thành phố, thiết bị. Gọi Google trực tiếp (không lưu).',
+      input: {}, async run() { if (!enabled.ga4) return { note: 'Chưa kết nối Google Analytics 4.' }; return await fetchGa4Realtime(); } },
   ];
   const more = () => makeAdsMore(db);
   const noMore = () => ({ note: 'Chưa có số liệu. Ads Guard lấy dữ liệu này từ Google Ads mỗi 6 giờ khi đã kết nối Google Ads.' });
   const deep = makeDeepAds(db);
   const web = () => makeWebDeep(db);
   // Làm tròn số cho gọn (tiền: đồng, còn lại 1 chữ số thập phân)
-  const rnd = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v !== 'number' ? v : /cost|cpa|value|budget|cpc/i.test(k) ? r0(v) : /share|ctr|rate/i.test(k) ? Math.round(v * 1000) / 1000 : r1(v)]));
+  const rnd = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v !== 'number' ? v : /cost|cpa|value|budget|cpc/i.test(k) ? r0(v) : /share|ctr|rate|^of[A-Z]/.test(k) || /share|ctr|rate/i.test(k) ? Math.round(v * 1000) / 1000 : r1(v)]));
   const noDeep = (R) => ({ from: R.from, to: R.to, note: 'Chưa có số liệu trong khoảng này. Ads Guard lấy dữ liệu này từ Google Ads mỗi 6 giờ khi đã kết nối Google Ads.' });
 
   // ---------- Báo cáo sâu cho MCP ----------

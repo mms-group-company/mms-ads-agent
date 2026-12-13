@@ -69,7 +69,7 @@ test('cuộc gọi nhỡ → Việc cần làm; sale gọi ra → tự đánh d�
   assert.equal(q.answerRate, 0.25); assert.equal(q.avgTalk, 200);
   assert.deepEqual(q.buckets.map((b) => b.n), [0, 0, 1, 0]);
   // nguồn cuộc gọi không đếm cuộc gọi ra
-  const st = calls.status(1, now);
+  const st = calls.status(2, now); // 2 ngày: cuộc gọi 90 phút trước có thể thuộc hôm qua (giờ VN) nếu chạy test ngay sau nửa đêm
   assert.equal(st.bySource.reduce((a, b) => a + b.n, 0), 4);
   assert.equal(st.recent.filter((x) => x.direction === 'out').length, 1);
   assert.match(st.last.result, /gọi ra/);

@@ -146,3 +146,21 @@ test('audience_performance / landing_pages_google / paid_vs_organic / display_vi
   const LF = (await call('lead_forms')).structuredContent;
   assert.equal(LF.total, 1); assert.equal(LF.imported, 0); assert.equal(JSON.stringify(LF).includes('"B"'), false, 'không lộ tên khách');
 });
+
+test('sitemaps / ga4_funnel / ga4_realtime', async () => {
+  const { db, call } = setup();
+  const { syncWebDeep } = await import('../src/webdeep.js');
+  assert.match((await call('sitemaps')).structuredContent.note, /Search Console/);
+  assert.match((await call('ga4_funnel')).structuredContent.note, /phễu/);
+  assert.match((await call('ga4_realtime')).structuredContent.note, /Chưa kết nối/, 'chưa kết nối GA4 → không gọi Google');
+  await syncWebDeep(db, {
+    fetchGscPageQueries: async () => [], fetchGscBy: async () => [],
+    fetchSitemaps: async () => [{ path: 'https://x.vn/sitemap.xml', type: 'SITEMAP', isIndex: false, pending: false, lastSubmitted: '', lastDownloaded: '2026-12-01T00:00:00Z', errors: 3, warnings: 0, submitted: 50 }],
+    fetchGa4By: async (dims) => (dims[0] === 'eventName' ? [{ eventName: 'session_start', eventCount: 100, keyEvents: 0, totalUsers: 100 }, { eventName: 'generate_lead', eventCount: 5, keyEvents: 5, totalUsers: 5 }] : []),
+  }, { gsc: true, ga4: true, inspect: false }, '2026-11-15', '2026-12-12');
+  const S = (await call('sitemaps')).structuredContent;
+  assert.equal(S.sitemaps[0].errors, 3); assert.ok(S.notes.some((n) => /Sitemap có lỗi/.test(n.text)));
+  const F = (await call('ga4_funnel')).structuredContent;
+  assert.deepEqual(F.steps.map((x) => x.event), ['session_start', 'generate_lead']); assert.equal(F.steps[1].ofPrev, 0.05);
+  assert.ok(F.notes.some((n) => /Phễu GA4/.test(n.text)));
+});
