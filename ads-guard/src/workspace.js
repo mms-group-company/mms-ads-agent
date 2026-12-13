@@ -46,7 +46,8 @@ import { makeOpen } from './open.js';
 import { makeSetup } from './setup.js';
 import { makeCampaigns } from './campaigns.js';
 import { makeCoach } from './coach.js';
-import { fetchKeywordHistory } from './google.js';
+import { fetchKeywordHistory, fetchOfflineUploadDiagnostics } from './google.js';
+import { makeMeasureCheck } from './measurecheck.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
   const prefix = slug ? `/c/${slug}` : '';
@@ -127,6 +128,10 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const whyCpa = makeWhyCpa({ db });
     const nlRules = makeNlRules({ settings, rules, fetchImpl: aiFetch || undefined });
     const setup = makeSetup({ db, settings, adsplus, convCheck, telegram: tgObj('optimize'), dashUrl: () => telegram.dashUrl() || '' });
+    // F2.3 Kiểm tra đo lường hằng ngày → mỗi lỗi 1 việc trong Việc cần làm
+    const measureCheck = makeMeasureCheck({ db, settings, tjsPath: () => prefix + '/t.js', ...(webFetch ? { fetchImpl: webFetch } : {}),
+      adsDiag: () => (enabled.ads && enabled.offlineConversions ? fetchOfflineUploadDiagnostics() : null), uploadOn: () => setup.uploadOn(), consentMode: () => privacy.cfg().consent });
+    today.addSource(() => measureCheck.todo());
     const coach = makeCoach({ db, settings, today, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '' });
     const campaigns = makeCampaigns({ db, settings, rules, actions, setup, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const open = makeOpen({ db, settings, whyCpa, convList, convCheck, setup, coach });
@@ -155,6 +160,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
         Promise.resolve().then(() => kpi.tick()).catch((e) => console.error('[kpi]', e.message)); });
       every(10 * 60_000, () => { try { convList.markDups(); } catch (e) { console.error('[convDup]', e.message); } });
       every(10 * 60_000, () => convCheck.tick().catch((e) => console.error('[convCheck]', e.message)));
+      every(60 * 60_000, () => measureCheck.run().catch((e) => console.error('[measureCheck]', e.message)));
       every(30 * 60_000, () => setup.remind().catch((e) => console.error('[setup]', e.message)));
       every(30 * 60_000, () => coach.remind().catch((e) => console.error('[coach]', e.message)));
       every(60 * 60_000, () => convList.weekly().catch((e) => console.error('[convWeekly]', e.message)));
@@ -166,7 +172,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, zaloAds, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, convCheck, zaloRot, zaloAds, measureCheck, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

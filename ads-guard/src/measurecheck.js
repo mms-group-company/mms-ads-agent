@@ -1,0 +1,128 @@
+// F2.3 Kiểm tra đo lường hằng ngày: hỏng gì thì thành 1 việc trong "Việc cần làm", kèm cách sửa / nút sửa.
+// Gom 3 nguồn:
+//  1. Trang đích quảng cáo nhiều lượt nhất: còn mã theo dõi t.js của dự án không, có thẻ Google (gtag / GTM) không,
+//     có cơ chế đồng ý cookie khớp chế độ đã chọn không (Consent Mode của Google / adsGuard('consent')).
+//  2. Google Ads báo tỉ lệ nhận chuyển đổi đẩy lên (offline conversion upload summary) và lỗi kèm theo.
+//  3. Chất lượng dữ liệu (dataquality.js): mất mã click, đẩy lỗi, đồng bộ chậm, chênh lệch Google Ads ↔ website.
+// Chạy tối đa 1 lần / ngày (hoặc khi bấm "Kiểm tra lại"), lưu kết quả để trang và Việc cần làm đọc nhanh.
+import { publicUrl } from './adHealth.js';
+import { monitorTargets } from './monitor.js';
+import { dataQuality } from './dataquality.js';
+
+const DAY = 86400_000;
+const UA = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardCheck';
+
+// Lỗi Google trả về khi nhận chuyển đổi → cách sửa
+const UPLOAD_FIX = {
+  CLICK_NOT_FOUND: 'Google không tìm thấy lượt click: thường do mã click bị sửa / thuộc tài khoản Google Ads khác. Kiểm tra website chỉ dùng cho 1 tài khoản Ads.',
+  EXPIRED_CLICK: 'Chuyển đổi gửi lên quá 90 ngày sau lượt click.',
+  CLICK_CONVERSION_ALREADY_EXISTS: 'Gửi trùng chuyển đổi: website và Ads Guard có thể đang cùng đẩy 1 hành động chuyển đổi.',
+  CONVERSION_PRECEDES_CLICK: 'Giờ chuyển đổi trước giờ click: kiểm tra múi giờ tài khoản Google Ads (nên là GMT+7).',
+  TOO_RECENT_CLICK: 'Gửi quá sớm sau lượt click — hệ thống sẽ tự gửi lại.',
+  INVALID_CONVERSION_ACTION_TYPE: 'Hành động chuyển đổi nhận dữ liệu phải là loại "Nhập (Import) → Lượt click".',
+  CUSTOMER_NOT_ACCEPTED_CUSTOMER_DATA_TERMS: 'Chưa đồng ý Điều khoản dữ liệu khách hàng: Google Ads → Mục tiêu → Chuyển đổi → Cài đặt.',
+  UNPARSEABLE_GCLID: 'Mã click không hợp lệ: website đang sửa / cắt tham số gclid.',
+};
+
+export function scanHtml(html, { tjsPath = '/t.js', base = 'https://x/' } = {}) {
+  const srcs = [...String(html).matchAll(/<script\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map((m) => { try { return new URL(m[1].replace(/&amp;/g, '&'), base); } catch { return null; } }).filter(Boolean);
+  const tj = srcs.filter((s) => /\/t\.js$/.test(s.pathname));
+  const mine = tj.some((s) => s.pathname === tjsPath);
+  const aw = [...new Set([...String(html).matchAll(/\b(AW-\d{6,12})\b/g)].map((m) => m[1]))];
+  const ga = /googletagmanager\.com\/gtag\/js\?id=G-|\bG-[A-Z0-9]{6,12}\b/.test(html);
+  const gtm = /googletagmanager\.com\/gtm\.js|\bGTM-[A-Z0-9]{4,10}\b/.test(html);
+  const gcm = /gtag\(\s*['"]consent['"]\s*,\s*['"]default['"]/.test(html) || /['"]consent['"]\s*,\s*['"]default['"]/.test(html);
+  const cmp = /cookiebot|onetrust|cookieyes|iubenda|usercentrics|cookie-?law-?info|complianz|termly/i.test(html);
+  const agConsent = /adsGuard\(\s*['"]consent['"]/.test(html);
+  return { tjs: mine ? 'ok' : tj.length ? 'other' : 'missing', aw, ga, gtm, gcm, cmp, agConsent };
+}
+
+export function makeMeasureCheck({ db, settings, tjsPath = () => '/t.js', fetchImpl = (...a) => fetch(...a), adsDiag = null, uploadOn = () => null, consentMode = () => 'off', now = () => Date.now() }) {
+  const read = () => { try { return JSON.parse(settings.get('_measureCheck') || 'null'); } catch { return null; } };
+
+  async function fetchPage(url) {
+    let cur = url;
+    for (let hop = 0; hop < 6; hop++) {
+      if (!publicUrl(cur)) throw new Error('Địa chỉ không hợp lệ');
+      const r = await fetchImpl(cur, { redirect: 'manual', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': UA, accept: 'text/html,*/*' } });
+      if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { try { await r.body?.cancel(); } catch { /* bỏ */ } cur = new URL(r.headers.get('location'), cur).href; continue; }
+      if (r.status >= 400) throw new Error(`Trang trả về lỗi ${r.status}`);
+      return { url: cur, html: String(await r.text()).slice(0, 3_000_000) };
+    }
+    throw new Error('Trang chuyển hướng quá nhiều lần');
+  }
+
+  async function run({ force = false, at = now() } = {}) {
+    const last = read();
+    if (!force && last && at - last.at < DAY) return last;
+    const issues = [];
+    const add = (x) => issues.push({ level: 'warning', ...x });
+
+    // 1. Trang đích
+    let site = null;
+    const url = monitorTargets(db, at)[0] || null;
+    if (url) {
+      try {
+        const p = await fetchPage(url);
+        const s = scanHtml(p.html, { tjsPath: tjsPath(), base: p.url });
+        site = { url, ...s };
+        if (s.tjs === 'missing') add({ key: 'mc_tjs', level: 'critical', title: 'Trang đích quảng cáo không còn mã theo dõi Ads Guard', detail: `${url} — không thấy t.js. Không có mã thì không đo được khách, không chống được click ảo. Thường do sửa giao diện / đổi plugin.`, fix: 'Gắn lại mã theo dõi (Kết nối → Gắn mã theo dõi). Nếu dùng plugin cache, xoá cache sau khi gắn.', href: '/connect', cta: 'Gắn lại mã' });
+        else if (s.tjs === 'other') add({ key: 'mc_tjs', level: 'critical', title: 'Trang đích đang gắn mã theo dõi của dự án khác', detail: `${url} có t.js nhưng không phải của dự án này — dữ liệu đang chảy sang nơi khác.`, fix: 'Thay bằng mã theo dõi của dự án này (Kết nối → Gắn mã theo dõi).', href: '/connect', cta: 'Lấy đúng mã' });
+        if (!s.aw.length && !s.gtm && !s.ga) add({ key: 'mc_gtag', level: 'warning', title: 'Trang đích không có thẻ Google (gtag / Tag Manager)', detail: `${url} — thiếu thẻ Google thì không có danh sách remarketing, Enhanced Conversions trên web và chuyển đổi do Google tự đo.`, fix: 'Thêm thẻ Google (Google Ads → Công cụ → Trình quản lý thẻ Google) hoặc dùng Google Tag Manager. Chuyển đổi do Ads Guard đẩy vẫn hoạt động.', href: '/measure#cai-dat', cta: 'Xem hướng dẫn' });
+        const cm = consentMode();
+        if (cm === 'gcm' && !s.gcm && !s.cmp) add({ key: 'mc_consent', level: 'warning', title: 'Đã chọn "theo Consent Mode của Google" nhưng trang không khai báo đồng ý', detail: `${url} — không thấy gtag('consent','default', …) hay công cụ đồng ý cookie. Ads Guard sẽ coi như khách chưa đồng ý (không lấy dấu vân tay thiết bị).`, fix: 'Thêm Consent Mode / banner đồng ý cookie, hoặc đổi chế độ đồng ý ở Cài đặt → Dữ liệu cá nhân.', href: '/settings#sec-privacy', cta: 'Đổi chế độ' });
+        if (cm === 'required' && !s.agConsent && !s.cmp) add({ key: 'mc_consent', level: 'warning', title: 'Bắt buộc đồng ý nhưng website chưa gọi adsGuard(\'consent\', true)', detail: `${url} — không thấy lệnh báo khách đã đồng ý. Ads Guard sẽ không lấy dấu vân tay thiết bị → chống click ảo theo thiết bị kém chính xác.`, fix: 'Gọi adsGuard(\'consent\', true) khi khách bấm "Đồng ý" trên banner cookie.', href: '/settings#sec-privacy', cta: 'Xem hướng dẫn' });
+      } catch (e) {
+        site = { url, error: e.message };
+        add({ key: 'mc_site', level: 'critical', title: 'Không mở được trang đích quảng cáo để kiểm tra', detail: `${url} — ${e.message}.`, fix: 'Mở thử trang trên điện thoại. Nếu trang lỗi, khách bấm quảng cáo cũng không vào được.', href: '/optimize#suc-khoe', cta: 'Kiểm tra link' });
+      }
+    }
+
+    // 2. Google Ads báo tỉ lệ nhận chuyển đổi
+    let google = null;
+    if (adsDiag) {
+      try {
+        const d = await adsDiag();
+        const cs = (d?.clients || []).filter((c) => c.total > 0);
+        if (cs.length) {
+          const total = cs.reduce((a, c) => a + c.total, 0), ok = cs.reduce((a, c) => a + c.ok, 0);
+          const alerts = cs.flatMap((c) => c.alerts).filter((x) => x.pct > 0).sort((a, b) => b.pct - a.pct);
+          google = { total, ok, rate: total ? ok / total : null, alerts: alerts.slice(0, 5) };
+          if (total >= 10 && ok / total < 0.9) {
+            const top = alerts[0];
+            add({ key: 'mc_upload', level: ok / total < 0.7 ? 'critical' : 'warning', title: `Google chỉ nhận ${Math.round(ok / total * 100)}% chuyển đổi Ads Guard đẩy lên`,
+              detail: `${ok}/${total} chuyển đổi được nhận (Google Ads tự báo).${top ? ` Lỗi nhiều nhất: ${top.error} (${Math.round(top.pct * 100)}%).` : ''}`,
+              fix: (top && UPLOAD_FIX[top.error]) || 'Xem chi tiết lỗi ở Đo lường → Số có khớp không → Chẩn đoán.', href: '/measure#doi-chieu', cta: 'Xem chẩn đoán' });
+          }
+        }
+      } catch (e) { google = { error: e.message }; }
+    }
+
+    // 3. Chất lượng dữ liệu
+    const dq = dataQuality(db, { days: 7, now: at, uploadOn: uploadOn() });
+    const DQ = {
+      gclid_land: ['Bật tự gắn thẻ (auto-tagging) trong Google Ads; tăng tốc trang đích; bỏ chuyển hướng làm mất tham số URL.', '/measure#chat-luong'],
+      gclid_lost: ['Sửa chuyển hướng (http→https, www, trang trung gian) để giữ nguyên tham số ?gclid=…', '/measure#chat-luong'],
+      upload: ['Xem lỗi gần nhất; thường do hết hạn đăng nhập Google hoặc sai hành động chuyển đổi.', '/measure#cai-dat'],
+      sync: ['Vào Kết nối kiểm tra đăng nhập Google còn hạn.', '/connect'],
+      gap: ['Đặt đúng 1 hành động chuyển đổi chính, đếm "Một lần"; không để thẻ Google và Ads Guard cùng đẩy 1 hành động.', '/measure#doi-chieu'],
+      schema: ['Xoá cache website / CDN để tải mã theo dõi bản mới.', '/measure#chat-luong'],
+    };
+    for (const i of dq.items) {
+      if (i.status !== 'bad' && !(i.status === 'warn' && ['gclid_land', 'upload', 'sync', 'gap'].includes(i.key))) continue;
+      const [fix, href] = DQ[i.key] || ['Xem chi tiết ở Chất lượng dữ liệu.', '/measure#chat-luong'];
+      add({ key: 'mc_dq_' + i.key, level: i.status === 'bad' ? 'critical' : 'warning', title: i.label + (i.status === 'bad' ? ': có vấn đề' : ': cần xem'), detail: i.detail, fix, href, cta: 'Xem cách sửa' });
+    }
+
+    const out = { at, site, google, issues, ok: !issues.length };
+    settings.set({ _measureCheck: JSON.stringify(out) });
+    return out;
+  }
+
+  // Việc cần làm: mỗi lỗi 1 việc (đọc kết quả đã lưu, không gọi mạng)
+  function todo() {
+    const r = read(); if (!r) return [];
+    return r.issues.map((x) => ({ key: x.key, level: x.level, perm: 'dashboard.view', title: x.title, detail: `${x.detail} Cách sửa: ${x.fix}`, href: x.href, cta: x.cta || 'Sửa' }));
+  }
+  return { run, read, todo };
+}

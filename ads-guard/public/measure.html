@@ -146,7 +146,10 @@
   </section>
 
   <section class="tab card" id="tab-chat-luong" hidden>
-    <h2>Chất lượng dữ liệu đo lường <span class="small muted">30 ngày</span></h2>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kiểm tra đo lường hằng ngày</h2><button class="sm" id="mcRun">🔄 Kiểm tra lại ngay</button></div>
+    <p class="hint">Mỗi ngày Ads Guard mở trang đích quảng cáo nhiều lượt nhất (mã theo dõi, thẻ Google, đồng ý cookie), đọc tỉ lệ Google Ads nhận chuyển đổi và soát chất lượng dữ liệu 7 ngày. Lỗi nào cũng thành 1 việc trong <a href="/">Việc cần làm</a> kèm cách sửa.</p>
+    <div id="mc"><p class="muted small">Đang tải…</p></div>
+    <h2 class="mt-4">Chất lượng dữ liệu đo lường <span class="small muted">30 ngày</span></h2>
     <p class="hint">Mất mã click, gửi chuyển đổi lỗi, đồng bộ chậm, chuyển đổi trùng, chênh lệch Google Ads ↔ website ↔ GA4, sự kiện bị từ chối và vì sao.</p>
     <div id="dq"><p class="muted small">Đang tải…</p></div>
   </section>
@@ -284,7 +287,25 @@ $('#kwOff').addEventListener('click', (e) => busy(e.target, async () => { if (!a
 
 // ---------- ③ Chất lượng dữ liệu ----------
 const DQ_FMT = { gclid_land: (v) => pct(v, 0), upload: (v) => pct(v, 0), gap: (v) => (Math.round(v * 100) / 100) + '×', schema: (v) => pct(v, 0), sync: (v) => Math.round(v * 10) / 10 + ' giờ' };
+// ---------- F2.3 Kiểm tra đo lường hằng ngày ----------
+const dtm = (t) => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function renderCheck(r) {
+  if (!r.at) { $('#mc').innerHTML = '<div class="empty">Chưa kiểm tra lần nào — bấm "Kiểm tra lại ngay".</div>'; return; }
+  const s = r.site, g = r.google;
+  const yes = (b, t) => `${b ? '✅' : '⚠️'} ${t}`;
+  let h = `<p class="small muted" style="margin:0 0 6px">Kiểm tra lúc ${dtm(r.at)}.</p>`;
+  if (s && !s.error) h += `<div class="chk"><div class="ic">🌐</div><div><div class="t">Trang đích: <span class="small">${esc(s.url)}</span></div><div class="d">${s.tjs === 'ok' ? '✅ Mã theo dõi Ads Guard' : s.tjs === 'other' ? '❌ Mã theo dõi của dự án khác' : '❌ Không có mã theo dõi'} · ${yes(s.aw.length || s.gtm || s.ga, s.aw.length ? 'Thẻ Google Ads ' + esc(s.aw.join(', ')) : s.gtm ? 'Google Tag Manager' : s.ga ? 'Thẻ Google Analytics' : 'Không có thẻ Google')} · ${s.gcm ? '✅ Consent Mode' : s.cmp ? '✅ Công cụ đồng ý cookie' : s.agConsent ? '✅ adsGuard(consent)' : 'ℹ️ Không thấy khai báo đồng ý cookie'}</div></div></div>`;
+  else if (s?.error) h += `<div class="chk"><div class="ic">❌</div><div><div class="t">Không mở được trang đích</div><div class="d">${esc(s.url)} — ${esc(s.error)}</div></div></div>`;
+  else h += '<div class="chk"><div class="ic">⚪</div><div><div class="t">Chưa có trang đích để kiểm tra</div><div class="d">Cần có lượt vào website từ quảng cáo.</div></div></div>';
+  if (g && !g.error) h += `<div class="chk"><div class="ic">${g.rate >= 0.9 ? '✅' : g.rate >= 0.7 ? '⚠️' : '❌'}</div><div><div class="t">Google Ads nhận chuyển đổi Ads Guard đẩy lên</div><div class="d">${num(g.ok)}/${num(g.total)} được nhận${g.alerts.length ? ' · Lỗi: ' + g.alerts.map((a) => `${esc(a.error)} ${pct(a.pct)}`).join(', ') : ''}</div></div><div style="text-align:right"><b>${pct(g.rate)}</b></div></div>`;
+  else if (g?.error) h += `<div class="chk"><div class="ic">⚠️</div><div><div class="t">Không đọc được chẩn đoán từ Google Ads</div><div class="d">${esc(g.error)}</div></div></div>`;
+  h += r.issues.length ? `<h3 class="mt-3">${r.issues.length} việc cần sửa</h3>` + r.issues.map((x) => `<div class="chk"><div class="ic">${x.level === 'critical' ? '❌' : '⚠️'}</div><div><div class="t">${esc(x.title)}</div><div class="d">${esc(x.detail)}</div><div class="d"><b>Cách sửa:</b> ${esc(x.fix)}</div></div><div style="text-align:right">${x.href ? `<a class="btn sm" href="${B()}${esc(x.href)}">${esc(x.cta || 'Sửa')} →</a>` : ''}</div></div>`).join('')
+    : '<div class="note ok mt-2">✅ Không phát hiện lỗi đo lường.</div>';
+  $('#mc').innerHTML = h;
+}
+$('#mcRun').onclick = (e) => busy(e.target, async () => { renderCheck(await api('/api/setup/check', {})); toast('Đã kiểm tra xong'); });
 async function loadQuality() {
+  api('/api/setup/check').then(renderCheck).catch((e) => { if (e.message !== 'login') $('#mc').innerHTML = `<div class="note warn">${esc(e.message)}</div>`; });
   const Q = await api('/api/setup/quality');
   const val = (x) => x.value == null ? '' : `<b>${esc(DQ_FMT[x.key] ? DQ_FMT[x.key](x.value) : String(x.value))}</b>`;
   $('#dq').innerHTML = Q.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || (x.status === 'off' ? '⚪' : '•')}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div><div style="text-align:right">${val(x)}</div></div>`).join('')

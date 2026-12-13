@@ -970,6 +970,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET') {
             if (p === '') return json(res, 200, su.overview());
             if (p === '/tracking') return json(res, 200, su.tracking());
+            if (p === '/check') return json(res, 200, ws.measureCheck.read() || { at: null, issues: [], site: null, google: null });
             if (p === '/quality') return json(res, 200, dataQuality(db, { days: Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30)), uploadOn: su.uploadOn() }));
             if (p === '/types') return json(res, 200, makeCampaignTypes(db, ws.settings).report(Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30))));
             if (p === '/audit') return json(res, 200, su.audit());
@@ -984,6 +985,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/profile') { su.saveProfile(await b()); return json(res, 200, su.overview()); }
             if (p === '/test') return json(res, 200, su.startTest());
             if (p === '/test/clean') return json(res, 200, su.cleanTest());
+            if (p === '/check') return json(res, 200, await ws.measureCheck.run({ force: true })); // F2.3 Kiểm tra đo lường ngay
             if (p === '/enable') return json(res, 200, await su.enable(await b()));
             if (p === '/audit/refresh') return json(res, 200, await su.refreshAudit());
             if (p === '/audit/tick') { const x = await b(); return json(res, 200, su.tick(String(x.key || ''), !!x.done)); }
