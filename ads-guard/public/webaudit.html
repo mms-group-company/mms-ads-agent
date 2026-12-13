@@ -27,6 +27,7 @@
   .todo > div.critical { border-color: var(--red); background: var(--red-bg); }
   .tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--soft, #eef0f3); white-space: nowrap; }
   button { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  .btn-link { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); text-decoration: none; }
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   @media (max-width: 640px) { main { padding: 12px; gap: 12px; } .ring { width: 96px; height: 96px; } .ring > div { width: 76px; height: 76px; } .ring b { font-size: 26px; } }
 </style>
@@ -34,7 +35,7 @@
 <body>
 <header>
   <h1>Audit Website</h1>
-  <button class="primary" id="run">Chấm lại cả 5 phần</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn-link" id="pdf" href="web-audit/report?print=1" target="_blank" rel="noopener">Xuất báo cáo PDF</a><button class="primary" id="run">Chấm lại cả 5 phần</button></div>
 </header>
 <main>
   <section class="card" aria-label="Điểm sức khỏe website"><div class="top" id="top"><span class="muted">Đang tải…</span></div></section>

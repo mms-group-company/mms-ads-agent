@@ -29,6 +29,7 @@ import { healthSummary } from './monitor.js';
 import { makeWorkspace } from './workspace.js';
 import { makeClients } from './clients.js';
 import { makeAgency } from './agency.js';
+import { collectAudit, renderAuditReport } from './auditpdf.js';
 import { makeTasks } from './tasks.js';
 import { makeBilling } from './billing.js';
 import { makeBenchmark } from './benchmark.js';
@@ -1136,6 +1137,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       // Audit Website: 1 điểm sức khỏe gộp Đo lường, Tốc độ, Trang đích, SEO kỹ thuật, Tin cậy & pháp lý (src/siteaudit.js)
       if (req.method === 'GET' && url.pathname === '/web-audit') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.webaudit()); }
+      // Báo cáo audit tổng thể in / lưu PDF, thương hiệu agency (src/auditpdf.js) — chỉ đọc số đã lưu
+      if (req.method === 'GET' && url.pathname === '/web-audit/report') {
+        // Trang có số liệu vẽ sẵn ở máy chủ (không qua /api) → tự bắt đăng nhập; quyền vai trò đã kiểm ở team.gateWs
+        if (!req.user) { res.writeHead(302, { location: '/login?next=' + encodeURIComponent(ws.prefix + url.pathname) }); return res.end(); }
+        const ab = agency.brand(), name = ws.id ? ws.name : (ab.name || 'Website chính');
+        const html = renderAuditReport(collectAudit({ db, siteAudit: ws.siteAudit }), { name, brand: { ...ab, name: ab.name || 'MMS' }, autoPrint: url.searchParams.get('print') === '1' });
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(html);
+      }
       if (url.pathname === '/api/web-audit') {
         try {
           if (req.method === 'GET') return json(res, 200, ws.siteAudit.read());
