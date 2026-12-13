@@ -289,6 +289,81 @@ export async function fetchAdsDevice(from, to) {
     impressions: Number(r.metrics.impressions || 0), clicks: Number(r.metrics.clicks || 0), cost: Number(r.metrics.costMicros || 0) / 1e6, conversions: Number(r.metrics.conversions || 0) }));
 }
 
+// ---------- Dữ liệu sâu Google Ads (deepads.js) ----------
+const M = (r) => ({ impressions: Number(r.metrics?.impressions || 0), clicks: Number(r.metrics?.clicks || 0), cost: Number(r.metrics?.costMicros || 0) / 1e6,
+  conversions: Number(r.metrics?.conversions || 0), conv_value: Number(r.metrics?.conversionsValue || 0) });
+const MSEL = 'metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value';
+// Giờ trong ngày do Google báo (không ước tính): mỗi ngày × giờ × chiến dịch
+export async function fetchAdsHourly(from, to) {
+  const rows = await adsQuery(`SELECT segments.date, segments.hour, campaign.id, campaign.name, ${MSEL}
+    FROM campaign WHERE segments.date BETWEEN '${from}' AND '${to}' AND campaign.status != 'REMOVED' AND metrics.impressions > 0`);
+  return rows.map((r) => ({ date: r.segments.date, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, dim: 'hour', key: String(r.segments.hour ?? ''), ...M(r) }));
+}
+// Độ tuổi / giới tính (Search, Hiển thị, Video; PMax không có)
+const AGE = { AGE_RANGE_18_24: '18–24', AGE_RANGE_25_34: '25–34', AGE_RANGE_35_44: '35–44', AGE_RANGE_45_54: '45–54', AGE_RANGE_55_64: '55–64', AGE_RANGE_65_UP: '65+', AGE_RANGE_UNDETERMINED: 'Chưa xác định' };
+const GENDER = { MALE: 'Nam', FEMALE: 'Nữ', UNDETERMINED: 'Chưa xác định' };
+export async function fetchAdsDemographics(from, to) {
+  const w = `segments.date BETWEEN '${from}' AND '${to}' AND campaign.status != 'REMOVED' AND metrics.impressions > 0`;
+  const age = await adsQuery(`SELECT segments.date, campaign.id, campaign.name, ad_group_criterion.age_range.type, ${MSEL} FROM age_range_view WHERE ${w}`);
+  const gen = await adsQuery(`SELECT segments.date, campaign.id, campaign.name, ad_group_criterion.gender.type, ${MSEL} FROM gender_view WHERE ${w}`);
+  return [
+    ...age.map((r) => ({ date: r.segments.date, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, dim: 'age', key: AGE[r.adGroupCriterion?.ageRange?.type] || 'Chưa xác định', ...M(r) })),
+    ...gen.map((r) => ({ date: r.segments.date, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, dim: 'gender', key: GENDER[r.adGroupCriterion?.gender?.type] || 'Chưa xác định', ...M(r) })),
+  ];
+}
+async function geoNames(ids) {
+  const names = new Map(), list = [...new Set(ids.filter(Boolean))].slice(0, 1000);
+  for (let i = 0; i < list.length; i += 200) {
+    const part = list.slice(i, i + 200).map((x) => `'${String(x).replace(/'/g, '')}'`).join(',');
+    for (const r of await adsQuery(`SELECT geo_target_constant.resource_name, geo_target_constant.canonical_name, geo_target_constant.name FROM geo_target_constant
+      WHERE geo_target_constant.resource_name IN (${part})`)) names.set(r.geoTargetConstant.resourceName, r.geoTargetConstant.name || r.geoTargetConstant.canonicalName);
+  }
+  return names;
+}
+// Vị trí THẬT của người bấm (user_location_view): trong vùng nhắm hay ngoài vùng (do "Quan tâm tới vị trí")
+export async function fetchAdsUserLocations(from, to) {
+  const q = (seg) => adsQuery(`SELECT segments.date, campaign.id, campaign.name, user_location_view.targeting_location, user_location_view.country_criterion_id${seg ? ', segments.geo_target_province' : ''}, ${MSEL}
+    FROM user_location_view WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.impressions > 0`);
+  let rows, byProv = true;
+  try { rows = await q(true); } catch { rows = await q(false); byProv = false; }
+  const geoOf = (r) => (byProv && r.segments?.geoTargetProvince) || `geoTargetConstants/${r.userLocationView?.countryCriterionId || ''}`;
+  const names = await geoNames(rows.map(geoOf));
+  return rows.map((r) => ({ date: r.segments.date, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
+    dim: r.userLocationView?.targetingLocation ? 'loc_in' : 'loc_out', key: names.get(geoOf(r)) || geoOf(r).split('/').pop() || 'Không rõ', ...M(r) }));
+}
+// Cuộc gọi từ quảng cáo / tiện ích gọi (cần bật "Báo cáo cuộc gọi" trong Google Ads). Google không trả số của khách.
+export async function fetchAdsCalls(from) {
+  const rows = await adsQuery(`SELECT call_view.resource_name, call_view.start_call_date_time, call_view.end_call_date_time, call_view.call_duration_seconds, call_view.call_status,
+      call_view.type, call_view.caller_area_code, call_view.caller_country_code, call_view.call_tracking_display_location, campaign.id, campaign.name
+    FROM call_view WHERE call_view.start_call_date_time >= '${from} 00:00:00'`);
+  return rows.map((r) => ({ id: String(r.callView.resourceName).split('/').pop(), started: r.callView.startCallDateTime || '', ended: r.callView.endCallDateTime || '',
+    duration: Number(r.callView.callDurationSeconds || 0), status: r.callView.callStatus || '', type: r.callView.type || '', area: r.callView.callerAreaCode || '',
+    country: r.callView.callerCountryCode || '', display: r.callView.callTrackingDisplayLocation || '', campaign_id: String(r.campaign?.id || ''), campaign_name: r.campaign?.name || '' }));
+}
+// Mục tiêu chuyển đổi Google dùng để đặt giá thầu (cấp tài khoản + từng chiến dịch)
+export async function fetchConversionGoals() {
+  const acct = await adsQuery('SELECT customer_conversion_goal.category, customer_conversion_goal.origin, customer_conversion_goal.biddable FROM customer_conversion_goal');
+  let camp = [];
+  try { camp = await adsQuery(`SELECT campaign.id, campaign.name, campaign_conversion_goal.category, campaign_conversion_goal.origin, campaign_conversion_goal.biddable
+    FROM campaign_conversion_goal WHERE campaign.status = 'ENABLED'`); } catch { /* bản API cũ */ }
+  return { account: acct.map((r) => ({ category: r.customerConversionGoal.category, origin: r.customerConversionGoal.origin, biddable: !!r.customerConversionGoal.biddable })),
+    campaigns: camp.map((r) => ({ campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, category: r.campaignConversionGoal.category, origin: r.campaignConversionGoal.origin, biddable: !!r.campaignConversionGoal.biddable })) };
+}
+// Giả lập của Google: đổi ngân sách / CPA mục tiêu thì được bao nhiêu click, chuyển đổi
+export async function fetchCampaignSimulations() {
+  const rows = await adsQuery(`SELECT campaign_simulation.campaign_id, campaign_simulation.type, campaign_simulation.modification_method, campaign_simulation.start_date, campaign_simulation.end_date,
+      campaign_simulation.budget_point_list.points, campaign_simulation.target_cpa_point_list.points
+    FROM campaign_simulation WHERE campaign_simulation.type IN ('BUDGET', 'TARGET_CPA')`);
+  const num = (v) => Number(v || 0);
+  return rows.map((r) => {
+    const s = r.campaignSimulation || {}, pts = s.budgetPointList?.points || s.targetCpaPointList?.points || [];
+    return { campaign_id: String(s.campaignId || ''), type: s.type, method: s.modificationMethod, start: s.startDate, end: s.endDate,
+      points: pts.map((p) => ({ budget: p.budgetAmountMicros != null ? num(p.budgetAmountMicros) / 1e6 : p.requiredBudgetAmountMicros != null ? num(p.requiredBudgetAmountMicros) / 1e6 : null,
+        target_cpa: p.targetCpaMicros != null ? num(p.targetCpaMicros) / 1e6 : null, cost: num(p.costMicros) / 1e6, clicks: num(p.clicks), impressions: num(p.impressions),
+        conversions: num(p.biddableConversions), conv_value: num(p.biddableConversionsValue) })) };
+  }).filter((x) => x.campaign_id && x.points.length);
+}
+
 // 📍 Chuyển đổi theo hành động chuyển đổi × chiến dịch × ngày — tách "Hành động tại địa phương" (Google Maps)
 export async function fetchAdsConvDaily(from, to) {
   const rows = await adsQuery(`
