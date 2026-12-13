@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bảo vệ nâng cao</title>
+<title>Chống click ảo</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -100,11 +100,16 @@ details.grp summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px 
 .rp-t { min-width: 56px; color: var(--muted, #6b7280); font-variant-numeric: tabular-nums; font-size: 12px; }
 .rp-i { width: 1.4em; text-align: center; }
 button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563eb); text-decoration: underline; cursor: pointer; min-height: 0; }
+.rs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 12px 0; }
+.rs-k { border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 12px 14px; }
+.rs-k b { display: block; font-size: 22px; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.rs-k.good b { color: var(--green, #15803d); } .rs-k.warn b { color: var(--red, #b91c1c); }
+.rs-jump a { white-space: nowrap; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Bảo vệ nâng cao</h1>
+  <h1>Chống click ảo</h1>
   <div class="row">
     <a href="/" style="text-decoration:none"><button>← Dashboard</button></a>
     <a href="/optimize" style="text-decoration:none"><button>🎯 Tối ưu</button></a>
@@ -115,6 +120,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
 </header>
 <main>
   <div id="modeNote"></div>
+
+  <!-- Kết quả trước, cài đặt sau: số tiền giữ lại / có thể giữ lại, IP đang chặn & chờ duyệt, tỉ lệ click nghi ảo, Google đã hoàn -->
+  <section class="card" id="sResult">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kết quả 30 ngày qua</h2><span class="small muted" id="rsNote"></span></div>
+    <div class="rs-grid" id="rsKpi"><div class="small muted">Đang tải…</div></div>
+    <nav class="rs-jump small" aria-label="Đi tới phần">Đi tới: <a href="#sScore">Mức chặn &amp; điểm</a> · <a href="#sGroups">Nhóm nghi cùng người</a> · <a href="#sReplay">Xem lại phiên</a> · <a href="#sRefund">Hoàn tiền</a> · <a href="#sChannels">Các kênh khác</a> · <a href="#sAccuracy">Chặn nhầm</a></nav>
+  </section>
 
   <section class="card" id="sScore">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Điểm click ảo &amp; mức chặn</h2><span id="scDirty" class="small"></span></div>
@@ -306,7 +318,24 @@ function render() {
   $('#expStat').textContent = (s.expiry.days || s.expiry.sharedDays) ? `30 ngày qua đã tự gỡ ${num(s.expiry.done30)} IP hết hạn.` : '';
 }
 function showPreset() { const p = S.presets.find((x) => x.key === $('#preset').value); $('#presetWhy').innerHTML = p ? `<b>${esc(p.label)}:</b> nghi ngờ từ ${p.threshold} điểm · ${p.auto ? 'tự chặn từ ' + p.auto + ' điểm' : 'không tự chặn'} · ${p.ranges ? 'chặn cả dải IP' : 'không chặn cả dải'} · ${p.expiry ? 'IP hết hạn sau ' + p.expiry + ' ngày' : 'không tự gỡ'}<br><span class="muted">${esc(p.why)}</span>` : ''; }
-async function load() { S = await api('/api/protect'); render(); sxLoad().catch((e) => toast(e.message)); scLoad().catch((e) => toast(e.message)); loadRefund(); loadChannels().catch((e) => toast(e.message)); loadLearn().catch((e) => toast(e.message)); loadAccuracy().catch((e) => toast(e.message)); loadLanding().catch((e) => toast(e.message)); }
+// Ô kết quả đầu trang: lấy cùng số với Tổng quan (/api/summary, 30 ngày qua) để hai trang không lệch nhau
+async function loadResult() {
+  // Cùng khoảng với Tổng quan mặc định: 30 ngày qua, không gồm hôm nay (giờ VN) → hai trang ra cùng một số
+  const vn = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10), now = Date.now();
+  const d = await api(`/api/summary?from=${vn(now - 30 * 86400_000)}&to=${vn(now - 86400_000)}`);
+  const k = d.kpi || {}, sv = d.saved || {}, ref = sv.info?.refunded || 0;
+  const box = (cls, label, val, sub) => `<div class="rs-k ${cls}"><span class="small muted">${label}</span><b>${val}</b><span class="small">${sub}</span></div>`;
+  const kept = sv.total ? box('good', 'Tiền đã giữ lại', money(sv.total), [sv.ips?.active ? `chặn ${num(sv.ips.active)} IP` : '', sv.negatives?.active ? `phủ định ${num(sv.negatives.active)} từ khóa` : ''].filter(Boolean).join(' · ') || 'ước tính')
+    : k.pendingFlags ? box('warn', 'Có thể giữ lại', k.estWasted ? '≈ ' + money(k.estWasted) : num(k.pendingFlags) + ' IP', `nếu duyệt ${num(k.pendingFlags)} IP đang chờ · <a href="/#flagsCard">Duyệt →</a>`)
+    : box('', 'Tiền đã giữ lại', money(0), 'chưa có IP nào cần chặn');
+  $('#rsKpi').innerHTML = kept
+    + box(k.pendingFlags ? 'warn' : '', 'IP chờ duyệt', num(k.pendingFlags || 0), `${num(k.blockedIps || 0)} IP đang chặn`)
+    + box(k.suspiciousRate > 0.1 ? 'warn' : '', 'Click quảng cáo nghi ảo', k.suspiciousRate == null ? '–' : Math.round(k.suspiciousRate * 100) + '%', `${num(k.suspiciousAdSessions || 0)} lượt về website`)
+    + box('', 'Google không tính tiền', num(k.invalidClicks || 0) + ' click', 'Google tự loại là click lỗi')
+    + box(ref ? 'good' : '', 'Google đã hoàn', money(ref), '<a href="#sBack">Ghi khoản hoàn →</a>');
+  $('#rsNote').textContent = sv.how ? 'Ước tính — bấm ? ở Tổng quan để xem cách tính' : '';
+}
+async function load() { loadResult().catch((e) => { $('#rsKpi').innerHTML = `<div class="small muted">Chưa tải được kết quả: ${esc(e.message)}</div>`; }); S = await api('/api/protect'); render(); sxLoad().catch((e) => toast(e.message)); scLoad().catch((e) => toast(e.message)); loadRefund(); loadChannels().catch((e) => toast(e.message)); loadLearn().catch((e) => toast(e.message)); loadAccuracy().catch((e) => toast(e.message)); loadLanding().catch((e) => toast(e.message)); }
 async function loadChannels() {
   const d = await api('/api/protect/channels?days=' + $('#chDays').value);
   if (!d.items.length) { $('#chOut').innerHTML = '<div class="empty">Chưa có lượt click quảng cáo nào trong khoảng này.</div>'; return; }

@@ -11,6 +11,7 @@ import { MODS } from './cro5/index.js';
 import { readSales } from './sales.js';
 import { readCalls } from './calls.js';
 import { DEFAULT_WIDGET } from './cro.js';
+import { trackedCost } from './tracking.js';
 
 const DAY = 86400_000;
 const AD = '(gclid IS NOT NULL OR gbraid IS NOT NULL OR wbraid IS NOT NULL)';
@@ -123,8 +124,8 @@ const M = [
     good: 'Dịch vụ: 3–10% là bình thường, trên 10% là tốt. Thương mại điện tử: 1–3%.', improve: 'Trang đích khớp từ khóa, form ngắn, nút gọi/Zalo nổi bật, bằng chứng tin cậy.' },
   { id: 'site_cvr', g: 'convert', label: 'Tỉ lệ lượt vào → khách', fmt: 'pct', lower: false, src: 'site',
     what: 'Trong 100 lượt vào website (mọi nguồn) có bao nhiêu khách tiềm năng.', formula: 'Khách hợp lệ ÷ Lượt vào web', good: '2–5% là bình thường.', improve: 'Như tỉ lệ click → khách.' },
-  { id: 'cpl', g: 'convert', label: 'Chi phí mỗi khách (CPL)', fmt: 'money', lower: true, src: 'leads', goal: 'cpl',
-    what: 'Trung bình mỗi khách tiềm năng hợp lệ tốn bao nhiêu tiền quảng cáo Google.', formula: 'Chi phí Google Ads ÷ Khách hợp lệ',
+  { id: 'cpl', g: 'convert', label: 'Chi phí / khách (mọi nguồn)', fmt: 'money', lower: true, src: 'leads', goal: 'cpl',
+    what: 'Trung bình mỗi khách tiềm năng hợp lệ (mọi nguồn) tốn bao nhiêu tiền quảng cáo Google. Khác "Chi phí / khách từ Google Ads" ở Tổng quan: số đó chỉ chia cho khách đến qua Google Ads.', formula: 'Chi phí Google Ads (từ ngày ghi nhận khách) ÷ Khách hợp lệ mọi nguồn',
     good: 'Theo mục tiêu tháng. Phải thấp hơn nhiều so với lãi mỗi đơn × tỉ lệ chốt.', improve: 'CPL = Giá click ÷ Tỉ lệ ra khách → giảm giá click hoặc tăng tỉ lệ ra khách.' },
   { id: 'cpa', g: 'convert', label: 'Chi phí / chuyển đổi Google', fmt: 'money', lower: true, src: 'ads',
     what: 'Chi phí cho mỗi chuyển đổi Google Ads ghi nhận.', formula: 'Chi phí ÷ Chuyển đổi Google Ads', good: 'Nên gần bằng CPL thật. Chênh nhiều = đo lường sai.', improve: 'Xem chỉ số "Google đếm / khách thật".' },
@@ -177,7 +178,7 @@ const M = [
     what: 'Trong số khách tiềm năng đến TRONG kỳ, bao nhiêu người đã chốt (tính đến hôm nay).', formula: 'Khách đến trong kỳ đã chốt ÷ Khách hợp lệ đến trong kỳ',
     good: 'Chính xác hơn "tỉ lệ chốt" khi so chiến dịch; kỳ gần đây sẽ thấp vì khách chưa kịp chốt.', improve: 'Như tỉ lệ chốt.' },
   { id: 'cost_per_sale', g: 'sales', label: 'Chi phí quảng cáo / đơn (CAC)', fmt: 'money', lower: true, src: 'sales',
-    what: 'Chi phí quảng cáo Google để có 1 đơn chốt.', formula: 'Chi phí Google Ads ÷ Đơn chốt', good: 'Phải thấp hơn lãi gộp của 1 khách (xem LTV).', improve: 'Tăng tỉ lệ chốt hoặc giảm CPL.' },
+    what: 'Chi phí quảng cáo Google để có 1 đơn chốt.', formula: 'Chi phí Google Ads (từ ngày ghi nhận khách) ÷ Đơn chốt', good: 'Phải thấp hơn lãi gộp của 1 khách (xem LTV).', improve: 'Tăng tỉ lệ chốt hoặc giảm CPL.' },
   { id: 'aov', g: 'sales', label: 'Giá trị trung bình 1 đơn', fmt: 'money', lower: false, src: 'sales',
     what: 'Doanh thu trung bình mỗi đơn chốt.', formula: 'Doanh thu ÷ Đơn chốt', good: 'Theo xu hướng.', improve: 'Bán kèm, gói combo, tư vấn dịch vụ cao cấp.' },
   { id: 'cycle_days', g: 'sales', label: 'Số ngày từ lead đến chốt', fmt: 'days', lower: true, src: 'sales',
@@ -191,8 +192,8 @@ const M = [
     what: 'Tổng giá trị các đơn chốt trong kỳ.', formula: 'Tổng giá trị đơn "Đã chốt"', good: 'Theo mục tiêu tháng.', improve: 'Nhập giá trị đơn khi chốt, hoặc nối file đơn hàng (Cài đặt → Doanh thu).' },
   { id: 'spend', g: 'money', label: 'Chi phí quảng cáo Google', fmt: 'money', lower: null, src: 'ads', goal: 'spend',
     what: 'Tổng tiền đã tiêu trên Google Ads.', formula: 'Tổng chi phí', good: 'Bám ngân sách tháng.', improve: 'Xem dự báo cuối tháng ở 🎯 Tối ưu.' },
-  { id: 'roas', g: 'money', label: 'ROAS (doanh thu / chi phí)', fmt: 'x', lower: false, src: 'sales', def: (c) => ({ min: 100 / c.margin }),
-    what: 'Mỗi 1 đồng quảng cáo mang về bao nhiêu đồng doanh thu.', formula: 'Doanh thu ÷ Chi phí Google Ads',
+  { id: 'roas', g: 'money', label: 'ROAS tổng', fmt: 'x', lower: false, src: 'sales', def: (c) => ({ min: 100 / c.margin }),
+    what: 'Mỗi 1 đồng quảng cáo Google mang về bao nhiêu đồng doanh thu chốt (mọi nguồn). Khác "ROAS Google Ads" ở Tổng quan: số đó chỉ tính doanh thu từ khách đến qua Google Ads.', formula: 'Doanh thu chốt mọi nguồn ÷ Chi phí Google Ads (từ ngày ghi nhận khách)',
     good: 'Phải cao hơn ROAS hòa vốn (= 1 ÷ biên lãi). Ví dụ biên lãi 40% thì ROAS phải trên 2,5.', improve: 'Dồn tiền cho chiến dịch/từ khóa ra đơn, cắt phần không ra đơn.' },
   { id: 'poas', g: 'money', label: 'Lãi gộp / chi phí (POAS)', fmt: 'x', lower: false, src: 'sales', def: { min: 1 },
     what: 'Mỗi 1 đồng quảng cáo mang về bao nhiêu đồng lãi gộp (đã trừ giá vốn).', formula: 'Doanh thu × Biên lãi ÷ Chi phí', good: 'Trên 1 là có lãi sau quảng cáo; dưới 1 là đang lỗ.', improve: 'Như ROAS; đẩy sản phẩm/dịch vụ biên lãi cao.' },
@@ -311,6 +312,9 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const start = R.since, end = R.until + 1;
     const a = db.prepare(`SELECT COALESCE(SUM(cost),0) cost, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions, COALESCE(SUM(conversions),0) conv,
       COALESCE(SUM(invalid_clicks),0) invalid, COUNT(*) n FROM ads_daily WHERE date BETWEEN ? AND ?`).get(R.from, R.to);
+    // Chi phí dùng để chia cho số khách / đơn / doanh thu: chỉ tính từ ngày bắt đầu ghi nhận khách (giống Tổng quan, Khách liên hệ, MCP).
+    // Trước ngày đó Google Ads có chi phí nhưng chưa đo được khách → chia vào sẽ làm chi phí / khách cao giả, ROAS thấp giả.
+    const tcost = trackedCost(db, R.from, R.to).cost;
     const is = db.prepare(`SELECT SUM(impressions) w, SUM(impressions * search_is) si, SUM(impressions * budget_lost) bl, SUM(impressions * rank_lost) rl,
       SUM(CASE WHEN top_is IS NOT NULL THEN impressions END) tw, SUM(impressions * top_is) ti,
       SUM(CASE WHEN abs_top_is IS NOT NULL THEN impressions END) aw, SUM(impressions * abs_top_is) ai
@@ -354,7 +358,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const sp = db.prepare('SELECT load_ms m FROM sessions WHERE started_at >= ? AND started_at < ? AND load_ms > 0 AND webdriver = 0 ORDER BY load_ms').all(start, end).map((x) => x.m);
     const wu = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(won_uploaded = 1),0) ok FROM leads WHERE created_at >= ? AND created_at < ? AND status = 'won' AND gclid IS NOT NULL AND gclid != ''").get(start, end);
     const median = resp.length ? (resp.length % 2 ? resp[(resp.length - 1) / 2] : (resp[resp.length / 2 - 1] + resp[resp.length / 2]) / 2) : null;
-    return { a, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, pv: s.pv, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up, vis, cl, cohort, brand, cr, rage, fv, cz, wu, sp };
+    return { a, tcost, is, gsc, ga, site: { v: s.v + sd.v, ad: s.ad + sd.ad, mob: s.mob + sd.mob, q: s.q + sd.q, dur: s.dur, pv: s.pv, detail: s.v }, fr, l, median, w, fm, calls, anyCalls, other, mon, up, vis, cl, cohort, brand, cr, rage, fv, cz, wu, sp };
   }
 
   // Tên thương hiệu: hiển thị tự nhiên (Search Console) và chi phí quảng cáo cho cụm từ chứa tên thương hiệu
@@ -388,12 +392,12 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
   // light = true: chuỗi 8 tuần — các mục đợt 5 bỏ phần tính nặng (trả null)
   function values(R, { snap = null, days = null, light = false } = {}) {
     const mods = Object.assign({}, ...MODS.map((m) => safe(m.KEY, () => m.values(cvr.ctx, R, { light, days, snap }), {}) || {}));
-    const r = raw(R), b = bizCfg(), mg = b.margin / 100, { a, l, w } = r;
+    const r = raw(R), b = bizCfg(), mg = b.margin / 100, { a, l, w, tcost } = r;
     const hasAds = a.n > 0, hasIs = !!r.is.w, hasGsc = r.gsc.n > 0, hasGa = r.ga.n > 0 && r.ga.s > 0, hasSite = r.site.v > 0;
     const anyLeads = l.total > 0 || !!db.prepare('SELECT 1 FROM leads LIMIT 1').get();
     const anySales = !!db.prepare("SELECT 1 FROM leads WHERE contacted_at IS NOT NULL OR status IN ('won','lost') LIMIT 1").get();
     const anyMon = r.mon.n > 0;
-    const aov = div(w.revenue, w.won) ?? (b.aov || null), cac = div(a.cost, w.won);
+    const aov = div(w.revenue, w.won) ?? (b.aov || null), cac = div(tcost, w.won);
     const ltv = aov ? aov * (b.repeat || 1) * mg : null;
     const fee = (b.fee || 0) * ((days ?? R.days) / 30);
     const v = {
@@ -413,17 +417,17 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
       avg_time: r.site.detail ? r.site.dur / r.site.detail / 1000 : null, mobile_share: hasSite ? div(r.site.mob, r.site.v) : null,
       invalid_rate: hasAds && a.clicks + a.invalid > 0 ? a.invalid / (a.clicks + a.invalid) : null, fraud_rate: r.fr.ad >= 10 ? r.fr.bad / r.fr.ad : null,
       leads: anyLeads ? l.valid : null, cvr: anyLeads && hasAds ? div(l.valid, a.clicks) : null, site_cvr: anyLeads && hasSite ? div(l.valid, r.site.v) : null,
-      cpl: anyLeads && hasAds ? div(a.cost, l.valid) : null, cpa: hasAds ? div(a.cost, a.conv) : null,
+      cpl: anyLeads && hasAds && tcost ? div(tcost, l.valid) : null, cpa: hasAds ? div(a.cost, a.conv) : null,
       conv_gap: anyLeads && hasAds && l.valid >= 5 ? a.conv / l.valid : null, spam_rate: l.total ? l.spam / l.total : null,
       form_rate: r.fm.st >= 10 ? Math.min(1, r.fm.sub / r.fm.st) : null, calls: r.anyCalls ? r.calls : null, call_answer: r.cl.n >= 3 ? (r.cl.n - r.cl.missed) / r.cl.n : null,
-      blended_cpl: anyLeads && a.cost + r.other > 0 ? div(a.cost + r.other, l.valid) : null, cohort_close: anySales && l.valid ? r.cohort / l.valid : null,
+      blended_cpl: anyLeads && tcost + r.other > 0 ? div(tcost + r.other, l.valid) : null, cohort_close: anySales && l.valid ? r.cohort / l.valid : null,
       response_min: anySales ? r.median : null, fast_rate: anySales && l.valid ? l.fast / l.valid : null, contact_rate: anySales && l.valid ? l.contacted / l.valid : null,
       close_rate: anySales && l.valid ? w.won / l.valid : null, won: anySales ? w.won : null, cost_per_sale: anySales && hasAds ? cac : null,
       aov: div(w.revenue, w.won), cycle_days: w.cycle ?? null,
       revenue: anySales ? w.revenue : null, spend: hasAds ? a.cost : null,
-      roas: w.revenue && a.cost ? w.revenue / a.cost : null, poas: w.revenue && a.cost ? (w.revenue * mg) / a.cost : null,
+      roas: w.revenue && tcost ? w.revenue / tcost : null, poas: w.revenue && tcost ? (w.revenue * mg) / tcost : null,
       profit: anySales && hasAds ? w.revenue * mg - a.cost : null,
-      mer: w.revenue && a.cost + r.other + fee > 0 ? w.revenue / (a.cost + r.other + fee) : null,
+      mer: w.revenue && tcost + r.other + fee > 0 ? w.revenue / (tcost + r.other + fee) : null,
       ltv, ltv_cac: ltv && cac ? ltv / cac : null,
       uptime: anyMon ? r.mon.up : null, load_ms: anyMon ? r.mon.ms : null,
       upload_err: r.up.n >= 5 ? r.up.err / r.up.n : null,

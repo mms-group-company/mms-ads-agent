@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ads Guard</title>
+<title>Tổng quan — MMS Ads Guard</title>
 <script src="/chart.umd.js"></script>
 <script src="/range.js"></script>
 <style>
@@ -86,6 +86,16 @@
   .sect[open] > summary::after { transform: rotate(45deg); }
   .sect[open] > summary { border-bottom: 1px solid var(--line); border-radius: 14px 14px 0 0; }
   .sect > .body { padding: 16px; display: grid; gap: 16px; background: var(--bg); border-radius: 0 0 14px 14px; min-width: 0; }
+td.bad{color:var(--red)} td.bad .small{font-weight:600}
+/* Điện thoại: 4 số chính lên màn hình đầu — chọn ngày + đồng bộ chung 1 hàng, dòng trạng thái xuống dưới số */
+@media (max-width: 640px) {
+  header .row { flex-wrap: nowrap !important; align-items: center; }
+  header #range { flex: 1 1 auto; min-width: 0; } header #range .agr { flex: 1 1 auto; }
+  header #range .agr-btn small { display: none; }
+  #syncBtn { white-space: nowrap; flex: none; padding: 0 10px; }
+  #kpis { order: -1; } .hero { gap: 8px !important; }
+  #statusBar, #cmpNote { font-size: 12px; }
+}
 </style>
 </head>
 <body>
@@ -117,7 +127,7 @@
   </section>
   <section class="card">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Chiến dịch</h2><a class="small" href="/campaigns">Bật / tạm dừng, đổi ngân sách →</a></div>
-    <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Loại</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CTR</th><th class="num">CPC</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th><th class="num">Click không hợp lệ</th></tr></thead><tbody id="camps"></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Loại</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CPC</th><th class="num" id="thReal">Khách thật</th><th class="num" id="thCpl">Chi phí / khách</th><th class="num" id="thRoas">ROAS</th><th class="num" id="thConv">Chuyển đổi (Google)</th><th class="num" id="thCpa">CPA (Google)</th><th class="num">Click không hợp lệ</th></tr></thead><tbody id="camps"></tbody></table></div>
   </section>
   <section class="card" id="moneyCard" aria-labelledby="moneyH">
     <h2 id="moneyH">Tiền đang mất</h2>
@@ -235,6 +245,10 @@ function spark(vals) {
   v.forEach((x, i) => { if (x == null) { pen = false; return; } const y = hi === lo ? H / 2 : H - 2 - (x - lo) / (hi - lo) * (H - 4); d += (pen ? 'L' : 'M') + (i * step).toFixed(1) + ' ' + y.toFixed(1); pen = true; });
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
 }
+// Tên + giải thích chỉ số lấy từ từ điển chung (window.AG.metrics, src/metrics.js)
+const MD = (window.AG && AG.metrics) || {};
+const ml = (k, f) => MD[k]?.label || f;
+const mh = (k) => { const d = MD[k]; if (!d) return ''; const t = `${d.formula}.${d.note ? ' ' + d.note : ''}`; return `<span class="ui-help" tabindex="0" title="${esc(t)}" aria-label="Cách tính: ${esc(t)}">?</span>`; };
 function kpi(label, val, sub, d = '', trend) { return `<div class="card kpi"><div class="label">${label}${d}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ''}${trend ? spark(trend) : ''}</div>`; }
 
 // Tiền đã giữ lại (src/saved.js): IP click ảo đã chặn + từ khóa lãng phí đã phủ định; ước tính, có giải thích cách tính
@@ -244,7 +258,13 @@ function keptKpi(S) {
   const parts = [S.ips.active ? `chặn ${n(S.ips.active)} IP ≈ ${money(S.ips.money)}` : '', S.negatives.active ? `phủ định ${n(S.negatives.active)} từ khóa ≈ ${money(S.negatives.money)}` : ''].filter(Boolean);
   const sub = parts.length ? parts.join(' · ') : `Chưa chặn IP hay phủ định từ khóa nào trong kỳ · <a href="/protect">Chống click ảo →</a>`;
   const back = S.info?.refunded ? `<div class="sub">+ Google đã hoàn ${money(S.info.refunded)} · <a href="/protect#sBack">xem</a></div>` : '';
-  return `<div class="card kpi" id="keptKpi"><div class="label">Tiền đã giữ lại ${help}</div><div class="val">${S.total ? money(S.total) : '–'}</div><div class="sub">${sub}</div>${back}</div>`;
+  // Chưa giữ lại đồng nào: không để ô trống "–" — nói có thể giữ bao nhiêu nếu duyệt IP đang chờ, kèm nút duyệt
+  const k = data.kpi || {};
+  if (!S.total && k.pendingFlags) {
+    const est = k.estWasted ? `≈ ${money(k.estWasted)}` : `${n(k.pendingFlags)} IP`;
+    return `<div class="card kpi" id="keptKpi"><div class="label">Có thể giữ lại ${help}</div><div class="val">${est}</div><div class="sub">${n(k.pendingFlags)} IP nghi click ảo đang chờ duyệt · <a href="#flagsCard">Duyệt chặn →</a></div>${back}</div>`;
+  }
+  return `<div class="card kpi" id="keptKpi"><div class="label">Tiền đã giữ lại ${help}</div><div class="val">${money(S.total || 0)}</div><div class="sub">${sub}</div>${back}</div>`;
 }
 
 function render() {
@@ -265,12 +285,12 @@ function render() {
   $('#kpis').innerHTML = [
     kpi('Chi phí quảng cáo', money(k.cost), `${n(k.clicks)} click · CPC ${money(k.avgCpc)}`, delta(k.cost, P.cost, 0), T.map((d) => d.cost)),
     kpi('Khách hàng hợp lệ', n(L.valid), `${n(L.spam)} rác/ảo${L.fresh ? ` · <b>${n(L.fresh)} chưa liên hệ</b>` : ''}`, delta(L.valid, PL.valid, 1), T.map((d) => d.leads)),
-    kpi('Chi phí / khách từ quảng cáo', L.costPerLead ? money(L.costPerLead) : '–', `${n(L.ads_valid)} khách hợp lệ từ Google Ads${tn ? ` · tính từ ${fmtD(tn.since)}` : ''}`, delta(L.costPerLead, PL.costPerLead, -1), cpl),
-    kpi('Doanh thu chốt', money(L.revenue), `${n(L.won)} đơn${L.roas ? ` · ROAS Google Ads ${n(L.roas, 2)}` : ''}`, delta(L.revenue, PL.revenue, 1), T.map((d) => d.revenue)),
+    kpi(ml('cpl_ads', 'Chi phí / khách từ Google Ads'), L.costPerLead ? money(L.costPerLead) : '–', `${n(L.ads_valid)} khách hợp lệ từ Google Ads${tn ? ` · tính từ ${fmtD(tn.since)}` : ''}`, delta(L.costPerLead, PL.costPerLead, -1), cpl),
+    kpi('Doanh thu chốt', money(L.revenue), `${n(L.won)} đơn${L.roas ? ` · ${ml('roas_ads', 'ROAS Google Ads')} ${n(L.roas, 2)}` : ''}`, delta(L.revenue, PL.revenue, 1), T.map((d) => d.revenue)),
     keptKpi(data.saved),
   ].join('');
   $('#kpis2').innerHTML = [
-    kpi('Chuyển đổi (Ads)', n(k.adsConversions, 1), k.adsConversions ? 'CPA ' + money(k.cost / k.adsConversions) : '', delta(k.adsConversions, P.adsConversions, 1)),
+    kpi(ml('conv_google', 'Chuyển đổi (theo Google)'), n(k.adsConversions, 1), k.adsConversions ? ml('cpa_google', 'CPA (theo Google)') + ' ' + money(k.cost / k.adsConversions) : '', delta(k.adsConversions, P.adsConversions, 1)),
     kpi('Chuyển đổi website', n(k.siteConversions), 'đã loại chuyển đổi nghi ảo', delta(k.siteConversions, P.siteConversions, 1)),
     kpi('Click QC nghi ảo', n(k.suspiciousAdSessions), `${pct(k.suspiciousRate)} số click về web`, delta(k.suspiciousAdSessions, P.suspiciousAdSessions, -1)),
     kpi('Ước tính tiền mất', money(k.estWasted), 'click nghi ảo Google chưa tự loại × giá click chiến dịch', delta(k.estWasted, P.estWasted, -1)),
@@ -287,12 +307,20 @@ function render() {
 
   renderFlags();
 
-  $('#camps').innerHTML = data.campaigns.length ? data.campaigns.map((c) => `<tr>
+  // Cột khách thật đứng trước số Google tự đếm (src/metrics.js). Google đếm gấp > 1,4 lần khách thật → tô đỏ để không quyết theo CPA ảo.
+  [['#thReal', 'leads_real'], ['#thCpl', 'cpl_ads'], ['#thRoas', 'roas_ads'], ['#thConv', 'conv_google'], ['#thCpa', 'cpa_google']].forEach(([id, k]) => { const el = $(id); if (el && !el.dataset.h) { el.dataset.h = 1; el.insertAdjacentHTML('beforeend', ' ' + mh(k)); } });
+  const GAP = 1.4, anyReal = data.campaigns.some((c) => c.real?.leads);
+  const lv = (v, f) => (anyReal ? f(v) : '–');
+  $('#camps').innerHTML = data.campaigns.length ? data.campaigns.map((c) => { const R = c.real || {}; const bad = R.gap && R.gap > GAP; return `<tr>
     <td>${esc(c.campaign_name)} ${c.status === 'ENABLED' ? '' : `<span class="badge b-muted">${esc(c.status)}</span>`}</td><td>${esc(c.channel)}</td>
-    <td class="num">${money(c.cost)}</td><td class="num">${n(c.clicks)}</td><td class="num">${pct(c.clicks / c.impressions)}</td>
-    <td class="num">${money(c.clicks ? c.cost / c.clicks : 0)}</td><td class="num">${n(c.conversions, 1)}</td>
-    <td class="num">${c.conversions ? money(c.cost / c.conversions) : '–'}</td><td class="num">${c.cost ? n(c.conv_value / c.cost, 2) : '–'}</td>
-    <td class="num">${n(c.invalid_clicks)}</td></tr>`).join('') : `<tr><td colspan="10">${UI.empty({ title: 'Chưa có dữ liệu Google Ads', text: 'Kết nối tài khoản Google Ads để xem chi phí, click và chuyển đổi từng chiến dịch.', href: '/start#sec-ads', cta: 'Kết nối Google Ads →' })}</td></tr>`;
+    <td class="num">${money(c.cost)}</td><td class="num">${n(c.clicks)}</td>
+    <td class="num">${money(c.clicks ? c.cost / c.clicks : 0)}</td>
+    <td class="num"><b>${lv(R.leads || 0, n)}</b>${R.won ? `<div class="small muted">${n(R.won)} đơn</div>` : ''}</td>
+    <td class="num"><b>${R.cpl ? money(R.cpl) : '–'}</b></td><td class="num">${R.roas ? n(R.roas, 2) : '–'}</td>
+    <td class="num${bad ? ' bad' : ''}">${n(c.conversions, 1)}${bad ? `<div class="small" title="Google đếm ${n(R.gap, 1)} chuyển đổi cho mỗi khách thật — kiểm tra hành động chuyển đổi chính/phụ ở Đo lường">gấp ${n(R.gap, 1)} lần khách thật</div>` : ''}</td>
+    <td class="num muted">${c.conversions ? money(c.cost / c.conversions) : '–'}</td>
+    <td class="num">${n(c.invalid_clicks)}</td></tr>`; }).join('')
+    + (anyReal ? '' : `<tr><td colspan="11" class="small muted">Chưa gắn được khách nào về từng chiến dịch (cần GCLID hoặc utm_campaign trùng tên chiến dịch) — cột Khách thật để trống. Xem <a href="/measure">Đo lường chuyển đổi</a>.</td></tr>`) : `<tr><td colspan="11">${UI.empty({ title: 'Chưa có dữ liệu Google Ads', text: 'Kết nối tài khoản Google Ads để xem chi phí, click và chuyển đổi từng chiến dịch.', href: '/start#sec-ads', cta: 'Kết nối Google Ads →' })}</td></tr>`;
 
   $('#convNames').innerHTML = data.convByName.length ? data.convByName.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${n(c.n)}</td><td class="num">${n(c.from_ads)}</td><td class="num">${n(c.suspicious)}</td><td class="num">${n(c.uploaded)}</td></tr>`).join('')
     : `<tr><td colspan="5" class="empty">Chưa có chuyển đổi.</td></tr>`;

@@ -242,7 +242,14 @@ async function loadOverview() {
   const D = a.data, N = a.clients;
   const dk = `<a class="kpi ${D.error ? 'hot' : D.good < D.total ? 'warn' : ''}" href="#du-lieu" id="kpiData"><div class="l">Dữ liệu đủ tin cậy</div><div class="v">${num(D.good)}/${num(D.total)} khách</div><div class="small muted">${D.good < D.total ? `cũ ${D.stale} · thiếu ${D.partial} · lỗi ${D.error}` : 'mọi nguồn đều cập nhật'}</div></a>`
     + k('Đồng bộ gần nhất', esc(D.lastSyncText.split(' (')[0]), D.lastSyncText.includes(' (') ? esc(D.lastSyncText.split(' (')[1].replace(')', '')) : '');
-  $('#ovKpi').innerHTML = dk + k('Khách hàng', num(a.clients)) + k('Chi phí QC đang quản lý', short(a.spend), `${num(a.leads)} khách tiềm năng · ${money(a.cpl)}/khách`)
+  // Không ghi "0 khách" khi thật ra là chưa đủ dữ liệu khách để cộng (bảng dưới vẫn hiện số từng khách)
+  function leadsLine(a) {
+    const inc = a.data?.included?.leads ?? a.clients, all = a.clients;
+    if (!inc && all) return `Chưa cộng số khách: ${all}/${all} dự án thiếu dữ liệu khách · xem bảng dưới`;
+    const lbl = ((window.AG && AG.metrics && AG.metrics.cpl_all) || {}).label || 'Chi phí / khách (mọi nguồn)';
+    return `${num(a.leads)} khách tiềm năng${inc < all ? ` (${inc}/${all} dự án)` : ''} · ${lbl} ${money(a.cpl)}`;
+  }
+  $('#ovKpi').innerHTML = dk + k('Khách hàng', num(a.clients)) + k('Chi phí QC đang quản lý', short(a.spend), leadsLine(a))
     + (OWNER ? k('Phí dịch vụ dự kiến (MRR)', short(a.mrr)) + k('Công nợ chưa thu', short(a.debt)) : '')
     + k('Nguy cơ bỏ', num(a.atRisk), 'khách mức cao', a.atRisk ? 'hot' : '') + (a.unassessed ? k('Chưa đánh giá được', num(a.unassessed), 'thiếu / lỗi dữ liệu', 'hot') : '') + k('Trượt mục tiêu', num(a.goalsBad)) + k('Việc trễ hạn', num(a.overdue));
   const ex = D.excluded, names = D.untrusted.slice(0, 6).map((x) => `${esc(x.name)} (${DC[x.dataConfidence][1].toLowerCase()})`).join(', ') + (D.untrusted.length > 6 ? `, … +${D.untrusted.length - 6}` : '');

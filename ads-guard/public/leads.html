@@ -46,6 +46,12 @@
   .addform { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 12px; }
   details summary { cursor: pointer; font-weight: 600; }
   /* Trên điện thoại bảng lead thành dạng thẻ — do nav.js + ui.css (ag-stack) lo */
+  .ib-more { display: inline-block; position: relative; }
+  .ib-more > summary { list-style: none; cursor: pointer; padding: 4px 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 8px; }
+  .ib-more > summary::-webkit-details-marker { display: none; }
+  .ib-menu { position: absolute; right: 0; z-index: 5; display: grid; gap: 4px; padding: 6px; background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.08); min-width: 150px; }
+  .ib-bulk[hidden] { display: none !important; }
+  .ib-bulk { gap: 6px; align-items: center; padding: 8px 10px; background: var(--blue-bg, #eef4ff); border-radius: 10px; }
 </style>
 </head>
 <body>
@@ -71,8 +77,9 @@
   <section class="card" id="inbox" hidden>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Liên hệ chờ xử lý <span id="ibN" class="muted"></span></h2>
       <span class="muted small">Khách bấm gọi / Zalo nhưng chưa thành lead. Bấm 1 nút để Google Ads học đúng khách thật.</span></div>
+    <div class="row mt-2 ib-bulk" id="ibBulk" hidden><b id="ibSel"></b><button class="small" data-bulk="none">Không phải khách</button><button class="small" data-bulk="junk">Rác</button><button class="small" data-bulk="clear">Bỏ chọn</button></div>
     <div class="tbl mt-3"><table>
-      <thead><tr><th>Thời gian</th><th>Loại</th><th>Chiến dịch / từ khóa</th><th>Tín hiệu</th><th>Xử lý</th></tr></thead>
+      <thead><tr><th><input type="checkbox" id="ibAll" aria-label="Chọn tất cả liên hệ"></th><th>Thời gian</th><th>Loại</th><th>Chiến dịch / từ khóa</th><th>Tín hiệu</th><th>Xử lý</th></tr></thead>
       <tbody id="ibRows"></tbody>
     </table></div>
   </section>
@@ -174,7 +181,7 @@ function render() {
     kpi('Rác / ảo', n(s.spam), `${n(s.dup)} trùng SĐT`),
     kpi('Chốt đơn', n(s.won), `Tỷ lệ chốt ${pct(s.closeRate)}`),
     kpi('Doanh thu', money(s.revenue), s.roas ? `ROAS Google Ads ${n(s.roas, 2)} <span class="ui-help" title="Chỉ tính doanh thu từ khách đến qua quảng cáo Google (có GCLID) ÷ chi phí quảng cáo">?</span>` : ''),
-    'adsCost' in s ? kpi('Chi phí / lead QC', s.costPerLead ? money(s.costPerLead) : '–', [s.costPerWon ? `${money(s.costPerWon)} / đơn chốt` : '', s.tracking ? `tính từ ${s.tracking.since.split('-').reverse().join('/')} (ngày bắt đầu ghi nhận)` : ''].filter(Boolean).join(' · ')) : '', // sale không có số chi phí
+    'adsCost' in s ? kpi(((window.AG && AG.metrics && AG.metrics.cpl_ads) || {}).label || 'Chi phí / khách từ Google Ads', s.costPerLead ? money(s.costPerLead) : '–', [s.costPerWon ? `${money(s.costPerWon)} / đơn chốt` : '', s.tracking ? `tính từ ${s.tracking.since.split('-').reverse().join('/')} (ngày bắt đầu ghi nhận)` : ''].filter(Boolean).join(' · ')) : '', // sale không có số chi phí
   ].join('');
 
   $('#leads').innerHTML = data.items.length ? data.items.map((l) => {
@@ -183,7 +190,7 @@ function render() {
     const up = l.status !== 'won' || !l.gclid ? '' : l.won_uploaded === 1 ? '<div><span class="badge b-green small">Đã gửi doanh thu về Ads</span></div>'
       : l.won_uploaded === -1 ? `<div><span class="badge b-red small" title="${esc(l.won_upload_error)}">Lỗi gửi về Ads</span></div>` : '<div><span class="badge b-muted small">Chờ gửi về Ads</span></div>';
     return `<tr class="${l.quality === 'spam' || l.status === 'junk' ? 'spam' : ''} ${l.status === 'new' && l.quality !== 'spam' ? 'new' : ''}">
-      <td data-l="Lúc" style="white-space:nowrap">${dt(l.created_at)}<div class="muted small">#${l.id}</div></td>
+      <td data-l="Lúc" style="white-space:nowrap">${l.status === 'new' && l.quality !== 'spam' ? waitBadge(l.created_at) + '<br>' : ''}${dt(l.created_at)}<div class="muted small">#${l.id}</div></td>
       <td class="who">${l.name ? `<b>${esc(l.name)}</b><br>` : ''}${l.phone ? `<a class="phone" href="tel:${esc(l.phone)}">📞 ${esc(l.phone)}</a>` : ''}
         ${l.phone && /^0[35789]/.test(l.phone) ? ` <a class="small zalo" href="https://zalo.me/${esc(l.phone)}" target="_blank" rel="noopener" aria-label="Nhắn Zalo ${esc(l.phone)}">Zalo</a>` : ''}
         ${l.email ? `<div><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></div>` : ''}
@@ -245,6 +252,14 @@ $('#addBtn').onclick = async (e) => {
   } catch (err) { toast(err.message); }
   finally { e.target.disabled = false; }
 };
+// Đồng hồ chờ: khách chưa được liên hệ bao lâu. ≤ 5 phút xanh, ≤ 15 phút vàng, quá 15 phút đỏ (gọi trong 15 phút chốt cao hơn nhiều lần)
+function waitBadge(at, now = Date.now()) {
+  const m = Math.max(0, Math.floor((now - at) / 60000));
+  const txt = m < 60 ? `chờ ${m} phút` : m < 1440 ? `chờ ${Math.floor(m / 60)} giờ` : `chờ ${Math.floor(m / 1440)} ngày`;
+  const cls = m <= 5 ? 'b-green' : m <= 15 ? 'b-amber' : 'b-red';
+  return `<span class="badge ${cls} small wait" data-at="${at}" title="Khách chờ chưa được liên hệ">${txt}</span>`;
+}
+setInterval(() => document.querySelectorAll('.wait[data-at]').forEach((el) => { el.outerHTML = waitBadge(Number(el.dataset.at)); }), 60_000);
 // ---------- 📥 Liên hệ chờ xử lý (lượt bấm gọi / Zalo chưa thành lead) ----------
 let IB = null;
 async function loadInbox() {
@@ -252,19 +267,43 @@ async function loadInbox() {
   $('#inbox').hidden = !IB.total;
   $('#ibN').textContent = IB.total ? `(${IB.total}${IB.old ? ` · ${IB.old} quá 24 giờ` : ''})` : '';
   $('#ibRows').innerHTML = IB.items.map((x) => `<tr data-ib="${x.id}"${x.old ? ' style="background:var(--amber-bg, #fff7e6)"' : ''}>
-    <td>${dt(x.at)}</td><td>${x.kind === 'zalo' ? '💬 Zalo' + (x.sale ? ` <span class="small" title="Khách được chia vào Zalo của sale này">→ <b>${esc(x.sale)}</b></span>` : '') : '📞 Gọi'}${x.device ? ` <span class="muted small">${esc({ mobile: 'ĐT', tablet: 'MTB', desktop: 'Máy tính' }[x.device] || x.device)}</span>` : ''}</td>
+    <td><input type="checkbox" class="ibChk" aria-label="Chọn liên hệ lúc ${dt(x.at)}"></td>
+    <td>${waitBadge(x.at)}<div class="small muted">${dt(x.at)}</div></td><td>${x.kind === 'zalo' ? '💬 Zalo' + (x.sale ? ` <span class="small" title="Khách được chia vào Zalo của sale này">→ <b>${esc(x.sale)}</b></span>` : '') : '📞 Gọi'}${x.device ? ` <span class="muted small">${esc({ mobile: 'ĐT', tablet: 'MTB', desktop: 'Máy tính' }[x.device] || x.device)}</span>` : ''}</td>
     <td>${esc(x.campaign || (x.ads ? 'Google Ads' : 'Không qua quảng cáo'))}${x.keyword ? `<div class="muted small">${esc(x.keyword)}</div>` : ''}</td>
     <td class="small">${esc(x.confirmed || x.signal || '–')}</td>
     <td><div class="row" style="gap:4px;flex-wrap:wrap">
-      <button class="small" data-ia="lead">Thành khách</button><button class="small" data-ia="won">Chốt đơn</button>
-      <button class="small" data-ia="none">Không phải khách</button><button class="small" data-ia="junk">Rác</button></div>
+      <button class="small primary" data-ia="lead">Thành khách</button>
+      <details class="ib-more"><summary class="small" aria-label="Cách xử lý khác">Khác ▾</summary><div class="ib-menu">
+        <button class="small" data-ia="won">Chốt đơn</button><button class="small" data-ia="none">Không phải khách</button><button class="small" data-ia="junk">Rác</button></div></details></div>
       <div class="ibf mt-2" hidden><div class="row" style="gap:4px;flex-wrap:wrap">
         <input data-f="name" aria-label="Tên khách" placeholder="Tên khách" style="width:120px"><input data-f="phone" aria-label="Số điện thoại (để Google khớp)" placeholder="SĐT (để Google khớp)" inputmode="tel" style="width:140px">
         <input data-f="value" aria-label="Giá trị đơn (₫)" placeholder="Giá trị đơn ₫" inputmode="numeric" style="width:120px" hidden><input data-f="note" aria-label="Nhu cầu" placeholder="Nhu cầu" style="width:140px">
         <button class="small primary" data-ia="save">Lưu</button></div></div></td></tr>`).join('');
+  $('#ibAll').checked = false; ibBulkPaint();
 }
+// Xử lý hàng loạt: chọn nhiều liên hệ → Không phải khách / Rác (chuyển đổi đã đẩy về Google Ads sẽ được rút lại như xử lý từng dòng)
+function ibBulkPaint() {
+  const n = document.querySelectorAll('.ibChk:checked').length;
+  $('#ibBulk').hidden = !n; $('#ibSel').textContent = `Đã chọn ${n}:`;
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'ibAll') document.querySelectorAll('.ibChk').forEach((c) => { c.checked = e.target.checked; });
+  if (e.target.id === 'ibAll' || e.target.classList.contains('ibChk')) ibBulkPaint();
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-bulk]'); if (!b) return;
+  const act = b.dataset.bulk;
+  if (act === 'clear') { document.querySelectorAll('.ibChk, #ibAll').forEach((c) => { c.checked = false; }); return ibBulkPaint(); }
+  const ids = [...document.querySelectorAll('.ibChk:checked')].map((c) => c.closest('tr[data-ib]').dataset.ib);
+  if (!ids.length) return;
+  if (!await UI.confirm(`Đánh dấu ${ids.length} liên hệ là ${act === 'junk' ? 'rác / click ảo' : 'không phải khách'}?${act === 'junk' ? ' Chuyển đổi đã đẩy về Google Ads sẽ được rút lại.' : ''}`)) return;
+  b.disabled = true; let ok = 0;
+  for (const id of ids) { try { await api('/api/inbox/' + id, { action: act }); ok++; } catch (err) { if (err.message === 'login') break; } }
+  b.disabled = false; toast(`Đã xử lý ${ok}/${ids.length} liên hệ`); await loadInbox();
+});
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-ia]'); if (!b) return;
+  b.closest('details.ib-more')?.removeAttribute('open');
   const tr = b.closest('tr[data-ib]'), id = tr.dataset.ib, act = b.dataset.ia, f = tr.querySelector('.ibf');
   if (act === 'lead' || act === 'won') { f.hidden = false; f.dataset.act = act; f.querySelector('[data-f=value]').hidden = act !== 'won'; f.querySelector('[data-f=name]').focus(); return; }
   const body = act === 'save' ? { action: f.dataset.act, ...Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()])) } : { action: act };
