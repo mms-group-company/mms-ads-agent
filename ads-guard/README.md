@@ -799,6 +799,11 @@ IP bỏ chặn ở mọi chiến dịch chuyển sang tab "Bỏ qua" để hệ 
 ### 🛡 Bảo vệ nâng cao (trang `/protect`)
 
 - **Chặn theo đối tượng (vượt giới hạn 500 IP, chặn được 4G đổi IP):** thiết bị bị nghi click ảo được `t.js` đánh dấu (trang ảo `/ag-fraud` gửi tới mã thẻ Google Ads `AW-…`, sự kiện `AgFraud` cho Meta/TikTok, biến `ag_bad` cho Google Tag Manager). Ads Guard tự tạo danh sách **"Ads Guard - Click ảo"** và loại trừ khỏi chiến dịch Search/Display/Video. Khách đã để lại lead tốt không bao giờ bị đánh dấu.
+- **Tự loại trừ trên Meta / TikTok qua API** (Bảo vệ nâng cao → Chặn theo đối tượng → *Tự loại trừ qua API*). Cần kết nối trước ở Báo cáo → Số liệu chi tiết → Đa kênh. Mã truy cập Facebook cần quyền `ads_management`; mã TikTok cần quyền sửa nhóm quảng cáo và đối tượng.
+  - **Meta:** bấm *Tạo đối tượng từ sự kiện AgFraud*, chọn Pixel. Hệ thống tạo đối tượng website "Ads Guard - Click ảo" (180 ngày); cũng chọn được đối tượng có sẵn.
+  - **TikTok:** tạo đối tượng 1 lần trong TikTok Ads Manager (Website traffic → sự kiện AgFraud), rồi bấm *Tải danh sách đối tượng* và chọn. Hệ thống chưa tự tạo được vì API TikTok không công bố giá trị lọc cho sự kiện tự đặt tên.
+  - Bật *Tự loại trừ ở mọi nhóm quảng cáo*: mỗi giờ, hệ thống thêm đối tượng vào phần **Loại trừ** của mọi nhóm quảng cáo đang chạy hoặc tạm dừng, kể cả nhóm mới tạo. Nhắm chọn và loại trừ cũ được giữ nguyên. Mỗi lần chạy sửa tối đa 100 nhóm.
+  - Nhóm nào sửa lỗi, hoặc mã truy cập hết hạn, thì hiện ở Việc cần làm.
 - **Performance Max / YouTube / Shopping:** chặn IP ở **cấp tài khoản** (Google cho tối đa 500 IP). Ads Guard giữ 500 IP bị chặn gần nhất và không đụng tới IP Sếp tự thêm tay.
 - **Giữ dữ liệu chuyển đổi sạch:** chặn mã chuyển đổi (gtag) khi thiết bị bị nghi. Lead hoá ra rác hoặc phiên có điểm click ảo cao mà đã gửi lên Google thì **tự rút lại chuyển đổi** (chế độ API). Ở chế độ Script, Sếp tải file CSV theo mẫu của Google rồi tải lên tại Google Ads → Chuyển đổi → Tải lên.
 - **IP tự hết hạn:** IP đã chặn quá N ngày và không còn click quảng cáo thì tự gỡ, để nhường chỗ trong giới hạn 500 IP.

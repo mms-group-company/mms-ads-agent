@@ -79,7 +79,7 @@ Nhóm này không chống click ảo. Với MMS, đây là chuẩn để so ph�
 | Chấm điểm click ảo theo hành vi + thiết bị | ✓ (17 lý do, ngưỡng học từ kết quả thật) | ~ (chủ yếu IP, số lần click) | ? | ✓ | ✓ | ✗ |
 | Chặn IP tự động trên Google Ads | ✓ (API hoặc Script) | ✓ | ✓ | ✓ | ✓ | ✗ |
 | Vượt giới hạn 500 IP / chặn được 4G | ✓ (đối tượng loại trừ, `AgFraud`) | ✗ | ? | ✓ | ✓ | ✗ |
-| Meta / TikTok | ~ (chấm điểm + đối tượng loại trừ, người dùng tự gắn) | ✗ | ? | ✓ (Meta tự động) | ~ | ~ (Optmyzr có Meta) |
+| Meta / TikTok | ✓ (chấm điểm + tự loại trừ qua API mỗi giờ; TikTok cần tạo đối tượng 1 lần) | ✗ | ? | ✓ (Meta tự động) | ~ | ~ (Optmyzr có Meta) |
 | Zalo Ads, Cốc Cốc Ads | ~ (chấm điểm, xuất IP để khiếu nại) | ✗ | ? | ✗ | ✗ | ✗ |
 | Microsoft Ads | ✗ | ✗ | ? | ✓ | ✓ | ~ |
 | Ghi lại phiên truy cập (xem lại thao tác) | ~ (điểm chạm, cuộn, chuột; chưa xem lại được như video) | ✗ | ? | ✓ (gói giữa) | ? | ✗ |
@@ -170,7 +170,7 @@ Mỗi mục dưới đây đã đối chiếu với code hiện tại. Những g
 
 | # | Chức năng | Vượt ai, vì sao | Xong khi |
 |---|---|---|---|
-| F1.1 | **Tự đẩy danh sách thiết bị/khách nghi ảo sang Meta và TikTok qua API** (đối tượng tuỳ chỉnh), thay cho việc người dùng tự tạo đối tượng từ sự kiện `AgFraud` | ClickCease làm tự động với Meta; MMS hiện phải làm tay. Làm xong thì MMS có cả TikTok | Nút "Tự loại trừ trên Meta / TikTok" ở trang Chống click ảo, đồng bộ mỗi giờ |
+| F1.1 ✅ | **Tự đẩy danh sách thiết bị/khách nghi ảo sang Meta và TikTok qua API** (đối tượng tuỳ chỉnh), thay cho việc người dùng tự tạo đối tượng từ sự kiện `AgFraud` | ClickCease làm tự động với Meta; MMS hiện phải làm tay. Làm xong thì MMS có cả TikTok | Nút "Tự loại trừ trên Meta / TikTok" ở trang Chống click ảo, đồng bộ mỗi giờ. Đã làm: Bảo vệ nâng cao → Chặn theo đối tượng → *Tự loại trừ qua API*. Meta: tự tạo đối tượng website từ sự kiện AgFraud (chọn Pixel) hoặc chọn đối tượng có sẵn. TikTok: chọn đối tượng đã tạo. Mỗi giờ thêm đối tượng vào phần Loại trừ của mọi nhóm quảng cáo (kể cả nhóm mới), giữ nguyên nhắm chọn cũ; lỗi hiện ở Việc cần làm. Hạn chế: TikTok chưa tự tạo được đối tượng (API không công bố giá trị lọc cho sự kiện tự đặt tên); tên trường đối chiếu SDK chính thức của Meta và TikTok, chưa thử trên tài khoản thật; mã Facebook cần thêm quyền ads_management |
 | F1.2 ✅ | **Ngắt khẩn cấp:** click ảo hoặc chi tiêu tăng đột biến trong 1–2 giờ (đối thủ phá) thì tự tạm dừng chiến dịch, báo Telegram, tự bật lại khi hết | Một số công cụ quốc tế có ("pause hijacked campaigns"); plugin VN thì không. Hiện app chỉ cảnh báo chi tiêu gấp đôi trong ngày | Quy tắc mặc định (bật/tắt được), có test giả lập đợt tấn công |
 | F1.3 ✅ | **Xem lại phiên đáng ngờ** dạng dòng thời gian: vào trang nào, cuộn, chạm, gõ, rời đi, kèm lý do bị chấm điểm. Không quay video màn hình. Đính kèm được vào hồ sơ đòi hoàn tiền | ClickCease chỉ có ở gói giữa. Dữ liệu `page_events` / `click_points` đã có, chỉ cần ghép theo từng phiên | Bấm 1 IP/phiên ở trang Chống click ảo là thấy dòng thời gian |
 | F1.4 ✅ | **Phát hiện đối thủ click lặp:** cùng thiết bị hay dấu vân tay quay lại qua nhiều IP hoặc nhiều ngày, giờ giấc đều đặn, chỉ click từ khoá đắt. Gom thành "nhóm nghi cùng 1 người" | Plugin chỉ thấy IP rời rạc | Bảng "Nhóm nghi cùng người" kèm số tiền và cách chặn |

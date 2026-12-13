@@ -929,6 +929,21 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && p === '/sync') { await pr.tick(); return json(res, 200, { ok: true, status: pr.status() }); }
           if (req.method === 'GET' && p === '/retract.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="rut-chuyen-doi.csv"' }); return res.end(pr.retractCsv()); }
           if (req.method === 'POST' && p === '/retract-done') return json(res, 200, { ...pr.retractDone(), status: pr.status() });
+          // F1.1 Tự loại trừ click ảo trên Meta / TikTok qua API
+          if (p.startsWith('/social')) {
+            const sx = ws.socialExclude, sp = p.slice('/social'.length);
+            if (req.method === 'GET' && sp === '') return json(res, 200, sx.status());
+            if (req.method === 'GET' && sp === '/options') return json(res, 200, await sx.options(q.get('p')));
+            const b = req.method === 'POST' ? JSON.parse(await readBody(req, 4096) || '{}') : {};
+            if (req.method === 'POST' && sp === '/create') { if (b.p !== 'meta') throw new Error('Chỉ tự tạo được đối tượng trên Meta'); pr.save({ meta: true }); return json(res, 200, { ok: true, social: await sx.createMeta(b.pixelId) }); }
+            if (req.method === 'POST' && sp === '/save') {
+              const one = sx.configure(b.p, b);
+              if (one.on) pr.save({ [b.p]: true });           // bật luôn gửi sự kiện AgFraud vào Pixel
+              const r = one.on ? (await sx.sync(b.p))[b.p] : null;
+              return json(res, 200, { ok: true, sync: r, social: sx.status(), status: pr.status() });
+            }
+            if (req.method === 'POST' && sp === '/sync') return json(res, 200, { ok: true, sync: await sx.sync(b.p || undefined), social: sx.status() });
+          }
           if (req.method === 'GET' && p === '/landing') return json(res, 200, { ...landingStats(db, Math.min(90, Math.max(1, Number(q.get('days')) || 7))),
             template: `${publicBaseUrl(req)}${ws.prefix || ''}/r?u={lpurl}`, hosts: [...allowedHosts(db, ws.settings)].slice(0, 50), clickHosts: ws.settings.get('clickHosts') || '' });
           if (req.method === 'POST' && p === '/landing') {
