@@ -100,7 +100,7 @@
 </header>
 <main>
   <div class="tabs" id="tabs">
-    <button data-t="muc-tieu" class="active">Mục tiêu tháng</button>
+    <button data-t="muc-tieu" class="active">Mục tiêu & cảnh báo</button>
     <button data-t="loi-nhuan">Lợi nhuận thật</button>
     <button data-t="mua-vu">Mùa vụ</button>
     <button data-t="thi-nghiem">Thí nghiệm</button>
@@ -125,6 +125,7 @@
     <h3 class="mt-4">6 tháng gần đây</h3>
     <div class="tbl" id="gHist"></div>
   </section>
+  <section class="tab-x card mt-4" id="kpiTgPart" data-of="muc-tieu"></section>
 
   <section class="tab card" id="tab-loi-nhuan" hidden>
     <div class="row" style="justify-content:space-between"><h2>Quảng cáo có thật sự sinh lãi?</h2><div id="range"></div></div>
@@ -191,6 +192,7 @@
 </main>
 <div id="toast"></div>
 <script src="/range.js"></script>
+<script src="/parts/core.js"></script><script src="/parts/kpi.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -206,12 +208,15 @@ const fv = (k, v) => isMoney(k) ? money(v) : num(v);
 
 let RP;
 const loaded = {};
+// Mục tiêu từng chỉ số (gộp từ Chỉ số chính, public/parts/kpi.js) nằm ngay dưới Mục tiêu tháng
+const KTG = AGParts.mount('kpiTargets', $('#kpiTgPart'));
 function showTab(t) {
   if (t === 'ngan-sach') { location.replace((window.BASE || '') + '/optimize#ngan-sach'); return; } // Dồn tiền vào đâu → Tối ưu · Ngân sách
   if (!document.getElementById('tab-' + t)) t = 'muc-tieu';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
+  $('#kpiTgPart').hidden = t !== 'muc-tieu';
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
-  if (!loaded[t]) { loaded[t] = true; ({ 'muc-tieu': loadGoals, 'loi-nhuan': loadProfit, 'mua-vu': loadSeason, 'thi-nghiem': loadExp, 'ke-hoach': loadPlan })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ 'muc-tieu': () => Promise.all([loadGoals(), KTG.load()]), 'loi-nhuan': loadProfit, 'mua-vu': loadSeason, 'thi-nghiem': loadExp, 'ke-hoach': loadPlan })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
 
@@ -237,7 +242,7 @@ function renderGoals(d) {
 async function loadGoals() { renderGoals(await api('/api/biz/goals')); }
 $('#gSave').onclick = (e) => busy(e.target, async () => {
   const d = await api('/api/biz/settings', { goal: { month: $('#gMonth').value, leads: numIn($('#gLeads')), cpl: numIn($('#gCpl')), won: numIn($('#gWon')), revenue: numIn($('#gRevenue')), spend: numIn($('#gSpend')) } });
-  renderGoals(d); toast('Đã lưu mục tiêu');
+  renderGoals(d); toast('Đã lưu mục tiêu'); KTG.load(); // mục tiêu tháng là nguồn mặc định cho chỉ số khách, chi phí/khách, đơn, doanh thu
 });
 
 // ---------- 73. Lợi nhuận ----------

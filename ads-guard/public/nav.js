@@ -68,9 +68,9 @@
     '/leads': 'Người đã gọi / nhắn / gửi form: danh sách để gọi lại và đánh dấu chốt / rác, sale gọi đúng hạn, từ khóa nào ra khách thật.',
     '/zalo': 'Chia khách Zalo cho từng sale, báo cáo Zalo, cài Zalo OA (tin ZNS xác nhận cho khách, báo lead cho sale).',
     '/kpi': 'Các chỉ số quan trọng so với kỳ trước và mục tiêu, lý do vì sao tăng / giảm, phễu từ quảng cáo đến chốt đơn. Bắt đầu từ đây khi xem báo cáo.',
-    '/analytics': 'Bảng số chi tiết để tra cứu: theo ngày, chiến dịch, từ khóa, thiết bị, giờ, trang đích, khu vực; đa kênh. Tải Excel được.',
+    '/analytics': 'Bảng số chi tiết để tra cứu: theo ngày, chiến dịch (đến doanh thu, ROAS), từ khóa, thiết bị, giờ, trang đích, khu vực; đa kênh. Tải Excel được.',
     '/conversions': 'Từng lượt chuyển đổi (form, gọi, Zalo) — nguồn nào, từ khóa nào, đã gửi về Google Ads chưa.',
-    '/business': 'Góc chủ doanh nghiệp: mục tiêu tháng, lợi nhuận thật sau quảng cáo, mùa vụ, kế hoạch 90 ngày.',
+    '/business': 'Góc chủ doanh nghiệp: mục tiêu tháng và mục tiêu từng chỉ số (cảnh báo Telegram), lợi nhuận thật sau quảng cáo, mùa vụ, kế hoạch 90 ngày.',
     '/coach': 'Bắt đầu từ đây: điểm sức khỏe tài khoản và MỘT danh sách mọi việc nên làm — cảnh báo, việc được giao, kiểm tra định kỳ, cơ hội, gợi ý từ số liệu.',
     '/optimize': 'Hệ thống tự canh tài khoản: quy tắc tự động, ngân sách (giữ tháng, dự báo, chia lại giữa chiến dịch), quảng cáo bị từ chối, biến động bất thường, đối thủ.',
     '/adsplus': 'Công cụ chuyên sâu cho người đã quen Google Ads: điểm chất lượng, phủ định chung, gợi ý từ khóa, thử nghiệm.',
@@ -97,7 +97,7 @@
   var EXPERT_ONLY = { '/adsplus': 1, '/analytics': 1, '/connect': 1, '/mcc': 1, '/saas': 1, '/platform': 1 };
   // Phần trùng chủ đề giữa các trang → gắn dòng "Cùng chủ đề" ở đầu tab để người mới biết nên xem ở đâu.
   var RELATED = {
-    '/convert#tab-trang-dich': [['/analytics#trang-dich', 'Bảng tra cứu theo trang đích']],
+    '/convert#tab-trang-dich': [['/web-audit', 'Điểm tổng thể website (dùng chung kết quả chấm trang đích)'], ['/analytics#trang-dich', 'Bảng tra cứu theo trang đích']],
     '/kpi#tab-pheu': [['/convert#pheu', 'Phễu trên website & form']],
     '/convert#tab-pheu': [['/kpi#pheu', 'Phễu từ quảng cáo đến chốt đơn']],
     '/measure#tab-doi-chieu': [['/conversions', 'Danh sách từng chuyển đổi']],
@@ -105,7 +105,6 @@
     '/setup#t-budget': [['/optimize#ngan-sach', 'Ngân sách tháng đang chạy']],
     '/optimize#tab-ai': [['/coach', 'Việc cần làm (xem ngay trên web)']],
     '/convert#tab-phan-tich': [['/coach', 'Từng việc nên sửa trên website']],
-    '/kpi#tab-chia': [['/analytics#chien-dich', 'Bảng số chi tiết theo chiến dịch, thiết bị…']],
     '/leads#pg-goi-khach': [['/zalo', 'Chia khách Zalo cho sale']]
   };
   var WS_PATHS = {}; GROUPS.forEach(function (g) { g.items.forEach(function (it) { WS_PATHS[it[0]] = g.k; }); });
@@ -476,10 +475,10 @@
     '/adsplus': [['qs', 'Điểm chất lượng', 'quality score qs'], ['assets', 'Tiêu đề & mô tả', 'asset'], ['neg', 'Phủ định chung', 'danh sách phủ định'], ['ideas', 'Gợi ý từ khóa', 'keyword planner'], ['recs', 'Gợi ý của Google', 'recommendation'], ['exp', 'Thử nghiệm chiến dịch', 'a/b experiment'], ['data', 'Khớp khách hàng', 'customer match ecl']],
     '/leads': [['goi-khach', 'Gọi khách đúng hạn', 'sale sla chia lead nhắc gọi đội sale'], ['chat-luong', 'Chất lượng khách theo từ khóa', 'từ khóa ra khách thật tăng giảm thầu']],
     '/convert': [['phan-tich', 'Website rơi khách ở đâu', 'phễu website tối ưu chuyển đổi cro tốc độ tải độ sâu cuộn hành trình ý định tìm kiếm a/b bao lâu nhật ký sửa trang'], ['gia-tri', 'Giá trị chuyển đổi', ''], ['pheu', 'Phễu web & form', 'bỏ dở form'], ['ban-do', 'Bản đồ click', 'heatmap'], ['trang-dich', 'Trang đích', 'landing page tốc độ ai chấm điểm khách có đọc trang bỏ ngay đọc kỹ hành trình'], ['ab', 'A/B & tiêu đề', 'thử nghiệm'], ['nut', 'Nút liên hệ', 'zalo gọi'], ['goi', 'Cuộc gọi', 'theo dõi cuộc gọi'], ['maps', 'Google Maps', 'chỉ đường hành động tại địa phương bản đồ'], ['remarketing', 'Remarketing', 'tiếp thị lại'], ['doanh-thu', 'Nhập doanh thu', 'đơn chốt']],
-    '/business': [['muc-tieu', 'Mục tiêu tháng', ''], ['loi-nhuan', 'Lợi nhuận thật', ''], ['mua-vu', 'Mùa vụ', ''], ['thi-nghiem', 'Thí nghiệm', ''], ['ke-hoach', 'Kế hoạch 90 ngày', '']],
+    '/business': [['muc-tieu', 'Mục tiêu & cảnh báo', 'mục tiêu tháng mục tiêu từng chỉ số ghim cảnh báo telegram tên thương hiệu ngưỡng'], ['loi-nhuan', 'Lợi nhuận thật', ''], ['mua-vu', 'Mùa vụ', ''], ['thi-nghiem', 'Thí nghiệm', ''], ['ke-hoach', 'Kế hoạch 90 ngày', '']],
     '/seo': [['tu-khoa', 'Thứ hạng từ khóa SEO', 'search console vị trí theo dõi từ khóa sắp lên top ctr thấp tụt hạng báo cáo tuần'], ['200-yeu-to', 'Chấm SEO 200 yếu tố', 'chấm điểm onpage kỹ thuật tốc độ backlink title meta h1 sitemap robots'], ['quang-cao', 'Quảng cáo × SEO', 'search console tự nhiên hạ thầu viết nội dung']],
-    '/analytics': [['tong-quan', 'Số liệu theo ngày', 'phân tích chỉ số cpa cpc cpm ctr hiển thị click chuyển đổi'], ['chien-dich', 'Chỉ số theo chiến dịch', ''], ['tu-khoa', 'Chỉ số theo từ khóa', 'keyword'], ['cum-tu', 'Cụm từ tìm kiếm', 'search terms'], ['thiet-bi', 'Chỉ số theo thiết bị', 'di động máy tính'], ['trinh-duyet', 'Trình duyệt & hệ điều hành', 'agent user agent zalo facebook ios android'], ['thoi-gian', 'Chỉ số theo giờ & thứ', 'thời gian lịch quảng cáo'], ['trang-dich', 'Chỉ số theo trang đích', 'landing'], ['khu-vuc', 'Chỉ số theo khu vực', 'tỉnh thành'], ['da-kenh', 'Đa kênh', 'facebook zalo tiktok điểm chạm'], ['web', 'GA4 & Search Console', 'google analytics ga4 search console từ khóa tự nhiên seo click theo giờ khung giờ']],
-    '/kpi': [['bang', 'Bảng chỉ số', ''], ['vi-sao', 'Vì sao tăng / giảm', 'cpa tăng nguyên nhân'], ['pheu', 'Phễu Ads → chốt đơn', 'thiết bị chiến dịch'], ['chia', 'Theo chiến dịch / thiết bị / kênh', ''], ['muc-tieu', 'Mục tiêu & cảnh báo', ''], ['giai-thich', 'Giải thích chỉ số', '']]
+    '/analytics': [['tong-quan', 'Số liệu theo ngày', 'phân tích chỉ số cpa cpc cpm ctr hiển thị click chuyển đổi'], ['chien-dich', 'Chỉ số theo chiến dịch', ''], ['tu-khoa', 'Chỉ số theo từ khóa', 'keyword'], ['cum-tu', 'Cụm từ tìm kiếm', 'search terms'], ['thiet-bi', 'Chỉ số theo thiết bị', 'di động máy tính'], ['trinh-duyet', 'Trình duyệt & hệ điều hành', 'agent user agent zalo facebook ios android'], ['thoi-gian', 'Chỉ số theo giờ & thứ', 'thời gian lịch quảng cáo'], ['trang-dich', 'Chỉ số theo trang đích', 'landing'], ['khu-vuc', 'Chỉ số theo khu vực', 'tỉnh thành'], ['doanh-thu', 'Từ quảng cáo đến doanh thu', 'đơn chốt tỉ lệ chốt doanh thu roas roas khi chín theo chiến dịch thiết bị kênh so với trung bình'], ['da-kenh', 'Đa kênh', 'facebook zalo tiktok điểm chạm'], ['web', 'GA4 & Search Console', 'google analytics ga4 search console từ khóa tự nhiên seo click theo giờ khung giờ']],
+    '/kpi': [['bang', 'Bảng chỉ số', ''], ['vi-sao', 'Vì sao tăng / giảm', 'cpa tăng nguyên nhân'], ['pheu', 'Phễu Ads → chốt đơn', 'thiết bị chiến dịch'], ['giai-thich', 'Giải thích chỉ số', '']]
   };
   function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); }
   var idx = [], pal = null, palSel = 0, palHits = [];
