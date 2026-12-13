@@ -66,10 +66,11 @@ export function makeProtect({ db, settings, ipBlocks, adsScript }) {
     // khách thật (đã để lại lead tốt / đã mua) không bao giờ bị đánh dấu
     if (vid && db.prepare("SELECT 1 FROM leads WHERE visitor_id = ? AND (status IN ('won','contacted') OR quality = 'ok') LIMIT 1").get(String(vid))) return { b: 0 };
     let why = null;
-    if (ip && db.prepare("SELECT 1 FROM ip_flags WHERE ip = ? AND status IN ('approved','pushed','push_failed') LIMIT 1").get(ip)) why = 'IP bị chặn';
+    // IP dùng chung (4G / wifi công ty): IP bị chặn không có nghĩa mọi thiết bị trên đó là click ảo
+    if (ip && db.prepare("SELECT 1 FROM ip_flags WHERE ip = ? AND status IN ('approved','pushed','push_failed') AND COALESCE(shared, 0) = 0 LIMIT 1").get(ip)) why = 'IP bị chặn';
     else if (vid && db.prepare(`SELECT 1 FROM sessions s WHERE s.visitor_id = ? AND s.started_at >= ? AND s.fraud_score >= ? AND (${AD} OR ${OTHER_AD_SQL('s.')}) LIMIT 1`).get(String(vid), now - 30 * DAY, thr())) why = 'Thiết bị có click ảo';
     // dấu vân tay chỉ tính khi đủ riêng (iPhone cùng đời / máy phổ biến trùng dấu vân tay → đánh dấu oan cả loạt khách thật)
-    else if (fp && fpReliable(db, String(fp), String(ua || ''), now) && db.prepare(`SELECT 1 FROM sessions s JOIN ip_flags f ON f.ip = s.ip WHERE s.fingerprint = ? AND s.started_at >= ? AND f.status IN ('approved','pushed') LIMIT 1`).get(String(fp), now - 30 * DAY)) why = 'Thiết bị từng dùng IP bị chặn';
+    else if (fp && fpReliable(db, String(fp), String(ua || ''), now) && db.prepare(`SELECT 1 FROM sessions s JOIN ip_flags f ON f.ip = s.ip WHERE s.fingerprint = ? AND s.started_at >= ? AND f.status IN ('approved','pushed') AND COALESCE(f.shared, 0) = 0 LIMIT 1`).get(String(fp), now - 30 * DAY)) why = 'Thiết bị từng dùng IP bị chặn';
     if (!why) return { b: 0 };
     if (vid) db.prepare('INSERT OR IGNORE INTO fraud_marks (vid, at, reason) VALUES (?,?,?)').run(String(vid).slice(0, 64), now, why);
     return { b: 1 };

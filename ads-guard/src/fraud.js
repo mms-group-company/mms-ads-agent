@@ -115,7 +115,8 @@ export const fpReliable = (db, fp, ua = '', now = Date.now()) => !!fp && deviceF
 export const CLICK_KEY = (a = 's.') => `COALESCE(${a}gclid, ${a}gbraid, ${a}wbraid)`;
 // Phiên thuộc GIAI ĐOẠN IP bị gắn cờ (first_seen → last_seen). Trước đây nối mọi phiên của IP bất kể thời gian → phiên khách thật
 // cách đó vài tuần (cùng NAT nhà mạng) cũng bị tính là click ảo.
-export const FLAG_JOIN = (s = 's', f = 'f') => `LEFT JOIN ip_flags ${f} ON ${f}.ip = ${s}.ip AND ${f}.status != 'rejected'
+// IP dùng chung (shared > 0) không làm mọi phiên trên IP thành "ảo" — ở đó chỉ xét điểm từng phiên.
+export const FLAG_JOIN = (s = 's', f = 'f') => `LEFT JOIN ip_flags ${f} ON ${f}.ip = ${s}.ip AND ${f}.status != 'rejected' AND COALESCE(${f}.shared, 0) = 0
   AND ${s}.started_at >= COALESCE(${f}.first_seen, 0) AND ${s}.started_at <= COALESCE(${f}.last_seen, ${s}.started_at)`;
 export const BAD_SQL = (thr, s = 's', f = 'f') => `(${s}.fraud_score >= ${Number(thr) || 60} OR ${f}.ip IS NOT NULL)`;
 
@@ -150,6 +151,15 @@ export function scoreSession(s, now = Date.now(), R = rulesNow()) {
   return { score: Math.min(100, score), reasons, hits };
 }
 
+// ---------- IP dùng chung (4G CGNAT / wifi công ty) ----------
+// Thiết bị = trình duyệt + màn hình + ngôn ngữ (không dùng cookie: kẻ click mở ẩn danh mỗi lần có cookie mới nhưng vẫn 1 máy).
+export const SHARED_MIN = 3;
+export const devSig = (r) => `${r.user_agent || ''}|${r.screen || ''}|${r.language || ''}`;
+export function sharedDevices(db, ip, now = Date.now()) {
+  return db.prepare(`SELECT COUNT(*) n FROM (SELECT DISTINCT user_agent, screen, language FROM sessions WHERE ip = ? AND started_at >= ? AND started_at <= ?)`)
+    .get(ip, now - 7 * DAY, now).n;
+}
+
 // ---------- Điểm theo IP (gom 24h) ----------
 // R: bộ điểm (mặc định theo cài đặt); truyền bộ khác để mô phỏng trước khi lưu.
 export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
@@ -172,19 +182,33 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
   for (const r of adRows) { const x = scoreSession(r, now, R); if (!worst || x.score > worst.score) worst = x; }
   if (worst.score > 0) { score += worst.score; reasons.push(...worst.reasons); hits.push(...worst.hits); }
 
-  // Số click quảng cáo (mỗi mã click khác nhau = 1 click tính tiền; kênh chỉ có utm → mỗi phiên = 1 click)
-  const clicks = new Set(adRows.map(clickId)).size;
-  const tier = ['clicks_high', 'clicks_mid', 'clicks_low'].find((k) => on(k) && clicks >= R[k].n);
-  if (tier) add(tier, `${clicks} click quảng cáo trong 24h từ cùng IP`);
-
-  // Click dồn dập: 2 click quảng cáo (gclid / gbraid / wbraid khác nhau) cách nhau quá gần — trước đây chỉ so gclid,
-  // nên click từ iPhone / ứng dụng Google (chỉ có gbraid / wbraid) không bao giờ bị tính
-  if (on('rapid')) for (let i = 1; i < adRows.length; i++) {
-    if (adRows[i].started_at - adRows[i - 1].started_at < R.rapid.sec * 1000 && clickId(adRows[i]) !== clickId(adRows[i - 1])) {
-      add('rapid', `Nhiều click quảng cáo liên tiếp trong vòng ${R.rapid.sec >= 120 && R.rapid.sec % 60 === 0 ? R.rapid.sec / 60 + ' phút' : R.rapid.sec + ' giây'}`);
-      break;
+  // IP dùng chung (4G nhà mạng CGNAT, wifi công ty / quán cà phê): nhiều thiết bị khác nhau ra Internet bằng CÙNG 1 IP.
+  // Trước đây cộng dồn click của mọi người trên IP → 10 khách thật cùng nhà mạng mỗi người 1 click = "10 click từ 1 IP" (+70)
+  // → chặn IP, chặn luôn khách thật. Nay: IP có ≥ SHARED_MIN thiết bị khác nhau (trình duyệt + màn hình + ngôn ngữ) trong 7 ngày
+  // thì xét click / click dồn dập / thời gian ở lại theo TỪNG thiết bị, lấy thiết bị tệ nhất.
+  const shared = sharedDevices(db, ip, now);
+  const groups = shared >= SHARED_MIN ? [...Map.groupBy(adRows, devSig).values()] : [adRows];
+  const sec = (x) => (x >= 120 && x % 60 === 0 ? x / 60 + ' phút' : x + ' giây');
+  let best = [], bestPts = -1;
+  for (const g of groups) {
+    const out = [], from = shared >= SHARED_MIN ? 'cùng một thiết bị trên IP dùng chung' : 'cùng IP';
+    // Số click quảng cáo (mỗi mã click khác nhau = 1 click tính tiền; kênh chỉ có utm → mỗi phiên = 1 click)
+    const clicks = new Set(g.map(clickId)).size;
+    const tier = ['clicks_high', 'clicks_mid', 'clicks_low'].find((k) => on(k) && clicks >= R[k].n);
+    if (tier) out.push([tier, `${clicks} click quảng cáo trong 24h từ ${from}`]);
+    // Click dồn dập: 2 click quảng cáo (gclid / gbraid / wbraid khác nhau) cách nhau quá gần
+    if (on('rapid')) for (let i = 1; i < g.length; i++) {
+      if (g[i].started_at - g[i - 1].started_at < R.rapid.sec * 1000 && clickId(g[i]) !== clickId(g[i - 1])) { out.push(['rapid', `Nhiều click quảng cáo liên tiếp trong vòng ${sec(R.rapid.sec)}`]); break; }
     }
+    // Click nhiều nhưng không tương tác
+    const avgDur = g.reduce((a, r) => a + (r.duration_ms || 0), 0) / g.length;
+    if (g.length >= 2 && on('low_dwell') && avgDur < R.low_dwell.sec * 1000) out.push(['low_dwell', `Thời gian ở lại trung bình chỉ ${(avgDur / 1000).toFixed(1)} giây`]);
+    const pts = out.reduce((a, [k]) => a + R[k].pts, 0);
+    if (pts > bestPts) { best = out; bestPts = pts; }
   }
+  for (const [k, why] of best) add(k, why);
+  const clicks = new Set(adRows.map(clickId)).size;
+  if (shared >= SHARED_MIN) reasons.push(`IP dùng chung (4G nhà mạng / wifi công ty): ${shared} thiết bị khác nhau trong 7 ngày — chỉ tính click theo từng thiết bị, không tự chặn (chặn IP sẽ chặn cả khách thật; nên chặn theo đối tượng)`);
 
   // Cùng 1 thiết bị nhảy qua nhiều IP để click → đổi IP/4G/VPN. Thiết bị = cookie (mã người xem) hoặc dấu vân tay ĐỦ RIÊNG
   // (xem deviceFps: iPhone cùng đời / máy Android phổ biến cho ra dấu vân tay giống hệt nhau giữa nhiều người khác nhau)
@@ -203,13 +227,9 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
   if ((fps.length || vids.length) && on('returning')) {
     const ph = (a) => a.map(() => '?').join(',') || 'NULL';
     const bad = db.prepare(`SELECT COUNT(*) n FROM sessions s JOIN ip_flags f ON f.ip = s.ip
-      WHERE (s.fingerprint IN (${ph(fps)}) OR s.visitor_id IN (${ph(vids)})) AND s.ip != ? AND f.status IN ('approved','pushed') AND s.started_at >= ?`).get(...fps, ...vids, ip, now - 30 * DAY).n;
+      WHERE (s.fingerprint IN (${ph(fps)}) OR s.visitor_id IN (${ph(vids)})) AND s.ip != ? AND f.status IN ('approved','pushed') AND COALESCE(f.shared, 0) = 0 AND s.started_at >= ?`).get(...fps, ...vids, ip, now - 30 * DAY).n;
     if (bad > 0) add('returning', 'Thiết bị từng bị chặn quay lại bằng IP mới');
   }
-
-  // Click nhiều nhưng không tương tác
-  const avgDur = adRows.reduce((a, r) => a + (r.duration_ms || 0), 0) / adRows.length;
-  if (adRows.length >= 2 && on('low_dwell') && avgDur < R.low_dwell.sec * 1000) add('low_dwell', `Thời gian ở lại trung bình chỉ ${(avgDur / 1000).toFixed(1)} giây`);
 
   // Có chuyển đổi thật → giảm điểm (khách thật, hoặc NAT chung của nhà mạng)
   // Chỉ tính chuyển đổi từ phiên có ở lại thật (≥ 5 giây, không phải trình duyệt tự động): script gửi sự kiện "conv" giả
@@ -223,7 +243,7 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
     ip,
     score: Math.max(0, Math.min(100, score)),
     reasons: [...new Set(reasons)],
-    hits: [...new Set(hits)], conv,
+    hits: [...new Set(hits)], conv, shared: shared >= SHARED_MIN ? shared : 0,
     adClicks: clicks,
     sessions: rows.length,
     firstSeen: rows[0].started_at,
@@ -237,18 +257,18 @@ export function upsertIpFlag(db, ev) {
   if (!ev || ev.score < config.fraudThreshold || !validIpOrCidr(ev.ip)) return false;
   const existing = db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(ev.ip);
   if (existing && existing.status !== 'pending') {
-    db.prepare('UPDATE ip_flags SET score=?, reasons=?, ad_clicks=?, sessions=?, last_seen=? WHERE ip=?')
-      .run(ev.score, JSON.stringify(ev.reasons), ev.adClicks, ev.sessions, ev.lastSeen, ev.ip);
+    db.prepare('UPDATE ip_flags SET score=?, reasons=?, ad_clicks=?, sessions=?, last_seen=?, shared=? WHERE ip=?')
+      .run(ev.score, JSON.stringify(ev.reasons), ev.adClicks, ev.sessions, ev.lastSeen, ev.shared || 0, ev.ip);
     return false;
   }
-  const auto = config.autoApproveScore > 0 && ev.score >= config.autoApproveScore;
-  db.prepare(`INSERT INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status, auto, decided_at, kind)
-              VALUES (?,?,?,?,?,?,?,?,?,?,'ip')
-              ON CONFLICT(ip) DO UPDATE SET score=excluded.score, reasons=excluded.reasons,
+  const auto = config.autoApproveScore > 0 && ev.score >= config.autoApproveScore && !ev.shared; // IP dùng chung: luôn để Sếp duyệt
+  db.prepare(`INSERT INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status, auto, decided_at, kind, shared)
+              VALUES (?,?,?,?,?,?,?,?,?,?,'ip',?)
+              ON CONFLICT(ip) DO UPDATE SET score=excluded.score, reasons=excluded.reasons, shared=excluded.shared,
                 ad_clicks=excluded.ad_clicks, sessions=excluded.sessions, last_seen=excluded.last_seen,
                 status=excluded.status, auto=excluded.auto, decided_at=excluded.decided_at`)
     .run(ev.ip, ev.score, JSON.stringify(ev.reasons), ev.adClicks, ev.sessions, ev.firstSeen, ev.lastSeen,
-      auto ? 'approved' : 'pending', auto ? 1 : 0, auto ? Date.now() : null);
+      auto ? 'approved' : 'pending', auto ? 1 : 0, auto ? Date.now() : null, ev.shared || 0);
   if (auto) return 'auto';
   return existing ? 'updated' : 'new';
 }
@@ -265,10 +285,12 @@ export function rangeOf(ip) {
   return parts.slice(0, 4).join(':') + '::/64';
 }
 
+export const RANGE_SHARED_MIN = 5;
 export function evaluateRanges(db, now = Date.now()) {
   if (!config.blockRanges) return [];
+  // IP dùng chung không tính vào dải: dải 4G nhà mạng có hàng trăm khách thật
   const flagged = db.prepare(`SELECT ip, score, ad_clicks, first_seen, last_seen FROM ip_flags
-    WHERE kind = 'ip' AND status != 'rejected' AND last_seen >= ?`).all(now - 7 * DAY);
+    WHERE kind = 'ip' AND status != 'rejected' AND COALESCE(shared, 0) = 0 AND last_seen >= ?`).all(now - 7 * DAY);
   const groups = new Map();
   for (const f of flagged) {
     const r = rangeOf(f.ip); if (!r) continue;
@@ -276,7 +298,7 @@ export function evaluateRanges(db, now = Date.now()) {
     groups.get(r).push(f);
   }
   const created = [];
-  let convIps = null;
+  let convIps = null, rangeDevs = null;
   for (const [range, list] of groups) {
     if (list.length < (config.rangeMin || 3)) continue;
     if (!validCidr(range)) continue;
@@ -284,6 +306,11 @@ export function evaluateRanges(db, now = Date.now()) {
     if ([...config.whitelistIps].some((w) => inRange(w))) continue;
     convIps ??= db.prepare('SELECT DISTINCT ip FROM conversions WHERE suspicious = 0 AND created_at >= ? AND ip IS NOT NULL').all(now - 7 * DAY).map((r) => r.ip);
     if (convIps.some((ip) => inRange(ip))) continue; // có khách thật trong dải → không chặn cả dải
+    // Dải nhà mạng / CGNAT: nhiều thiết bị khác nhau trong dải trong 7 ngày → nhiều khách thật dùng chung dải, không chặn cả dải.
+    // Kẻ click đổi IP trong 1 dải thường chỉ 1–2 máy.
+    rangeDevs ??= (() => { const m = new Map(); for (const r of db.prepare('SELECT DISTINCT ip, user_agent, screen, language FROM sessions WHERE started_at >= ? AND ip IS NOT NULL').all(now - 7 * DAY)) {
+      const k = rangeOf(r.ip); if (!k) continue; (m.get(k) || m.set(k, new Set()).get(k)).add(devSig(r)); } return m; })();
+    if ((rangeDevs.get(range)?.size || 0) >= RANGE_SHARED_MIN) continue;
     const existing = db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(range);
     if (existing && existing.status !== 'pending') continue;
     const reasons = [`${list.length} IP nghi click ảo cùng dải ${range} trong 7 ngày (nhà mạng/4G xoay IP)`, ...list.slice(0, 8).map((f) => `• ${f.ip} (${f.score} điểm, ${f.ad_clicks} click)`)];
