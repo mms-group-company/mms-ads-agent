@@ -159,13 +159,16 @@ export function saveGa4Landing(db, rows, from, to) {
 // GCLID → chiến dịch / nhóm QC / từ khóa (để biết lead đến từ từ khóa nào)
 export function saveGclidMap(db, rows) {
   const st = db.prepare('INSERT OR REPLACE INTO gclid_map VALUES (?,?,?,?,?,?,?)');
+  const ad = db.prepare('INSERT OR REPLACE INTO gclid_ad (gclid, date, ad_group_id, ad_id) VALUES (?,?,?,?)');
   db.exec('BEGIN');
   try {
     for (const r of rows) {
       if (!r.gclid) continue;
       st.run(String(r.gclid).slice(0, 200), String(r.date || '').slice(0, 10), String(r.campaign_id || ''), String(r.campaign_name || '').slice(0, 300),
         String(r.ad_group_name || '').slice(0, 300), String(r.keyword || '').slice(0, 300), String(r.match_type || '').slice(0, 20));
+      if (r.ad_id) ad.run(String(r.gclid).slice(0, 200), String(r.date || '').slice(0, 10), String(r.ad_group_id || ''), String(r.ad_id));
     }
+    db.prepare('DELETE FROM gclid_ad WHERE date < ?').run(new Date(Date.now() - 100 * 86400_000).toISOString().slice(0, 10));
     db.prepare('DELETE FROM gclid_map WHERE date < ?').run(new Date(Date.now() - 100 * 86400_000).toISOString().slice(0, 10));
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }

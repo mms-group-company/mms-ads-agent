@@ -50,6 +50,7 @@ import { fetchKeywordHistory, fetchOfflineUploadDiagnostics } from './google.js'
 import { makeMeasureCheck } from './measurecheck.js';
 import { makeFixes } from './fixes.js';
 import { makePmax } from './pmax.js';
+import { makeAdTest } from './adtest.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
   const prefix = slug ? `/c/${slug}` : '';
@@ -139,7 +140,10 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     // F3.2 Soi Performance Max & AI Max (kênh, cụm từ, thương hiệu, nhóm tài sản)
     const pmax = makePmax({ db, settings });
     today.addSource(() => pmax.todo());
-    const fixes = makeFixes({ db, settings, rules, actions, ipBlocks, adsplus, budget, setup, pmax });
+    // F3.3 Thử nghiệm mẫu quảng cáo: mẫu thắng theo khách thật / chuyển đổi / CTR
+    const adtest = makeAdTest({ db, settings });
+    today.addSource(() => adtest.todo());
+    const fixes = makeFixes({ db, settings, rules, actions, ipBlocks, adsplus, budget, setup, pmax, adtest });
     today.addSource((now) => fixes.todo(now));
     const coach = makeCoach({ db, settings, today, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '' });
     const campaigns = makeCampaigns({ db, settings, rules, actions, setup, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
@@ -175,6 +179,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(60 * 60_000, () => convList.weekly().catch((e) => console.error('[convWeekly]', e.message)));
       every(60 * 60_000, () => run(() => adsplus.tick()).catch((e) => console.error('[adsplus]', e.message)));
       every(60 * 60_000, () => Promise.resolve(run(() => (enabled.ads ? pmax.sync() : null))).catch((e) => console.error('[pmax]', e.message)));
+      every(60 * 60_000, () => Promise.resolve(run(() => (enabled.ads ? adtest.sync() : null))).catch((e) => console.error('[adtest]', e.message)));
       every(3 * 60 * 60_000, () => channels.sync().catch((e) => console.error('[channels]', e.message)));
       timers.push(...telegram.start());
       if (!monitorFetch) timers.push(...monitor.start());
@@ -182,7 +187,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, zaloAds, measureCheck, fixes, pmax, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, convCheck, zaloRot, zaloAds, measureCheck, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

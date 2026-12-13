@@ -669,10 +669,15 @@ export async function listUploadConversionActions() {
 
 // GCLID → chiến dịch / từ khóa của 1 ngày (click_view chỉ cho truy vấn từng ngày)
 export async function fetchClickView(date) {
-  const rows = await adsQuery(`SELECT click_view.gclid, click_view.keyword_info.text, click_view.keyword_info.match_type,
+  const rows = await adsQuery(`SELECT click_view.gclid, click_view.keyword_info.text, click_view.keyword_info.match_type, click_view.ad_group_ad,
       campaign.id, campaign.name, ad_group.name, segments.date FROM click_view WHERE segments.date = '${date}'`);
-  return rows.map((r) => ({ gclid: r.clickView?.gclid, date: r.segments?.date, campaign_id: String(r.campaign?.id || ''), campaign_name: r.campaign?.name,
-    ad_group_name: r.adGroup?.name || '', keyword: r.clickView?.keywordInfo?.text || '', match_type: r.clickView?.keywordInfo?.matchType || '' }));
+  return rows.map((r) => {
+    // click_view.ad_group_ad = customers/{cid}/adGroupAds/{ad_group_id}~{ad_id} → biết lead đến từ mẫu quảng cáo nào (F3.3)
+    const m = /adGroupAds\/(\d+)~(\d+)$/.exec(r.clickView?.adGroupAd || '');
+    return { gclid: r.clickView?.gclid, date: r.segments?.date, campaign_id: String(r.campaign?.id || ''), campaign_name: r.campaign?.name,
+      ad_group_name: r.adGroup?.name || '', keyword: r.clickView?.keywordInfo?.text || '', match_type: r.clickView?.keywordInfo?.matchType || '',
+      ad_group_id: m ? m[1] : '', ad_id: m ? m[2] : '' };
+  });
 }
 
 export async function createUploadConversionAction(name = 'Ads Guard - Chuyển đổi website', category = 'SUBMIT_LEAD_FORM') {
@@ -1593,4 +1598,22 @@ export async function fetchAiMax(from, to) {
     FROM search_term_view WHERE campaign.id IN (${on.map((c) => Number(c.campaign_id)).join(',')}) AND ${between(from, to)} AND metrics.impressions > 0`)) || [];
   return { campaigns: on, terms: rows.map((r) => ({ campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, term: r.searchTermView?.searchTerm || '',
     source: r.segments?.searchTermMatchSource || 'UNKNOWN', ...mOf(r.metrics) })).filter((x) => x.term) };
+}
+
+// ================= F3.3 Thử nghiệm mẫu quảng cáo =================
+// Số liệu từng mẫu quảng cáo của chiến dịch Tìm kiếm (gộp cả khoảng ngày) + nội dung RSA để hiện và so sánh
+export async function fetchAdTests(from, to) {
+  const rows = await adsQuery(`SELECT campaign.id, campaign.name, ad_group.id, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.status, ad_group_ad.ad_strength,
+      ad_group_ad.ad.final_urls, ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.ad.responsive_search_ad.descriptions,
+      metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
+    FROM ad_group_ad WHERE campaign.advertising_channel_type = 'SEARCH' AND campaign.status = 'ENABLED' AND ad_group.status = 'ENABLED'
+      AND ad_group_ad.status IN ('ENABLED', 'PAUSED') AND segments.date BETWEEN '${from}' AND '${to}'`);
+  const txt = (a) => (a || []).map((x) => x.text).filter(Boolean);
+  return rows.filter((r) => inScope(r.campaign.id)).map((r) => {
+    const a = r.adGroupAd || {}, ad = a.ad || {}, m = r.metrics || {};
+    return { campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name, ad_id: String(ad.id),
+      type: ad.type || '', status: a.status || '', strength: a.adStrength || '', final_url: (ad.finalUrls || [])[0] || '',
+      headlines: txt(ad.responsiveSearchAd?.headlines), descriptions: txt(ad.responsiveSearchAd?.descriptions),
+      impressions: Number(m.impressions || 0), clicks: Number(m.clicks || 0), cost: micros(m.costMicros), conversions: Number(m.conversions || 0) };
+  });
 }

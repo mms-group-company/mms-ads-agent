@@ -86,9 +86,15 @@ Mọi trang làm việc dùng chung một bộ giao diện (`public/ui.css`) và
   - Google đếm chuyển đổi gấp nhiều lần khách thật → đổi hành động phụ / đếm Một lần (cần API).
   - **Mới:** từ khóa tốn tiền 30 ngày mà không có chuyển đổi Google lẫn khách thật trên website → tạm dừng (cần API).
   - Link quảng cáo lỗi → tạm dừng các quảng cáo trỏ vào link đó, sửa trang xong thì Hoàn tác để bật lại (cần API).
+  - Thử nghiệm mẫu quảng cáo đã có mẫu thắng → tạm dừng mẫu thua (hoàn tác: bật lại; cần API).
   - Chuyển đổi đẩy về Google Ads bị lỗi → gửi lại ở lần đồng bộ tới.
   - Cụm từ Performance Max / AI Max lãng phí → thêm phủ định chính xác ở đúng chiến dịch (hoàn tác như trên).
   Thay đổi trên Google Ads còn ghi ở nhật ký thay đổi (ai, vì sao). API: `GET /api/fix/preview?key=`, `POST /api/fix/apply {key, ids?}`, `POST /api/fix/undo {id}`, `GET /api/fix/history`.
+- **Thử nghiệm mẫu quảng cáo** (F3.3, Tối ưu tự động → tab Mẫu quảng cáo, cần Google Ads API): nhóm quảng cáo có từ 2 mẫu đang chạy được so như 1 thử nghiệm, số liệu 60 ngày, tự lấy mỗi 6 giờ.
+  - So theo **khách thật / 1.000 lượt hiển thị** (lead hợp lệ gán về đúng mẫu qua mã click Google); chưa đủ 10 lead thì so chuyển đổi Google, chưa đủ chuyển đổi thì so tỉ lệ click.
+  - Báo **mẫu thắng** khi chắc chắn từ 95% và đủ lượt hiển thị; chưa đủ thì ước tính còn bao nhiêu ngày.
+  - **⚡ Tạm dừng mẫu thua** (hoàn tác được) và **🤖 AI viết mẫu thách đấu** (chọn sẵn nhóm, đưa mẫu đang chạy cho AI viết khác đi).
+  - Việc cần làm: nhóm đã có mẫu thắng; nhóm chỉ có 1 mẫu mà tốn ≥ 300.000 ₫.
 - **Soi Performance Max & AI Max** (F3.2, Quản lý chiến dịch → mục cuối trang, cần Google Ads API): số liệu 30 ngày, tự lấy mỗi 6 giờ (nút "Lấy số liệu mới" để lấy ngay).
   - **Kênh:** tiền PMax vào Tìm kiếm, Hiển thị, YouTube, Gmail, Discover, Maps… bao nhiêu và ra bao nhiêu chuyển đổi.
   - **Cụm từ tìm kiếm:** cụm PMax không ra chuyển đổi (⚡ phủ định), PMax có đang chạy lượt tìm tên thương hiệu không (nhập tên thương hiệu ở KPI → Mục tiêu).

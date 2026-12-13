@@ -65,6 +65,13 @@
   .wbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
   .imp { display: block; font-size: 12px; margin-top: 3px; } .sus { font-size: 12px; color: var(--muted); margin-top: 3px; }
   .chg td:first-child { white-space: nowrap; } .gtag { font-size: 11px; }
+  /* F3.3 Thử nghiệm mẫu quảng cáo */
+  .adt-g { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; min-width: 0; } .adt-g + .adt-g { margin-top: 10px; }
+  .adt-g.winner { border-left-color: var(--green); } .adt-g.running { border-left-color: var(--blue); } .adt-g.single { border-left-color: var(--amber); }
+  .adt-g .hd { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; } .adt-g .hd b { overflow-wrap: anywhere; }
+  .adt-g td.ad { min-width: 220px; overflow-wrap: anywhere; } .adt-g tr.lose td { opacity: .7; } .adt-g tr.off td { opacity: .5; }
+  .mini td, .mini th { padding: 5px 6px; font-size: 13px; }
+  .adt-f { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
 </style>
 </head>
 <body>
@@ -83,7 +90,7 @@
     <button data-t="ngan-sach">💰 Ngân sách <span id="paceBadge"></span></button>
     <button data-t="suc-khoe">🩺 Sức khỏe quảng cáo <span id="healthBadge"></span></button>
     <button data-t="bien-dong">📈 Bất thường & thay đổi <span id="anomBadge"></span></button>
-    <button data-t="mau-qc">✍️ AI viết quảng cáo</button>
+    <button data-t="mau-qc">✍️ Mẫu quảng cáo <span id="adtBadge"></span></button>
     <button data-t="doi-thu">🥊 Đối thủ</button>
     <button data-t="ai">🤖 AI phân tích tuần</button>
   </div>
@@ -309,7 +316,12 @@
 
   <!-- ===== AI viết mẫu quảng cáo ===== -->
   <section id="tab-mau-qc" class="tab" hidden>
-    <div class="card">
+    <div class="card" id="adtCard">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Thử nghiệm mẫu quảng cáo</h2><span class="row"><span class="muted small" id="adtSync"></span><button class="sm" id="adtRefresh" hidden>↻ Lấy số liệu mới</button></span></div>
+      <p class="muted small" style="margin-top:4px">Nhóm quảng cáo có từ 2 mẫu đang chạy là một thử nghiệm: so mẫu nào ra <b>khách thật</b> nhiều hơn trên cùng số lượt hiển thị (chưa đủ khách thì so chuyển đổi, rồi tỉ lệ click). Báo mẫu thắng khi chắc chắn từ 95%.</p>
+      <div id="adtBody"><p class="muted">Đang tải…</p></div>
+    </div>
+    <div class="card" id="rsaCard">
       <h2>AI viết mẫu quảng cáo từ từ khóa đang ra đơn</h2>
       <p class="muted small" style="margin-top:-4px">AI đọc các cụm từ khách <b>thật sự đã tìm và ra đơn</b> trong nhóm quảng cáo + nội dung trang đích, viết 15 tiêu đề và 4 mô tả. Bạn sửa tùy ý rồi bấm đẩy lên: quảng cáo được tạo ở trạng thái <b>TẠM DỪNG</b>, bạn xem lại trong Google Ads rồi bật.</p>
       <p class="note warn small" id="rsaWarn" hidden></p>
@@ -416,6 +428,7 @@ function showTab(t) {
   if (t === 'suc-khoe' && !loaded.health) loadHealth();
   if (t === 'bien-dong' && !loaded.watch) loadWatch();
   if (t === 'mau-qc' && !loaded.rsa) loadRsa();
+  if (t === 'mau-qc' && !loaded.adt) { loaded.adt = true; setTimeout(() => ADT.load()); } // ADT khai báo cuối trang
 }
 const loaded = {};
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); showTab(b.dataset.t); };
@@ -860,6 +873,66 @@ $('#rsaDrafts').onclick = async (e) => {
 showTab(location.hash.slice(1) || 'quy-tac');
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'quy-tac'));
 loadRules().catch((e) => toast(e.message));
+
+// ---------- F3.3 Thử nghiệm mẫu quảng cáo ----------
+const ADT = (() => {
+  let R = null, F = 'all';
+  const ST = { winner: ['Có mẫu thắng', 'b-green'], running: ['Đang thử', 'b-blue'], single: ['Chỉ 1 mẫu', 'b-amber'], idle: ['Không chạy', 'b-muted'] };
+  const fmt = (g, r) => (g.metric === 'ctr' ? (r * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + '%' : nf.format(Math.round(r * 1000 * 100) / 100));
+  const lbl = (a) => (a.headlines || []).slice(0, 2).join(' | ') || 'Mẫu #' + a.ad_id;
+  async function load() { loaded.adt = true; try { R = await api('/api/opt/adtest'); } catch (e) { $('#adtBody').innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; } render(); }
+  function adRow(g, a) {
+    const tag = a.best ? '<span class="badge b-green">Đang dẫn</span>' : a.loser ? '<span class="badge b-red">Thua</span>' : a.off ? '<span class="badge b-muted">Tạm dừng</span>' : '';
+    return `<tr class="${a.loser ? 'lose' : ''} ${a.off ? 'off' : ''}"><td class="ad">${tag} ${esc(lbl(a))}${a.descriptions?.[0] ? `<div class="small muted">${esc(a.descriptions[0])}</div>` : ''}</td>
+      <td class="num">${nf.format(a.impressions)}</td><td class="num">${nf.format(a.clicks)}</td><td class="num">${(a.ctr * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%</td>
+      <td class="num">${nf.format(Math.round(a.conversions * 10) / 10)}</td><td class="num">${nf.format(a.leads)}</td>
+      ${g.metric ? `<td class="num"><b>${a.off ? '–' : fmt(g, a.rate)}</b></td><td class="num">${a.best || a.off || a.sure == null ? '–' : Math.min(99, Math.round(a.sure * 100)) + '%'}</td>` : ''}</tr>`;
+  }
+  function group(g) {
+    const [t, c] = ST[g.status];
+    const btn = g.status === 'winner' && R.canEdit ? `<button class="sm" data-adt-fix="${esc(g.id)}">⚡ Tạm dừng ${g.losers.length} mẫu thua</button>` : '';
+    const ai = g.status !== 'idle' && R.canEdit ? `<button class="sm" data-adt-ai="${esc(g.id)}">🤖 AI viết mẫu thách đấu</button>` : '';
+    return `<div class="adt-g ${g.status}"><div class="hd"><b>${esc(g.campaign_name)} › ${esc(g.name)}</b><span class="badge ${c}">${t}</span></div>
+      <div class="small">${esc(g.text)}</div>
+      ${g.ads.length ? `<div class="tbl"><table class="mini"><thead><tr><th>Mẫu</th><th class="num">Hiển thị</th><th class="num">Click</th><th class="num">CTR</th><th class="num">Chuyển đổi</th><th class="num">Khách thật</th>
+        ${g.metric ? `<th class="num">${esc(g.metricLabel)}</th><th class="num">Chắc chắn thua</th>` : ''}</tr></thead><tbody>${g.ads.map((a) => adRow(g, a)).join('')}</tbody></table></div>` : ''}
+      ${btn || ai ? `<div class="row">${btn}${ai}</div>` : ''}</div>`;
+  }
+  function render() {
+    const s = R.sync;
+    $('#adtSync').textContent = s ? `Số liệu ${s.from.split('-').reverse().join('/')} – ${s.to.split('-').reverse().join('/')}` : '';
+    $('#adtRefresh').hidden = !(R.on && R.canEdit);
+    $('#adtBadge').innerHTML = R.counts?.winner ? `<span class="badge b-green">${R.counts.winner}</span>` : '';
+    if (!R.hasData) {
+      $('#adtBody').innerHTML = !R.on ? UI.empty({ title: 'Cần Google Ads API', text: 'Thử nghiệm mẫu quảng cáo cần số liệu từng mẫu qua Google Ads API.', href: '/start#sec-ads', cta: 'Kết nối Google Ads →' })
+        : !s ? UI.empty({ title: 'Chưa lấy số liệu', text: 'Số liệu tự lấy mỗi 6 giờ. Bấm "Lấy số liệu mới" để lấy ngay.' }) : '<p class="muted">Chưa có mẫu quảng cáo Tìm kiếm nào có số liệu.</p>';
+      return;
+    }
+    const gs = R.groups.filter((g) => g.status !== 'idle' && (F === 'all' || g.status === F));
+    const n = (k) => R.groups.filter((g) => g.status === k).length;
+    $('#adtBody').innerHTML = `<div class="adt-f" role="group" aria-label="Lọc nhóm quảng cáo">${[['all', 'Tất cả'], ['winner', `Có mẫu thắng (${n('winner')})`], ['running', `Đang thử (${n('running')})`], ['single', `Chỉ 1 mẫu (${n('single')})`]]
+        .map(([k, l]) => `<button class="sm" data-adt-f="${k}" aria-pressed="${F === k}">${l}</button>`).join('')}</div>
+      ${gs.length ? gs.slice(0, 40).map(group).join('') : '<p class="muted small">Không có nhóm nào trong bộ lọc này.</p>'}
+      <p class="hint small muted">Khách thật = lead hợp lệ từ website gán theo mã click Google về đúng mẫu quảng cáo (cần kết nối Google Ads API). Thử nghiệm chỉ so các mẫu đang chạy cùng lúc trong cùng nhóm.</p>`;
+  }
+  document.addEventListener('click', async (e) => {
+    const f = e.target.closest('[data-adt-f]'); if (f) { F = f.dataset.adtF; return render(); }
+    const x = e.target.closest('[data-adt-fix]');
+    if (x) { const g = R.groups.find((y) => y.id === x.dataset.adtFix); try { if (await UI.runFix('ad_test', { only: g.losers })) await load(); } catch (er) { toast(er.message, { kind: 'bad' }); } return; }
+    const a = e.target.closest('[data-adt-ai]');
+    if (a) {
+      const g = R.groups.find((y) => y.id === a.dataset.adtAi), best = g.ads.find((z) => z.best) || g.ads[0];
+      const sel = $('#rsaGroup');
+      if (![...sel.options].some((o) => o.value === g.id)) return toast('Nhóm này chưa có trong danh sách AI viết quảng cáo — đợi lần đồng bộ tới', { kind: 'bad' });
+      sel.value = g.id; sel.dispatchEvent(new Event('change'));
+      $('#rsaNote').value = (`Viết mẫu thách đấu KHÁC HẲN mẫu đang chạy (góc tiếp cận, ưu đãi, lời kêu gọi khác). Mẫu đang ${g.status === 'winner' ? 'thắng' : 'chạy'}: ${(best.headlines || []).slice(0, 5).join(' | ')}`).slice(0, 500);
+      $('#rsaCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('#rsaNote').focus({ preventScroll: true });
+      return;
+    }
+    if (e.target.id === 'adtRefresh') busy(e.target, async () => { const r = await api('/api/opt/adtest/refresh', {}); toast(r.message || 'Đã lấy số liệu', { kind: 'ok' }); await load(); });
+  });
+  return { load };
+})();
 </script>
 </body>
 </html>

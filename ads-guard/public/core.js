@@ -275,11 +275,14 @@
       (wrap.querySelector('#fxGo') || wrap.querySelector('[data-v="0"]')).focus();
     });
   }
-  async function runFix(key) {
+  // opt.only: chỉ xem / áp dụng các dòng có id trong danh sách (ví dụ: mẫu thua của 1 nhóm quảng cáo)
+  async function runFix(key, opt) {
     const P = await api('/api/fix/preview?key=' + encodeURIComponent(key));
+    const all = P.items.length;
+    if (opt && opt.only) { const only = new Set(opt.only.map(String)); P.items = P.items.filter((x) => only.has(String(x.id))); }
     const ids = await fixDialog(P);
     if (!ids) return false;
-    const r = await api('/api/fix/apply', { key, ids: ids.length === P.items.length ? null : ids });
+    const r = await api('/api/fix/apply', { key, ids: ids.length === all ? null : ids });
     toast(r.message || 'Đã áp dụng', { kind: r.ok ? 'ok' : 'bad' });
     return true;
   }

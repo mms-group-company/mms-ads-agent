@@ -116,6 +116,9 @@ export function openDb(file = config.dbPath) {
     CREATE TABLE IF NOT EXISTS gclid_map (
       gclid TEXT PRIMARY KEY, date TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_name TEXT, keyword TEXT, match_type TEXT
     );
+    -- GCLID → mẫu quảng cáo (F3.3 thử nghiệm mẫu quảng cáo: lead thật theo từng mẫu)
+    CREATE TABLE IF NOT EXISTS gclid_ad (gclid TEXT PRIMARY KEY, date TEXT, ad_group_id TEXT, ad_id TEXT);
+    CREATE INDEX IF NOT EXISTS idx_gclid_ad_ad ON gclid_ad(ad_id);
     -- Giám sát website
     CREATE TABLE IF NOT EXISTS monitor_checks (
       url TEXT, at INTEGER, ok INTEGER, status INTEGER, ms INTEGER, error TEXT
