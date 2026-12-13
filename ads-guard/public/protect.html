@@ -240,7 +240,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <p class="muted small">Mã t.js chỉ thấy khách chạy được JavaScript. Bot không chạy JavaScript, hoặc click rồi tắt ngay, thì không để lại dấu vết — nhưng vẫn tốn tiền.
       Dán mẫu dưới đây vào Google Ads → <b>Tài khoản → Cài đặt → Tuỳ chọn URL theo dõi → Mẫu theo dõi</b>: mọi click được ghi trên máy chủ rồi chuyển sang trang thật
       (Google Search gọi mẫu theo dõi ngầm nên không làm chậm trang).</p>
-    <div class="row"><input id="ldTpl" readonly aria-label="Mẫu theo dõi" style="flex:1;min-width:260px"><button class="sm" id="ldCopy">Chép</button></div>
+    <div class="row"><input id="ldTpl" readonly aria-label="Mẫu theo dõi" style="flex:1;min-width:260px"><button class="sm" id="ldCopy">Chép</button>
+      <button class="sm" id="ldApply" title="Đặt mẫu theo dõi cấp tài khoản qua Google Ads API">Tự gán vào Google Ads</button></div>
+    <div id="ldAds" class="small mt-2"></div>
     <div class="row mt-2"><label for="ldHosts" class="small">Tên miền website</label><input id="ldHosts" style="flex:1;min-width:220px" placeholder="vd: nhakhoa.vn, landing.nhakhoa.vn"><button class="sm" id="ldSave">Lưu</button></div>
     <p class="muted small" id="ldAuto"></p>
     <div id="ldOut"><div class="empty">Đang tải…</div></div>
@@ -315,6 +317,7 @@ async function loadChannels() {
 $('#chDays').addEventListener('change', () => loadChannels().catch((e) => toast(e.message)));
 
 async function loadLanding() {
+  if (!loadLanding.ads) { loadLanding.ads = 1; adsCall().then(({ ok, j }) => { if (ok) showAds(j); else if (j.error) $('#ldAds').innerHTML = `<span class="muted">${esc(j.error)}</span>`; }).catch(() => {}); }
   const d = await api('/api/protect/landing?days=' + $('#ldDays').value);
   const pc = (v) => (v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%');
   $('#ldTpl').value = d.template; if (document.activeElement !== $('#ldHosts')) $('#ldHosts').value = d.clickHosts;
@@ -326,6 +329,28 @@ async function loadLanding() {
       ${d.topIps.length ? `<p class="small my-2">IP nhiều click không tới trang: ${d.topIps.map((x) => `<code>${esc(x.ip || '?')}</code> ${x.n}`).join(' · ')}</p>` : ''}`;
 }
 $('#ldDays').onchange = () => loadLanding().catch((e) => toast(e.message));
+function showAds(d) {
+  const st = d.active ? '<span class="badge b-green">Đang dùng mẫu của Ads Guard</span>' : d.current ? `<span class="badge b-amber">Đang dùng mẫu khác</span> <code>${esc(d.current)}</code>` : '<span class="badge b-amber">Chưa có mẫu theo dõi</span>';
+  $('#ldAds').innerHTML = `${st}${d.active && d.previous ? ' <button class="sm" id="ldUndo">Gỡ, trả lại mẫu cũ</button>' : d.active ? ' <button class="sm" id="ldUndo">Gỡ mẫu</button>' : ''}
+    ${d.overrides?.length ? `<p class="small my-2">⚠️ ${d.overrides.length} chiến dịch / nhóm quảng cáo có mẫu theo dõi riêng — mẫu riêng ghi đè mẫu tài khoản nên click ở đó <b>không</b> được ghi: ${d.overrides.slice(0, 5).map((x) => `${esc(x.level)} <b>${esc(x.name)}</b>`).join(', ')}${d.overrides.length > 5 ? '…' : ''}</p>` : ''}`;
+}
+async function adsCall(body) {
+  const r = await fetch('/api/protect/landing/ads', body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, j };
+}
+$('#ldApply').onclick = async () => {
+  $('#ldApply').disabled = true;
+  try {
+    let { ok, status, j } = await adsCall({});
+    if (status === 409 && await UI.confirm(j.error + '\n\nMẫu hiện tại: ' + j.current + '\n\nThay thế bằng mẫu của Ads Guard? (có thể gỡ để trả lại mẫu cũ)')) ({ ok, j } = await adsCall({ force: true }));
+    if (j.ours) showAds(j);
+    toast(ok ? (j.message || 'Đã gán mẫu theo dõi') : (j.error || 'Lỗi'));
+  } catch (e) { toast(e.message); } finally { $('#ldApply').disabled = false; }
+};
+document.addEventListener('click', async (e) => {
+  if (e.target.id !== 'ldUndo') return;
+  const { ok, j } = await adsCall({ action: 'undo' }); if (j.ours) showAds(j); toast(ok ? j.message : (j.error || 'Lỗi'));
+});
 $('#ldCopy').onclick = () => { navigator.clipboard?.writeText($('#ldTpl').value).then(() => toast('Đã chép mẫu theo dõi'), () => { $('#ldTpl').select(); }); };
 $('#ldSave').onclick = async () => { try { await api('/api/protect/landing', { clickHosts: $('#ldHosts').value }); toast('Đã lưu tên miền'); loadLanding(); } catch (e) { toast(e.message); } };
 async function loadAccuracy() {
