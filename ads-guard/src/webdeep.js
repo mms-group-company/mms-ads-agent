@@ -27,8 +27,25 @@ export function pagesFromRows(rows) {
     .sort((a, b) => b.impressions - a.impressions).slice(0, 300);
 }
 
+// Kỳ trước cùng độ dài, liền trước
+export function prevRange(from, to) {
+  const f = Date.parse(from + 'T00:00:00Z'), t = Date.parse(to + 'T00:00:00Z');
+  if (!f || !t || t < f) return null;
+  const n = (t - f) / DAY + 1, d = (ms) => new Date(ms).toISOString().slice(0, 10);
+  return { from: d(f - n * DAY), to: d(f - DAY) };
+}
+// Phễu theo số người dùng có từng sự kiện (không bắt buộc đúng thứ tự — GA4 đếm người dùng có sự kiện trong kỳ)
+const FUNNEL = [['session_start', 'Vào web'], ['page_view', 'Xem trang'], ['scroll', 'Cuộn trang (90%)'], ['view_item', 'Xem sản phẩm / dịch vụ'], ['form_start', 'Bắt đầu điền form'],
+  ['form_submit', 'Gửi form'], ['generate_lead', 'Thành khách tiềm năng'], ['begin_checkout', 'Bắt đầu thanh toán'], ['purchase', 'Mua hàng']];
+export function funnelFrom(events) {
+  const by = new Map((events || []).map((e) => [e.eventName, e]));
+  const steps = FUNNEL.filter(([k]) => by.get(k)?.totalUsers).map(([k, label]) => ({ event: k, label, users: by.get(k).totalUsers, count: by.get(k).eventCount }));
+  if (steps.length < 2) return null;
+  return steps.map((s, i) => ({ ...s, ofFirst: s.users / steps[0].users, ofPrev: i ? s.users / steps[i - 1].users : 1 }));
+}
+
 export async function syncWebDeep(db, g, { gsc = false, ga4 = false, inspect = gsc } = {}, from, to, now = Date.now()) {
-  const snap = getJ(db, '_webDeep') || {}, out = [], err = [];
+  const snap = getJ(db, '_webDeep') || {}, out = [], err = [], prev = prevRange(from, to);
   const run = async (label, fn) => { try { out.push(`${label}: ${await fn()}`); } catch (e) { err.push(`${label}: ${e.message}`); } };
   if (gsc) {
     snap.gsc = snap.gsc || {};
@@ -36,11 +53,14 @@ export async function syncWebDeep(db, g, { gsc = false, ga4 = false, inspect = g
     await run('thiết bị', async () => (snap.gsc.device = await g.fetchGscBy('device', from, to)).length);
     await run('quốc gia', async () => (snap.gsc.country = (await g.fetchGscBy('country', from, to, 30))).length);
     await run('kiểu hiển thị', async () => (snap.gsc.appearance = await g.fetchGscBy('searchAppearance', from, to)).length);
+    if (prev) await run('trang kỳ trước', async () => (snap.gsc.pagesPrev = (await g.fetchGscBy('page', prev.from, prev.to, 1000)).map((x) => ({ page: x.key, clicks: x.clicks, impressions: x.impressions, position: x.position }))).length);
+    if (g.fetchSitemaps) await run('sitemap', async () => (snap.gsc.sitemaps = await g.fetchSitemaps()).length);
   }
   if (ga4) {
     snap.ga4 = snap.ga4 || {};
     const M = ['sessions', 'totalUsers', 'newUsers', 'engagedSessions', 'keyEvents', 'totalRevenue'];
     await run('nguồn / phương tiện', async () => (snap.ga4.sources = await g.fetchGa4By(['sessionSource', 'sessionMedium'], M, from, to, 100)).length);
+    if (prev) await run('nguồn kỳ trước', async () => (snap.ga4.sourcesPrev = await g.fetchGa4By(['sessionSource', 'sessionMedium'], M, prev.from, prev.to, 100)).length);
     await run('sự kiện', async () => (snap.ga4.events = await g.fetchGa4By(['eventName'], ['eventCount', 'keyEvents', 'totalUsers'], from, to, 100)).length);
     await run('trang đích', async () => (snap.ga4.landing = await g.fetchGa4By(['landingPage', 'sessionDefaultChannelGroup'], ['sessions', 'engagedSessions', 'keyEvents', 'averageSessionDuration'], from, to, 500)).length);
     await run('tỉnh thành', async () => (snap.ga4.geo = await g.fetchGa4By(['region'], ['sessions', 'totalUsers', 'keyEvents'], from, to, 100)).length);
@@ -116,7 +136,29 @@ export function makeWebDeep(db) {
         if (cr > cn * 1.5 && rt.keyEvents >= 5) notes.push({ level: 'info', text: `Khách quay lại chuyển đổi gấp ${(cr / (cn || 1e-9)).toFixed(1).replace('.', ',')} lần khách mới — nên chạy remarketing (bám đuổi) cho người đã vào web.` });
       }
     }
-    return { from: S?.from, to: S?.to, at: S?.at, gsc, ga4, index: I, notes };
+    // So với kỳ trước
+    if (gsc?.pages?.length && gsc.pagesPrev?.length) {
+      const pm = new Map(gsc.pagesPrev.map((x) => [x.page, x]));
+      for (const p of gsc.pages) { const q = pm.get(p.page); p.prevClicks = q ? q.clicks : 0; p.prevPosition = q ? q.position : null; }
+      const drop = gsc.pages.filter((p) => p.prevClicks >= 20 && p.clicks < p.prevClicks * 0.6).sort((a, b) => (b.prevClicks - b.clicks) - (a.prevClicks - a.clicks)).slice(0, 5);
+      if (drop.length) notes.push({ level: 'warn', text: `${drop.length} trang giảm ≥ 40% click tự nhiên so với 28 ngày trước: ${drop.map((p) => `${p.page.replace(/^https?:\/\/[^/]+/, '') || '/'} (${p.prevClicks} → ${p.clicks})`).join(', ')} — kiểm tra thứ hạng, nội dung, index.` });
+    }
+    if (ga4?.sources?.length && ga4.sourcesPrev?.length) {
+      const k = (x) => `${x.sessionSource} / ${x.sessionMedium}`, pm = new Map(ga4.sourcesPrev.map((x) => [k(x), x]));
+      for (const x of ga4.sources) { const q = pm.get(k(x)); x.prevSessions = q ? q.sessions : 0; x.prevKeyEvents = q ? q.keyEvents : 0; }
+    }
+    const funnel = funnelFrom(ga4?.events);
+    if (funnel) {
+      const worst = funnel.slice(1).filter((s) => s.ofPrev < 0.3).sort((a, b) => a.ofPrev - b.ofPrev)[0];
+      if (worst) notes.push({ level: 'info', text: `Phễu GA4: chỉ ${Math.round(worst.ofPrev * 100)}% người ở bước trước tới bước "${worst.label}" — điểm rơi khách lớn nhất.` });
+    }
+    const sm = gsc?.sitemaps || [];
+    if (gsc && !sm.length && Array.isArray(gsc.sitemaps)) notes.push({ level: 'warn', text: 'Chưa gửi sitemap nào lên Search Console — gửi /sitemap.xml để Google tìm trang mới nhanh hơn.' });
+    const smErr = sm.filter((x) => x.errors);
+    if (smErr.length) notes.push({ level: 'bad', text: `Sitemap có lỗi: ${smErr.map((x) => `${x.path} (${x.errors} lỗi)`).join(', ')} — mở Search Console › Sơ đồ trang web để xem chi tiết.` });
+    const stale = sm.filter((x) => x.lastDownloaded && Date.now() - Date.parse(x.lastDownloaded) > 30 * DAY);
+    if (stale.length) notes.push({ level: 'warn', text: `Google chưa tải lại ${stale.length} sitemap hơn 30 ngày: ${stale.map((x) => x.path).join(', ')}.` });
+    return { from: S?.from, to: S?.to, at: S?.at, gsc, ga4, funnel, index: I, notes };
   }
   return { report, index };
 }

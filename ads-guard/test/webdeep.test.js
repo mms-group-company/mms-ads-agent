@@ -111,8 +111,11 @@ test('[route + UI] Số liệu chi tiết › GA4 & Search Console: bảng chi t
   assert.equal((await (await fetch(base + '/api/web/deep', { headers: H })).json()).deep, null);
   const bad = await fetch(base + '/api/web/inspect', { method: 'POST', headers: H, body: JSON.stringify({ url: 'dich-vu' }) });
   assert.equal(bad.status, 400); assert.match((await bad.json()).error, /https:\/\//);
-  await syncWebDeep(db, fakeG(), { gsc: true, ga4: true }, '2026-11-15', '2026-12-12');
+  await syncWebDeep(db, { ...fakeG(), fetchSitemaps: async () => [{ path: S + '/sitemap.xml', type: 'SITEMAP', isIndex: false, pending: false, lastSubmitted: '', lastDownloaded: '2026-12-10T00:00:00Z', errors: 0, warnings: 1, submitted: 120 }],
+    fetchGa4By: async (dims, m, f, t) => (dims[0] === 'eventName' ? [{ eventName: 'session_start', eventCount: 10, keyEvents: 0, totalUsers: 10 }, { eventName: 'generate_lead', eventCount: 2, keyEvents: 2, totalUsers: 2 }] : fakeG().fetchGa4By(dims, m, f, t)) },
+  { gsc: true, ga4: true }, '2026-11-15', '2026-12-12');
   const D = (await (await fetch(base + '/api/web/deep', { headers: H })).json()).deep;
+  assert.deepEqual(await (await fetch(base + '/api/web/realtime', { headers: H })).json(), { realtime: null }, 'chưa kết nối GA4 → không gọi Google');
   assert.equal(D.index.total, 3); assert.equal(D.ga4.sources[0].sessionMedium, 'cpc');
   await uiRun(t, async (newPage) => {
     const p = await newPage({ viewport: { width: 1280, height: 900 } });
@@ -120,11 +123,41 @@ test('[route + UI] Số liệu chi tiết › GA4 & Search Console: bảng chi t
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(base + '/analytics#web'); await p.waitForSelector('[data-r=deep] h2');
     const txt = await p.textContent('[data-r=deep]');
-    for (const s of ['Từ khóa tự nhiên theo từng trang', '/dich-vu', 'Điện thoại', 'Việt Nam', 'Google đã index trang nào?', 'Chưa index', 'GA4 — nguồn / phương tiện', 'google / cpc', 'Khách quay lại', 'generate_lead', 'Ho Chi Minh City']) assert.ok(txt.includes(s), s);
+    for (const s of ['Từ khóa tự nhiên theo từng trang', '/dich-vu', 'Điện thoại', 'Việt Nam', 'Google đã index trang nào?', 'Chưa index', 'GA4 — nguồn / phương tiện', 'google / cpc', 'Khách quay lại', 'generate_lead', 'Ho Chi Minh City', 'Sitemap đã gửi', '/sitemap.xml', 'Phễu chuyển đổi GA4', 'Thành khách tiềm năng']) assert.ok(txt.includes(s), s);
     // Form kiểm tra: route gọi Google thật → ở môi trường test báo lỗi rõ ràng, giao diện hiện thông báo, không vỡ trang
     await p.fill('[data-r=insp] input', S + '/moi');
     await p.click('[data-r=insp] button');
     await p.waitForFunction(() => document.getElementById('toast')?.style.display === 'block');
     assert.deepEqual(errs, []);
   });
+});
+
+test('nhóm B: sitemap, so với 28 ngày trước, phễu GA4 theo sự kiện', async () => {
+  const { prevRange, funnelFrom } = await import('../src/webdeep.js');
+  assert.deepEqual(prevRange('2026-11-15', '2026-12-12'), { from: '2026-10-18', to: '2026-11-14' });
+  assert.equal(funnelFrom([{ eventName: 'page_view', totalUsers: 100, eventCount: 400 }]), null, 'cần ≥ 2 bước');
+  const db = openDb(':memory:');
+  const base = fakeG(), seen = [];
+  const g = { ...base,
+    fetchGscBy: async (dim, from, to) => { seen.push([dim, from, to]); return dim === 'page' ? [{ key: S + '/dich-vu', clicks: 40, impressions: 900, position: 4 }, { key: S + '/', clicks: 3, impressions: 300, position: 2 }] : base.fetchGscBy(dim); },
+    fetchSitemaps: async () => [{ path: S + '/sitemap.xml', type: 'SITEMAP', isIndex: false, pending: false, lastSubmitted: '2026-12-01T00:00:00Z', lastDownloaded: '2026-10-01T00:00:00Z', errors: 2, warnings: 0, submitted: 120 }],
+    fetchGa4By: async (dims, mets, from, to) => {
+      if (dims[0] === 'eventName') return [{ eventName: 'session_start', eventCount: 1000, keyEvents: 0, totalUsers: 800 }, { eventName: 'page_view', eventCount: 3000, keyEvents: 0, totalUsers: 800 },
+        { eventName: 'form_start', eventCount: 100, keyEvents: 0, totalUsers: 80 }, { eventName: 'generate_lead', eventCount: 40, keyEvents: 40, totalUsers: 36 }];
+      if (dims[0] === 'sessionSource' && from === '2026-10-18') return [{ sessionSource: 'google', sessionMedium: 'cpc', sessions: 50, totalUsers: 40, newUsers: 30, engagedSessions: 20, keyEvents: 4, totalRevenue: 0 }];
+      return base.fetchGa4By(dims, mets, from, to);
+    } };
+  const msg = await syncWebDeep(db, g, { gsc: true, ga4: true, inspect: false }, '2026-11-15', '2026-12-12');
+  assert.match(msg, /trang kỳ trước: 2/); assert.match(msg, /sitemap: 1/); assert.match(msg, /nguồn kỳ trước: 1/);
+  assert.ok(seen.some(([d, f, t]) => d === 'page' && f === '2026-10-18' && t === '2026-11-14'));
+  const R = makeWebDeep(db).report();
+  const dv = R.gsc.pages.find((p) => p.page === S + '/dich-vu');
+  assert.equal(dv.prevClicks, 40); assert.equal(dv.clicks, 6);
+  assert.ok(R.notes.some((n) => /giảm ≥ 40% click tự nhiên/.test(n.text) && /\/dich-vu \(40 → 6\)/.test(n.text)));
+  assert.ok(R.notes.some((n) => n.level === 'bad' && /Sitemap có lỗi/.test(n.text)));
+  assert.ok(R.notes.some((n) => /chưa tải lại 1 sitemap/.test(n.text)));
+  assert.equal(R.ga4.sources[0].prevSessions, 50);
+  assert.deepEqual(R.funnel.map((x) => x.event), ['session_start', 'page_view', 'form_start', 'generate_lead']);
+  assert.equal(R.funnel[2].ofPrev, 0.1);
+  assert.ok(R.notes.some((n) => /Phễu GA4: chỉ 10% .* "Bắt đầu điền form"/.test(n.text)));
 });

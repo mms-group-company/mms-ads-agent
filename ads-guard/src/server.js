@@ -20,7 +20,7 @@ import { makeAdsMore } from './adsmore.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
-import { onAdsVersionDetected, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl } from './google.js';
+import { onAdsVersionDetected, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime } from './google.js';
 import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
@@ -95,6 +95,7 @@ function shell(html, ag) {
     .replace('</body>', () => `<script src="/nav.js?v=${verOf('nav.js')}"></script></body>`);
 }
 
+const RT_CACHE = new WeakMap();
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
   const auth = makeAuth(rootSettings, db);
@@ -1268,6 +1269,13 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/analytics') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.analytics()); }
       // Search Console & GA4 chi tiết + kiểm tra index (webdeep.js)
       if (req.method === 'GET' && url.pathname === '/api/web/deep') return json(res, 200, { deep: makeWebDeep(db).report() });
+      // GA4 thời gian thực — gọi Google trực tiếp, nhớ 60 giây / website
+      if (req.method === 'GET' && url.pathname === '/api/web/realtime') {
+        if (!enabled.ga4) return json(res, 200, { realtime: null });
+        const c = RT_CACHE.get(db);
+        if (c && Date.now() - c.at < 60_000) return json(res, 200, { realtime: c });
+        try { const r = await fetchGa4Realtime(); RT_CACHE.set(db, r); return json(res, 200, { realtime: r }); } catch (e) { return json(res, 400, { error: e.message }); }
+      }
       if (req.method === 'POST' && url.pathname === '/api/web/inspect') {
         try {
           const b = JSON.parse(await readBody(req, 4096) || '{}'), u = String(b.url || '').trim();
