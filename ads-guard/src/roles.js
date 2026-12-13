@@ -14,6 +14,7 @@ export const PERMS = {
   portal: 'Cổng khách hàng: xem kết quả, phí dịch vụ, duyệt đề xuất lớn, gửi yêu cầu',
   system: 'Hệ thống: đăng nhập Google, API key AI, sao lưu, thương hiệu, nhân viên',
   'platform.view': 'Tổng quan hệ thống: chi phí & chỉ số mọi dự án của mọi khách thuê phần mềm và khách agency',
+  'group.view': 'Phòng điều hành tập đoàn: tổng chi, doanh thu, kế hoạch, rủi ro theo từng đơn vị',
 };
 const ALL = Object.keys(PERMS).filter((p) => p !== 'portal' && p !== 'platform.view');
 
@@ -28,7 +29,9 @@ export const ROLES = {
   viewer: { label: 'Chỉ xem', desc: 'Xem dashboard, Tối ưu, Chuyển đổi; không sửa gì, không thấy thông tin khách. Hợp để cấp cho chủ doanh nghiệp (khách của agency).',
     perms: ['dashboard.view', 'optimize.view', 'convert.view'] },
   subscriber: { label: 'Khách tự đăng ký (thuê phần mềm)', desc: 'Doanh nghiệp tự đăng ký dùng thử / trả phí: toàn quyền với website của mình, không thấy khách hàng khác, không quản lý agency.',
-    perms: ALL.filter((p) => !['system', 'clients.manage', 'tasks.manage'].includes(p)) },
+    perms: ALL.filter((p) => !['system', 'clients.manage', 'tasks.manage', 'group.view'].includes(p)) },
+  chairman: { label: 'Chủ tịch / Ban lãnh đạo', desc: 'Xem Phòng điều hành tập đoàn và số liệu mọi đơn vị, duyệt đề xuất lớn. Không vào Cài đặt, không thấy thông tin liên hệ của khách.',
+    perms: ['group.view', 'dashboard.view', 'optimize.view', 'convert.view'], allClients: true },
   client: { label: 'Khách hàng (cổng riêng)', desc: 'Chủ doanh nghiệp đăng nhập cổng riêng: xem kết quả, báo cáo, phí dịch vụ, duyệt đề xuất tăng ngân sách / tạm dừng, gửi yêu cầu. Không thấy số điện thoại khách, không vào trang làm việc.',
     perms: ['portal'], only: ['/portal', '/api/portal', '/team', '/api/me'] },
 };
@@ -104,6 +107,7 @@ export function rootPermFor(method, p) {
   if (p === '/portal' || p.startsWith('/api/portal')) return 'portal';
   if (p === '/tasks' || p === '/api/tasks' || p.startsWith('/api/tasks/')) return 'login'; // tự lọc theo người
   if (p === '/api/time' || p.startsWith('/api/time/')) return 'login'; // ghi giờ công của chính mình
+  if (p === '/chairman' || p.startsWith('/api/chairman')) return 'group.view';
   if (p === '/exec' || p.startsWith('/api/exec')) return 'clients.manage';
   if (p === '/mcc' || p.startsWith('/api/mcc')) return 'clients.manage'; // mcc.js kiểm tra thêm: chủ / quản lý toàn bộ khách
   if (p === '/saas' || p.startsWith('/api/saas')) return 'system';
@@ -117,6 +121,7 @@ export function rootPermFor(method, p) {
 // Trang đầu tiên được phép vào
 export function homePage(u) {
   if (u?.role === 'client') return '/portal';
+  if (u?.role === 'chairman') return '/chairman';
   for (const [perm, path] of [['dashboard.view', '/'], ['leads.view', '/leads'], ['optimize.view', '/optimize'], ['convert.view', '/convert']]) if (can(u, perm)) return path;
   return null;
 }
