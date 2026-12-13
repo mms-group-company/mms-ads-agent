@@ -11,6 +11,8 @@ import { config } from './config.js';
 const H = 3600_000, VN = 7 * H;
 const WD = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const DEV = { MOBILE: 'mobile', DESKTOP: 'desktop', TABLET: 'tablet', CONNECTED_TV: 'tv', OTHER: 'other', mobile: 'mobile', desktop: 'desktop', tablet: 'tablet' };
+import { makeDeepAds } from './deepads.js';
+
 export const DEVICE_LABEL = { mobile: 'Di động', desktop: 'Máy tính', tablet: 'Máy tính bảng', tv: 'TV', other: 'Khác' };
 const MATCH = { EXACT: 'Chính xác', PHRASE: 'Cụm từ', BROAD: 'Rộng', e: 'Chính xác', p: 'Cụm từ', b: 'Rộng' };
 
@@ -203,6 +205,9 @@ export function makeAnalytics(db) {
 
     const out = { range: { from: R.from, to: R.to, days: R.days }, totals, prev, daily, campaigns, keywords, keywordsAsOf: qsDate, terms, devices, agents,
       hours: hoursOut, costAllocated: allocated, weekdays, grid: { conv: grid, sessions: gridS }, landing, geo, searchCampaigns, adGroups };
+    // Dữ liệu sâu Google Ads (deepads.js): giờ & thứ do Google báo, tuổi & giới tính, vị trí thật, cuộc gọi
+    const DA = makeDeepAds(db);
+    out.ads = { hours: DA.hours(R), demo: DA.demographics(R), loc: DA.locations(R), calls: DA.calls(R) };
     out.ideas = ideas(out);
     return out;
   }

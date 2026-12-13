@@ -263,6 +263,7 @@
       <p class="note small mt-3">Cách tính: tiền thêm được rót vào chỗ rẻ nhất trước — (1) chiến dịch đang <b>mất hiển thị do hết ngân sách</b> (CPA gần như hiện tại), (2) phần mất do xếp hạng (phải trả giá cao hơn, CPA ~1,6×), (3) vượt nữa thì bão hòa (CPA ~2,5×). Đây là <b>ước lượng</b> từ số liệu 30 ngày, không phải cam kết; nên tăng từng bước 15–20%/tuần rồi xem lại.</p>
     </div>
     <div class="card mt-4" id="allocPart"></div>
+    <div class="card mt-4" id="simPart"></div>
   </section>
 
   <!-- ===== Sức khỏe quảng cáo ===== -->
@@ -402,7 +403,7 @@
   </section>
 </main>
 <div id="toast"></div>
-<script src="/parts/core.js"></script><script src="/parts/budget.js"></script>
+<script src="/parts/core.js"></script><script src="/parts/budget.js"></script><script src="/parts/adsdeep.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -413,6 +414,7 @@ const when = (ms) => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit'
 
 // Chia lại ngân sách giữa chiến dịch (chuyển từ Lợi nhuận & mục tiêu, public/parts/budget.js)
 const ALLOC = AGParts.mount('alloc', $('#allocPart'));
+const SIM = AGParts.mount('budgetSim', $('#simPart')); // giả lập ngân sách / CPA của Google (parts/adsdeep.js)
 // Từ Dựng chiến dịch mới: ?monthly=… → điền sẵn ngân sách tháng, người dùng xem lại rồi bấm Lưu
 const PREFILL = Number(new URLSearchParams(location.search).get('monthly')) || 0;
 if (PREFILL) setTimeout(() => { $('#pMonthly').value = moneyIn(PREFILL); toast('Đã điền ngân sách gợi ý — kiểm tra rồi bấm Lưu'); }, 0);
@@ -424,7 +426,7 @@ function showTab(t) {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   if (t === 'doi-thu' && !loaded.comp) loadComp();
   if (t === 'ai' && !loaded.ai) loadAi();
-  if (t === 'ngan-sach' && !loaded.budget) { loadBudget(); ALLOC.load(); }
+  if (t === 'ngan-sach' && !loaded.budget) { loadBudget(); ALLOC.load(); SIM.load(); }
   if (t === 'suc-khoe' && !loaded.health) loadHealth();
   if (t === 'bien-dong' && !loaded.watch) loadWatch();
   if (t === 'mau-qc' && !loaded.rsa) loadRsa();

@@ -91,6 +91,8 @@
       <button data-t="thiet-bi">Thiết bị</button>
       <button data-t="trinh-duyet">Trình duyệt &amp; HĐH</button>
       <button data-t="thoi-gian">Giờ &amp; thứ</button>
+      <button data-t="doi-tuong">Tuổi &amp; giới tính</button>
+      <button data-t="cuoc-goi">Cuộc gọi</button>
       <button data-t="trang-dich">Trang đích</button>
       <button data-t="khu-vuc">Khu vực</button>
       <button data-t="doanh-thu">Đến doanh thu</button>
@@ -308,6 +310,15 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'selNone') { SEL = new Set(); render(); }
   if (e.target.id === 'selWaste') { D.terms.forEach((t, i) => { if (!t.conv && t.cost > 0 && (!t.neg || t.neg.status === 'push_failed')) SEL.add(i); }); render(); }
 });
+// Vị trí thật của người bấm: trong / ngoài vùng nhắm (deepads.js)
+function locView() {
+  const A = D.ads?.loc; if (!A) return '';
+  const cols = [C.impressions, C.clicks, C.ctr, C.cost, C.conv, C.cpa];
+  return `<h3>Vị trí thật của người bấm — trong và ngoài vùng nhắm</h3>${(A.notes || []).map((n) => `<div class="lvl ${n.level}">${esc(n.text)}</div>`).join('')}
+    <p class="hint">Ngoài vùng: ${money(A.outsideCost)} (${pc(A.outsideShare, 0)} chi phí). Số theo khoảng ngày đang chọn.</p>
+    ${A.outside.length ? `<h3>Ngoài vùng nhắm</h3>${table('locout', A.outside, ['key', 'Tỉnh / nơi', name], cols)}` : ''}
+    <h3 class="mt-4">Trong vùng nhắm</h3>${table('locin', A.inside, ['key', 'Tỉnh / nơi', name], cols)}`;
+}
 const VIEW = {
   'tong-quan': () => `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Theo ngày</h2><select id="metric" aria-label="Chỉ số hiển thị trên biểu đồ theo ngày">${[['cost', 'Chi phí & chuyển đổi'], ['clicks', 'Hiển thị & click'], ['cpa', 'CPA & CPC'], ['ctr', 'CTR & tỷ lệ chuyển đổi']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div class="chartbox"><canvas id="ch"></canvas></div>${table('daily', D.daily, ['date', 'Ngày', (v) => `<span style="white-space:nowrap">${v.slice(8)}/${v.slice(5, 7)}</span>`], STD, { def: 'date' })}`,
@@ -324,13 +335,44 @@ const VIEW = {
     const mx = Math.max(1, ...D.grid.conv.flat()), mxS = Math.max(1, ...D.grid.sessions.flat()), order = [1, 2, 3, 4, 5, 6, 0], WDS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
     const cell = (c, s) => { const a = c ? 0.25 + 0.75 * c / mx : s ? 0.06 + 0.12 * s / mxS : 0; return `<div title="${s} lượt vào · ${c} chuyển đổi" style="background:${c ? `rgba(31,157,85,${a})` : s ? `rgba(47,111,223,${a})` : 'var(--soft)'}">${c || ''}</div>`; };
     const heat = `<div class="tbl"><div class="heat"><div></div>${Array.from({ length: 24 }, (_, h) => `<div class="h">${h}</div>`).join('')}${order.map((d) => `<div class="h" style="text-align:left">${WDS[d]}</div>${D.grid.conv[d].map((c, h) => cell(c, D.grid.sessions[d][h])).join('')}`).join('')}</div></div>`;
-    return `<h3>Thứ trong tuần</h3><p class="hint">Google Ads: số liệu chính xác theo ngày, cộng dồn theo thứ.</p>${table('wd', D.weekdays, ['label', 'Thứ', name], STD, { def: 'label' })}
+    const A = D.ads?.hours, GC = [C.impressions, C.clicks, C.ctr, C.cpc, C.cost, C.conv, C.cvr, C.cpa];
+    const gheat = () => { const mc = Math.max(1, ...A.grid.flat().map((x) => x.conv)), mk = Math.max(1, ...A.grid.flat().map((x) => x.cost));
+      return `<div class="tbl"><div class="heat"><div></div>${Array.from({ length: 24 }, (_, h) => `<div class="h">${h}</div>`).join('')}${order.map((d) => `<div class="h" style="text-align:left">${WDS[d]}</div>${A.grid[d].map((x) => `<div title="${money(x.cost)} · ${num(x.conv)} chuyển đổi" style="background:${x.conv ? `rgba(31,157,85,${0.25 + 0.75 * x.conv / mc})` : x.cost ? `rgba(214,69,65,${0.08 + 0.5 * x.cost / mk})` : 'var(--soft)'}">${x.conv ? Math.round(x.conv) : ''}</div>`).join('')}`).join('')}</div></div>`; };
+    const gsec = A ? `<h3>Giờ trong ngày — số thật từ Google Ads</h3>${(A.notes || []).map((n) => `<div class="lvl ${n.level}">${esc(n.text)}</div>`).join('')}
+      ${table('ghr', A.hours, ['key', 'Giờ', (v) => `${v}h – ${v + 1}h`], GC, { def: 'key', limit: 24 })}
+      <h3 class="mt-4">Thứ trong tuần — Google Ads</h3>${table('gwd', A.weekdays, ['label', 'Thứ', name], GC, { def: 'label' })}
+      <h3 class="mt-4">Bản đồ nhiệt thứ × giờ (Google Ads)</h3><p class="hint">Số trong ô = chuyển đổi Google; xanh = có chuyển đổi, đỏ = tiêu tiền mà chưa có chuyển đổi (càng đậm càng tốn).</p>${gheat()}
+      <details class="mt-4"><summary><b>Theo dữ liệu website</b> (lượt vào, chuyển đổi web, khách)</summary>` : '';
+    return gsec + `<h3>Thứ trong tuần</h3><p class="hint">Google Ads: số liệu chính xác theo ngày, cộng dồn theo thứ.</p>${table('wd', D.weekdays, ['label', 'Thứ', name], STD, { def: 'label' })}
       <h3 class="mt-4">Giờ trong ngày</h3><p class="hint">Theo lượt vào & chuyển đổi trên website. Chi phí theo giờ là <b>ước tính</b> (chia chi phí mỗi ngày theo lượt vào từng giờ) — dùng để chỉnh Lịch quảng cáo.</p>
       ${table('hr', D.hours, ['hour', 'Giờ', (v) => `${v}h – ${v + 1}h`], [['sessions', 'Lượt vào web', num, 'w'], ['estCost', 'Chi phí (ước tính)', money, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['estCpa', 'CPA (ước tính)', money, 'w'], ['leads', 'Khách', num, 'w']], { def: 'hour', limit: 24 })}
-      <h3 class="mt-4">Bản đồ nhiệt thứ × giờ</h3><p class="hint">Số trong ô = chuyển đổi web; xanh lá đậm = nhiều chuyển đổi, xanh dương nhạt = có lượt vào nhưng chưa chuyển đổi.</p>${heat}`;
+      <h3 class="mt-4">Bản đồ nhiệt thứ × giờ</h3><p class="hint">Số trong ô = chuyển đổi web; xanh lá đậm = nhiều chuyển đổi, xanh dương nhạt = có lượt vào nhưng chưa chuyển đổi.</p>${heat}${A ? '</details>' : ''}`;
   },
   'trang-dich': () => `<p class="hint">Trang khách vào đầu tiên khi bấm quảng cáo.</p>` + table('lp', D.landing, ['page', 'Trang đích', name], [['sessions', 'Lượt vào web', num, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['leads', 'Khách', num, 'w'], ['avgSec', 'Thời gian TB (giây)', num, 'w'], ['fraudRate', 'Nghi click ảo', (v) => pc(v, 0), 'w']], { def: 'sessions' }),
-  'khu-vuc': () => `<p class="hint">Theo vị trí người xem (Google Ads, lần đồng bộ gần nhất — không theo khoảng ngày).</p>` + table('geo', D.geo, ['name', 'Khu vực', (v, r) => `${name(v)}<div class="sub">${esc(r.type || '')}</div>`], ['impressions', 'clicks', 'ctr', 'cpc', 'cpm', 'cost', 'conv', 'cvr', 'cpa'].map((k) => C[k])),
+  'doi-tuong': () => {
+    const A = D.ads?.demo;
+    if (!A) return `<div class="empty">Chưa có số liệu tuổi & giới tính. Cần kết nối Google Ads qua API; số liệu tự cập nhật 6 giờ / lần. Chiến dịch Performance Max không có số liệu này.</div>`;
+    const cols = [['share', 'Tỷ trọng chi phí', (v) => pc(v, 0), 'g'], C.impressions, C.clicks, C.ctr, C.cost, C.conv, C.cvr, C.cpa];
+    const flag = (v, r) => `${name(v)}${r.flag === 'bad' ? ' <span class="badge b-red">kém</span>' : r.flag === 'good' ? ' <span class="badge b-green">tốt</span>' : ''}`;
+    return `<p class="hint">Google Ads: Tìm kiếm, Hiển thị, Video (Performance Max không có). "Kém" / "tốt" = CPA cao hơn ≥ 50% / thấp hơn ≥ 30% so với trung bình, chỉ xét nhóm tiêu ≥ 5% chi phí.</p>
+      ${(A.notes || []).map((n) => `<div class="lvl ${n.level}">${esc(n.text)}</div>`).join('')}
+      <h3>Độ tuổi</h3>${table('age', A.age, ['key', 'Độ tuổi', flag], cols)}<h3 class="mt-4">Giới tính</h3>${table('gen', A.gender, ['key', 'Giới tính', flag], cols)}`;
+  },
+  'cuoc-goi': () => {
+    const A = D.ads?.calls;
+    if (!A) return `<div class="empty">Chưa có số liệu cuộc gọi từ Google Ads. Cần kết nối Google Ads qua API, có tiện ích gọi / quảng cáo gọi và bật "Báo cáo cuộc gọi" trong cài đặt tài khoản.</div>`;
+    const ST = { RECEIVED: ['Đã nghe', 'b-green'], MISSED: ['Nhỡ', 'b-red'] }, sec = (v) => v == null ? '–' : v >= 60 ? `${Math.floor(v / 60)} phút ${v % 60}s` : v + 's';
+    const k = (l, v, sub) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div>`;
+    return `<p class="hint">Cuộc gọi do Google ghi nhận từ tiện ích gọi / quảng cáo gọi / số chuyển tiếp trên web — là cuộc gọi thật, khác "lượt bấm gọi". Google không trả số của khách, chỉ mã vùng.</p>
+      ${(A.notes || []).map((n) => `<div class="lvl ${n.level}">${esc(n.text)}</div>`).join('')}
+      ${A.total ? `<div class="kpis">${k('Cuộc gọi', num(A.total))}${k('Đã nghe', num(A.received))}${k('Nhỡ', num(A.missed), A.total ? pc(A.missed / A.total, 0) : '')}${k('Gọi ≥ 60 giây', num(A.long), 'thường là khách thật')}${k('Thời lượng TB', sec(A.avgSec))}</div>
+      <h3>Theo chiến dịch</h3><div class="tbl"><table><tr><th>Chiến dịch</th><th class="num">Cuộc gọi</th><th class="num">Đã nghe</th><th class="num">Nhỡ</th><th class="num">≥ 60 giây</th><th class="num">TB</th></tr>
+        ${A.byCampaign.map((c) => `<tr><td class="t">${name(c.campaign)}</td><td class="num">${num(c.total)}</td><td class="num">${num(c.received)}</td><td class="num">${num(c.missed)}</td><td class="num">${num(c.long)}</td><td class="num">${sec(c.avgSec)}</td></tr>`).join('')}</table></div>
+      <h3 class="mt-4">Theo giờ</h3><div class="tbl"><table><tr><th>Giờ</th>${A.byHour.map((h) => `<th class="num">${h.hour}</th>`).join('')}</tr><tr><td>Gọi</td>${A.byHour.map((h) => `<td class="num">${h.total || ''}</td>`).join('')}</tr><tr><td>Nhỡ</td>${A.byHour.map((h) => `<td class="num" style="${h.missed ? 'color:var(--red);font-weight:650' : ''}">${h.missed || ''}</td>`).join('')}</tr></table></div>
+      <h3 class="mt-4">Từng cuộc gọi</h3><div class="tbl"><table><tr><th>Lúc</th><th>Trạng thái</th><th class="num">Thời lượng</th><th>Mã vùng</th><th>Từ đâu</th><th>Chiến dịch</th></tr>
+        ${A.rows.map((r) => `<tr><td style="white-space:nowrap">${esc(r.started.slice(8, 10) + '/' + r.started.slice(5, 7) + ' ' + r.started.slice(11, 16))}</td><td><span class="badge ${(ST[r.status] || ['', 'b-muted'])[1]}">${esc((ST[r.status] || [r.status])[0])}</span></td><td class="num">${sec(r.duration)}</td><td>${esc(r.area || '–')}</td><td class="small">${esc({ AD: 'Quảng cáo', LANDING_PAGE: 'Trang web' }[r.display] || r.display || '')}</td><td class="t">${name(r.campaign)}</td></tr>`).join('')}</table></div>` : ''}`;
+  },
+  'khu-vuc': () => locView() + `<h3 class="mt-4">Theo vùng quan tâm / hiện diện (ảnh chụp gần nhất)</h3><p class="hint">Theo vị trí người xem (Google Ads, lần đồng bộ gần nhất — không theo khoảng ngày).</p>` + table('geo', D.geo, ['name', 'Khu vực', (v, r) => `${name(v)}<div class="sub">${esc(r.type || '')}</div>`], ['impressions', 'clicks', 'ctr', 'cpc', 'cpm', 'cost', 'conv', 'cvr', 'cpa'].map((k) => C[k])),
 };
 const CSV = { 'tong-quan': 'daily', 'chien-dich': 'campaigns', 'tu-khoa': 'keywords', 'cum-tu': 'terms', 'thiet-bi': 'devices', 'thoi-gian': 'weekdays', 'khu-vuc': 'geo' };
 function drawChart() {
