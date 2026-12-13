@@ -102,7 +102,7 @@ export function makePrivacy({ db, settings }) {
       : db.prepare("SELECT id, session_id, visitor_id, created_at, status, phone FROM leads WHERE phone IS NOT NULL").all().filter((l) => normPhone(l.phone) === phone);
     const visitors = [...new Set(leads.map((l) => l.visitor_id).filter(Boolean))];
     const sessions = visitors.length ? db.prepare(`SELECT COUNT(*) n FROM sessions WHERE visitor_id IN (${visitors.map(() => '?').join(',')})`).get(...visitors).n : 0;
-    const calls = phone ? db.prepare('SELECT id, caller FROM calls').all().filter((c) => normPhone(c.caller) === phone).length : 0;
+    const calls = phone ? db.prepare('SELECT id, caller, called FROM calls').all().filter((c) => normPhone(c.caller) === phone || normPhone(c.called) === phone).length : 0;
     const hasOrders = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'revenue_orders'").get();
     const orders = !hasOrders ? 0 : db.prepare(`SELECT COUNT(*) n FROM revenue_orders WHERE ${email ? 'lower(email) = ?' : 'phone = ?'}`).get(email || phone)?.n || 0;
     return { hasOrders, query: email ? email.replace(/^(.{2}).*(@.*)$/, '$1•••$2') : maskPhone(phone), email, phone, leads: leads.map((l) => ({ id: l.id, created_at: l.created_at, status: l.status })), visitors, sessions, calls, orders };
@@ -130,7 +130,7 @@ export function makePrivacy({ db, settings }) {
         db.prepare(`DELETE FROM ab_exposures WHERE vid IN (${ph})`).run(...f.visitors);
         if (hasTable('zalo_rot')) db.prepare(`DELETE FROM zalo_rot WHERE visitor_id IN (${ph})`).run(...f.visitors);
       }
-      if (f.phone) { for (const c of db.prepare('SELECT id, caller FROM calls').all()) if (normPhone(c.caller) === f.phone) db.prepare('DELETE FROM calls WHERE id = ?').run(c.id); if (f.hasOrders) db.prepare('DELETE FROM revenue_orders WHERE phone = ?').run(f.phone); }
+      if (f.phone) { for (const c of db.prepare('SELECT id, caller, called FROM calls').all()) if (normPhone(c.caller) === f.phone || normPhone(c.called) === f.phone) db.prepare('DELETE FROM calls WHERE id = ?').run(c.id); if (f.hasOrders) db.prepare('DELETE FROM revenue_orders WHERE phone = ?').run(f.phone); }
       if (f.email && f.hasOrders) db.prepare('DELETE FROM revenue_orders WHERE lower(email) = ?').run(f.email);
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }

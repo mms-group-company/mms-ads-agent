@@ -36,6 +36,12 @@
   .b-blue { background: var(--blue-bg); color: var(--blue); } .b-muted { background: var(--soft); color: var(--muted); }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
   .note.warn { background: var(--amber-bg); color: var(--amber); }
+  .note.bad { background: var(--red-bg); color: var(--red); } .note.ok { background: var(--green-bg); color: var(--green); }
+  .cpend { margin: 8px 0 12px; } .cpend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .cpend-tel { font-weight: 600; text-decoration: none; } .cpend-row .small { flex: 1; min-width: 160px; }
+  .cbk { display: flex; align-items: center; gap: 10px; margin: 6px 0; } .cbk-l { width: 120px; flex: none; } .cbk-n { width: 40px; text-align: right; flex: none; }
+  .cbk-bar { flex: 1; height: 10px; background: var(--soft); border-radius: 5px; overflow: hidden; } .cbk-bar i { display: block; height: 100%; background: var(--blue, #3b82f6); border-radius: 5px; }
+  pre.clast { white-space: pre-wrap; word-break: break-all; background: var(--soft); padding: 8px; border-radius: 6px; max-height: 220px; overflow: auto; font-size: 12px; }
   .alert { padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; }
   .alert.critical { background: var(--red-bg); color: var(--red); } .alert.warning { background: var(--amber-bg); color: var(--amber); }
   .prop { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
@@ -382,9 +388,16 @@
 
   <!-- ===== 23. Theo dõi cuộc gọi ===== -->
   <section id="tab-goi" class="tab" hidden>
+    <div class="card" id="cQCard"><h2>Chất lượng cuộc gọi <span class="muted small rlabel"></span></h2>
+      <div id="cPend"></div>
+      <div id="cQKpi"></div>
+      <h3 class="mt-3">Thời lượng nói chuyện</h3><div id="cQBuck"></div>
+    </div>
     <div class="card">
       <h2>Theo dõi cuộc gọi</h2>
       <p class="muted small" style="margin-top:-4px">Cần thuê <b>số ảo</b> từ nhà cung cấp tổng đài (Stringee, CMC, VNPT, Viettel, FPT…) và cài tổng đài <b>gửi webhook</b> mỗi cuộc gọi về địa chỉ bên dưới. Website tự đổi số hiển thị theo nguồn khách, nên biết cuộc gọi đến từ đâu. Cuộc gọi đủ dài sẽ thành lead và được đẩy chuyển đổi về Google Ads. Cuộc gọi nhỡ được báo ngay để gọi lại.</p>
+      <label>Nhà cung cấp tổng đài <select id="cProv"></select></label>
+      <ol class="steps small" id="cGuide"></ol>
       <div class="rule">
         <label>Chế độ <select id="cMode"><option value="off">Tắt</option><option value="source">Mỗi nguồn 1 số (2–4 số)</option><option value="session">Mỗi lượt click 1 số (biết cả từ khóa, cần ≥ 3 số)</option></select></label>
         <label>Số chính đang hiện trên web <input id="cMain" style="width:150px"></label><br>
@@ -395,7 +408,8 @@
       </div>
       <p class="small" style="margin:10px 0 4px">Địa chỉ webhook cho tổng đài (POST JSON / form, hoặc GET):</p>
       <div class="row"><input id="cHook" aria-label="Địa chỉ nhận cuộc gọi (webhook)" readonly style="flex:1;min-width:240px"><button id="cCopy">Sao chép</button><button id="cRotate">Đổi khóa</button></div>
-      <p class="muted small">Hệ thống tự đọc các trường phổ biến: caller/from, called/to/hotline, duration/billsec, status, call_id, recording_url, start_time.</p>
+      <p class="muted small">Hệ thống tự đọc tên trường của Stringee, OMICall, Asterisk / FreePBX và các tổng đài phổ biến (số gọi, số nhận, thời lượng, trạng thái, gọi vào / gọi ra, file ghi âm). Tổng đài gửi cả <b>cuộc gọi ra</b> thì hệ thống tự biết khách gọi nhỡ đã được gọi lại.</p>
+      <details class="mt-2" id="cLastBox"><summary>Dữ liệu tổng đài gửi gần nhất</summary><div id="cLast" class="small"></div></details>
       <div class="row mt-3"><button class="primary" id="saveCalls">Lưu</button></div>
     </div>
     <div class="card"><h2>Cuộc gọi theo nguồn <span class="muted small rlabel"></span></h2>
@@ -843,16 +857,48 @@ $('#saveWidget').onclick = (e) => busy(e.target, async () => {
 });
 
 // ---------- 23. Cuộc gọi ----------
+function renderCallQuality(q) {
+  const k = (l, v, sub = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="s small muted">${sub}</div>` : ''}</div>`;
+  const P = q.pending || [];
+  const wait = (m) => m < 60 ? `${m} phút` : m < 1440 ? `${Math.floor(m / 60)} giờ` : `${Math.floor(m / 1440)} ngày`;
+  $('#cPend').innerHTML = P.length ? `<div class="note ${P.some((x) => x.waitMin >= 60) ? 'bad' : 'warn'}"><b>📵 ${P.length} khách gọi nhỡ chưa ai gọi lại</b> — gọi lại ngay, khách thường gọi sang bên khác trong vài phút.</div>
+    <div class="cpend">${P.map((x) => `<div class="cpend-row"><a class="cpend-tel" href="tel:${esc(x.caller)}">📞 ${esc(x.caller)}</a>
+      <span class="small muted">${x.n > 1 ? `gọi ${x.n} lần · ` : ''}chờ ${wait(x.waitMin)} · tới ${esc(x.called || 'hotline')}</span>
+      <button class="sm" data-cb="${esc(x.caller)}">Đã gọi lại</button></div>`).join('')}</div>`
+    : q.missed ? '<div class="note ok small">✅ Mọi khách gọi nhỡ đã được gọi lại.</div>' : '';
+  if (!q.total) { $('#cQKpi').innerHTML = UI.empty({ icon: '📞', title: 'Chưa có cuộc gọi trong khoảng này', text: 'Cài tổng đài gửi webhook (hướng dẫn bên dưới), gọi thử 1 cuộc để kiểm tra.' }); $('#cQBuck').innerHTML = ''; return; }
+  $('#cQKpi').innerHTML = `<div class="kpis">${k('Cuộc gọi đến', nf.format(q.total), `${q.answered} nghe máy · ${q.short} quá ngắn`)}
+    ${k('Tỉ lệ nghe máy', pct(q.answerRate), `${q.missed} cuộc nhỡ`)}
+    ${k('Gọi lại khách gọi nhỡ', q.missed ? pct(q.calledBackRate) : '–', q.missed ? `${q.calledBack}/${q.missed} cuộc` : 'không có cuộc nhỡ')}
+    ${k('Thời gian chờ gọi lại', q.medianWaitMin == null ? '–' : q.medianWaitMin + ' phút', q.within15 == null ? 'trung vị' : `${pct(q.within15)} gọi lại trong 15 phút`)}
+    ${k('Nói chuyện trung bình', q.avgTalk == null ? '–' : (q.avgTalk >= 60 ? `${Math.floor(q.avgTalk / 60)} phút ${q.avgTalk % 60}s` : q.avgTalk + 's'))}</div>`;
+  const tot = q.buckets.reduce((a, b) => a + b.n, 0) || 1;
+  $('#cQBuck').innerHTML = q.buckets.map((b) => `<div class="cbk"><span class="cbk-l small">${b.label}</span><span class="cbk-bar"><i style="width:${Math.round(b.n / tot * 100)}%"></i></span><span class="cbk-n small num">${b.n}</span></div>`).join('')
+    + '<p class="muted small mt-2">Cuộc gọi dưới 30 giây thường là gọi nhầm, hỏi giá rồi tắt, hoặc chưa gặp đúng người — nhiều cuộc ngắn từ quảng cáo nên xem lại từ khóa / nội dung quảng cáo.</p>';
+}
 function renderCalls(d) {
   const c = d.config;
+  $('#cProv').innerHTML = d.providers.map((p) => `<option value="${p.key}">${esc(p.name)}</option>`).join('');
+  $('#cProv').value = c.provider || 'other';
+  CALLP = d.providers; showGuide();
+  renderCallQuality(d.quality);
+  const L = d.last;
+  $('#cLastBox').hidden = d.webhookPath == null;
+  $('#cLast').innerHTML = !L ? '<p class="muted">Chưa nhận được dữ liệu nào từ tổng đài. Gọi thử 1 cuộc vào số ảo rồi tải lại trang.</p>'
+    : `<p>Lúc ${when(L.at)} — <b>${esc(L.result || '')}</b></p>${L.read ? `<p>Hệ thống đọc được: số gọi <b>${esc(L.read.caller || '?')}</b>, số nhận <b>${esc(L.read.called || '?')}</b>, ${L.read.duration}s, trạng thái "${esc(L.read.status || '')}", ${L.read.direction === 'out' ? 'gọi ra' : 'gọi vào'}${L.read.recording ? ', có ghi âm' : ''}.</p>` : ''}
+       <pre class="clast">${esc(L.raw || '')}</pre>`;
   $('#cMode').value = c.mode; $('#cMain').value = c.main; $('#cPool').value = c.pool.join(', '); $('#cLease').value = c.leaseMin; $('#cMinTalk').value = c.minTalk;
   $('#cSrc').innerHTML = Object.entries(d.sources).map(([k, v]) => `<label>${esc(v)} <input class="cs" data-k="${k}" style="width:140px" value="${esc(c.src[k] || '')}"></label>`).join('');
   $('#cHook').value = location.origin + BASEP() + d.webhookPath;
   $('#cBy').innerHTML = d.bySource.length ? d.bySource.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${r.n}</td><td class="num">${r.answered}</td><td class="num">${r.missed}</td><td class="num">${r.matched}</td><td class="num">${r.won || 0}</td><td class="num">${money(r.revenue)}</td></tr>`).join('') : empty(7, 'Chưa có cuộc gọi nào.');
   const STC = { answered: ['Nghe máy', 'green'], missed: ['Nhỡ', 'red'], short: ['Quá ngắn', 'muted'] };
   $('#cRecent').innerHTML = d.recent.length ? d.recent.map((r) => `<tr><td class="small">${when(r.started_at)}</td><td>${esc(r.caller || '')}</td><td>${esc(r.called || '')}</td><td class="num">${r.duration}s</td>
-    <td>${badge(...(STC[r.status] || [r.status, 'muted']))}</td><td class="small">${esc(r.keyword || '')}${r.campaign_name ? ' <span class="muted">· ' + esc(r.campaign_name) + '</span>' : ''}</td></tr>`).join('') : empty(6, 'Chưa có.');
+    <td>${r.direction === 'out' ? badge('↗ Gọi ra', 'muted') : badge(...(STC[r.status] || [r.status, 'muted']))}${r.status === 'missed' && r.direction !== 'out' ? (r.callback_at ? ' <span class="small muted">· đã gọi lại</span>' : r.lead_status && r.lead_status !== 'new' ? ' <span class="small muted">· đã xử lý</span>' : ' <span class="small" style="color:var(--red)">· chưa gọi lại</span>') : ''}</td><td class="small">${esc(r.keyword || '')}${r.campaign_name ? ' <span class="muted">· ' + esc(r.campaign_name) + '</span>' : ''}</td></tr>`).join('') : empty(6, 'Chưa có.');
 }
+let CALLP = [];
+function showGuide() { const p = CALLP.find((x) => x.key === $('#cProv').value); $('#cGuide').innerHTML = p ? p.steps.map((x) => `<li>${x}</li>`).join('') : ''; }
+$('#cProv').onchange = showGuide;
+$('#cPend').addEventListener('click', (e) => { const b = e.target.closest('[data-cb]'); if (b) busy(b, async () => { renderCalls(await api('/api/cv/calls/callback?' + rq(), { caller: b.dataset.cb })); toast('Đã đánh dấu đã gọi lại'); }); });
 loaders.goi = async () => renderCalls(await api('/api/cv/calls?' + rq()));
 // ---------- 📍 Google Maps ----------
 const MICON = { ok: '✅', warn: '⚠️', bad: '❌', todo: '⏳', info: 'ℹ️' };
@@ -872,7 +918,7 @@ loaders.maps = async () => {
 };
 $('#saveCalls').onclick = (e) => busy(e.target, async () => {
   const src = {}; document.querySelectorAll('.cs').forEach((i) => src[i.dataset.k] = i.value);
-  renderCalls(await api('/api/cv/calls?' + rq(), { mode: $('#cMode').value, main: $('#cMain').value, src, pool: $('#cPool').value, leaseMin: Number($('#cLease').value), minTalk: Number($('#cMinTalk').value) }));
+  renderCalls(await api('/api/cv/calls?' + rq(), { mode: $('#cMode').value, provider: $('#cProv').value, main: $('#cMain').value, src, pool: $('#cPool').value, leaseMin: Number($('#cLease').value), minTalk: Number($('#cMinTalk').value) }));
   toast('Đã lưu — website cập nhật trong tối đa 5 phút');
 });
 $('#cCopy').onclick = () => { navigator.clipboard?.writeText($('#cHook').value); toast('Đã sao chép'); };

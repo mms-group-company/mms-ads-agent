@@ -132,6 +132,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const measureCheck = makeMeasureCheck({ db, settings, tjsPath: () => prefix + '/t.js', ...(webFetch ? { fetchImpl: webFetch } : {}),
       adsDiag: () => (enabled.ads && enabled.offlineConversions ? fetchOfflineUploadDiagnostics() : null), uploadOn: () => setup.uploadOn(), consentMode: () => privacy.cfg().consent });
     today.addSource(() => measureCheck.todo());
+    today.addSource((now) => calls.todo(now));   // khách gọi nhỡ chưa gọi lại
     const coach = makeCoach({ db, settings, today, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '' });
     const campaigns = makeCampaigns({ db, settings, rules, actions, setup, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const open = makeOpen({ db, settings, whyCpa, convList, convCheck, setup, coach });

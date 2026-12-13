@@ -1166,7 +1166,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === 'ab') return cvJson(req, res, 200, { tests: abtest.list(), dki: cro.dki(), keywords: cro.topKeywords() });
             if (p === 'widget') return cvJson(req, res, 200, { config: cro.widget(), stats: cro.widgetStats(days), work: sales.config().work });
             // Đường dẫn webhook chứa khoá bí mật: ai có nó ghi được cuộc gọi / đơn hàng → chỉ người được sửa mới thấy
-            if (p === 'calls') { const st = calls.status(days); if (req.user && !can(req.user, 'convert.edit')) st.webhookPath = null; return cvJson(req, res, 200, st); }
+            if (p === 'calls') { const st = calls.status(days); if (req.user && !can(req.user, 'convert.edit')) { st.webhookPath = null; st.last = null; } return cvJson(req, res, 200, st); }
             if (p === 'maps') return cvJson(req, res, 200, makeMaps(db, ws.settings).report(days));
             if (p === 'audience') return cvJson(req, res, 200, { lists: audience.summary() });
             if (p === 'revenue') { const st = revenue.status(publicBaseUrl(req) + ws.prefix); if (req.user && !can(req.user, 'convert.edit')) { st.hook = null; st.appsScript = null; } return cvJson(req, res, 200, st); }
@@ -1196,6 +1196,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === 'dki') return cvJson(req, res, 200, { dki: cro.saveDki(await body()) });
             if (p === 'widget') return cvJson(req, res, 200, { config: cro.saveWidget(await body()), stats: cro.widgetStats(days), work: sales.config().work });
             if (p === 'calls') { calls.saveConfig(await body()); cro.invalidate(); return cvJson(req, res, 200, calls.status(days)); }
+            if (p === 'calls/callback') { calls.markCalledBack((await body()).caller); return cvJson(req, res, 200, calls.status(days)); }
             if (p === 'calls/rotate') { calls.rotateKey(); return cvJson(req, res, 200, calls.status(days)); }
             if (p.startsWith('revenue')) {
               const base = publicBaseUrl(req) + ws.prefix;
