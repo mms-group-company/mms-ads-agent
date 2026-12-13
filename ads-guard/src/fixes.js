@@ -39,13 +39,14 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
   function negFix(list, intro) {
     return {
       label: 'Thêm phủ định',
-      preview() {
-        const items = list().slice(0, 50).map((t) => ({ id: `${t.campaign_id}|${t.term}`, text: t.term, sub: t.sub,
-          data: { campaign_id: t.campaign_id, campaign_name: t.campaign_name, text: t.term, match_type: 'EXACT' }, cost: t.cost }));
+      preview(now, params) {
+        const items = list(params).slice(0, 50).map((t) => ({ id: `${t.campaign_id}|${t.term}`, text: t.term, sub: t.sub,
+          data: { campaign_id: t.campaign_id, campaign_name: t.campaign_name, text: t.term, match_type: t.match_type || 'EXACT' }, cost: t.cost }));
         return { intro, items, undo: isApi() ? 'yes' : 'partial', undoNote: isApi() ? 'Hoàn tác: gỡ các phủ định vừa thêm khỏi Google Ads.' : 'Hoàn tác được khi Google Ads Script chưa chạy (tối đa 1 giờ); sau đó cần gỡ tay trong Google Ads.' };
       },
       async apply(sel) {
         const r = await actions.addNegatives(sel.map((x) => x.data));
+        if (r.added === 0 && r.failed === 0 && !r.pushed) return { message: r.message, ok: false, undo: null };
         return { message: r.message, ok: r.failed < sel.length, undo: { items: sel.map((x) => x.data) } };
       },
       async undo(u) {
@@ -260,20 +261,120 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
     },
   };
 
+  // ---------- Thay đổi theo yêu cầu (trợ lý AI qua MCP): người dùng nói rõ chiến dịch / cụm từ / số tiền ----------
+  // Cùng quy trình xem trước → áp dụng → hoàn tác và cùng nhật ký fix_log. Thay đổi lớn (vùng bảo vệ, chiến dịch chiếm nhiều chi phí,
+  // tăng ngân sách nhiều) KHÔNG làm ngay mà gửi vào Đề xuất chờ duyệt để người trong nhóm bấm duyệt.
+  const latestCamps = () => {
+    const d = safe(() => db.prepare('SELECT MAX(date) d FROM ads_daily').get().d, null);
+    return d ? db.prepare('SELECT campaign_id, campaign_name, status, budget, channel FROM ads_daily WHERE date = ?').all(d) : [];
+  };
+  function campaignsOf(refs) {
+    const all = latestCamps(), out = [], miss = [];
+    for (const ref of (Array.isArray(refs) ? refs : [refs]).map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, 30)) {
+      const low = ref.toLowerCase();
+      const c = all.find((x) => String(x.campaign_id) === ref) || all.find((x) => String(x.campaign_name).toLowerCase() === low);
+      if (c && !out.includes(c)) out.push(c); else if (!c) miss.push(ref);
+    }
+    return { list: out, miss };
+  }
+  const missNote = (miss) => miss.length ? ` Không tìm thấy chiến dịch: ${miss.join(', ')} (dùng đúng tên hoặc mã trong công cụ campaigns).` : '';
+  const STATUS_VI = { ENABLED: 'Đang chạy', PAUSED: 'Tạm dừng', REMOVED: 'Đã xoá' };
+  const bigOf = (a) => safe(() => rules.whatIf({ kind: a.kind, campaign_id: a.campaign_id, amount: a.params?.amount }), null);
+
+  const CUSTOM = {
+    // Tạm dừng / bật chiến dịch. params: { campaigns: [tên hoặc mã], status: 'PAUSED' | 'ENABLED' }
+    campaign_status: {
+      label: 'Tạm dừng / bật chiến dịch',
+      params: { campaigns: 'Danh sách tên hoặc mã chiến dịch', status: 'PAUSED (tạm dừng) hoặc ENABLED (bật lại)' },
+      preview(now, p = {}) {
+        const to = String(p.status || '').toUpperCase();
+        if (!['PAUSED', 'ENABLED'].includes(to)) return { intro: 'Cần status = PAUSED hoặc ENABLED.', items: [] };
+        const { list, miss } = campaignsOf(p.campaigns);
+        const items = list.filter((c) => c.status !== to && c.status !== 'REMOVED').map((c) => {
+          const kind = to === 'PAUSED' ? 'pause' : 'enable', w = kind === 'pause' ? bigOf({ kind, campaign_id: c.campaign_id }) : null;
+          return { id: String(c.campaign_id), text: `${c.campaign_name}: ${STATUS_VI[c.status] || c.status} → ${STATUS_VI[to]}`,
+            sub: [w?.impact?.text, w?.big ? `🔐 Thay đổi lớn (${w.big}): sẽ gửi vào Đề xuất chờ duyệt, chưa làm ngay.` : ''].filter(Boolean).join(' '),
+            data: { kind, name: c.campaign_name, big: w?.big || null } };
+        });
+        const same = list.length - items.length;
+        return { intro: `${to === 'PAUSED' ? 'Tạm dừng' : 'Bật lại'} các chiến dịch dưới đây.${same ? ` ${same} chiến dịch đã ở trạng thái này, bỏ qua.` : ''}${missNote(miss)}`,
+          items, undo: 'yes', undoNote: 'Hoàn tác: đưa chiến dịch về trạng thái cũ.' };
+      },
+      async apply(sel, by) {
+        const done = [], queued = [], msgs = [];
+        for (const x of sel) {
+          const a = { rule: 'mcp', kind: x.data.kind, campaign_id: x.id, campaign_name: x.data.name, params: {}, reason: `Trợ lý AI theo yêu cầu (${by || 'người dùng'}): ${x.data.kind === 'pause' ? 'tạm dừng' : 'bật lại'} chiến dịch`, dedupe: `mcp|${x.data.kind}|${x.id}|${Date.now()}` };
+          if (x.data.big) { rules.suggest(a); queued.push(x.data.name); continue; }
+          const r = await rules.enqueue(a);
+          if (r.status !== 'failed') done.push({ id: x.id, name: x.data.name, kind: x.data.kind }); else msgs.push(r.message);
+        }
+        return { ok: done.length + queued.length > 0, undo: done.length ? { items: done } : null,
+          message: [done.length ? `Đã gửi ${done[0].kind === 'pause' ? 'tạm dừng' : 'bật'} ${done.length} chiến dịch.${isApi() ? '' : ' Google Ads Script sẽ thực hiện trong lần chạy tới (tối đa 1 giờ).'}` : '',
+            queued.length ? `${queued.length} chiến dịch là thay đổi lớn (${queued.join(', ')}): đã gửi vào Tối ưu tự động → Đề xuất chờ duyệt.` : '', msgs[0] ? 'Lỗi: ' + msgs[0] : ''].filter(Boolean).join(' ') };
+      },
+      async undo(u) {
+        for (const x of u.items || []) await rules.enqueue({ rule: 'revert', kind: x.kind === 'pause' ? 'enable' : 'pause', campaign_id: x.id, campaign_name: x.name, params: {}, reason: 'Hoàn tác thay đổi của trợ lý AI', dedupe: `fixundo|status|${x.id}|${Date.now()}` });
+        return { ok: true, message: `Đã gửi đưa ${(u.items || []).length} chiến dịch về trạng thái cũ` };
+      },
+    },
+
+    // Đổi ngân sách ngày 1 chiến dịch. params: { campaign: tên hoặc mã, amount: số tiền VND / ngày }
+    campaign_budget: {
+      label: 'Đổi ngân sách ngày',
+      params: { campaign: 'Tên hoặc mã chiến dịch', amount: 'Ngân sách ngày mới (VND)' },
+      preview(now, p = {}) {
+        const { list, miss } = campaignsOf(p.campaign ? [p.campaign] : []), c = list[0];
+        const amount = Math.round(Number(String(p.amount ?? '').replace(/[^\d]/g, '')) / 1000) * 1000;
+        if (!c) return { intro: `Cần 1 chiến dịch.${missNote(miss)}`, items: [] };
+        if (!(c.budget > 0)) return { intro: `Chưa đọc được ngân sách hiện tại của "${c.campaign_name}" (ngân sách dùng chung?) — đổi trong Google Ads.`, items: [] };
+        if (!(amount >= 10_000)) return { intro: 'Ngân sách mới phải từ 10.000 ₫/ngày.', items: [] };
+        if (amount > c.budget * 3) return { intro: `Tăng hơn 3 lần một lúc (${money(c.budget)} → ${money(amount)}) dễ làm Google học lại và tiêu lố. Tăng từng bước, tối đa gấp 3 mỗi lần.`, items: [] };
+        if (amount === c.budget) return { intro: 'Ngân sách đã đúng mức này.', items: [] };
+        const w = bigOf({ kind: 'budget', campaign_id: c.campaign_id, params: { amount } });
+        return { intro: `Đổi ngân sách ngày của chiến dịch "${c.campaign_name}".`, undo: 'yes', undoNote: 'Hoàn tác: trả ngân sách về mức cũ.',
+          items: [{ id: String(c.campaign_id), text: `${c.campaign_name}: ${money(c.budget)} → ${money(amount)}/ngày`,
+            sub: [w?.impact?.text, w?.big ? `🔐 Thay đổi lớn (${w.big}): sẽ gửi vào Đề xuất chờ duyệt, chưa làm ngay.` : ''].filter(Boolean).join(' '),
+            data: { name: c.campaign_name, from: c.budget, amount, big: w?.big || null } }] };
+      },
+      async apply(sel, by, now) {
+        const big = sel.filter((x) => x.data.big), rest = sel.filter((x) => !x.data.big);
+        for (const x of big) rules.suggest({ rule: 'mcp', kind: 'budget', campaign_id: x.id, campaign_name: x.data.name, params: { amount: x.data.amount, from: x.data.from },
+          reason: `Trợ lý AI theo yêu cầu (${by || 'người dùng'}): đổi ngân sách ngày`, dedupe: `mcp|budget|${x.id}|${Date.now()}` });
+        const r = rest.length ? await FIX.budget.apply(rest, by, now) : { ok: false, message: '', undo: null };
+        return { ok: r.ok || big.length > 0, undo: r.undo, message: [r.message, big.length ? 'Đây là thay đổi lớn: đã gửi vào Tối ưu tự động → Đề xuất chờ duyệt.' : ''].filter(Boolean).join(' ') };
+      },
+      undo: (u) => FIX.budget.undo(u),
+    },
+
+    // Thêm từ khóa phủ định cấp chiến dịch. params: { campaign, terms: [...], match_type: 'EXACT' | 'PHRASE' }
+    negatives: negFix((p = {}) => {
+      const { list } = campaignsOf(p.campaign ? [p.campaign] : []), c = list[0];
+      if (!c) return [];
+      const mt = String(p.match_type || 'EXACT').toUpperCase() === 'PHRASE' ? 'PHRASE' : 'EXACT';
+      const cost = new Map(safe(() => db.prepare('SELECT lower(term) t, SUM(cost) c, SUM(clicks) k FROM search_terms_daily WHERE campaign_id = ? AND date >= ? GROUP BY 1').all(String(c.campaign_id), vnDate(Date.now() - 30 * DAY)), []).map((r) => [r.t, r]));
+      const seen = new Set();
+      return (Array.isArray(p.terms) ? p.terms : []).map((t) => String(t ?? '').toLowerCase().replace(/[\[\]"+]/g, '').replace(/\s+/g, ' ').trim())
+        .filter((t) => t && t.length <= 80 && t.split(' ').length <= 10 && !/\d{7,}|@/.test(t.replace(/[\s.-]/g, '')) && !seen.has(t) && seen.add(t))
+        .map((t) => { const s = cost.get(t); return { campaign_id: c.campaign_id, campaign_name: c.campaign_name, term: t, match_type: mt, cost: s?.c || 0,
+          sub: `${c.campaign_name} · phủ định ${mt === 'PHRASE' ? 'cụm từ' : 'chính xác'}${s ? ` · 30 ngày: ${s.k} click, ${money(s.c)}` : ''}` }; });
+    }, 'Thêm các cụm dưới đây làm từ khóa phủ định ở đúng chiến dịch — Google ngừng hiện quảng cáo cho những lượt tìm này. Bỏ chọn cụm nào là khách thật.'),
+  };
+  for (const [k, v] of Object.entries(CUSTOM)) { if (k === 'negatives') { v.label = 'Thêm từ khóa phủ định'; v.params = { campaign: 'Tên hoặc mã chiến dịch', terms: 'Danh sách cụm từ (tối đa 50)', match_type: 'EXACT (mặc định) hoặc PHRASE' }; } FIX[k] = { ...v, custom: true }; }
+
   const kinds = () => Object.keys(FIX);
   const has = (key) => !!FIX[key];
 
-  function preview(key, now = Date.now()) {
+  function preview(key, now = Date.now(), params = undefined) {
     const f = FIX[key]; if (!f) throw new Error('Việc này chưa có nút sửa nhanh');
     if (f.needApi && !isApi()) return { key, label: f.label, blocked: NEED_API, items: [] };
-    const p = f.preview(now);
+    const p = f.preview(now, params || {});
     return { key, label: f.label, ...p, items: (p.items || []).map(({ data, ...x }) => x) };
   }
 
-  async function apply(key, ids = null, by = '', now = Date.now()) {
+  async function apply(key, ids = null, by = '', now = Date.now(), params = undefined) {
     const f = FIX[key]; if (!f) throw new Error('Việc này chưa có nút sửa nhanh');
     if (f.needApi && !isApi()) throw new Error(NEED_API);
-    const p = f.preview(now);
+    const p = f.preview(now, params || {});
     const want = ids == null ? null : new Set((Array.isArray(ids) ? ids : []).map(String));
     const sel = (p.items || []).filter((x) => !want || want.has(String(x.id)));
     if (!sel.length) throw new Error(p.items?.length ? 'Chưa chọn dòng nào' : 'Không còn gì cần sửa — việc này có thể đã được xử lý');
@@ -322,5 +423,6 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
     return { ...x, fix: { key: x.key, label: f.label, needApi: !!f.needApi && !isApi() } };
   }
 
-  return { kinds, has, preview, apply, undo, history, todo, decorate, costlyKeywords };
+  const custom = () => Object.entries(FIX).filter(([, f]) => f.custom).map(([key, f]) => ({ key, label: f.label, params: f.params }));
+  return { kinds, custom, has, preview, apply, undo, history, todo, decorate, costlyKeywords };
 }

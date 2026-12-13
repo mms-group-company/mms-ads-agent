@@ -143,7 +143,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     today.addSource((now) => fixes.todo(now));
     const coach = makeCoach({ db, settings, today, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '' });
     const campaigns = makeCampaigns({ db, settings, rules, actions, setup, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
-    const open = makeOpen({ db, settings, whyCpa, convList, convCheck, setup, coach });
+    const open = makeOpen({ db, settings, whyCpa, convList, convCheck, setup, coach, fixes });
     const ai = makeAi({ db, settings, leads, competitors, rules, send: tgAs('reports'), dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const monitor = makeMonitor({ db, send: tgAs('tracking'), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
     const collector = makeCollector(db, {
