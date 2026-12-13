@@ -461,6 +461,9 @@ export const FACTORS = [
 ];
 
 const W8 = { pass: 1, warn: 0.5, fail: 0 };
+// Độ dễ làm theo nhóm yếu tố: sửa trên trang (title, H1, nội dung) tự làm được trong ngày; kỹ thuật cần người làm web;
+// tên miền / backlink / thương hiệu mất hàng tháng → xếp sau dù trọng số cao
+const EASE = { page: { k: 1, label: 'Dễ' }, spam: { k: 1, label: 'Dễ' }, tech: { k: 0.7, label: 'Vừa' }, site: { k: 0.7, label: 'Vừa' }, other: { k: 0.4, label: 'Khó' } };
 // Điểm = tổng trọng số đạt / tổng trọng số đã đánh giá (bỏ "không áp dụng" và "chưa đánh giá")
 export function score(results, manual = {}) {
   const items = FACTORS.map((x) => {
@@ -473,9 +476,12 @@ export function score(results, manual = {}) {
   const count = (L) => Object.fromEntries(['pass', 'warn', 'fail', 'na', 'todo'].map((s) => [s, L.filter((i) => i.s === s).length]));
   const groups = Object.entries(GROUPS).map(([key, label]) => { const L = items.filter((i) => i.g === key); return { key, label, total: L.length, auto: L.filter((i) => i.auto).length, ...sum(L), counts: count(L) }; });
   const autoS = sum(items.filter((i) => i.auto));
-  // Việc nên làm: mất nhiều điểm nhất trước (trọng số × phần chưa đạt), lỗi chặn lập chỉ mục luôn lên đầu
-  const fixes = items.filter((i) => i.s === 'fail' || i.s === 'warn').map((i) => ({ ...i, impact: i.w * (1 - W8[i.s]) + (['p48', 'p49', 't17', 'sp13'].includes(i.id) && i.s === 'fail' ? 10 : 0) }))
-    .sort((a, b) => b.impact - a.impact || (a.s === 'fail' ? -1 : 1));
+  // 10 việc tác động lớn nhất: điểm có thể tăng (trọng số × phần chưa đạt) × độ dễ làm; lỗi chặn lập chỉ mục luôn lên đầu
+  const tw = items.filter((i) => W8[i.s] != null).reduce((s, i) => s + i.w, 0) || 1;
+  const fixes = items.filter((i) => i.s === 'fail' || i.s === 'warn').map((i) => {
+    const e = EASE[i.g] || EASE.other, lost = i.w * (1 - W8[i.s]);
+    return { ...i, ease: e.label, gain: Math.round(lost / tw * 1000) / 10, impact: lost * e.k + (['p48', 'p49', 't17', 'sp13'].includes(i.id) && i.s === 'fail' ? 10 : 0) };
+  }).sort((a, b) => b.impact - a.impact || (a.s === 'fail' ? -1 : 1));
   return { ...sum(items), autoScore: autoS.score, total: items.length, counts: count(items), groups, items, fixes: fixes.slice(0, 15) };
 }
 

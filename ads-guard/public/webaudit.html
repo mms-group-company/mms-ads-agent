@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit Website — MMS Ads Guard</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 15px; margin: 0 0 10px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .top { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+  .ring { width: 120px; height: 120px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .ring > div { width: 96px; height: 96px; border-radius: 50%; background: var(--card); display: grid; place-items: center; text-align: center; line-height: 1.1; }
+  .ring b { font-size: 34px; font-variant-numeric: tabular-nums; }
+  .pillars { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .p { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--card); display: grid; gap: 6px; align-content: start; }
+  .p .h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .p .s { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: var(--soft, #eef0f3); border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 4px; }
+  .p ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  .todo { display: grid; gap: 8px; }
+  .todo > div { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); display: grid; gap: 2px; }
+  .todo > div.critical { border-color: var(--red); background: var(--red-bg); }
+  .tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--soft, #eef0f3); white-space: nowrap; }
+  button { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  @media (max-width: 640px) { main { padding: 12px; gap: 12px; } .ring { width: 96px; height: 96px; } .ring > div { width: 76px; height: 76px; } .ring b { font-size: 26px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Audit Website</h1>
+  <button class="primary" id="run">Chấm lại cả 5 phần</button>
+</header>
+<main>
+  <section class="card" aria-label="Điểm sức khỏe website"><div class="top" id="top"><span class="muted">Đang tải…</span></div></section>
+  <section class="card" aria-labelledby="todoH"><h2 id="todoH">Nên sửa trước</h2><div class="todo" id="todo"></div></section>
+  <section aria-label="5 phần chấm điểm"><div class="pillars" id="pillars"></div></section>
+  <p class="small muted">Điểm tổng là trung bình các phần đã chấm. Số lấy từ lần chạy gần nhất của Đo lường, Chấm trang đích và SEO 200 yếu tố; bấm "Chấm lại" để chạy cả ba (mất 1–2 phút vì phải đo tốc độ qua Google PageSpeed).</p>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = UI.esc;
+const color = (s) => s == null ? 'var(--line)' : s >= 80 ? 'var(--green)' : s >= 50 ? 'var(--amber)' : 'var(--red)';
+const when = (t) => t ? new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+const verdict = (s) => s == null ? 'Chưa có số' : s >= 80 ? 'Tốt' : s >= 50 ? 'Cần cải thiện' : 'Yếu';
+
+function render(D) {
+  $('#top').innerHTML = `<div class="ring" style="background:conic-gradient(${color(D.score)} ${(D.score || 0) * 3.6}deg,var(--soft,#eef1f5) 0)"><div><div><b style="color:${color(D.score)}">${D.score ?? '–'}</b><div class="small muted">/100</div></div></div></div>
+    <div><div style="font-size:16px"><b>${verdict(D.score)}</b>${D.url ? ` · ${esc(D.url)}` : ''}</div>
+    <div class="small muted">Đã chấm ${D.checked}/${D.total} phần${D.checked < D.total ? ' — phần chưa chấm không tính vào điểm' : ''}</div>
+    ${D.errors?.length ? `<div class="small" style="color:var(--red)">${D.errors.map((e) => esc(e.error)).join(' · ')}</div>` : ''}</div>`;
+  $('#todo').innerHTML = D.todo.map((t) => `<div class="${t.level === 'critical' ? 'critical' : ''}"><div><span class="tag">${esc(t.pillar)}</span> <b>${esc(t.title)}</b></div>
+      ${t.detail ? `<div class="small muted">${esc(t.detail)}</div>` : ''}${t.fix ? `<div class="small">Cách sửa: ${esc(t.fix)} <a href="${esc(t.href)}">Mở →</a></div>` : ''}</div>`).join('')
+    || (D.checked ? '<div class="small muted">Không còn lỗi nào ở các phần đã chấm.</div>' : UI.empty({ title: 'Chưa chấm phần nào', text: 'Bấm "Chấm lại cả 5 phần" để đo website lần đầu.' }));
+  $('#pillars').innerHTML = D.pillars.map((p) => `<div class="p"><div class="h"><b>${esc(p.label)}</b><span class="s" style="color:${color(p.score)}">${p.score ?? '–'}</span></div>
+      <div class="bar"><i style="width:${p.score ?? 0}%;background:${color(p.score)}"></i></div>
+      ${p.facts.length ? `<div class="small muted">${p.facts.map(esc).join(' · ')}</div>` : ''}
+      ${p.score == null ? '<div class="small muted">Chưa chấm.</div>' : p.issues.length ? `<ul>${p.issues.slice(0, 3).map((i) => `<li>${esc(i.title)}</li>`).join('')}</ul>` : '<div class="small" style="color:var(--green)">Không có lỗi.</div>'}
+      <div class="small">${p.at ? `<span class="muted">${when(p.at)} · </span>` : ''}<a href="${esc(p.href)}">${esc(p.cta)} →</a></div></div>`).join('');
+}
+async function load() { try { render(await UI.api('/api/web-audit')); } catch (e) { $('#top').innerHTML = `<span>Chưa tải được: ${esc(e.message)}</span>`; } }
+$('#run').addEventListener('click', (e) => UI.busy(e.target, async () => { const D = await UI.api('/api/web-audit', {}); render(D); UI.toast(D.errors?.length ? 'Đã chấm, có phần lỗi' : 'Đã chấm lại'); }));
+load();
+</script>
+</body>
+</html>
