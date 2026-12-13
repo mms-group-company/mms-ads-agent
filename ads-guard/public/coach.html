@@ -134,6 +134,11 @@
   .it + .it { margin-top: 8px; } .it.critical { border-left-color: var(--red); } .it.warning { border-left-color: var(--amber); } .it.info { border-left-color: var(--blue); }
   .it .t { font-weight: 650; overflow-wrap: anywhere; } .it .d { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; } .it .imp { font-size: 13px; color: var(--green); font-weight: 600; }
   .it .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; } .it .acts .ghost { background: none; border-color: transparent; color: var(--muted); }
+  .fx-list { max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
+  .fx-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); align-items: start; cursor: pointer; }
+  .fx-row:last-child { border-bottom: 0; } .fx-row input { margin: 3px 0 0; } .fx-row .t { font-weight: 600; overflow-wrap: anywhere; } .fx-row .s { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .fx-all { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; } .ui-dlg-box.fx { width: min(620px, 100%); }
+  .fh { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); align-items: center; font-size: 13px; }
   .it .acts .ghost:hover { color: var(--text); border-color: var(--line); } .asg { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
   .pt.sel { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; } .pt[data-part] { cursor: pointer; }
 </style>
@@ -151,6 +156,7 @@
     <div class="chips" id="flt" role="group" aria-label="Lọc việc"></div>
     <div id="list"><div class="empty">Đang tải…</div></div>
     <div class="small muted mt-3" id="hid"></div>
+    <div id="fixHist" class="mt-3"></div>
     <details class="mt-3"><summary class="small muted">Tuỳ chọn</summary>
       <div class="row mt-2"><label class="small"><input type="checkbox" id="remind"> Nhắc qua Telegram 9 giờ sáng thứ Hai</label><button class="sm" id="remindTest">Gửi thử ngay</button></div>
       <div class="row mt-2"><label class="small"><input type="checkbox" id="useLeads"> Dùng số liệu khách hàng (lead) để đánh giá</label><span class="small muted" id="useLeadsNote"></span></div>
@@ -199,7 +205,8 @@ function renderList() {
     const [lv, cls] = LV[x.level] || LV.info;
     return `<div class="it ${x.level}" data-i="${A.items.indexOf(x)}"><div><span class="badge ${cls}">${lv}</span> <span class="badge b-muted">${esc(x.srcLabel)}</span></div>
       <div class="t">${esc(x.title)}</div>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}${x.impact ? `<div class="imp">${esc(x.impact)}</div>` : ''}
-      <div class="acts">${x.href ? `<a href="${esc(href(x.href))}"><button type="button" class="sm${i ? '' : ' primary'}">${esc(x.cta || 'Làm ngay')} →</button></a>` : ''}
+      <div class="acts">${x.fix ? `<button type="button" class="sm primary" data-a="fix" title="${x.fix.needApi ? 'Cần kết nối Google Ads API' : 'Xem trước thay đổi, áp dụng, hoàn tác được'}">⚡ ${esc(x.fix.label)}</button>` : ''}
+        ${x.href ? `<a href="${esc(href(x.href))}"><button type="button" class="sm${i || x.fix ? '' : ' primary'}">${esc(x.cta || 'Làm ngay')} →</button></a>` : ''}
         ${x.src === 'week' ? '<button type="button" class="sm" data-a="week">Đã làm tuần này</button>' : ''}
         ${x.src === 'task' && x.canDone ? '<button type="button" class="sm" data-a="done">Xong</button>' : ''}
         ${x.src !== 'task' ? '<button type="button" class="sm" data-a="assign">Giao việc</button>' : ''}
@@ -215,7 +222,54 @@ function renderOpts() {
   $('#useLeads').checked = V.useLeads;
   $('#useLeadsNote').textContent = V.useLeads ? '' : '— đang tắt: chỉ bật khi trạng thái khách (chốt / không chốt) đã được cập nhật đầy đủ. Khi tắt, điểm, đánh giá chiến dịch, tính ngân sách và AI không dùng số lead.';
 }
-async function load() { [A, V] = await Promise.all([api('/api/actions'), api('/api/coach')]); renderHealth(); renderList(); renderOpts(); if (!LISTED && window.UI && UI.track) { LISTED = 1; UI.track('list', { n: A.items.length }); } }
+// ---------- ⚡ Sửa bằng 1 nút: xem trước → áp dụng → hoàn tác ----------
+const UNDO_CHIP = { yes: '<span class="ui-chip is-ok">Hoàn tác được</span>', partial: '<span class="ui-chip">Hoàn tác được một phần</span>', no: '' };
+function fixDialog(P) {
+  const wrap = document.createElement('div'); wrap.className = 'ui-dlg';
+  const rows = P.items.map((it, i) => `<label class="fx-row"><input type="checkbox" checked data-id="${esc(it.id)}"><span><span class="t">${esc(it.text)}</span>${it.sub ? `<span class="s"><br>${esc(it.sub)}</span>` : ''}</span></label>`).join('');
+  wrap.innerHTML = `<div class="ui-dlg-box fx" role="dialog" aria-modal="true" aria-labelledby="fxT"><h3 id="fxT">⚡ ${esc(P.label)}</h3>
+    <div class="ui-chips">${P.key === 'conv_upload' ? '' : '<span class="ui-chip is-ads">Thay đổi trên Google Ads</span>'}${UNDO_CHIP[P.undo] || ''}</div>
+    ${P.blocked ? `<p>${esc(P.blocked)}</p>` : `<p class="small">${esc(P.intro || '')}</p>
+    ${P.items.length ? `<div class="fx-all"><label><input type="checkbox" id="fxAll" checked> Chọn tất cả (${P.items.length})</label><span class="muted" id="fxN"></span></div><div class="fx-list">${rows}</div>` : '<p class="muted">Không còn gì cần sửa.</p>'}
+    ${P.undoNote ? `<p class="small muted">${esc(P.undoNote)}</p>` : ''}`}
+    <div class="ui-dlg-act"><button type="button" data-v="0">Huỷ</button>${!P.blocked && P.items.length ? '<button type="button" data-v="1" class="primary" id="fxGo">Áp dụng</button>' : ''}</div></div>`;
+  document.body.appendChild(wrap);
+  const boxes = () => [...wrap.querySelectorAll('.fx-list input')];
+  const count = () => { const n = boxes().filter((b) => b.checked).length; const go = wrap.querySelector('#fxGo'); if (go) { go.disabled = !n; go.textContent = `Áp dụng${P.items.length > 1 ? ` (${n})` : ''}`; } };
+  count();
+  return new Promise((resolve) => {
+    const done = (v) => { wrap.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    document.addEventListener('keydown', key, true);
+    wrap.addEventListener('change', (e) => { if (e.target.id === 'fxAll') boxes().forEach((b) => { b.checked = e.target.checked; }); count(); });
+    wrap.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-v]');
+      if (b) done(b.dataset.v === '1' ? boxes().filter((x) => x.checked).map((x) => x.dataset.id) : null);
+      else if (e.target === wrap) done(null);
+    });
+    (wrap.querySelector('#fxGo') || wrap.querySelector('[data-v="0"]')).focus();
+  });
+}
+async function runFix(key) {
+  const P = await api('/api/fix/preview?key=' + encodeURIComponent(key));
+  const ids = await fixDialog(P);
+  if (!ids) return false;
+  const r = await api('/api/fix/apply', { key, ids: ids.length === P.items.length ? null : ids });
+  toast(r.message || 'Đã áp dụng', { kind: r.ok ? 'ok' : 'bad' });
+  return true;
+}
+let FH_OPEN = false; // người dùng đã mở mục lịch sử → giữ mở sau khi tải lại
+async function loadFixHist() {
+  const H = await api('/api/fix/history').catch(() => null);
+  if (!H || !H.items.length) { $('#fixHist').innerHTML = ''; return; }
+  const ST = { applied: '', undone: ' · <b>đã hoàn tác</b>', failed: ' · <b style="color:var(--red)">lỗi</b>' };
+  $('#fixHist').innerHTML = `<details${FH_OPEN || H.items.some((x) => x.canUndo && Date.now() - x.at < 3600_000) ? ' open' : ''}><summary class="small"><b>⚡ Lịch sử sửa nhanh</b> <span class="muted">(${H.items.length})</span></summary>
+    ${H.items.map((x) => `<div class="fh"><div><b>${esc(x.title)}</b> · ${x.changes.length} thay đổi · <span class="muted">${new Date(x.at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}${x.by ? ' · ' + esc(x.by) : ''}</span>${ST[x.status] || ''}
+      <div class="small muted">${esc(x.status === 'undone' ? x.undo_result || '' : x.result || '')}</div></div>
+      <div>${x.canUndo ? `<button type="button" class="sm" data-undo="${x.id}">Hoàn tác</button>` : ''}</div></div>`).join('')}</details>`;
+  $('#fixHist details').addEventListener('toggle', (e) => { FH_OPEN = e.target.open; });
+}
+async function load() { [A, V] = await Promise.all([api('/api/actions'), api('/api/coach')]); renderHealth(); renderList(); renderOpts(); loadFixHist(); if (!LISTED && window.UI && UI.track) { LISTED = 1; UI.track('list', { n: A.items.length }); } }
 let LISTED = 0;
 async function rawApi(p, body) { // API chung của agency (không theo khách hàng)
   const r = await fetch(p, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -223,6 +277,9 @@ async function rawApi(p, body) { // API chung của agency (không theo khách h
 }
 document.addEventListener('click', async (e) => {
   const f = e.target.closest('[data-f]'), pc = e.target.closest('[data-part-clear]'), pt = e.target.closest('.pt[data-part]'), b = e.target.closest('[data-a]');
+  const ud = e.target.closest('[data-undo]');
+  if (ud) { if (!await UI.confirm('Hoàn tác lần sửa nhanh này?\nThay đổi trên Google Ads sẽ được trả về như cũ.', { ok: 'Hoàn tác' })) return;
+    ud.disabled = true; try { const r = await api('/api/fix/undo', { id: Number(ud.dataset.undo) }); toast(r.message || 'Đã hoàn tác', { kind: r.ok ? 'ok' : 'bad' }); await load(); } catch (er) { toast(er.message, { kind: 'bad' }); ud.disabled = false; } return; }
   if (e.target.id === 'unhide') { e.preventDefault(); await api('/api/actions/unhide-all', {}).catch((er) => toast(er.message)); return load(); }
   if (f) { F = f.dataset.f; return renderList(); }
   if (pc) { PART = ''; renderHealth(); return renderList(); }
@@ -235,6 +292,7 @@ document.addEventListener('click', async (e) => {
   const box = b.closest('[data-i]'), x = A.items[box.dataset.i], a = b.dataset.a;
   b.disabled = true;
   try {
+    if (a === 'fix') { if (await runFix(x.fix.key)) await load(); return; }
     if (a === 'snooze' || a === 'skip') { await api('/api/actions/hide', { id: x.id, days: a === 'snooze' ? 7 : 30 }); toast(a === 'snooze' ? 'Đã hoãn 7 ngày' : 'Đã bỏ qua (ẩn 30 ngày)'); return load(); }
     if (a === 'week') { await api('/api/coach/done', { key: x.wk, done: true }); toast('Đã đánh dấu làm xong tuần này'); return load(); }
     if (a === 'done') { await rawApi('/api/tasks/' + x.taskId, { status: 'done' }); toast('Đã xong'); return load(); }

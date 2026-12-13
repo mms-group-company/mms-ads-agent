@@ -1473,3 +1473,64 @@ export async function fetchLaunchCheck(campaignId) {
   });
   return out;
 }
+
+// ================= F3.1 Sửa bằng 1 nút: tạm dừng / bật từ khóa, quảng cáo; gỡ từ khóa phủ định =================
+const idNum = (v) => { const n = String(v ?? '').trim(); if (!/^\d+$/.test(n)) throw new GoogleError(`Mã không hợp lệ: ${v}`); return n; };
+
+// Tạm dừng / bật 1 từ khóa (ad_group_criterion)
+export async function setKeywordStatus(adGroupId, criterionId, status) {
+  if (!['PAUSED', 'ENABLED'].includes(status)) throw new GoogleError(`Trạng thái không hợp lệ: ${status}`);
+  const ag = idNum(adGroupId), cr = idNum(criterionId);
+  const cur = (await adsQuery(`SELECT campaign.id, campaign.name, ad_group_criterion.status, ad_group_criterion.keyword.text FROM ad_group_criterion
+    WHERE ad_group.id = ${ag} AND ad_group_criterion.criterion_id = ${cr}`))[0];
+  if (!cur) return { ok: false, message: 'Không tìm thấy từ khóa (có thể đã bị xóa)' };
+  const kw = cur.adGroupCriterion?.keyword?.text || cr;
+  if (cur.adGroupCriterion?.status === status) return { ok: true, unchanged: true, message: `Từ khóa "${kw}" đã ${status === 'PAUSED' ? 'tạm dừng' : 'đang chạy'} từ trước` };
+  return logged({ kind: 'keyword', campaignId: String(cur.campaign.id), campaignName: cur.campaign.name, before: { keyword: kw, status: cur.adGroupCriterion?.status }, after: { keyword: kw, status } }, async () => {
+    await gfetch(`${adsBase()}/adGroupCriteria:mutate`, {
+      operations: [{ update: { resourceName: `customers/${config.ads.customerId}/adGroupCriteria/${ag}~${cr}`, status }, updateMask: 'status' }],
+    }, adsHeaders());
+    return { ok: true, message: `${status === 'PAUSED' ? 'Đã tạm dừng' : 'Đã bật lại'} từ khóa "${kw}"` };
+  });
+}
+
+// Quảng cáo đang chạy có link cuối = 1 trong các url (so khớp bỏ dấu / cuối và phần sau #)
+export async function findAdsByUrl(urls) {
+  const key = (u) => String(u || '').split('#')[0].replace(/\/+$/, '').toLowerCase();
+  const want = new Set(urls.map(key));
+  const rows = await adsQuery(`SELECT campaign.id, campaign.name, ad_group.id, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.final_urls FROM ad_group_ad
+    WHERE ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`);
+  return rows.filter((r) => inScope(r.campaign.id) && (r.adGroupAd?.ad?.finalUrls || []).some((u) => want.has(key(u))))
+    .map((r) => ({ campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name,
+      ad_id: String(r.adGroupAd.ad.id), url: r.adGroupAd.ad.finalUrls[0] }));
+}
+
+// Tạm dừng / bật nhiều quảng cáo: items [{ad_group_id, ad_id, campaign_id, campaign_name}]
+export async function setAdsStatus(items, status) {
+  if (!['PAUSED', 'ENABLED'].includes(status)) throw new GoogleError(`Trạng thái không hợp lệ: ${status}`);
+  if (!items.length) return { ok: true, done: 0, message: 'Không có quảng cáo nào' };
+  const ops = items.map((a) => ({ update: { resourceName: `customers/${config.ads.customerId}/adGroupAds/${idNum(a.ad_group_id)}~${idNum(a.ad_id)}`, status }, updateMask: 'status' }));
+  const c0 = items[0];
+  return logged({ kind: 'ad', campaignId: items.length === 1 ? c0.campaign_id : '', campaignName: items.length === 1 ? c0.campaign_name : `${items.length} quảng cáo`,
+    before: { ads: items.length, status: status === 'PAUSED' ? 'ENABLED' : 'PAUSED' }, after: { ads: items.length, status } }, async () => {
+    const j = await gfetch(`${adsBase()}/adGroupAds:mutate`, { operations: ops, partialFailure: true }, adsHeaders());
+    const bad = (j.partialFailureError?.details || []).flatMap((d) => d.errors || []).length;
+    return { ok: bad < items.length, done: items.length - bad, message: `${status === 'PAUSED' ? 'Đã tạm dừng' : 'Đã bật lại'} ${items.length - bad} quảng cáo${bad ? `, ${bad} lỗi` : ''}` };
+  });
+}
+
+// Gỡ từ khóa phủ định cấp chiến dịch: items [{campaign_id, text, match_type}]
+export async function removeCampaignNegatives(items) {
+  const byCamp = new Map();
+  for (const it of items) { const c = idNum(it.campaign_id); byCamp.set(c, [...(byCamp.get(c) || []), it]); }
+  const names = [];
+  for (const [cid, list] of byCamp) {
+    const rows = await adsQuery(`SELECT campaign_criterion.resource_name, campaign_criterion.keyword.text, campaign_criterion.keyword.match_type FROM campaign_criterion
+      WHERE campaign.id = ${cid} AND campaign_criterion.negative = TRUE AND campaign_criterion.type = 'KEYWORD'`);
+    const want = new Set(list.map((x) => `${String(x.text).toLowerCase()}|${x.match_type}`));
+    for (const r of rows) { const k = r.campaignCriterion?.keyword; if (k && want.has(`${String(k.text).toLowerCase()}|${k.matchType}`)) names.push(r.campaignCriterion.resourceName); }
+  }
+  if (!names.length) return { ok: true, removed: 0, message: 'Không tìm thấy từ khóa phủ định nào để gỡ (có thể đã bị gỡ)' };
+  await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: names.map((n) => ({ remove: n })) }, adsHeaders());
+  return { ok: true, removed: names.length, message: `Đã gỡ ${names.length} từ khóa phủ định` };
+}

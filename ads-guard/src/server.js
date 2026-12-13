@@ -580,6 +580,17 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
       }
+      // F3.1 Sửa bằng 1 nút: xem trước → áp dụng → hoàn tác (src/fixes.js)
+      if (url.pathname.startsWith('/api/fix/') && ws.fixes) {
+        const who = req.user?.name || req.user?.username || '';
+        try {
+          if (req.method === 'GET' && url.pathname === '/api/fix/preview') return json(res, 200, ws.fixes.preview(String(url.searchParams.get('key') || '')));
+          if (req.method === 'GET' && url.pathname === '/api/fix/history') return json(res, 200, { items: ws.fixes.history(30) });
+          if (req.method === 'POST' && url.pathname === '/api/fix/apply') { const b = JSON.parse(await readBody(req, 65_536) || '{}'); return json(res, 200, await ws.fixes.apply(String(b.key || ''), b.ids ?? null, who)); }
+          if (req.method === 'POST' && url.pathname === '/api/fix/undo') { const b = JSON.parse(await readBody(req, 4096) || '{}'); return json(res, 200, await ws.fixes.undo(b.id, who)); }
+        } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 404, { error: 'Không có' });
+      }
       // ----- Khách hàng tiềm năng -----
       if (req.method === 'GET' && url.pathname === '/leads') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.leads()); }
       // ----- Danh sách chuyển đổi -----

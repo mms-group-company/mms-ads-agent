@@ -53,6 +53,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/today') return 'login'; // tự lọc theo quyền từng việc
   if (p === '/api/actions') return 'login'; // tự lọc theo quyền từng việc
   if (p.startsWith('/api/actions/')) return 'ads.edit'; // hoãn / bỏ qua việc (dùng chung cho cả nhóm)
+  if (p.startsWith('/api/fix/')) return GET ? 'optimize.view' : 'ads.edit'; // sửa nhanh: xem trước / áp dụng / hoàn tác
   if (p === '/api/conversions.csv') return 'leads.export'; // có IP → cùng quyền tải danh sách khách
   if (p === '/api/conversions/settings' || p === '/api/conversions/weekly-test') return GET ? 'dashboard.view' : 'ads.edit';
   if (p === '/api/conversions' || /^\/api\/conversions\/\d+$/.test(p)) return GET ? 'dashboard.view' : 'system';
