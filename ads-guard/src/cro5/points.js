@@ -263,7 +263,7 @@ function telCheck(ctx, cc, clicks, sess, leased) {
   const { db } = ctx;
   const leaseNums = db.prepare('SELECT number n FROM number_leases WHERE number IS NOT NULL GROUP BY number ORDER BY MAX(at) DESC LIMIT 300').all().map((x) => x.n);
   const known = new Set([cc.main, ...Object.values(cc.src || {}), ...(cc.pool || []), ctx.widgetPhone(), ...leaseNums,
-    ...db.prepare("SELECT DISTINCT called n FROM calls WHERE called IS NOT NULL AND called != '' LIMIT 300").all().map((x) => x.n)].map((x) => telOf(x).n).filter(Boolean));
+    ...db.prepare("SELECT DISTINCT called n FROM calls WHERE called IS NOT NULL AND called != '' AND COALESCE(direction, 'in') = 'in' LIMIT 300").all().map((x) => x.n)].map((x) => telOf(x).n).filter(Boolean));
   // Số theo dõi = kho số hiện tại + mọi số đã từng giữ cho lượt truy cập (Sếp thay kho số thì lượt cũ hiện số cũ vẫn là đã đổi đúng)
   // …trừ số chính / số theo nguồn / số nút nổi hiện tại (một số từng nằm trong kho rồi được đặt làm số chính thì link hiện số đó là CHƯA đổi)
   const fixed = new Set([cc.main, ...Object.values(cc.src || {}), ctx.widgetPhone()].map((x) => telOf(x).n).filter(Boolean));

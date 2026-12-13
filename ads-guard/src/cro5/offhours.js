@@ -121,7 +121,7 @@ export function run(ctx, env) {
 
   // Gọi nhỡ trong giờ / ngoài giờ (cần nối tổng đài; cột status: answered / missed / short)
   const cl = { in: { n: 0, m: 0 }, off: { n: 0, m: 0 } };
-  for (const k of db.prepare('SELECT started_at t, status FROM calls WHERE started_at >= ? AND started_at < ?').all(s0, s1)) { const o = slotOf(k.t, w) === 'in' ? cl.in : cl.off; o.n++; if (k.status === 'missed') o.m++; }
+  for (const k of db.prepare("SELECT started_at t, status FROM calls WHERE started_at >= ? AND started_at < ? AND COALESCE(direction, 'in') = 'in'").all(s0, s1)) { const o = slotOf(k.t, w) === 'in' ? cl.in : cl.off; o.n++; if (k.status === 'missed') o.m++; }
   const missed = cl.in.n + cl.off.n ? { in: cl.in.n >= 10 ? cl.in.m / cl.in.n : null, off: cl.off.n >= 10 ? cl.off.m / cl.off.n : null, inN: cl.in.n, offN: cl.off.n } : null;
 
   // Khách bấm gọi ngoài giờ có "đi tiếp" không: lead (cùng phiên — kể cả form gửi ngay trước khi bấm gọi — hoặc cùng khách ±48 giờ)

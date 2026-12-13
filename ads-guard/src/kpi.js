@@ -330,7 +330,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const w = db.prepare(`SELECT COUNT(*) won, COALESCE(SUM(value),0) revenue, AVG(CASE WHEN won_at >= created_at THEN (won_at - created_at) / 86400000.0 END) cycle
       FROM leads WHERE status = 'won' AND won_at >= ? AND won_at < ?`).get(start, end);
     const fm = db.prepare("SELECT COALESCE(SUM(name = 'form_start'),0) st, COALESCE(SUM(name = 'form_submit'),0) sub FROM page_events WHERE at >= ? AND at < ?").get(start, end);
-    const calls = db.prepare('SELECT COUNT(*) n FROM calls WHERE started_at >= ? AND started_at < ?').get(start, end).n;
+    const calls = db.prepare("SELECT COUNT(*) n FROM calls WHERE started_at >= ? AND started_at < ? AND COALESCE(direction, 'in') = 'in'").get(start, end).n;
     const anyCalls = !!db.prepare('SELECT 1 FROM calls LIMIT 1').get();
     const other = has('channel_daily') ? db.prepare('SELECT COALESCE(SUM(spend),0) s FROM channel_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to).s : 0;
     const mon = db.prepare('SELECT COUNT(*) n, AVG(ok) up, AVG(CASE WHEN ok = 1 THEN ms END) ms FROM monitor_checks WHERE at >= ? AND at < ?').get(start, end);
@@ -347,7 +347,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const fv = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(NOT EXISTS (SELECT 1 FROM sessions p WHERE p.visitor_id = s.visitor_id AND p.started_at < s.started_at)),0) first
       FROM leads l JOIN sessions s ON s.id = l.session_id WHERE l.created_at >= ? AND l.created_at < ? AND l.${LEAD_OK} AND s.visitor_id IS NOT NULL`).get(start, end);
     const vis = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(c >= 2),0) back FROM (SELECT visitor_id, COUNT(*) c FROM sessions WHERE started_at >= ? AND started_at < ? AND webdriver = 0 AND visitor_id IS NOT NULL GROUP BY visitor_id)').get(start, end);
-    const cl = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(status = 'missed'),0) missed FROM calls WHERE started_at >= ? AND started_at < ?").get(start, end);
+    const cl = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(status = 'missed'),0) missed FROM calls WHERE started_at >= ? AND started_at < ? AND COALESCE(direction, 'in') = 'in'").get(start, end);
     const cohort = db.prepare(`SELECT COALESCE(SUM(status = 'won'),0) won FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK}`).get(start, end).won;
     const brand = brandStats(R);
     const cz = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM((session_id IS NULL OR session_id = '') AND (gclid IS NULL OR gclid = '')),0) un FROM leads WHERE created_at >= ? AND created_at < ? AND ${LEAD_OK} AND source IN ('call','zalo')`).get(start, end);

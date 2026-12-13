@@ -314,6 +314,9 @@ export function openDb(file = config.dbPath) {
   // 📍 Chuyển đổi theo từng hành động chuyển đổi / chiến dịch / ngày (để tách "Hành động tại địa phương" của Google Maps: chỉ đường, gọi, ghé cửa hàng…)
   db.exec(`CREATE TABLE IF NOT EXISTS ads_conv_daily (date TEXT, campaign_id TEXT, campaign_name TEXT, action_id TEXT, action_name TEXT, category TEXT,
     conversions REAL, all_conv REAL, PRIMARY KEY (date, campaign_id, action_id));`);
+  add('calls', 'direction', "TEXT DEFAULT 'in'");     // in | out (sale gọi ra)
+  add('calls', 'callback_at', 'INTEGER');            // cuộc gọi nhỡ đã được gọi lại lúc
+  add('calls', 'callback_by', 'TEXT');               // out (tổng đài báo gọi ra) | customer (khách gọi lại được) | manual
   add('leads', 'win_score', 'INTEGER');               // 🎯 khả năng chốt 0–100 (leadscore.js)
   add('leads', 'win_reasons', 'TEXT');          // vì sao chuyển đổi bị coi là đáng ngờ / bỏ mã click lạ
   add('sessions', 'schema_v', 'INTEGER');             // phiên bản cấu trúc sự kiện t.js (thiếu = bản cũ trước khi có số phiên bản)
