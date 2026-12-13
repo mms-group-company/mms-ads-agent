@@ -68,7 +68,7 @@ const file = (f) => {
   return String(b).replace(/src="\/(range\.js|core\.js|(?:cro5|parts)\/[a-z0-9-]+\.js)"/g, (m, a) => { try { return `src="/${a}?v=${verOf(a)}"`; } catch { return m; } });
 };
 // Trang Cơ hội tăng trưởng cũ đã chia về đúng chủ đề (giai đoạn 4): tab cũ → chỗ mới
-const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/seo#quang-cao', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich', 'chat-luong': '/leads#chat-luong', 'do-luong': '/measure#doi-chieu', 'co-hoi': '/coach' };
+const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/seo#quang-cao', seo200: '/seo#200-yeu-to', seokw: '/seo#tu-khoa', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich', 'chat-luong': '/leads#chat-luong', 'do-luong': '/measure#doi-chieu', 'co-hoi': '/coach' };
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
@@ -811,6 +811,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
               funnel: () => ({ ...insights.funnel(R, q.get('cmp') || 'prev'), devices: insights.breakdown(R, 'device'), campaigns: insights.breakdown(R, 'campaign') }),
               seo: () => ({ overlap: insights.overlap(R), watch: insights.watchList(), gaps: insights.gaps(R), ideas: insights.seoIdeas(R) }),
               seo200: () => ws.seo200.status(q.get('id')),
+              seokw: () => ws.seokw.status(R),
               landing: () => insights.landing(R, q.get('by') || 'page'),
               measure: () => ({ ...insights.measure(R), conv: insights.convAudit() }),
               journey: () => insights.journey(R),
@@ -829,6 +830,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             const audit = await ws.seo200.run({ url: u.href, keyword: String(b.keyword || '').slice(0, 120) });
             return json(res, 200, { ...ws.seo200.status(audit?.id), audit });
           }
+          if (p === 'seo200/compare') {
+            const chk = (x) => { const u = new URL(String(x || '')); if (!/^https?:$/.test(u.protocol) || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[)/i.test(u.hostname) || !u.hostname.includes('.')) throw new Error('Địa chỉ trang không hợp lệ'); return u.href; };
+            return json(res, 200, { compare: await ws.seo200.compare({ url: chk(b.url), competitor: chk(b.competitor), keyword: String(b.keyword || '').slice(0, 120) }) });
+          }
+          if (p === 'seo200/monitor') { ws.seo200.setMonitor(String(b.url || '').slice(0, 500), b.keyword, !!b.on, req.user?.name || ''); return json(res, 200, ws.seo200.status(b.audit || null)); }
+          if (p === 'seo/settings') { ws.settings.set({ seoWeekly: b.weekly ? '1' : '0' }); return json(res, 200, { weekly: !!b.weekly }); }
+          if (p === 'seo/report') return json(res, 200, { report: await ws.seokw.tick(Date.now(), { force: true }) });
+          if (p === 'seokw/track') return json(res, 200, { tracked: ws.seokw.track(b.query, req.user?.name || '') });
+          if (p === 'seokw/untrack') return json(res, 200, { tracked: ws.seokw.untrack(b.query) });
           if (p === 'seo200/manual') { ws.seo200.setManual(b.id, b.status, b.note, req.user?.name || ''); return json(res, 200, ws.seo200.status(b.audit || null)); }
           if (p === 'watch') return json(res, 200, { watch: insights.watch(b.query, req.user?.name || '') });
           if (p === 'unwatch') { insights.unwatch(b.query); return json(res, 200, { ok: true }); }

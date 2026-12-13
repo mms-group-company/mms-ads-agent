@@ -45,6 +45,29 @@
         const f = e.target.closest('[data-f]'); if (f) { st.filter = f.dataset.f; render(); return; }
         const h = e.target.closest('[data-h]');
         if (h) busy(h, async () => { st.d = await api(P.H.base() + '/api/growth/seo200?id=' + h.dataset.h); render(); });
+        const t = e.target.closest('[data-task]');
+        if (t) busy(t, async () => {
+          const a = st.d.latest, i = a.fixes[Number(t.dataset.task)];
+          await api(P.H.base() + '/api/growth/task', { title: `SEO: ${i.name} — ${a.url.replace(/^https?:\/\//, '')}`.slice(0, 200), detail: `${i.v}\nCách sửa: ${i.fix}`, tab: 'seo200', priority: i.w >= 3 && i.s === 'fail' ? 'cao' : 'trung bình' });
+          t.textContent = '✓ Đã giao'; t.disabled = true; toast('Đã giao việc — xem ở Việc cần làm');
+        });
+        const c = e.target.closest('[data-r=cmpRun]');
+        if (c) busy(c, async () => {
+          const comp = root.querySelector('[data-r=cmpUrl]').value.trim();
+          if (!/^https?:\/\/[^/]+\.[^/]+/i.test(comp)) throw new Error('Nhập địa chỉ trang đối thủ đầy đủ, bắt đầu bằng https://');
+          root.querySelector('[data-r=cmpNote]').textContent = 'Đang chấm trang đối thủ — thường mất 30–90 giây…';
+          try { const r = await api(P.H.base() + '/api/growth/seo200/compare', { url: st.d.latest.url, competitor: comp, keyword: st.d.latest.keyword || '' }); st.d.compare = r.compare; st.cmpUrl = comp; }
+          finally { const n = root.querySelector('[data-r=cmpNote]'); if (n) n.textContent = ''; }
+          render();
+        });
+      });
+      root.addEventListener('change', (e) => {
+        const mo = e.target.closest('[data-r=monitor]'); if (!mo) return;
+        busy(mo, async () => {
+          const a = st.d.latest;
+          st.d = await api(P.H.base() + '/api/growth/seo200/monitor', { url: a.url, keyword: a.keyword || '', on: mo.checked, audit: a.id });
+          toast(mo.checked ? 'Sẽ chấm lại trang này mỗi thứ Năm và báo Telegram' : 'Đã bỏ theo dõi trang này'); render();
+        });
       });
       root.addEventListener('change', (e) => {
         const m = e.target.closest('[data-m]'); if (!m) return;
@@ -75,7 +98,26 @@
           <div class="s2-g mt-2">${a.groups.map((g) => `<div>${esc(g.label)} <span class="muted small">(${g.total}${g.auto < g.total ? `, ${g.total - g.auto} tự đánh giá` : ''})</span><div class="s2-bar"><i style="width:${g.score ?? 0}%;background:${color(g.score)}"></i></div></div><b style="color:${color(g.score)}">${g.score ?? '–'}</b>`).join('')}</div>
         </div></div>` : `<div class="p-lvl info">Nhập địa chỉ trang và bấm <b>Chấm 200 yếu tố</b>. Trong lúc chờ có thể tự đánh giá ${S.items.filter((i) => !i.auto).length} yếu tố bên dưới.</div>`;
       const fixes = a && a.fixes?.length ? `<h3 class="mt-4">Việc nên làm trước (xếp theo mức mất điểm)</h3>${a.fixes.slice(0, 10).map((i, n) => `<div class="s2-fix"><b>${n + 1}. ${ST[i.s][0]} ${esc(i.name)}</b> <span class="badge ${ST[i.s][2]}">${ST[i.s][1]}</span>
-          <div class="v">${esc(i.v)}</div><div class="small mt-1">👉 ${esc(i.fix)}</div></div>`).join('')}` : '';
+          <div class="v">${esc(i.v)}</div><div class="small mt-1">👉 ${esc(i.fix)}</div><button class="sm mt-1" data-task="${n}">Giao việc</button></div>`).join('')}` : '';
+      const pv = a?.prev, dl = (x) => (x == null ? '' : x > 0 ? `<b class="p-up">+${x}</b>` : x < 0 ? `<b class="p-down">${x}</b>` : '<b class="muted">=</b>');
+      const trend = a?.trend?.length >= 2 ? (() => { const T = a.trend, W = 220, H = 40, xy = T.map((t, i) => `${Math.round(i / (T.length - 1) * W)},${Math.round(H - 2 - t.score / 100 * (H - 4))}`).join(' ');
+        return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Điểm ${T.length} lần chấm: ${T.map((t) => t.score).join(', ')}"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${xy}"/></svg>`; })() : '';
+      const since = a && a.items ? `<div class="p-grid2 mt-3"><div>${pv ? `<h3>So với lần chấm ${when(pv.created_at)}: ${pv.score ?? '–'} → ${a.score} ${dl(pv.delta)}</h3>
+          ${pv.fixed.length ? `<div class="small"><b class="p-up">✅ Đã sửa ${pv.fixed.length}:</b> ${pv.fixed.slice(0, 8).map((x) => esc(x.name)).join(' · ')}</div>` : ''}
+          ${pv.worse.length ? `<div class="small mt-1"><b class="p-down">❌ Mới lỗi ${pv.worse.length}:</b> ${pv.worse.slice(0, 8).map((x) => `${esc(x.name)} <span class="muted">(${esc(x.v)})</span>`).join(' · ')}</div>` : ''}
+          ${!pv.fixed.length && !pv.worse.length ? '<div class="small muted">Không có yếu tố tự đo nào thay đổi.</div>' : ''}` : '<h3>Lần chấm đầu tiên của trang này</h3><div class="small muted">Chấm lại sau khi sửa để thấy yếu tố nào đã đạt.</div>'}
+          ${trend ? `<div class="small muted mt-2">Điểm qua ${a.trend.length} lần chấm</div>${trend}` : ''}</div>
+        <div><h3>Theo dõi trang này</h3><label class="small"><input type="checkbox" data-r="monitor"${a.monitored ? ' checked' : ''}> Chấm lại mỗi thứ Năm 9h, báo Telegram khi điểm đổi / có lỗi mới</label>
+          ${d.monitored?.length ? `<div class="small muted mt-1">Đang theo dõi ${d.monitored.length}/5 trang${d.weekly ? '' : ' — <b>báo cáo hằng tuần đang tắt</b> (bật ở tab Từ khóa)'}</div>` : ''}</div></div>` : '';
+      const C = d.compare, cmpRow = (x, mine) => `<tr><td class="wrap"><b>${esc(x.name)}</b><div class="small muted">trọng số ${x.w}</div></td><td><span class="badge ${ST[x.mine.s][2]}">${ST[x.mine.s][1]}</span><div class="small muted">${esc(x.mine.v)}</div></td>
+          <td><span class="badge ${ST[x.theirs.s][2]}">${ST[x.theirs.s][1]}</span><div class="small muted">${esc(x.theirs.v)}</div></td>${mine ? '' : `<td class="small">${esc(x.fix)}</td>`}</tr>`;
+      const cmp = a && a.items ? `<h3 class="mt-4">So sánh với đối thủ</h3><p class="small muted">Dán trang của đối thủ đang đứng trên bạn với cùng từ khóa — hệ thống chấm trang đó theo cùng 200 yếu tố và chỉ ra họ hơn bạn ở đâu.</p>
+        <div class="s2-form" style="grid-template-columns:minmax(0,1fr) auto"><label class="small">Trang đối thủ<input data-r="cmpUrl" type="url" placeholder="https://doithu.vn/dich-vu" value="${esc(st.cmpUrl || C?.theirs.url || '')}"></label><button data-r="cmpRun">So sánh</button></div>
+        <div class="small muted mt-1" data-r="cmpNote"></div>
+        ${C ? `<div class="tbl mt-2"><table><tr><th></th><th class="num">Điểm</th><th class="num">Số từ</th><th class="num">Tốc độ ĐT</th><th class="num">Số H2</th><th>Schema</th></tr>
+          ${[['Trang của bạn', C.mine], ['Đối thủ', C.theirs]].map(([l, x]) => `<tr><td class="wrap"><b>${l}</b><div class="small muted">${esc(x.url)}</div></td><td class="num"><b style="color:${color(x.score)}">${x.score ?? '–'}</b></td><td class="num">${x.words ?? '–'}</td><td class="num">${x.psi ?? '–'}</td><td class="num">${x.h2}</td><td class="small">${esc(x.schema.slice(0, 5).join(', ') || '–')}</td></tr>`).join('')}</table></div>
+          <h3 class="mt-3">Đối thủ hơn bạn ở ${C.theyBetter.length} yếu tố</h3>${C.theyBetter.length ? `<div class="tbl"><table><tr><th>Yếu tố</th><th>Bạn</th><th>Đối thủ</th><th>Cách bắt kịp</th></tr>${C.theyBetter.slice(0, 25).map((x) => cmpRow(x)).join('')}</table></div>` : '<div class="empty">Không có — trang của bạn không kém ở yếu tố tự đo nào.</div>'}
+          <details class="mt-2"><summary class="small">Bạn hơn đối thủ ở ${C.weBetter.length} yếu tố</summary><div class="tbl"><table><tr><th>Yếu tố</th><th>Bạn</th><th>Đối thủ</th></tr>${C.weBetter.map((x) => cmpRow(x, true)).join('')}</table></div></details>` : ''}` : '';
       const ai = a?.ai ? `<h3 class="mt-4">✨ Gợi ý viết lại (AI)</h3><div class="s2-ai"><p>${esc(a.ai.summary)}</p>
           <div class="small muted">Title</div><div class="s2-copy">${esc(a.ai.title)}</div>
           <div class="small muted">Meta description</div><div class="s2-copy">${esc(a.ai.description)}</div>
@@ -94,14 +136,14 @@
             <td class="st">${i.auto ? `<span class="badge ${ST[i.s][2]}">${ST[i.s][0]} ${ST[i.s][1]}</span>` : `<select data-m="${esc(i.id)}" aria-label="Tự đánh giá: ${esc(i.name)}">${['todo', 'pass', 'warn', 'fail', 'na'].map((s) => `<option value="${s}"${i.s === s ? ' selected' : ''}>${ST[s][0]} ${ST[s][1]}</option>`).join('')}</select>`}</td>
             <td class="small">${esc(i.v)}${i.by ? `<div class="muted">${esc(i.by)}</div>` : ''}</td><td class="small">${esc(i.fix)}</td></tr>`).join('')}</table></div></details>`;
       }).join('');
-      out.innerHTML = top + fixes + ai + `<h3 class="mt-4">Toàn bộ ${d.total} yếu tố <span class="small muted">(${d.autoTotal} tự đo · ${d.total - d.autoTotal} tự đánh giá)</span></h3>
+      out.innerHTML = top + since + fixes + ai + cmp + `<h3 class="mt-4">Toàn bộ ${d.total} yếu tố <span class="small muted">(${d.autoTotal} tự đo · ${d.total - d.autoTotal} tự đánh giá)</span></h3>
         <div class="row s2-filter mb-2">${Object.entries(F).map(([k, l]) => `<button class="sm${st.filter === k ? ' on' : ''}" data-f="${k}" aria-pressed="${st.filter === k}">${l}</button>`).join('')}</div>${groups || '<div class="empty">Không có yếu tố nào.</div>'}` + history(d);
     },
   });
   function history(d) {
     if (!d.history?.length) return '';
     return `<h3 class="mt-4">Lần chấm trước</h3><div class="tbl"><table><tr><th>Lúc</th><th>Trang</th><th>Từ khóa</th><th class="num">Điểm</th><th class="num">Độ phủ</th><th></th></tr>
-      ${d.history.map((h) => `<tr><td>${when(h.created_at)}</td><td class="wrap small">${esc(h.url)}</td><td class="small">${esc(h.keyword || '')}</td><td class="num"><b style="color:${color(h.score)}">${h.score ?? '–'}</b>${h.error && h.score == null ? ' <span class="small p-down">lỗi</span>' : ''}</td><td class="num">${h.coverage != null ? h.coverage + '%' : '–'}</td>
+      ${d.history.map((h) => `<tr><td>${when(h.created_at)}</td><td class="wrap small">${esc(h.url)}</td><td class="small">${esc(h.keyword || '')}${h.trigger === 'weekly' ? ' <span class="badge b-blue">tự động</span>' : ''}</td><td class="num"><b style="color:${color(h.score)}">${h.score ?? '–'}</b>${h.error && h.score == null ? ' <span class="small p-down">lỗi</span>' : ''}</td><td class="num">${h.coverage != null ? h.coverage + '%' : '–'}</td>
         <td><button class="sm" data-h="${h.id}">Xem</button></td></tr>`).join('')}</table></div>`;
   }
 })();

@@ -521,9 +521,9 @@ Thêm trong trang Cơ hội:
 - **⭐ Chất lượng khách**: kênh / chiến dịch / từ khóa nào ra khách chốt được, khách rác, lợi nhuận theo biên lãi.
 - **Kiểm tra đo lường** (trong 📏): thẻ trên website, gclid, thẻ chuyển đổi, Consent Mode — chỉ chỗ thiếu và cách sửa.
 
-## 3q2. 🏆 SEO — menu cấp 1 (trang `/seo`): Chấm 200 yếu tố · Quảng cáo × SEO
+## 3q2. 🏆 SEO — menu cấp 1 (trang `/seo`): Chấm 200 yếu tố · Từ khóa · Quảng cáo × SEO
 
-Trang **SEO** nằm ngay trên **Chống click ảo** ở menu trái, gồm 2 tab: **🏆 Chấm 200 yếu tố** (`/seo#200-yeu-to`) và **Quảng cáo × SEO** (`/seo#quang-cao`,
+Trang **SEO** nằm ngay trên **Chống click ảo** ở menu trái, gồm 3 tab: **🏆 Chấm 200 yếu tố** (`/seo#200-yeu-to`), **📈 Từ khóa** (`/seo#tu-khoa`) và **Quảng cáo × SEO** (`/seo#quang-cao`,
 trước ở Số liệu chi tiết). Đường dẫn cũ `/analytics#seo`, `/analytics#seo200`, `/growth#seo` tự chuyển sang đây. Quyền xem: Tối ưu.
 
 ### Chấm 200 yếu tố
@@ -544,6 +544,21 @@ Nhập địa chỉ trang + từ khóa chính (để trống = từ khóa quản
 - Có API key Claude → AI viết sẵn title, meta description, H1, dàn ý H2, ý còn thiếu, câu hỏi nên trả lời (chỉ gửi nội dung công khai của trang).
 - API: `GET /api/growth/seo200[?id=]`, `POST /api/growth/seo200/run { url, keyword }`, `POST /api/growth/seo200/manual { id, status, note }` (quyền xem: Tối ưu; chấm / tự đánh giá: Thao tác Google Ads).
   Chỉ chấm trang công khai (chặn localhost / IP nội bộ). Mã: `src/seo200.js`, `public/parts/seo200.js`.
+- **So với lần chấm trước**: điểm tăng / giảm, yếu tố đã sửa được và yếu tố mới bị lỗi (trọng số cao lên đầu), biểu đồ điểm qua các lần chấm.
+- **So với đối thủ**: nhập trang đối thủ (tên miền khác) → chấm trang đó (không AI, không vào lịch sử), dùng lại lần chấm của mình trong 24 giờ;
+  bảng điểm từng nhóm, số chữ, tốc độ, schema, H2 và danh sách "Đối thủ hơn bạn ở" / "Bạn hơn đối thủ ở".
+- **Giao việc**: mỗi việc nên làm có nút giao cho nhân viên (vào 📋 Việc cần làm). Lỗi nặng (trọng số ≥ 3) của lần chấm mới nhất tự hiện ở Cơ hội / Việc cần làm.
+- **Theo dõi trang** (tối đa 5): tự chấm lại hằng tuần. API: `POST /api/growth/seo200/compare { url, competitor, keyword }`, `POST /api/growth/seo200/monitor { url, keyword, on }`.
+
+### 📈 Từ khóa (cần kết nối Search Console)
+
+- Tổng click, lượt hiển thị, CTR, vị trí trung bình, số từ khóa top 3 / top 10 — so với kỳ trước cùng độ dài.
+- **4 nhóm cơ hội**: sắp lên top (vị trí 3–20, ước tính click/tháng thêm nếu lên top 3 / top 8), CTR thấp so với vị trí (dưới ½ CTR thường gặp → sửa title / mô tả),
+  đang tụt hạng (tụt ≥ 3 bậc), từ khóa mới xuất hiện. Mỗi dòng có nút **Theo dõi** và **Giao việc**; các cơ hội lớn tự vào Cơ hội / Việc cần làm.
+- **Từ khóa theo dõi** (tối đa 100): vị trí trung bình 7 ngày, thay đổi so với 7 ngày trước, vị trí tốt nhất 90 ngày, biểu đồ nhỏ.
+- **Báo cáo SEO hằng tuần qua Telegram** (thứ Năm 9h, bật / tắt trong tab, nút "Gửi báo cáo ngay"): chấm lại các trang theo dõi, từ khóa theo dõi lên / xuống ≥ 3 bậc, cơ hội lớn nhất.
+- API: `GET /api/growth/seokw`, `POST /api/growth/seokw/track|untrack { query }`, `POST /api/growth/seo/settings { weekly }`, `POST /api/growth/seo/report`.
+  Mã: `src/seokw.js`, `public/parts/seokw.js`.
 
 ## 3r. 💼 Kinh doanh (theo từng khách)
 
