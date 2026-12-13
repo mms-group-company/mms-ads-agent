@@ -109,18 +109,25 @@ function bar(actual, plan, pace) {
   const w = Math.min(100, (actual / plan) * 100), over = actual > plan;
   return `<div class="bar" title="Đã dùng ${pctTxt(actual / plan)} kế hoạch, đã qua ${pctTxt(pace)} tháng"><i class="${over ? 'over' : ''}" style="width:${w}%"></i><b style="left:${Math.min(100, pace * 100)}%"></b></div>`;
 }
+// Chi theo kênh: chỉ hiện khi có kênh ngoài Google (Facebook / TikTok qua API, kênh khác qua file)
+const CH = { google_ads: 'Google', facebook_ads: 'Facebook', tiktok_ads: 'TikTok', zalo_ads: 'Zalo', coccoc_ads: 'Cốc Cốc', other_ads: 'Khác' };
+function chMix(t) {
+  if (!t.spendOther) return '';
+  const L = Object.entries(t.channels).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  return `<div class="s" style="margin-top:6px">${L.map(([k, v]) => `${esc(CH[k] || k)} ${short(v)}`).join(' · ')}</div>`;
+}
 function render() {
   const t = D.total.kpi, P = D.total.plan || {}, pace = D.day / D.daysInMonth;
   $('#title').textContent = `Phòng điều hành ${D.group}`;
   $('#sub').textContent = `Tháng ${Number(D.month.slice(5))}/${D.month.slice(0, 4)} · ngày ${D.day}/${D.daysInMonth} · ${D.units.length} đơn vị`;
   const k = (l, v, s, extra = '', title = '') => `<div class="k"><div class="l">${l}</div><div class="v" title="${esc(title)}">${v}</div><div class="s">${s}</div>${extra}</div>`;
   $('#hero').innerHTML = [
-    k('Chi marketing tháng', short(t.spend), P.spend ? `${pctTxt(t.spend / P.spend)} kế hoạch ${short(P.spend)}` : `Dự báo cả tháng ${short(t.fcSpend)}`, bar(t.spend, P.spend, pace), money(t.spend)),
+    k('Chi marketing tháng', short(t.spend), P.spend ? `${pctTxt(t.spend / P.spend)} kế hoạch ${short(P.spend)}` : `Dự báo cả tháng ${short(t.fcSpend)}`, bar(t.spend, P.spend, pace) + chMix(t), money(t.spend)),
     k('Doanh thu chốt', short(t.revenue), P.revenue ? `${pctTxt(t.revenue / P.revenue)} mục tiêu ${short(P.revenue)}` : `Dự báo cả tháng ${short(t.fcRevenue)}`, bar(t.revenue, P.revenue, pace), money(t.revenue)),
-    k('ROAS tổng' + help('roas_all'), x2(t.roas), `30 ngày: ${x2(t.roas30)}`),
+    k('ROAS tổng' + help('roas_all'), x2(t.roas), `30 ngày: ${x2(t.roas30)}${t.roasMix != null ? ` · toàn kênh ${x2(t.roasMix)}${help('roas_mix')}` : ''}`),
     k('Khách hợp lệ', nf.format(t.leads), `${short(t.cpl)} / khách · ${t.won} đơn`),
   ].join('');
-  const dec = D.decisions.map((d) => `<div><span class="dot red"></span><span><b>${esc(d.unit)}</b> — ${esc(d.text)}</span></div>`);
+  const dec = D.decisions.map((d) => `<div><span class="dot red"></span><span><b>${esc(d.unit)}</b> — ${esc(d.text)}${d.href ? ` <a href="${esc(d.href)}">Xem →</a>` : ''}</span></div>`);
   if (D.total.pending) dec.push(`<div style="background:var(--soft)"><span class="dot amber"></span><span>${D.total.pending} đề xuất thay đổi Google Ads đang chờ duyệt</span></div>`);
   $('#dec').innerHTML = dec.join('') || '<div class="ok"><span class="dot green"></span><span>Không đơn vị nào cần quyết gấp. Các chỉ số trong ngưỡng.</span></div>';
   $('#units').innerHTML = D.units.map((u, i) => {

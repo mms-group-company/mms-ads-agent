@@ -31,7 +31,7 @@
       <div class="mt-3" data-r="out"></div>`,
     init(root, ctx, st) {
       const q = (s) => root.querySelector(s);
-      st.filter = 'all';
+      st.filter = 'auto'; // mặc định chỉ hiện yếu tố tự đo; yếu tố tự đánh giá ở bộ lọc riêng
       const render = () => this.render(root, st);
       q('[data-r=run]').onclick = (e) => busy(e.target, async () => {
         const url = q('[data-r=url]').value.trim();
@@ -97,7 +97,7 @@
           <div class="small muted">Chấm lúc ${when(a.created_at)} · đo tự động ${a.autoScore ?? '–'}/100 · độ phủ ${a.coverage}% trọng số · ${a.counts.pass} đạt · ${a.counts.warn} cần cải thiện · ${a.counts.fail} chưa đạt · ${a.counts.todo} chưa đánh giá · ${a.counts.na} không áp dụng${a.facts?.psi ? '' : ' · <span title="Google PageSpeed không trả kết quả">chưa có số liệu PageSpeed</span>'}</div>
           <div class="s2-g mt-2">${a.groups.map((g) => `<div>${esc(g.label)} <span class="muted small">(${g.total}${g.auto < g.total ? `, ${g.total - g.auto} tự đánh giá` : ''})</span><div class="s2-bar"><i style="width:${g.score ?? 0}%;background:${color(g.score)}"></i></div></div><b style="color:${color(g.score)}">${g.score ?? '–'}</b>`).join('')}</div>
         </div></div>` : `<div class="p-lvl info">Nhập địa chỉ trang và bấm <b>Chấm 200 yếu tố</b>. Trong lúc chờ có thể tự đánh giá ${S.items.filter((i) => !i.auto).length} yếu tố bên dưới.</div>`;
-      const fixes = a && a.fixes?.length ? `<h3 class="mt-4">Việc nên làm trước (xếp theo mức mất điểm)</h3>${a.fixes.slice(0, 10).map((i, n) => `<div class="s2-fix"><b>${n + 1}. ${ST[i.s][0]} ${esc(i.name)}</b> <span class="badge ${ST[i.s][2]}">${ST[i.s][1]}</span>
+      const fixes = a && a.fixes?.length ? `<h3 class="mt-4">${Math.min(10, a.fixes.length)} việc tác động lớn nhất</h3><p class="small muted">Xếp theo số điểm có thể tăng × độ dễ làm. ${d.total} yếu tố đầy đủ ở cuối trang.</p>${a.fixes.slice(0, 10).map((i, n) => `<div class="s2-fix"><b>${n + 1}. ${ST[i.s][0]} ${esc(i.name)}</b> <span class="badge ${ST[i.s][2]}">${ST[i.s][1]}</span>${i.gain != null ? ` <span class="small muted">+${String(i.gain).replace('.', ',')} điểm · ${esc(i.ease)}</span>` : ''}
           <div class="v">${esc(i.v)}</div><div class="small mt-1">👉 ${esc(i.fix)}</div><button class="sm mt-1" data-task="${n}">Giao việc</button></div>`).join('')}` : '';
       const pv = a?.prev, dl = (x) => (x == null ? '' : x > 0 ? `<b class="p-up">+${x}</b>` : x < 0 ? `<b class="p-down">${x}</b>` : '<b class="muted">=</b>');
       const trend = a?.trend?.length >= 2 ? (() => { const T = a.trend, W = 220, H = 40, xy = T.map((t, i) => `${Math.round(i / (T.length - 1) * W)},${Math.round(H - 2 - t.score / 100 * (H - 4))}`).join(' ');
@@ -125,18 +125,18 @@
           <div class="p-grid2"><div><b class="small">Dàn ý H2 đề xuất</b><ol class="small">${a.ai.outline.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>
           <div><b class="small">Nội dung còn thiếu</b><ul class="small">${a.ai.content_gaps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><b class="small">Câu hỏi nên trả lời</b><ul class="small">${a.ai.faq.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div></div>`
         : a && a.items && !d.ai ? '<div class="note small mt-3">Nhập API key Claude trong Trợ lý AI để nhận gợi ý viết lại title, mô tả, H1 và dàn ý nội dung.</div>' : a?.error ? `<div class="p-lvl warn mt-3">${esc(a.error)}</div>` : '';
-      const F = { all: 'Tất cả', bad: 'Chưa đạt & cần cải thiện', todo: 'Chưa tự đánh giá', manual: 'Tự đánh giá' };
-      const keep = (i) => st.filter === 'all' || (st.filter === 'bad' && (i.s === 'fail' || i.s === 'warn')) || (st.filter === 'todo' && i.s === 'todo') || (st.filter === 'manual' && !i.auto);
+      const F = { auto: 'Tự đo', all: 'Tất cả', bad: 'Chưa đạt & cần cải thiện', todo: 'Chưa tự đánh giá', manual: 'Tự đánh giá' };
+      const keep = (i) => st.filter === 'all' || (st.filter === 'auto' && (i.auto || !(a && a.items))) || (st.filter === 'bad' && (i.s === 'fail' || i.s === 'warn')) || (st.filter === 'todo' && i.s === 'todo') || (st.filter === 'manual' && !i.auto);
       const groups = Object.entries(d.groups).map(([g, label]) => {
         const L = S.items.filter((i) => i.g === g && keep(i)); if (!L.length) return '';
         const G = S.groups.find((x) => x.key === g);
-        return `<details class="s2-grp" data-g="${g}"${st.filter !== 'all' ? ' open' : ''}><summary><b>${esc(label)}</b> <span class="small muted">${G.score ?? '–'}/100 · ${L.length} yếu tố</span></summary><div class="tbl"><table>
+        return `<details class="s2-grp" data-g="${g}"${!['all', 'auto'].includes(st.filter) ? ' open' : ''}><summary><b>${esc(label)}</b> <span class="small muted">${G.score ?? '–'}/100 · ${L.length} yếu tố</span></summary><div class="tbl"><table>
           <tr><th>Yếu tố</th><th>Kết quả</th><th>Đo được / ghi chú</th><th>Cách tối ưu</th></tr>
           ${L.map((i) => `<tr><td class="wrap"><b>${esc(i.name)}</b><div class="small muted">${i.id.toUpperCase()} · trọng số ${i.w}${i.auto ? ' · tự đo' : ''}</div></td>
             <td class="st">${i.auto ? `<span class="badge ${ST[i.s][2]}">${ST[i.s][0]} ${ST[i.s][1]}</span>` : `<select data-m="${esc(i.id)}" aria-label="Tự đánh giá: ${esc(i.name)}">${['todo', 'pass', 'warn', 'fail', 'na'].map((s) => `<option value="${s}"${i.s === s ? ' selected' : ''}>${ST[s][0]} ${ST[s][1]}</option>`).join('')}</select>`}</td>
             <td class="small">${esc(i.v)}${i.by ? `<div class="muted">${esc(i.by)}</div>` : ''}</td><td class="small">${esc(i.fix)}</td></tr>`).join('')}</table></div></details>`;
       }).join('');
-      out.innerHTML = top + since + fixes + ai + cmp + `<h3 class="mt-4">Toàn bộ ${d.total} yếu tố <span class="small muted">(${d.autoTotal} tự đo · ${d.total - d.autoTotal} tự đánh giá)</span></h3>
+      out.innerHTML = top + fixes + since + ai + cmp + `<h3 class="mt-4">Toàn bộ ${d.total} yếu tố <span class="small muted">(${d.autoTotal} tự đo · ${d.total - d.autoTotal} tự đánh giá)</span></h3>
         <div class="row s2-filter mb-2">${Object.entries(F).map(([k, l]) => `<button class="sm${st.filter === k ? ' on' : ''}" data-f="${k}" aria-pressed="${st.filter === k}">${l}</button>`).join('')}</div>${groups || '<div class="empty">Không có yếu tố nào.</div>'}` + history(d);
     },
   });

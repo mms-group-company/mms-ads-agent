@@ -46,11 +46,12 @@ export function permFor(method, p, wsId = 0) {
   const GET = method === 'GET' || method === 'HEAD';
   if (p === '/login' || p.startsWith('/api/auth/') || p === '/chart.umd.js') return 'public';
   if (p === '/subscribe' || p === '/api/subscribe' || p.startsWith('/api/subscribe/')) return 'login';
-  const page = { '/coach': 'optimize.view', '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/conversions': 'dashboard.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/analytics': 'dashboard.view', '/protect': 'dashboard.view', '/seo': 'optimize.view', '/zalo': 'convert.view', '/adsplus': 'optimize.view', '/setup': 'optimize.view', '/measure': 'optimize.view', '/start': 'settings', '/campaigns': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
+  const page = { '/coach': 'optimize.view', '/': 'dashboard.view', '/dashboard': 'dashboard.view', '/leads': 'leads.view', '/conversions': 'dashboard.view', '/optimize': 'optimize.view', '/convert': 'convert.view', '/growth': 'optimize.view', '/business': 'optimize.view', '/kpi': 'dashboard.view', '/analytics': 'dashboard.view', '/protect': 'dashboard.view', '/seo': 'optimize.view', '/web-audit': 'optimize.view', '/zalo': 'convert.view', '/adsplus': 'optimize.view', '/setup': 'optimize.view', '/measure': 'optimize.view', '/start': 'settings', '/campaigns': 'optimize.view', '/connect': 'settings', '/settings': 'settings' };
   if (page[p]) return page[p];
   if (p === '/oauth/start' || p === '/oauth/callback') return 'system';
   if (!p.startsWith('/api/')) return 'public';
   if (p.startsWith('/api/ads-script/')) return 'public';
+  if (p === '/api/web-audit') return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/summary' || p === '/api/analytics' || p === '/api/analytics.csv') return 'dashboard.view';
   if (p === '/api/ui/ev') return 'login'; // sự kiện dùng app ẩn danh (giai đoạn 5) — ai đăng nhập cũng ghi
   if (p === '/api/today') return 'login'; // tự lọc theo quyền từng việc
@@ -108,6 +109,7 @@ export function rootPermFor(method, p) {
   if (p === '/tasks' || p === '/api/tasks' || p.startsWith('/api/tasks/')) return 'login'; // tự lọc theo người
   if (p === '/api/time' || p.startsWith('/api/time/')) return 'login'; // ghi giờ công của chính mình
   if (p === '/chairman' || p.startsWith('/api/chairman')) return 'group.view';
+  if (p === '/assets' || p.startsWith('/api/assets')) return 'group.view'; // sửa: server kiểm tra thêm chủ tài khoản / quản lý khách
   if (p === '/exec' || p.startsWith('/api/exec')) return 'clients.manage';
   if (p === '/mcc' || p.startsWith('/api/mcc')) return 'clients.manage'; // mcc.js kiểm tra thêm: chủ / quản lý toàn bộ khách
   if (p === '/saas' || p.startsWith('/api/saas')) return 'system';

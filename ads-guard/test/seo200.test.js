@@ -214,7 +214,8 @@ test('[UI] Tab SEO 200 yếu tố: chấm, xem việc nên làm, tự đánh gi�
     await p.fill('#part-200-yeu-to [data-r=kw]', 'thiết kế website');
     await p.click('#part-200-yeu-to [data-r=run]');
     await p.waitForSelector('#part-200-yeu-to .s2-ring');
-    assert.match(await p.textContent('#part-200-yeu-to'), /Việc nên làm trước/);
+    assert.match(await p.textContent('#part-200-yeu-to'), /việc tác động lớn nhất/);
+    assert.match(await p.textContent('#part-200-yeu-to .s2-fix'), /điểm · (Dễ|Vừa|Khó)/);
     await p.click('#part-200-yeu-to [data-f=manual]');
     await p.selectOption('#part-200-yeu-to select[data-m=b1]', 'fail');
     await p.waitForFunction(() => document.querySelector('#part-200-yeu-to select[data-m=b1]')?.value === 'fail' && !document.querySelector('#part-200-yeu-to select[data-m=b1]').disabled);

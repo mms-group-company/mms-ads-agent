@@ -85,3 +85,20 @@ test('bản tin sáng: 5 dòng, có việc cần quyết', async () => {
   assert.match(b.text, /Cần quyết: .*MMS Edu/);
   assert.ok(b.text.split('\n').length <= 5);
 });
+
+test('chi mọi kênh: Facebook / TikTok cộng vào chi tháng, có ROAS toàn kênh và chi theo kênh', async () => {
+  const before = (await json(boss, '/api/chairman')).units.find((u) => u.name === 'MMS Land').kpi;
+  assert.equal(before.spendOther, 0); assert.equal(before.roasMix, null);
+  const ins = A.ws.db.prepare('INSERT OR REPLACE INTO channel_daily VALUES (?,?,?,?,?,?,?,?)');
+  ins.run(day(0), 'facebook_ads', 'FB 1', 2_000_000, 1000, 50, 2, 'api');
+  ins.run(day(0), 'tiktok_ads', 'TT 1', 500_000, 1000, 50, 0, 'api');
+  const o = await json(boss, '/api/chairman');
+  const land = o.units.find((u) => u.name === 'MMS Land').kpi;
+  assert.equal(land.spendOther, 2_500_000);
+  assert.equal(land.spend, before.spend + 2_500_000);
+  assert.equal(land.channels.facebook_ads, 2_000_000);
+  assert.equal(land.channels.google_ads, before.spendGoogle);
+  assert.ok(Math.abs(land.roasMix - land.revenue / land.spend) < 1e-9);
+  assert.equal(o.total.kpi.channels.tiktok_ads, 500_000);
+  assert.match((await json(boss, '/api/chairman/brief')).text, /Facebook 2,0 tr/);
+});

@@ -37,6 +37,8 @@ import { makeBackup } from './backup.js';
 import { makeTeam } from './team.js';
 import { makeExec } from './exec.js';
 import { makeChairman } from './chairman.js';
+import { makeAssets } from './assets.js';
+import { setGroupProvider } from './open.js';
 import { setTelegramActorResolver } from './telegram.js';
 import { readMatrix, saveMatrix } from './approvals.js';
 import { makeMcc } from './mcc.js';
@@ -75,9 +77,9 @@ const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/seo#quang-cao', seo200: '/seo#20
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), seo: () => file('seo.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), chairman: () => file('chairman.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html'), measure: () => file('measure.html') };
+const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), seo: () => file('seo.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), chairman: () => file('chairman.html'), assets: () => file('assets.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html'), measure: () => file('measure.html'), webaudit: () => file('webaudit.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
-const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'chairman', 'mcc', 'audits', 'saas', 'platform']);
+const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'chairman', 'assets', 'mcc', 'audits', 'saas', 'platform']);
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
 // Khung app dùng chung: ui.css (bộ giao diện) + nav.js (menu). Không có JS vẫn xem được trang như cũ.
 function shell(html, ag) {
@@ -133,8 +135,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     return u ? { role: u.role, name: u.name } : null;
   });
   // Phòng điều hành tập đoàn (Chủ tịch): gộp mọi dự án theo đơn vị, bản tin sáng qua Telegram agency
-  const chairman = makeChairman({ rootDb: db, rootSettings, clients, exec, canSee: team.canSee, notify: (t) => root.run(() => root.telegram.sendAgency(t)) });
+  const assets = makeAssets({ rootDb: db, rootSettings, clients, auth }); // kiểm kê tài sản số tập đoàn
+  const chairman = makeChairman({ rootDb: db, rootSettings, clients, exec, assets, canSee: team.canSee, notify: (t) => root.run(() => root.telegram.sendAgency(t)) });
   if (background && !monitorFetch) chairman.start();
+  // MCP của dự án gốc: thêm group_overview / group_approvals / group_assets (trợ lý AI hỏi số cấp tập đoàn)
+  setGroupProvider({ overview: () => chairman.overview(null), approvals: () => chairman.approvals(null), assets: () => assets.overview() });
   // 🏢 Quản lý cả MCC
   const mcc = makeMcc({ rootDb: db, rootSettings, clients, root, auth,
     notify: (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : null) });
@@ -166,7 +171,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     return pickClientIp(req.headers, req.socket.remoteAddress, { trustProxy: config.trustProxy, hops: config.trustProxyHops });
   }
   // Trang của 1 dự án (menu chính) — trang nào không ai mở trong 30 ngày thì báo cáo liệt kê ra
-  const USAGE_PAGES = ['/', '/leads', '/zalo', '/kpi', '/analytics', '/conversions', '/business', '/coach', '/optimize', '/campaigns', '/adsplus', '/convert', '/seo', '/protect', '/start', '/measure', '/settings', '/setup', '/connect'];
+  const USAGE_PAGES = ['/', '/leads', '/zalo', '/kpi', '/analytics', '/conversions', '/business', '/coach', '/optimize', '/campaigns', '/adsplus', '/convert', '/web-audit', '/seo', '/protect', '/start', '/measure', '/settings', '/setup', '/connect'];
   // Sự kiện dùng app ẩn danh (giai đoạn 5): mỗi dự án tự lưu; muối băm người dùng tạo 1 lần cho cả hệ thống
   const usages = new WeakMap();
   const usageSalt = () => rootSettings.get('_usageSalt') || (rootSettings.set({ _usageSalt: crypto.randomBytes(16).toString('hex') }), rootSettings.get('_usageSalt'));
@@ -323,6 +328,23 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       if (await checkup.handle(req, res, raw, pages)) return;
       if (await exec.handle(req, res, raw, pages)) return;
+      // Kiểm kê tài sản số: Chủ tịch xem; chủ tài khoản / người quản lý khách sửa
+      if (raw.pathname === '/assets' || raw.pathname.startsWith('/api/assets')) {
+        const u = req.user || auth.user(req);
+        if (!u) { if (raw.pathname === '/assets') { res.writeHead(302, { location: '/login?next=/assets' }); return res.end(); } return json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' }); }
+        req.user = u;
+        const see = (id) => team.canSee(req, id), canEdit = can(u, 'clients.manage');
+        try {
+          if (raw.pathname === '/assets' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.assets()); }
+          if (raw.pathname === '/api/assets' && req.method === 'GET') return json(res, 200, { ...assets.overview(see), canEdit, projects: clients.all().filter((e) => e.ws && see(e.row.id)).map((e) => ({ id: e.row.id, name: e.row.name || 'Dự án gốc' })) });
+          if (req.method === 'POST' && !canEdit) return json(res, 403, { error: 'Chỉ chủ tài khoản hoặc quản lý khách hàng sửa được danh sách tài sản' });
+          if (raw.pathname === '/api/assets' && req.method === 'POST') { const b = JSON.parse(await readBody(req, 65536) || '{}'); if (b.clientId && !see(b.clientId)) return json(res, 403, { error: 'Không có quyền với dự án này' }); assets.save(b); return json(res, 200, assets.overview(see)); }
+          const dm = /^\/api\/assets\/(\d+)\/delete$/.exec(raw.pathname);
+          if (dm && req.method === 'POST') { assets.remove(dm[1]); return json(res, 200, assets.overview(see)); }
+          if (raw.pathname === '/api/assets/leavers' && req.method === 'POST') { const b = JSON.parse(await readBody(req, 65536) || '{}'); assets.setLeavers(b.leavers); return json(res, 200, assets.overview(see)); }
+          return json(res, 404, { error: 'not found' });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
       if (raw.pathname === '/chairman' || raw.pathname.startsWith('/api/chairman')) {
         const u = req.user || auth.user(req);
         if (!u) { if (raw.pathname === '/chairman') { res.writeHead(302, { location: '/login?next=/chairman' }); return res.end(); } return json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' }); }
@@ -1101,6 +1123,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && (m = /^\/ai\/(\d+)\/apply$/.exec(p))) { const x = await b(); return json(res, 200, await cm.apply(m[1], Number(x.index))); }
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
+      }
+      // Audit Website: 1 điểm sức khỏe gộp Đo lường, Tốc độ, Trang đích, SEO kỹ thuật, Tin cậy & pháp lý (src/siteaudit.js)
+      if (req.method === 'GET' && url.pathname === '/web-audit') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.webaudit()); }
+      if (url.pathname === '/api/web-audit') {
+        try {
+          if (req.method === 'GET') return json(res, 200, ws.siteAudit.read());
+          if (req.method === 'POST') { const b = JSON.parse(await readBody(req, 4096) || '{}'); return json(res, 200, await ws.siteAudit.run({ url: b.url ? String(b.url).slice(0, 500) : null })); }
+        } catch (e) { return json(res, 400, { error: e.message }); }
       }
       if (req.method === 'GET' && url.pathname === '/measure') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.measure()); }
       if (req.method === 'GET' && url.pathname === '/setup') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.setup()); }
