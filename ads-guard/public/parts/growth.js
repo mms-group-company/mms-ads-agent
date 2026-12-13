@@ -134,7 +134,7 @@
         <div class="p-grid2 mt-3">
           <div><h3>Kết nối tự động (API)</h3>
             <div class="p-ed"><label class="small">Facebook — ID tài khoản quảng cáo (act_…)<input data-r="fbAcc" placeholder="act_1234567890"></label>
-              <label class="small">Facebook — Access token (quyền ads_read)<input data-r="fbTok" type="password" autocomplete="off" placeholder="dán token — không hiện lại sau khi lưu"></label>
+              <label class="small">Facebook — Access token (quyền ads_read; thêm ads_management để tự loại trừ click ảo)<input data-r="fbTok" type="password" autocomplete="off" placeholder="dán token — không hiện lại sau khi lưu"></label>
               <label class="small">TikTok — Advertiser ID<input data-r="ttAcc" placeholder="7012345678901234567"></label>
               <label class="small">TikTok — Access token<input data-r="ttTok" type="password" autocomplete="off" placeholder="dán token — không hiện lại sau khi lưu"></label>
               <div class="row"><button class="primary" data-r="save">Lưu & đồng bộ</button><button data-r="sync">Đồng bộ ngay</button><button class="sm" data-disc="fb">Ngắt Facebook</button><button class="sm" data-disc="tiktok">Ngắt TikTok</button></div>

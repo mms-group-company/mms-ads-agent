@@ -51,6 +51,7 @@ import { makeMeasureCheck } from './measurecheck.js';
 import { makeFixes } from './fixes.js';
 import { makePmax } from './pmax.js';
 import { makeAdTest } from './adtest.js';
+import { makeSocialExclude } from './socialexclude.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
   const prefix = slug ? `/c/${slug}` : '';
@@ -120,6 +121,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const business = makeBusiness({ db, settings, budget, rules, aiFetch, telegram: tgObj('reports'),
       keywordHistory: (k) => (enabled.ads ? fetchKeywordHistory(k) : null) });
     const channels = makeChannels({ db, settings, webFetch: webFetch || ((...a) => fetch(...a)) });
+    const socialExclude = makeSocialExclude({ settings, ...(webFetch ? { fetchImpl: webFetch } : {}) });
+    today.addSource(() => socialExclude.todo());
     const privacy = makePrivacy({ db, settings });
     const kpi = makeKpi({ db, settings, business, channels, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '', ...(webFetch ? { fetchImpl: webFetch } : {}) });
     // Chất lượng lead theo từ khóa + đo lường nâng cao → góp vào trang Cơ hội
@@ -181,13 +184,14 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(60 * 60_000, () => Promise.resolve(run(() => (enabled.ads ? pmax.sync() : null))).catch((e) => console.error('[pmax]', e.message)));
       every(60 * 60_000, () => Promise.resolve(run(() => (enabled.ads ? adtest.sync() : null))).catch((e) => console.error('[adtest]', e.message)));
       every(3 * 60 * 60_000, () => channels.sync().catch((e) => console.error('[channels]', e.message)));
+      every(60 * 60_000, () => socialExclude.sync().catch((e) => console.error('[socialExclude]', e.message)));
       timers.push(...telegram.start());
       if (!monitorFetch) timers.push(...monitor.start());
     }
 
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, zaloAds, measureCheck, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, convCheck, zaloRot, zaloAds, measureCheck, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

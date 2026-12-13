@@ -172,6 +172,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
         <li><b>TikTok:</b> Assets → Audiences → Create → Custom Audience → Website traffic → sự kiện <b>AgFraud</b> → ở nhóm quảng cáo chọn <b>Exclude</b> danh sách này.</li>
         <li>Meta/TikTok cần khoảng 100 người trong danh sách mới bắt đầu áp dụng.</li>
       </ol></details>
+    <div class="mt-3" id="sx"></div>
   </section>
 
   <section class="card" id="sAccount">
@@ -305,7 +306,7 @@ function render() {
   $('#expStat').textContent = (s.expiry.days || s.expiry.sharedDays) ? `30 ngày qua đã tự gỡ ${num(s.expiry.done30)} IP hết hạn.` : '';
 }
 function showPreset() { const p = S.presets.find((x) => x.key === $('#preset').value); $('#presetWhy').innerHTML = p ? `<b>${esc(p.label)}:</b> nghi ngờ từ ${p.threshold} điểm · ${p.auto ? 'tự chặn từ ' + p.auto + ' điểm' : 'không tự chặn'} · ${p.ranges ? 'chặn cả dải IP' : 'không chặn cả dải'} · ${p.expiry ? 'IP hết hạn sau ' + p.expiry + ' ngày' : 'không tự gỡ'}<br><span class="muted">${esc(p.why)}</span>` : ''; }
-async function load() { S = await api('/api/protect'); render(); scLoad().catch((e) => toast(e.message)); loadRefund(); loadChannels().catch((e) => toast(e.message)); loadLearn().catch((e) => toast(e.message)); loadAccuracy().catch((e) => toast(e.message)); loadLanding().catch((e) => toast(e.message)); }
+async function load() { S = await api('/api/protect'); render(); sxLoad().catch((e) => toast(e.message)); scLoad().catch((e) => toast(e.message)); loadRefund(); loadChannels().catch((e) => toast(e.message)); loadLearn().catch((e) => toast(e.message)); loadAccuracy().catch((e) => toast(e.message)); loadLanding().catch((e) => toast(e.message)); }
 async function loadChannels() {
   const d = await api('/api/protect/channels?days=' + $('#chDays').value);
   if (!d.items.length) { $('#chOut').innerHTML = '<div class="empty">Chưa có lượt click quảng cáo nào trong khoảng này.</div>'; return; }
@@ -557,6 +558,42 @@ $('#rpOut').addEventListener('click', async (e) => {
 });
 load().catch((e) => { if (e.message !== 'login') toast(e.message); });
 { const ip = new URLSearchParams(location.search).get('ip'); if (ip) rpLoad(ip).then(() => $('#sReplay').scrollIntoView()).catch((e) => toast(e.message)); }
+// ---- F1.1 Tự loại trừ click ảo trên Meta / TikTok qua API ----
+const SXL = { meta: 'Meta (Facebook/Instagram)', tiktok: 'TikTok' }, SXO = {};
+let SX = null;
+async function sxLoad() { SX = await api('/api/protect/social'); sxRender(); }
+function sxRender() {
+  const box = $('#sx'); if (!SX) return;
+  box.innerHTML = `<div style="font-weight:600">Tự loại trừ qua API — không phải làm tay</div>
+    <p class="muted small" style="margin:2px 0 8px">Ads Guard thêm đối tượng "Ads Guard - Click ảo" vào phần <b>Loại trừ</b> của mọi nhóm quảng cáo, kiểm tra lại mỗi giờ để nhóm mới tạo cũng được loại trừ.</p>`
+    + Object.keys(SXL).map((p) => {
+      const s = SX[p], o = SXO[p];
+      if (!s.connected) return `<div class="sxp mt-2" data-p="${p}"><b>${SXL[p]}</b> — <span class="muted small">chưa kết nối. Vào <b>Báo cáo → Số liệu chi tiết → Đa kênh → Kết nối Facebook / TikTok</b>, dán ID tài khoản và mã truy cập${p === 'meta' ? ' (cần quyền <b>ads_management</b>)' : ' (cần quyền quản lý nhóm quảng cáo và đối tượng)'}.</span></div>`;
+      const auds = o ? o.audiences : (s.audienceId ? [{ id: s.audienceId, name: s.audienceName }] : []);
+      if (s.audienceId && !auds.some((a) => a.id === s.audienceId)) auds.unshift({ id: s.audienceId, name: s.audienceName });
+      const opt = auds.map((a) => `<option value="${esc(a.id)}"${a.id === s.audienceId ? ' selected' : ''}>${esc(a.name || a.id)}${a.size != null ? ' · ~' + num(a.size) + ' người' : ''}</option>`).join('');
+      const st = s.at ? (s.ok ? `<div class="muted small mt-1">Đang loại trừ ở <b>${num(s.excluded)}/${num(s.total)}</b> nhóm quảng cáo · cập nhật ${dt(s.at)} · ${esc(s.msg)}</div>` : lvl('bad', `${SXL[p]} báo: ${esc(s.msg)}`)) : '';
+      return `<div class="sxp mt-2" data-p="${p}"><b>${SXL[p]}</b>
+        <div class="row mt-1"><select data-sx="aud" aria-label="Đối tượng loại trừ trên ${SXL[p]}" style="min-width:220px"><option value="">— chọn đối tượng —</option>${opt}</select><button class="sm" data-sx="list">↻ Tải danh sách đối tượng</button></div>
+        ${p === 'meta' ? `<div class="row mt-1">${o && o.pixels.length ? `<select data-sx="px" aria-label="Pixel của website">${o.pixels.map((x) => `<option value="${esc(x.id)}"${x.id === s.pixelId ? ' selected' : ''}>${esc(x.name || x.id)} (${esc(x.id)})</option>`).join('')}</select>` : ''}<button class="sm" data-sx="create">＋ Tạo đối tượng từ sự kiện AgFraud</button></div>`
+          : `<div class="muted small mt-1">TikTok: tạo đối tượng 1 lần theo hướng dẫn ở trên (Website traffic → sự kiện AgFraud), rồi bấm Tải danh sách và chọn.</div>`}
+        <div class="row mt-1"><label class="row"><input type="checkbox" data-sx="on"${s.on ? ' checked' : ''}> Tự loại trừ ở mọi nhóm quảng cáo (mỗi giờ)</label><button data-sx="save">Lưu & chạy ngay</button></div>${st}</div>`;
+    }).join('');
+}
+$('#sx').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-sx]'); if (!b) return;
+  const w = b.closest('.sxp'), p = w.dataset.p, v = (k) => w.querySelector(`[data-sx=${k}]`);
+  busy(b, async () => {
+    if (b.dataset.sx === 'list') { SXO[p] = await api('/api/protect/social/options?p=' + p); sxRender(); toast(`Đã tải ${SXO[p].audiences.length} đối tượng`); return; }
+    if (b.dataset.sx === 'create') {
+      if (!v('px')) { SXO[p] = await api('/api/protect/social/options?p=' + p); sxRender(); if (!SXO[p].pixels.length) return toast('Tài khoản quảng cáo chưa có Pixel — tạo Pixel trong Trình quản lý sự kiện trước', { kind: 'bad' }); return toast('Chọn Pixel của website rồi bấm Tạo lần nữa'); }
+      await api('/api/protect/social/create', { p, pixelId: v('px').value }); SXO[p] = null; await sxLoad(); toast('Đã tạo đối tượng "Ads Guard - Click ảo" trên Meta'); return;
+    }
+    const sel = v('aud'), r = await api('/api/protect/social/save', { p, on: v('on').checked, audienceId: sel.value, audienceName: sel.selectedOptions[0]?.textContent.replace(/ · ~.*$/, '') || '' });
+    SX = r.social; S = r.status; render(); sxRender();
+    toast(r.sync ? (r.sync.error ? 'Lỗi: ' + r.sync.error : `Đã lưu. ${SX[p].msg}`) : 'Đã lưu', r.sync?.error ? { kind: 'bad' } : undefined);
+  });
+});
 </script>
 </body>
 </html>
