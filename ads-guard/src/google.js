@@ -364,6 +364,82 @@ export async function fetchCampaignSimulations() {
   }).filter((x) => x.campaign_id && x.points.length);
 }
 
+// ---------- Google Ads bổ sung (adsmore.js): tệp đối tượng, trang đích, quảng cáo × tự nhiên, Display / YouTube, Lead Form ----------
+const mm = (m = {}) => ({ impressions: Number(m.impressions || 0), clicks: Number(m.clicks || 0), cost: Number(m.costMicros || 0) / 1e6, conversions: Number(m.conversions || 0), conv_value: Number(m.conversionsValue || 0) });
+const BASE_M = 'metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value';
+// Hiệu quả từng tệp đối tượng (remarketing, in-market, tệp khách hàng…) gắn ở cấp chiến dịch và nhóm quảng cáo
+export async function fetchAudiencePerf(from, to) {
+  const W = `segments.date BETWEEN '${from}' AND '${to}' AND metrics.impressions > 0`;
+  const camp = await adsQuery(`SELECT campaign.id, campaign.name, campaign_criterion.criterion_id, campaign_criterion.display_name, campaign_criterion.type, campaign_criterion.bid_modifier, ${BASE_M}
+    FROM campaign_audience_view WHERE ${W}`);
+  const ag = await adsQuery(`SELECT campaign.id, campaign.name, ad_group.name, ad_group_criterion.criterion_id, ad_group_criterion.display_name, ad_group_criterion.type, ad_group_criterion.bid_modifier, ${BASE_M}
+    FROM ad_group_audience_view WHERE ${W}`);
+  const out = [
+    ...camp.map((r) => ({ level: 'campaign', campaign_id: String(r.campaign.id), campaign: r.campaign.name, ad_group: '', id: String(r.campaignCriterion.criterionId), name: r.campaignCriterion.displayName || '',
+      type: r.campaignCriterion.type || '', bid_modifier: r.campaignCriterion.bidModifier ?? null, ...mm(r.metrics) })),
+    ...ag.map((r) => ({ level: 'ad_group', campaign_id: String(r.campaign.id), campaign: r.campaign.name, ad_group: r.adGroup?.name || '', id: String(r.adGroupCriterion.criterionId), name: r.adGroupCriterion.displayName || '',
+      type: r.adGroupCriterion.type || '', bid_modifier: r.adGroupCriterion.bidModifier ?? null, ...mm(r.metrics) })),
+  ].filter((x) => inScope(x.campaign_id));
+  // Tên dạng "uservertical::92800" / "userinterest::…" → tra tên sở thích (user_interest)
+  const ids = [...new Set(out.map((x) => /::(\d+)$/.exec(x.name)?.[1]).filter(Boolean))].slice(0, 500);
+  if (ids.length) {
+    try {
+      const names = new Map((await adsQuery(`SELECT user_interest.user_interest_id, user_interest.name FROM user_interest WHERE user_interest.user_interest_id IN (${ids.join(',')})`))
+        .map((r) => [String(r.userInterest.userInterestId), r.userInterest.name]));
+      for (const x of out) { const id = /::(\d+)$/.exec(x.name)?.[1]; if (id && names.get(id)) x.name = names.get(id); }
+    } catch { /* giữ tên gốc */ }
+  }
+  return out;
+}
+// Trang đích theo Google Ads: chi phí, chuyển đổi, điểm tốc độ trang trên di động, % click thân thiện di động
+export async function fetchAdsLandingPages(from, to) {
+  const rows = await adsQuery(`SELECT landing_page_view.unexpanded_final_url, ${BASE_M}, metrics.speed_score, metrics.mobile_friendly_clicks_percentage
+    FROM landing_page_view WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.impressions > 0 ORDER BY metrics.cost_micros DESC LIMIT 1000`);
+  return rows.map((r) => ({ url: r.landingPageView.unexpandedFinalUrl || '', ...mm(r.metrics), speed: r.metrics.speedScore == null ? null : Number(r.metrics.speedScore),
+    mobile_friendly: r.metrics.mobileFriendlyClicksPercentage == null ? null : Number(r.metrics.mobileFriendlyClicksPercentage) }));
+}
+// Từ khóa có cả quảng cáo và kết quả tự nhiên (cần liên kết Search Console với Google Ads)
+export async function fetchPaidOrganic(from, to) {
+  const rows = await adsQuery(`SELECT paid_organic_search_term_view.search_term, metrics.impressions, metrics.clicks, metrics.organic_impressions, metrics.organic_clicks,
+      metrics.organic_queries, metrics.combined_clicks, metrics.combined_queries
+    FROM paid_organic_search_term_view WHERE segments.date BETWEEN '${from}' AND '${to}' ORDER BY metrics.combined_clicks DESC LIMIT 2000`);
+  const by = new Map();
+  for (const r of rows) {
+    const t = r.paidOrganicSearchTermView.searchTerm || '', m = r.metrics || {}, x = by.get(t) || { term: t, ad_impressions: 0, ad_clicks: 0, organic_impressions: 0, organic_clicks: 0, queries: 0, combined_clicks: 0 };
+    x.ad_impressions += Number(m.impressions || 0); x.ad_clicks += Number(m.clicks || 0); x.organic_impressions += Number(m.organicImpressions || 0); x.organic_clicks += Number(m.organicClicks || 0);
+    x.queries = Math.max(x.queries, Number(m.combinedQueries || m.organicQueries || 0)); x.combined_clicks += Number(m.combinedClicks || 0);
+    by.set(t, x);
+  }
+  return [...by.values()];
+}
+// Display / YouTube: từ khóa hiển thị, chủ đề, video
+export async function fetchDisplayTargets(from, to) {
+  const W = `segments.date BETWEEN '${from}' AND '${to}' AND metrics.impressions > 0`, out = { keywords: [], topics: [], videos: [] }, err = [];
+  const run = async (k, fn) => { try { out[k] = await fn(); } catch (e) { err.push(`${k}: ${e.message}`); } };
+  await run('keywords', async () => (await adsQuery(`SELECT campaign.id, campaign.name, ad_group_criterion.keyword.text, ${BASE_M} FROM display_keyword_view WHERE ${W} ORDER BY metrics.cost_micros DESC LIMIT 1000`))
+    .filter((r) => inScope(r.campaign.id)).map((r) => ({ campaign: r.campaign.name, name: r.adGroupCriterion?.keyword?.text || '', ...mm(r.metrics) })));
+  await run('topics', async () => (await adsQuery(`SELECT campaign.id, campaign.name, ad_group_criterion.topic.path, ${BASE_M} FROM topic_view WHERE ${W} ORDER BY metrics.cost_micros DESC LIMIT 1000`))
+    .filter((r) => inScope(r.campaign.id)).map((r) => ({ campaign: r.campaign.name, name: (r.adGroupCriterion?.topic?.path || []).join(' › '), ...mm(r.metrics) })));
+  await run('videos', async () => (await adsQuery(`SELECT campaign.id, campaign.name, video.id, video.title, video.duration_millis, ${BASE_M}, metrics.video_trueview_views, metrics.video_trueview_view_rate,
+      metrics.video_quartile_p25_rate, metrics.video_quartile_p50_rate, metrics.video_quartile_p75_rate, metrics.video_quartile_p100_rate FROM video WHERE ${W} ORDER BY metrics.cost_micros DESC LIMIT 500`))
+    .filter((r) => inScope(r.campaign.id)).map((r) => { const m = r.metrics || {}; return { campaign: r.campaign.name, id: r.video?.id || '', name: r.video?.title || '', duration_s: Math.round(Number(r.video?.durationMillis || 0) / 1000), ...mm(m),
+      views: Number(m.videoTrueviewViews || 0), view_rate: m.videoTrueviewViewRate == null ? null : Number(m.videoTrueviewViewRate),
+      p25: Number(m.videoQuartileP25Rate || 0), p50: Number(m.videoQuartileP50Rate || 0), p75: Number(m.videoQuartileP75Rate || 0), p100: Number(m.videoQuartileP100Rate || 0) }; }));
+  if (err.length === 3) throw new Error(err.join(' · '));
+  return { ...out, errors: err };
+}
+// Khách gửi Form khách hàng tiềm năng (Lead Form) ngay trên quảng cáo Google — có tên / SĐT / email khách
+export async function fetchLeadForms(from) {
+  const rows = await adsQuery(`SELECT lead_form_submission_data.id, lead_form_submission_data.campaign, lead_form_submission_data.gclid, lead_form_submission_data.submission_date_time,
+      lead_form_submission_data.lead_form_submission_fields, lead_form_submission_data.custom_lead_form_submission_fields
+    FROM lead_form_submission_data WHERE lead_form_submission_data.submission_date_time >= '${from} 00:00:00'`);
+  return rows.map((r) => { const x = r.leadFormSubmissionData || {};
+    return { id: String(x.id || ''), campaign_id: String(x.campaign || '').split('/').pop(), gclid: x.gclid || '', submitted: x.submissionDateTime || '',
+      fields: (x.leadFormSubmissionFields || []).map((f) => ({ type: f.fieldType || '', value: f.fieldValue || '' })),
+      custom: (x.customLeadFormSubmissionFields || []).map((f) => ({ question: f.questionText || '', value: f.fieldValue || '' })) }; })
+    .filter((x) => x.id && (!x.campaign_id || inScope(x.campaign_id)));
+}
+
 // 📍 Chuyển đổi theo hành động chuyển đổi × chiến dịch × ngày — tách "Hành động tại địa phương" (Google Maps)
 export async function fetchAdsConvDaily(from, to) {
   const rows = await adsQuery(`

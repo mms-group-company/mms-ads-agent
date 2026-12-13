@@ -12,6 +12,7 @@ import { readCheck, decide } from './convcheck.js';
 import { missingClickDays, markClickDays } from './clickdays.js';
 import { syncWebDeep, webDeepDue } from './webdeep.js';
 import { syncDeep, deepDue } from './deepads.js';
+import { syncMore, moreDue } from './adsmore.js';
 
 const ymd = (d) => d.toISOString().slice(0, 10);
 const daysAgo = (n) => ymd(new Date(Date.now() + 7 * 3600_000 - n * 86400_000));
@@ -241,6 +242,7 @@ async function doSync(db) {
   await step(db, 'ads_device', enabled.ads, async () => `${saveAdsDevice(db, await g.fetchAdsDevice(from, to))} dòng theo thiết bị`);
   // Dữ liệu sâu (giờ, tuổi, giới tính, vị trí thật, cuộc gọi, mục tiêu, giả lập) — tối đa 1 lần / 6 giờ
   await step(db, 'ads_deep', enabled.ads && deepDue(db), () => syncDeep(db, g, from, to));
+  await step(db, 'ads_more', enabled.ads && moreDue(db), () => syncMore(db, g, daysAgo(30), daysAgo(1)));
   await step(db, 'conversion_actions', enabled.ads, async () => `${saveConvActions(db, await g.fetchConversionActions())} hành động chuyển đổi`);
   await step(db, 'ads_conv_daily', enabled.ads, async () => `${saveAdsConvDaily(db, await g.fetchAdsConvDaily(from, to))} dòng chuyển đổi theo hành động`);
   await step(db, 'location_link', enabled.ads, async () => { const x = await g.fetchLocationLink(); saveLocationLink(db, x); return x ? (x.linked ? 'Đã liên kết Google Business Profile' : 'Chưa liên kết Google Business Profile') : 'Không đọc được tiện ích vị trí'; });

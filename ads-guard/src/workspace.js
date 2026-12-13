@@ -54,6 +54,7 @@ import { makeFixes } from './fixes.js';
 import { makePmax } from './pmax.js';
 import { makeAdTest } from './adtest.js';
 import { makeSocialExclude } from './socialexclude.js';
+import { importLeadForms } from './adsmore.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
   const prefix = slug ? `/c/${slug}` : '';
@@ -180,6 +181,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(60 * 60_000, () => { abtest.tick().catch((e) => console.error('[abtest]', e.message)); insights.weekly(Date.now(), telegram.dashUrl() ? telegram.dashUrl() + '/coach' : '').catch((e) => console.error('[insights]', e.message)); });
       every(60 * 60_000, () => { business.tick().catch((e) => console.error('[business]', e.message)); try { privacy.prune(); } catch (e) { console.error('[privacy]', e.message); }
         Promise.resolve().then(() => kpi.tick()).catch((e) => console.error('[kpi]', e.message)); });
+      every(10 * 60_000, () => { try { importLeadForms(db, leads); } catch (e) { console.error('[leadforms]', e.message); } }); // Lead Form Google Ads → Khách hàng
       every(10 * 60_000, () => { try { convList.markDups(); } catch (e) { console.error('[convDup]', e.message); } });
       every(10 * 60_000, () => convCheck.tick().catch((e) => console.error('[convCheck]', e.message)));
       every(60 * 60_000, () => measureCheck.run().catch((e) => console.error('[measureCheck]', e.message)));

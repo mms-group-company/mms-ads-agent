@@ -55,7 +55,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/summary' || p === '/api/analytics' || p === '/api/analytics.csv') return 'dashboard.view';
   if (p === '/api/web/deep') return 'dashboard.view';
   if (p === '/api/web/inspect') return 'optimize.view'; // gọi Google kiểm tra 1 URL (tính vào hạn mức ngày)
-  if (p === '/api/ads/deep/goals' || p === '/api/ads/deep/sims') return 'dashboard.view';
+  if (p === '/api/ads/deep/goals' || p === '/api/ads/deep/sims' || p === '/api/ads/more') return 'dashboard.view';
   if (p === '/api/ui/ev') return 'login'; // sự kiện dùng app ẩn danh (giai đoạn 5) — ai đăng nhập cũng ghi
   if (p === '/api/today') return 'login'; // tự lọc theo quyền từng việc
   if (p === '/api/actions') return 'login'; // tự lọc theo quyền từng việc
