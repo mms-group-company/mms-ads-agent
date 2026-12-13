@@ -223,6 +223,9 @@ export function openDb(file = config.dbPath) {
       input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0, error TEXT
     );
     CREATE TABLE IF NOT EXISTS seo_manual (factor TEXT PRIMARY KEY, status TEXT, note TEXT, at INTEGER, by_name TEXT);
+    -- SEO nâng cao (seokw.js): từ khóa theo dõi thứ hạng, trang chấm lại hằng tuần
+    CREATE TABLE IF NOT EXISTS seo_track (query TEXT PRIMARY KEY, added_at INTEGER, by_name TEXT);
+    CREATE TABLE IF NOT EXISTS seo_monitor (url TEXT PRIMARY KEY, keyword TEXT, added_at INTEGER, by_name TEXT);
     -- Theo dõi cuộc gọi: số ảo gán cho lượt truy cập + cuộc gọi tổng đài báo về
     CREATE TABLE IF NOT EXISTS number_leases (
       number TEXT, sid TEXT, gclid TEXT, source TEXT, at INTEGER
@@ -350,5 +353,7 @@ export function openDb(file = config.dbPath) {
     CREATE INDEX IF NOT EXISTS idx_ads_change_log ON ads_change_log(created_at);
   `);
   ensureClickLog(db); // click ghi qua mẫu theo dõi Google Ads (clicklog.js)
+  add('seo_audits', 'kind', "TEXT DEFAULT 'own'");       // own | competitor (trang đối thủ để so sánh)
+  add('seo_audits', 'trigger', "TEXT DEFAULT 'manual'");  // manual | weekly | compare
   return db;
 }

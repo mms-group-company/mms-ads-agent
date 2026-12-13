@@ -608,9 +608,10 @@ export function makeSeo200({ db, settings, fetchImpl = (...a) => fetch(...a), ai
     } catch { return null; }
   }
 
-  async function audit({ url, keyword = '', now = Date.now() }) {
+  async function audit({ url, keyword = '', now = Date.now(), kind = 'own', trigger = 'manual', ai: wantAi = true }) {
     const u0 = new URL(url);
-    const ins = db.prepare('INSERT INTO seo_audits (url, keyword, created_at, score, coverage, results, facts, ai, input_tokens, output_tokens, error) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+    const ins0 = db.prepare('INSERT INTO seo_audits (url, keyword, created_at, score, coverage, results, facts, ai, input_tokens, output_tokens, error, kind, trigger) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    const ins = { run: (...a) => ins0.run(...a, kind === 'competitor' ? 'competitor' : 'own', String(trigger).slice(0, 20)) };
     let main;
     try { main = await follow(u0.href); if (main.status >= 400) throw new Error(`Trang trả về lỗi ${main.status}`); }
     catch (e) { return getOne(Number(ins.run(u0.href, keyword, now, null, null, null, null, null, 0, 0, 'Không mở được trang: ' + e.message).lastInsertRowid)); }
@@ -671,7 +672,7 @@ export function makeSeo200({ db, settings, fetchImpl = (...a) => fetch(...a), ai
       sample: sample.map(({ url: s, status, title, words }) => ({ url: s, status, title, words })), broken, gsc, ga4: ctx.ga4, schema: f.ld.types,
     };
     let ai = null, usage = {}, error = null;
-    if (apiKey() && kw) {
+    if (apiKey() && kw && wantAi) {
       try {
         const bad = sc.fixes.slice(0, 12).map((i) => ({ factor: i.name, status: i.s, measured: i.v }));
         const r = await claudeJson({ key: apiKey(), ...(aiFetch ? { fetchImpl: aiFetch } : {}), system: SYSTEM, schema: SCHEMA, maxTokens: 6000,
@@ -687,8 +688,28 @@ export function makeSeo200({ db, settings, fetchImpl = (...a) => fetch(...a), ai
   function shape(r) {
     if (!r) return null;
     const results = r.results ? JSON.parse(r.results) : null;
-    return { id: r.id, url: r.url, keyword: r.keyword, created_at: r.created_at, error: r.error, savedScore: r.score, facts: r.facts ? JSON.parse(r.facts) : null,
+    const out = { id: r.id, url: r.url, keyword: r.keyword, kind: r.kind || 'own', trigger: r.trigger || 'manual', created_at: r.created_at, error: r.error, savedScore: r.score, facts: r.facts ? JSON.parse(r.facts) : null,
       ai: r.ai ? JSON.parse(r.ai) : null, costUsd: estimateUsd(r.input_tokens || 0, r.output_tokens || 0), ...(results ? score(results, manualMap()) : {}) };
+    if (results && out.kind === 'own') {
+      out.prev = diff(r, results);
+      out.trend = db.prepare("SELECT id, created_at, score FROM seo_audits WHERE url = ? AND COALESCE(kind,'own') = 'own' AND score IS NOT NULL AND id <= ? ORDER BY id DESC LIMIT 20").all(r.url, r.id).reverse();
+      out.monitored = !!db.prepare('SELECT 1 FROM seo_monitor WHERE url = ?').get(r.url);
+    }
+    return out;
+  }
+  // So với lần chấm trước của cùng trang: yếu tố đã sửa (trước chưa đạt → nay đạt) và yếu tố mới lỗi (trước đạt → nay chưa đạt)
+  function diff(r, results) {
+    const p = db.prepare("SELECT id, created_at, score, results FROM seo_audits WHERE url = ? AND COALESCE(kind,'own') = 'own' AND id < ? AND results IS NOT NULL ORDER BY id DESC LIMIT 1").get(r.url, r.id);
+    if (!p) return null;
+    const old = JSON.parse(p.results), rank = { pass: 2, warn: 1, fail: 0 }, fixed = [], worse = [];
+    for (const x of FACTORS) {
+      if (!x.check) continue;
+      const a = old[x.id]?.s, b = results[x.id]?.s;
+      if (rank[a] == null || rank[b] == null || a === b) continue;
+      (rank[b] > rank[a] ? fixed : worse).push({ id: x.id, name: x.name, w: x.w, from: a, to: b, v: results[x.id].v });
+    }
+    worse.sort((a, b) => b.w - a.w);
+    return { id: p.id, created_at: p.created_at, score: p.score, delta: r.score != null && p.score != null ? r.score - p.score : null, fixed, worse };
   }
   const getOne = (id) => shape(db.prepare('SELECT * FROM seo_audits WHERE id = ?').get(id));
 
@@ -697,6 +718,64 @@ export function makeSeo200({ db, settings, fetchImpl = (...a) => fetch(...a), ai
     if (running) throw new Error('Đang chấm một trang khác, chờ xong rồi thử lại.');
     running = audit(opts).finally(() => { running = null; });
     return running;
+  }
+
+  // So với đối thủ: chấm trang đối thủ cùng từ khóa (không gọi AI), dùng lần chấm trang mình trong 24 giờ nếu có
+  function compare({ url, competitor, keyword = '', now = Date.now() }) {
+    if (running) throw new Error('Đang chấm một trang khác, chờ xong rồi thử lại.');
+    if (host(url) && host(url) === host(competitor)) throw new Error('Trang đối thủ phải ở tên miền khác');
+    running = (async () => {
+      const kwN = nz(keyword);
+      let mine = db.prepare("SELECT id, keyword FROM seo_audits WHERE url = ? AND COALESCE(kind,'own') = 'own' AND results IS NOT NULL AND created_at >= ? ORDER BY id DESC LIMIT 1").get(url, now - DAY);
+      if (mine && kwN && nz(mine.keyword) !== kwN) mine = null;
+      const A = mine ? getOne(mine.id) : await audit({ url, keyword, now, trigger: 'compare' });
+      if (!A.items) throw new Error(A.error || 'Không chấm được trang của bạn');
+      const C = await audit({ url: competitor, keyword: A.keyword || keyword, now, kind: 'competitor', trigger: 'compare', ai: false });
+      if (!C.items) throw new Error(C.error || 'Không chấm được trang đối thủ');
+      try { settings?.set?.({ _seoCompare: JSON.stringify({ a: A.id, c: C.id }) }); } catch { /* không lưu được: vẫn trả kết quả */ }
+      return comparison(A, C);
+    })().finally(() => { running = null; });
+    return running;
+  }
+  function comparison(A, C) {
+    const rank = { pass: 2, warn: 1, fail: 0 }, theyBetter = [], weBetter = [];
+    const cm = new Map(C.items.map((i) => [i.id, i]));
+    for (const i of A.items) {
+      const c = cm.get(i.id);
+      if (!i.auto || !c || rank[i.s] == null || rank[c.s] == null || i.s === c.s) continue;
+      const row = { id: i.id, g: i.g, w: i.w, name: i.name, fix: i.fix, mine: { s: i.s, v: i.v }, theirs: { s: c.s, v: c.v } };
+      (rank[c.s] > rank[i.s] ? theyBetter : weBetter).push(row);
+    }
+    const by = (a) => a.sort((x, y) => y.w - x.w);
+    const pick = (x) => ({ id: x.id, url: x.url, keyword: x.keyword, score: x.score, autoScore: x.autoScore, words: x.facts?.words ?? null, psi: x.facts?.psi?.performance ?? null,
+      lcp: x.facts?.psi?.lcp ?? null, schema: x.facts?.schema || [], h2: (x.facts?.h2 || []).length, title: x.facts?.title || '', groups: x.groups.map((g) => ({ key: g.key, label: g.label, score: g.score })) });
+    return { mine: pick(A), theirs: pick(C), theyBetter: by(theyBetter), weBetter: by(weBetter) };
+  }
+  function lastComparison(url) {
+    let k = null; try { k = JSON.parse(settings?.get?.('_seoCompare') || 'null'); } catch { /* hỏng: bỏ qua */ }
+    if (!k) return null;
+    const A = getOne(k.a), C = getOne(k.c);
+    return A?.items && C?.items && A.url === url ? comparison(A, C) : null;
+  }
+
+  // Trang theo dõi: chấm lại tự động mỗi tuần (seokw.tick), tối đa 5 trang
+  function setMonitor(url, keyword = '', on = true, by = '') {
+    if (!on) { db.prepare('DELETE FROM seo_monitor WHERE url = ?').run(url); return; }
+    if (db.prepare('SELECT COUNT(*) n FROM seo_monitor').get().n >= 5 && !db.prepare('SELECT 1 FROM seo_monitor WHERE url = ?').get(url)) throw new Error('Theo dõi tối đa 5 trang — bỏ bớt trang cũ trước');
+    db.prepare('INSERT OR REPLACE INTO seo_monitor (url, keyword, added_at, by_name) VALUES (?,?,?,?)').run(url, String(keyword || '').slice(0, 120), Date.now(), String(by || '').slice(0, 60));
+  }
+
+  // Góp vào Việc cần làm: lỗi nghiêm trọng (trọng số 3) của lần chấm gần nhất mỗi trang
+  function insightItems() {
+    const out = [];
+    for (const r of db.prepare("SELECT id FROM seo_audits WHERE id IN (SELECT MAX(id) FROM seo_audits WHERE COALESCE(kind,'own') = 'own' AND results IS NOT NULL GROUP BY url) ORDER BY id DESC LIMIT 5").all()) {
+      const a = getOne(r.id);
+      for (const i of (a.fixes || []).filter((x) => x.s === 'fail' && x.w >= 3).slice(0, 3)) {
+        out.push({ key: `seo200|${a.url}|${i.id}`, kind: 'seo200', tab: 'seo200', priority: 3e5 + i.impact * 1e4, title: `SEO: ${i.name} — ${a.url.replace(/^https?:\/\//, '')}`,
+          detail: `${i.v}. Cách sửa: ${i.fix}`, impact: 'Lỗi SEO nghiêm trọng (trọng số cao)', actions: ['task', 'dismiss'] });
+      }
+    }
+    return out;
   }
 
   function setManual(id, status, note = '', by = '') {
@@ -711,18 +790,20 @@ export function makeSeo200({ db, settings, fetchImpl = (...a) => fetch(...a), ai
   function candidates() {
     const out = [];
     try { for (const p of lpaudit?.pages?.(5) || []) out.push(p.url); } catch { /* chưa có dữ liệu */ }
-    for (const r of db.prepare('SELECT DISTINCT url FROM seo_audits ORDER BY id DESC LIMIT 5').all()) out.push(r.url);
+    for (const r of db.prepare("SELECT url, MAX(id) m FROM seo_audits WHERE COALESCE(kind,'own') = 'own' GROUP BY url ORDER BY m DESC LIMIT 5").all()) out.push(r.url);
     return [...new Set(out)].slice(0, 8);
   }
 
   function status(id = null) {
-    const latest = id ? getOne(Number(id)) : shape(db.prepare('SELECT * FROM seo_audits ORDER BY id DESC LIMIT 1').get());
+    const latest = id ? getOne(Number(id)) : shape(db.prepare("SELECT * FROM seo_audits WHERE COALESCE(kind,'own') = 'own' ORDER BY id DESC LIMIT 1").get());
     return {
       ai: !!apiKey(), running: !!running, total: FACTORS.length, autoTotal: FACTORS.filter((x) => x.check).length, groups: GROUPS, candidates: candidates(),
       latest, manual: latest ? null : score({}, manualMap()),
-      history: db.prepare('SELECT id, url, keyword, created_at, score, coverage, error FROM seo_audits ORDER BY id DESC LIMIT 30').all(),
+      history: db.prepare("SELECT id, url, keyword, created_at, score, coverage, error, trigger FROM seo_audits WHERE COALESCE(kind,'own') = 'own' ORDER BY id DESC LIMIT 30").all(),
+      weekly: settings?.get?.('seoWeekly') !== '0', monitored: db.prepare('SELECT url, keyword, added_at FROM seo_monitor ORDER BY added_at').all(),
+      compare: latest?.url ? lastComparison(latest.url) : null,
     };
   }
 
-  return { run, status, get: getOne, setManual, audit };
+  return { run, status, get: getOne, setManual, audit, compare, setMonitor, insightItems };
 }
