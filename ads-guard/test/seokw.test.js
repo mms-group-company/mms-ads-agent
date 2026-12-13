@@ -179,6 +179,9 @@ test('[UI] Trang SEO: tab Từ khóa (cơ hội, theo dõi), tab 200 yếu tố 
     await p.goto(base + '/seo#tu-khoa');
     await p.waitForSelector('#part-tu-khoa .kw-opp h3');
     assert.match(await p.textContent('#part-tu-khoa'), /Đang tụt hạng/);
+    // Thứ hạng theo tuần: bảng tuần (mới nhất trước) + 4 khung lên / xuống / vào / rời top 10
+    assert.ok(await p.locator('#part-tu-khoa [data-r=rkWeeks] tbody tr').count() >= 2);
+    assert.match(await p.textContent('#part-tu-khoa [data-r=rkMoves]'), /Lên hạng.*Xuống hạng.*Vào top 10.*Rơi khỏi top 10|không có từ khóa nào lên/s);
     await p.fill('#part-tu-khoa [data-r=kw]', 'web nha khoa');
     await p.click('#part-tu-khoa [data-r=add]');
     await p.waitForSelector('#part-tu-khoa [data-untrack="web nha khoa"]');

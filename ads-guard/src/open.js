@@ -13,6 +13,7 @@ import { trackedCost } from './tracking.js';
 import { makeDeepAds } from './deepads.js';
 import { makeWebDeep } from './webdeep.js';
 import { makeAdsMore } from './adsmore.js';
+import { rankWeekly, makeSeoKw } from './seokw.js';
 
 const DAY = 86400_000;
 const VN = "date(started_at / 1000 + 25200, 'unixepoch')";
@@ -92,6 +93,7 @@ Dữ liệu lấy từ connector MCP **MMS ADS GUARD**. Đường dẫn thườn
 | Sitemap đã gửi có lỗi không, Google tải lần cuối khi nào | \`sitemaps\` |
 | Khách rơi ở bước nào trên web (phễu GA4) | \`ga4_funnel\` |
 | Đang có bao nhiêu người trên web ngay lúc này | \`ga4_realtime\` |
+| Thứ hạng SEO tuần này so với tuần trước, từ khóa lên / xuống / rơi khỏi top 10 | \`seo_rank_weekly\` |
 | Số khách tiềm năng, chất lượng, nguồn | \`leads_summary\` |
 | Chuyển đổi: loại, hợp lệ / đáng ngờ / trùng, đã đẩy về Ads chưa | \`conversions_summary\`, chi tiết từng dòng \`conversions\` |
 | Tài khoản đang khỏe không, điểm sức khỏe, tuần này cần làm gì | \`weekly_coach\` |
@@ -516,6 +518,13 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
     { name: 'ga4_funnel', description: 'Phễu chuyển đổi GA4 (28 ngày): số người dùng ở từng bước (vào web → xem trang → cuộn → xem sản phẩm → bắt đầu form → gửi form → thành khách → thanh toán → mua, chỉ các bước có sự kiện), % so với bước đầu và bước trước, bước rơi khách lớn nhất.',
       input: {}, run() { const D = web().report(); if (!D?.funnel) return { note: 'Chưa đủ sự kiện GA4 để dựng phễu (cần ít nhất 2 bước, ví dụ page_view và generate_lead).' };
         return { from: D.from, to: D.to, steps: D.funnel.map(rnd), notes: D.notes.filter((n) => /Phễu/.test(n.text)) }; } },
+    { name: 'seo_rank_weekly', description: 'Thứ hạng SEO THEO TUẦN (Search Console, tất cả từ khóa): mỗi tuần số từ khóa ở top 3 / top 10 / top 20, click, hiển thị, vị trí TB; tuần gần nhất so với tuần trước: từ khóa lên / xuống hạng, vào / rời top 10; kèm từ khóa đang theo dõi (vị trí 7 ngày, thay đổi, tốt nhất 90 ngày).',
+      input: { weeks: { type: 'integer', description: 'Số tuần (2–52), mặc định 12' } },
+      run(a) {
+        const R = rankWeekly(db, { weeks: a?.weeks }); if (!R) return { note: 'Chưa có số liệu Search Console theo ngày. Kết nối Search Console ở trang Thiết lập.' };
+        const tracked = makeSeoKw({ db, settings: { get: () => null } }).trackList().map(({ series, ...t }) => t);
+        return { ...R, weeks: R.weeks.map(rnd), tracked };
+      } },
     { name: 'ga4_realtime', description: 'GA4 THỜI GIAN THỰC: số người đang trên website trong 5 phút và 30 phút gần nhất, trang họ đang xem, thành phố, thiết bị. Gọi Google trực tiếp (không lưu).',
       input: {}, async run() { if (!enabled.ga4) return { note: 'Chưa kết nối Google Analytics 4.' }; return await fetchGa4Realtime(); } },
   ];

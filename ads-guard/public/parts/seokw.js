@@ -25,6 +25,11 @@
       <div class="p-kpis" data-r="kpi"></div>
       <h2 class="mt-4">Cơ hội nhanh <span class="small muted" data-r="oppTotal"></span></h2>
       <div class="kw-opp" data-r="opp"></div>
+      <h2 class="mt-4">Thứ hạng theo tuần <span class="small muted" data-r="rkLast"></span></h2>
+      <p class="muted small">Tất cả từ khóa trên Search Console, mỗi tuần = 7 ngày (số liệu Google chậm 2–3 ngày). So tuần gần nhất với tuần trước.</p>
+      <div data-r="rkNotes"></div>
+      <div class="tbl" data-r="rkWeeks"></div>
+      <div class="kw-opp mt-3" data-r="rkMoves"></div>
       <h2 class="mt-4">Từ khóa đang theo dõi</h2>
       <p class="muted small">Vị trí trung bình 7 ngày có số liệu gần nhất so với 7 ngày trước đó; biểu đồ 90 ngày (càng thấp càng tốt). Báo Telegram khi lên / xuống ≥ 3 bậc.</p>
       <div class="kw-add"><input data-r="kw" placeholder="Nhập từ khóa muốn theo dõi, vd: thiết kế website" aria-label="Từ khóa muốn theo dõi" maxlength="120"><button class="primary" data-r="add">Theo dõi</button></div>
@@ -74,10 +79,26 @@
             <div class="s">${esc(x.advice)}${x.gain ? ` · <b>${key === 'drop' ? 'đang mất' : '+'}≈ ${num(x.gain)} click/tháng</b>` : ''}</div>
             <div class="row" style="gap:4px;margin-top:2px">${x.tracked ? '<span class="badge b-blue">Đang theo dõi</span>' : `<button class="sm" data-track="${esc(x.query)}">Theo dõi</button>`}<button class="sm" data-task="${key}:${i}">Giao việc</button></div></li>`).join('')}</ul>` : '<div class="empty">Không có.</div>'}</div>`).join('');
       }
+      this.renderRank(root, d.rankWeekly);
       q('[data-r=tracked]').innerHTML = d.tracked.length ? `<table><tr><th>Từ khóa</th><th class="num">Vị trí 7 ngày</th><th class="num">Thay đổi</th><th class="num">Tốt nhất 90 ngày</th><th class="num">Click 28 ngày</th><th>90 ngày</th><th></th></tr>
         ${d.tracked.map((t) => `<tr><td class="wrap"><b>${esc(t.query)}</b>${t.by ? `<div class="small muted">${esc(t.by)}</div>` : ''}</td><td class="num">${t.pos != null ? pos(t.pos) : '<span class="muted small">chưa có trên Google</span>'}</td><td class="num">${mv(t.change)}</td>
           <td class="num">${pos(t.best)}</td><td class="num">${num(t.clicks28)}</td><td>${spark(t.series)}</td><td><button class="sm" data-untrack="${esc(t.query)}">Bỏ theo dõi</button></td></tr>`).join('')}</table>` : '<div class="empty">Chưa theo dõi từ khóa nào — thêm ở ô trên hoặc bấm "Theo dõi" trong bảng.</div>';
       this.renderAll(root, st);
+    },
+    renderRank(root, R) {
+      const q = (s) => root.querySelector(s);
+      if (!R || !R.weeks.length) { q('[data-r=rkWeeks]').innerHTML = '<div class="empty">Chưa có số liệu Search Console theo ngày.</div>'; q('[data-r=rkMoves]').innerHTML = q('[data-r=rkNotes]').innerHTML = ''; return; }
+      q('[data-r=rkLast]').textContent = `· số liệu tới ${R.last.split('-').reverse().join('/')}`;
+      q('[data-r=rkNotes]').innerHTML = R.notes.map((n) => `<div class="p-lvl ${esc(n.level)}">${esc(n.text)}</div>`).join('');
+      const W = [...R.weeks].reverse(), dm = (a, b) => (b == null ? '' : a === b ? '' : ` <span class="small ${a > b ? 'p-up' : 'p-down'}">${a > b ? '+' : ''}${num(a - b)}</span>`);
+      const dd = (ymd) => ymd.slice(8, 10) + '/' + ymd.slice(5, 7);
+      q('[data-r=rkWeeks]').innerHTML = `<table><thead><tr><th>Tuần</th><th class="num">Top 3</th><th class="num">Top 10</th><th class="num">Top 20</th><th class="num">Số từ khóa</th><th class="num">Click</th><th class="num">Hiển thị</th><th class="num">Vị trí TB</th></tr></thead><tbody data-more="6">
+        ${W.map((w, i) => { const p = W[i + 1]; return `<tr><td>${dd(w.from)} – ${dd(w.to)}</td><td class="num">${num(w.top3)}${dm(w.top3, p?.top3)}</td><td class="num">${num(w.top10)}${dm(w.top10, p?.top10)}</td><td class="num">${num(w.top20)}${dm(w.top20, p?.top20)}</td>
+          <td class="num">${num(w.count)}</td><td class="num">${num(w.clicks)}${dm(w.clicks, p?.clicks)}</td><td class="num">${num(w.impr)}</td><td class="num">${pos(w.pos)}</td></tr>`; }).join('')}</tbody></table>`;
+      const box = (title, hint, L) => `<div><h3>${title} <span class="small muted">(${L.length})</span></h3><div class="small muted">${hint}</div>${L.length ? `<ul style="padding-left:16px;margin:6px 0 0">${L.slice(0, 10).map((x) => `<li><b>${esc(x.query)}</b> · ${pos(x.prevPos)} → ${pos(x.pos)} ${mv(x.change)}<div class="s">${num(x.impr)} hiển thị · ${num(x.clicks)} click (tuần trước ${num(x.prevClicks)})</div></li>`).join('')}</ul>` : '<div class="empty">Không có.</div>'}</div>`;
+      const any = R.winners.length + R.losers.length + R.enteredTop10.length + R.leftTop10.length;
+      q('[data-r=rkMoves]').innerHTML = !any ? '<div class="small muted">Tuần này không có từ khóa nào lên / xuống ≥ 2 bậc hay vào / rời top 10.</div>' : box('Lên hạng', 'Lên ≥ 2 bậc so với tuần trước.', R.winners) + box('Xuống hạng', 'Tụt ≥ 2 bậc: kiểm tra trang, nội dung, đối thủ.', R.losers)
+        + box('Vào top 10', 'Tuần trước ở trang 2 trở đi.', R.enteredTop10) + box('Rơi khỏi top 10', 'Tuần trước ở trang 1.', R.leftTop10);
     },
     renderAll(root, st) {
       const d = st.d; if (!d?.ready.gsc) return;
