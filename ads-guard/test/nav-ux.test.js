@@ -66,7 +66,7 @@ test('[UI] menu gọn: 7 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.goto(base + pre + '/optimize');
     await page.waitForSelector('.ag-side .ag-link');
     const side = await page.locator('.ag-scroll .ag-link').allInnerTexts();
-    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc cần làm', 'Điều hành', 'Tổng quan', 'Khách hàng', 'Quảng cáo', 'Website & SEO', 'Chống click ảo', 'Lợi nhuận & mục tiêu', 'Thiết lập']);
+    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc của nhóm', 'Điều hành', 'Tổng quan', 'Khách hàng', 'Quảng cáo', 'Website & SEO', 'Chống click ảo', 'Lợi nhuận & mục tiêu', 'Thiết lập']);
     assert.equal((await page.locator('.ag-scroll [aria-current="page"]').innerText()).trim(), 'Quảng cáo');
     assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc cần làm', 'Chỉ số chính', 'Số liệu chi tiết', 'Tối ưu tự động', 'Chiến dịch', 'Ads nâng cao', 'Dựng chiến dịch mới']);
     assert.equal(await page.locator('.ag-sub a[aria-current="page"]').innerText(), 'Tối ưu tự động');
@@ -317,7 +317,9 @@ test('[UI] Giai đoạn 4: mỗi chủ đề một chỗ — Cơ hội tăng tr�
     // Đường dẫn cũ tự chuyển tới chỗ mới
     for (const [old, now, sel] of [['/convert#sale', /\/leads#goi-khach$/, '#salesPart h2'], ['/growth#chat-luong', /\/leads#chat-luong$/, '#qualityPart h2'],
       ['/growth#seo', /\/seo#quang-cao$/, '#part-quang-cao h2'], ['/analytics#seo200', /\/seo#200-yeu-to$/, '#part-200-yeu-to h2'], ['/growth#da-kenh', /\/analytics#da-kenh$/, '#partCh h2'], ['/growth#pheu', /\/kpi#pheu$/, '#funPart h2'],
-      ['/growth#trang-dich', /\/convert#trang-dich$/, '#lpPart h2'], ['/growth', /\/coach$/, '#list'], ['/business#ngan-sach', /\/optimize#ngan-sach$/, '#allocPart h2'], ['/kpi#cro', /\/convert#phan-tich$/, '#croFunnel']]) {
+      ['/growth#trang-dich', /\/convert#trang-dich$/, '#lpPart h2'], ['/growth', /\/coach$/, '#list'], ['/business#ngan-sach', /\/optimize#ngan-sach$/, '#allocPart h2'], ['/kpi#cro', /\/convert#phan-tich$/, '#croFunnel'],
+      // Gộp chức năng trùng: mục tiêu từng chỉ số → Lợi nhuận & mục tiêu; bảng theo chiến dịch/thiết bị/kênh → Số liệu chi tiết
+      ['/kpi#muc-tieu', /\/business#muc-tieu$/, '#kpiTgPart tr[data-id] .tsave'], ['/kpi#chia', /\/analytics#doanh-thu$/, '#partBd th']]) {
       await page.goto(base + pre + old);
       await page.waitForURL(now);
       await page.waitForSelector(sel, { state: 'visible' });

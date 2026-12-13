@@ -149,9 +149,11 @@
   </section>
 
   <section class="card owner" hidden>
-    <h2>Vai trò làm được gì</h2>
-    <p class="muted small" style="margin-top:0">Mọi vai trò (trừ Chủ agency) chỉ làm việc với các khách hàng được giao.</p>
-    <div class="tbl"><table id="matrix"></table></div>
+    <details>
+      <summary><h2 style="display:inline">Vai trò làm được gì</h2> <span class="muted small">— bấm để xem bảng quyền</span></summary>
+      <p class="muted small">Mọi vai trò (trừ Chủ agency) chỉ làm việc với các khách hàng được giao.</p>
+      <div class="tbl"><table id="matrix"></table></div>
+    </details>
   </section>
 
   <section class="card owner" hidden>
@@ -160,7 +162,7 @@
       <select id="auUser" aria-label="Lọc nhật ký theo người" style="width:auto"></select>
     </div>
     <p class="muted small">Ai đã làm gì, lúc nào, ở khách hàng nào (giữ 1 năm). Chỉ ghi các thao tác thay đổi, không ghi lượt xem.</p>
-    <div class="tbl"><table><thead><tr><th>Lúc</th><th>Người làm</th><th>Khách hàng</th><th>Việc</th></tr></thead><tbody id="audit"></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Lúc</th><th>Người làm</th><th>Khách hàng</th><th>Việc</th></tr></thead><tbody id="audit" data-more="20"></tbody></table></div>
   </section>
 </main>
 <div id="toast"></div>

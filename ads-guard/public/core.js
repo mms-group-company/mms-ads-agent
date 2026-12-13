@@ -12,6 +12,43 @@
 (function () {
   'use strict';
   if (window.UI) return;
+
+  // ---------- Giờ Việt Nam ở mọi trang ----------
+  // Ngày giờ định dạng kiểu 'vi-VN' mà không ghi múi giờ thì luôn theo giờ Việt Nam (UTC+7), dù máy người xem đặt múi giờ khác
+  // (sếp đi công tác nước ngoài vẫn thấy giờ khách gọi đúng giờ Việt Nam). Định dạng số không bị ảnh hưởng.
+  const VN_TZ = 'Asia/Ho_Chi_Minh';
+  for (const fn of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']) {
+    const orig = Date.prototype[fn];
+    Date.prototype[fn] = function (loc, opt) {
+      if ((loc === undefined || String(loc).startsWith('vi')) && !(opt && opt.timeZone)) return orig.call(this, loc || 'vi-VN', { ...(opt || {}), timeZone: VN_TZ });
+      return orig.call(this, loc, opt);
+    };
+  }
+
+  // ---------- Danh sách dài: hiện N dòng đầu + "Xem thêm" ----------
+  // Gắn data-more="10" vào khung chứa (tbody, div danh sách). Danh sách vẽ lại bao nhiêu lần cũng tự thu gọn lại.
+  // Không thu gọn khi người dùng đang lọc / tìm kiếm ít dòng hơn N.
+  function collapse(box) {
+    const n = Number(box.dataset.more) || 10;
+    const rows = [...box.children].filter((c) => !c.classList.contains('ui-more'));
+    const old = box.querySelector(':scope > .ui-more'); if (old) old.remove();
+    if (box.dataset.moreOpen === '1' || rows.length <= n + 2) { rows.forEach((r) => r.classList.remove('ui-more-hid')); return; }
+    rows.forEach((r, i) => r.classList.toggle('ui-more-hid', i >= n));
+    const tr = box.tagName === 'TBODY';
+    const more = document.createElement(tr ? 'tr' : 'div'); more.className = 'ui-more';
+    const label = `Xem thêm ${rows.length - n} dòng`;
+    more.innerHTML = tr ? `<td colspan="99"><button type="button">${label}</button></td>` : `<button type="button">${label}</button>`;
+    more.querySelector('button').onclick = () => { box.dataset.moreOpen = '1'; collapse(box); };
+    box.appendChild(more);
+  }
+  const moreObs = new MutationObserver((list) => {
+    const boxes = new Set();
+    for (const m of list) { const b = m.target.closest && m.target.closest('[data-more]'); if (b) boxes.add(b); m.addedNodes.forEach((n) => { if (n.querySelectorAll) n.querySelectorAll('[data-more]').forEach((x) => boxes.add(x)); }); }
+    moreObs.disconnect();
+    boxes.forEach(collapse);
+    moreObs.observe(document.documentElement, { childList: true, subtree: true });
+  });
+  document.addEventListener('DOMContentLoaded', () => { document.querySelectorAll('[data-more]').forEach(collapse); moreObs.observe(document.documentElement, { childList: true, subtree: true }); });
   const nf = new Intl.NumberFormat('vi-VN');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (v, d = 0) => (v == null || !isFinite(v) ? '–' : d ? new Intl.NumberFormat('vi-VN', { maximumFractionDigits: d }).format(v) : nf.format(Math.round(v)));
@@ -77,12 +114,13 @@
   window.addEventListener('unhandledrejection', (e) => { const m = e.reason && e.reason.message; if (m !== 'login') track('err', { a: m || String(e.reason || 'Lỗi') }); });
 
   // ---------- Nút đang chạy ----------
+  // btn.dataset.done = '1' trong fn → nút giữ trạng thái khoá sau khi xong (vd "✓ Đã giao"), tránh bấm trùng
   async function busy(btn, fn) {
     if (btn) track('act', { a: label(btn) });
     if (btn) { btn.disabled = true; btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true'); }
     try { return await fn(); }
     catch (e) { if (e && e.message !== 'login') toast(e.message || String(e), { kind: 'bad', retry: () => busy(btn && btn.isConnected ? btn : null, fn) }); }
-    finally { if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); } }
+    finally { if (btn) { btn.disabled = !!btn.dataset.done; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); } }
   }
 
   // ---------- Hộp xác nhận ----------

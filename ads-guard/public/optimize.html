@@ -86,13 +86,13 @@
 </header>
 <main>
   <div class="tabs" id="tabs">
-    <button data-t="quy-tac" class="active">⚙️ Quy tắc tự động <span id="pendBadge"></span></button>
-    <button data-t="ngan-sach">💰 Ngân sách <span id="paceBadge"></span></button>
-    <button data-t="suc-khoe">🩺 Sức khỏe quảng cáo <span id="healthBadge"></span></button>
-    <button data-t="bien-dong">📈 Bất thường & thay đổi <span id="anomBadge"></span></button>
-    <button data-t="mau-qc">✍️ Mẫu quảng cáo <span id="adtBadge"></span></button>
-    <button data-t="doi-thu">🥊 Đối thủ</button>
-    <button data-t="ai">🤖 AI phân tích tuần</button>
+    <button data-t="quy-tac" class="active">Quy tắc tự động <span id="pendBadge"></span></button>
+    <button data-t="ngan-sach">Ngân sách <span id="paceBadge"></span></button>
+    <button data-t="suc-khoe">Sức khỏe quảng cáo <span id="healthBadge"></span></button>
+    <button data-t="bien-dong">Bất thường & thay đổi <span id="anomBadge"></span></button>
+    <button data-t="mau-qc">Mẫu quảng cáo <span id="adtBadge"></span></button>
+    <button data-t="doi-thu">Đối thủ</button>
+    <button data-t="ai">AI phân tích tuần</button>
   </div>
 
   <!-- ===== Quy tắc tự động ===== -->
@@ -100,7 +100,7 @@
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Đề xuất chờ duyệt</h2><button id="checkNow">Kiểm tra ngay</button></div>
       <p class="muted small" id="execNote" style="margin:6px 0 10px"></p>
-      <div id="pending"></div>
+      <div id="pending" data-more="5"></div>
     </div>
 
     <div class="card mt-4" id="nlCard">
@@ -187,7 +187,7 @@
           <p class="muted small mt-2 mb-0">Không đụng tới nếu ngân sách đã được đổi tay sau đó. Mỗi lần tăng chỉ xét 1 lần; kết quả đánh giá ghi ở Lịch sử.</p>
         </div>
         <div class="rule" id="ruleSurge">
-          <div class="head"><h3>11. 🚨 Ngắt khẩn cấp: bị click phá / tiêu tiền đột biến → tạm dừng vài giờ</h3><select data-r="surge.mode" aria-label="Chế độ quy tắc 11"></select></div>
+          <div class="head"><h3>11. Ngắt khẩn cấp: bị click phá / tiêu tiền đột biến → tạm dừng vài giờ</h3><select data-r="surge.mode" aria-label="Chế độ quy tắc 11"></select></div>
           <label>Trong <input type="number" data-r="surge.minutes" min="30" max="180" style="width:70px"> phút gần nhất có ≥ <input type="number" data-r="surge.minBad" aria-label="Số click ảo tối thiểu" min="5" max="1000" style="width:70px"> click ảo</label>
           <label>chiếm ≥ <input type="number" data-r="surge.rate" min="20" max="95" style="width:70px"> % click quảng cáo và gấp ≥ <input type="number" step="0.5" data-r="surge.spike" aria-label="Gấp bao nhiêu lần mức thường ngày" min="1.5" max="20" style="width:70px"> lần mức thường ngày</label>
           <label>hoặc tiêu tiền gấp ≥ <input type="number" step="0.5" data-r="surge.spend" min="0" max="20" style="width:70px"> lần mức trung bình mỗi giờ (0 = không xét)</label>

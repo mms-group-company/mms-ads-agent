@@ -294,7 +294,7 @@ function renderPmPane() {
     el.innerHTML += '<p class="hint">"Kết hợp" là phần Google không tách theo kênh. Kênh xem (Hiển thị, YouTube, Gmail, Discover) thường rẻ nhưng ít ra khách hơn Tìm kiếm.</p>';
   } else if (PM_TAB === 'cum-tu') {
     const b = R.brandInfo;
-    el.innerHTML = `${!R.brand.length ? `<div class="note">Nhập tên thương hiệu ở <a href="${B()}/kpi#muc-tieu">KPI → Mục tiêu</a> để biết PMax có đang "ăn" lượt tìm tên công ty bạn không.</div>`
+    el.innerHTML = `${!R.brand.length ? `<div class="note">Nhập tên thương hiệu ở <a href="${B()}/business#muc-tieu">Lợi nhuận & mục tiêu → Mục tiêu</a> để biết PMax có đang "ăn" lượt tìm tên công ty bạn không.</div>`
         : b && b.terms ? `<div class="note"><b>Thương hiệu trong PMax:</b> ${nf.format(b.terms)} cụm từ, ${nf.format(b.clicks)} click (${pct(b.clickShare)} click), ${nf.format(Math.round(b.conversions * 10) / 10)} chuyển đổi (${pct(b.convShare)} chuyển đổi PMax).
           ${b.convShare >= 0.3 ? ' Nên bật <b>Loại trừ thương hiệu</b> cho PMax để thấy hiệu quả thật.' : ''}<div class="chips" style="margin-top:6px">${b.top.map((t) => `<span>${esc(t.term)} · ${t.clicks} click</span>`).join('')}</div></div>`
         : '<div class="lvl ok">PMax không chạy lượt tìm tên thương hiệu của bạn.</div>'}

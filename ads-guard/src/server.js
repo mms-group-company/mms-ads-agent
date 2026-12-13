@@ -85,7 +85,9 @@ const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SH
 function shell(html, ag) {
   const cfg = JSON.stringify({ ...ag, metrics: METRIC_DEFS }).replace(/</g, '\\u003c');
   const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script src="/core.js?v=${verOf('core.js')}"></script><script>window.AG=${cfg}</script>`;
-  return String(html).replace('</head>', () => head + '</head>')
+  // Tiêu đề tab thống nhất: "Tên trang — MMS Ads Guard" (trang nào chưa có tên sản phẩm thì thêm)
+  return String(html).replace(/<title>([^<]*)<\/title>/, (m, t) => (/mms ads guard/i.test(t) ? m : `<title>${t} — MMS Ads Guard</title>`))
+    .replace('</head>', () => head + '</head>')
     .replace('<body>', () => '<body><div id="agShell">' + (ag.wsName ? `<div class="ag-pre">Khách hàng: <b>${esc(ag.wsName)}</b></div>` : '') + '<span id="agMe"></span></div>')
     .replace('</body>', () => `<script src="/nav.js?v=${verOf('nav.js')}"></script></body>`);
 }

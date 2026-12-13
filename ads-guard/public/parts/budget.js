@@ -10,7 +10,7 @@
     init(root) {
       root.querySelector('[data-r=moves]').addEventListener('click', (e) => {
         const b = e.target.closest('[data-move]'); if (!b) return;
-        busy(b, async () => { const r = await api(P.H.base() + '/api/biz/allocation/apply', { index: Number(b.dataset.move) }); toast(r.message); b.textContent = 'Đã tạo đề xuất'; b.disabled = true; });
+        busy(b, async () => { const r = await api(P.H.base() + '/api/biz/allocation/apply', { index: Number(b.dataset.move) }); toast(r.message); b.textContent = 'Đã tạo đề xuất'; b.dataset.done = '1'; });
       });
     },
     async load(root) {

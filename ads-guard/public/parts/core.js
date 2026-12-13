@@ -34,7 +34,7 @@
       if (!r.ok) { const e = new Error(r.status === 403 ? 'Tài khoản của bạn không có quyền làm việc này' : (j.error || j.message || 'Lỗi ' + r.status)); e.status = r.status; throw e; }
       return j;
     },
-    async busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') H.toast(e.message); } finally { btn.disabled = false; } },
+    async busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { if (e.message !== 'login') H.toast(e.message); } finally { btn.disabled = !!btn.dataset.done; } }, // data-done: việc đã xong → giữ nút khoá
     // Ghi chú "chưa kết nối" chung cho các phần dùng Search Console / GA4 / Google Ads
     sources(root, s) {
       const el = root.querySelector('.p-src'); if (!el || !s) return;
