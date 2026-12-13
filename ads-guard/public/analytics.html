@@ -91,9 +91,10 @@
       <button data-t="thiet-bi">Thiết bị</button>
       <button data-t="trinh-duyet">Trình duyệt &amp; HĐH</button>
       <button data-t="thoi-gian">Giờ &amp; thứ</button>
-      <button data-t="doi-tuong">Tuổi &amp; giới tính</button>
+      <button data-t="doi-tuong">Đối tượng</button>
       <button data-t="cuoc-goi">Cuộc gọi</button>
       <button data-t="trang-dich">Trang đích</button>
+      <button data-t="hien-thi">Hiển thị &amp; Video</button>
       <button data-t="khu-vuc">Khu vực</button>
       <button data-t="doanh-thu">Đến doanh thu</button>
       <button data-t="da-kenh">Đa kênh</button>
@@ -116,7 +117,7 @@ const num = (v) => v == null ? '–' : nf.format(Math.round(v * 10) / 10);
 const pc = (v, d = 1) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: d }) + '%';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const B = () => window.BASE || '';
-let D = null, RP = null, TAB = 'tong-quan', chart = null;
+let D = null, M = null, RP = null, TAB = 'tong-quan', chart = null;
 const sortState = {};
 // Cột chuẩn: [khóa, nhãn, định dạng, nguồn (g = Google, w = website)]
 const C = {
@@ -319,12 +320,45 @@ function locView() {
     ${A.outside.length ? `<h3>Ngoài vùng nhắm</h3>${table('locout', A.outside, ['key', 'Tỉnh / nơi', name], cols)}` : ''}
     <h3 class="mt-4">Trong vùng nhắm</h3>${table('locin', A.inside, ['key', 'Tỉnh / nơi', name], cols)}`;
 }
+// Google Ads bổ sung (adsmore.js): ảnh chụp 30 ngày, không theo khoảng ngày đang chọn
+const mz = (x) => ({ ...x, conv: x.conversions, cvr: x.clicks ? x.conversions / x.clicks : null, cpc: x.clicks ? x.cost / x.clicks : null });
+const lvls = (ns) => (ns || []).map((n) => `<div class="lvl ${n.level}">${esc(n.text)}</div>`).join('');
+const snapHint = (o) => (o?.from ? `<p class="hint">Số Google Ads ${o.from.split('-').reverse().join('/')} – ${o.to.split('-').reverse().join('/')} (30 ngày, cập nhật 6 giờ / lần — không theo khoảng ngày đang chọn).</p>` : '');
+const GCOLS = () => [C.impressions, C.clicks, C.ctr, C.cpc, C.cost, C.conv, C.cvr, C.cpa];
+const AUD_T = { USER_LIST: 'Tiếp thị lại / tệp khách', USER_INTEREST: 'Sở thích / đang tìm mua', CUSTOM_AUDIENCE: 'Tệp tùy chỉnh', COMBINED_AUDIENCE: 'Tệp kết hợp', AUDIENCE: 'Tệp đối tượng', LIFE_EVENT: 'Sự kiện cuộc sống', EXTENDED_DEMOGRAPHIC: 'Nhân khẩu học chi tiết' };
+function audView() {
+  const A = M?.audiences; if (!A) return '';
+  const flag = (v, r) => `${name(v)}${r.flag === 'bad' ? ' <span class="badge b-red">kém</span>' : r.flag === 'good' ? ' <span class="badge b-green">tốt</span>' : ''}<div class="sub">${esc(AUD_T[r.type] || r.type)} · ${esc(r.campaign)}${r.ad_group ? ' › ' + esc(r.ad_group) : ''}${r.bid_modifier && r.bid_modifier !== 1 ? ` · giá thầu ${r.bid_modifier > 1 ? '+' : ''}${Math.round((r.bid_modifier - 1) * 100)}%` : ''}</div>`;
+  return `<h3>Tệp đối tượng</h3>${snapHint(A)}${lvls(A.notes)}${table('aud', A.rows.map(mz), ['name', 'Tệp', flag], GCOLS())}<h3 class="mt-4">Tuổi &amp; giới tính</h3>`;
+}
+function lpGoogle() {
+  const L = M?.landing; if (!L) return '';
+  const sp = (v) => (v == null ? '–' : `<span class="badge ${v <= 3 ? 'b-red' : v <= 6 ? 'b-amber' : 'b-green'}">${v}/10</span>`);
+  return `<h3>Theo số Google Ads</h3>${snapHint(L)}${lvls(L.notes)}${table('glp', L.rows.map(mz), ['url', 'Trang đích', (v) => name(String(v).replace(/^https?:\/\/[^/]+/, '') || '/')],
+    [...GCOLS(), ['speed', 'Tốc độ di động', sp, 'g'], ['mobile_friendly', 'Click thân thiện di động', (v) => pc(v, 0), 'g']])}<h3 class="mt-4">Theo dữ liệu website</h3>`;
+}
+function poView() {
+  const P = M?.paidOrganic; if (!P) return '';
+  if (!P.rows.length) return `<h3 class="mt-4">Quảng cáo × tìm kiếm tự nhiên</h3>${lvls(P.notes)}`;
+  return `<h3 class="mt-4">Quảng cáo × tìm kiếm tự nhiên</h3>${snapHint(P)}<p class="hint">Cùng một từ khóa: click từ quảng cáo và click tự nhiên (SEO) của website.</p>${lvls(P.notes)}`
+    + table('po', P.rows, ['term', 'Từ khóa', name], [['ad_impressions', 'Hiển thị QC', num, 'g'], ['ad_clicks', 'Click QC', num, 'g'], ['organic_impressions', 'Hiển thị tự nhiên', num, 'g'], ['organic_clicks', 'Click tự nhiên', num, 'g'], ['combined_clicks', 'Tổng click', num, 'g']], { def: 'combined_clicks' });
+}
+function displayView() {
+  const X = M?.display;
+  if (!X) return `<div class="empty">Chưa có số liệu Hiển thị / YouTube. Cần kết nối Google Ads qua API và có chiến dịch Hiển thị hoặc Video; số liệu tự cập nhật 6 giờ / lần. Vị trí đặt quảng cáo (web / app / kênh) xem ở Chống click ảo.</div>`;
+  const pcv = (v) => (v == null ? '–' : pc(v, 0));
+  return `${snapHint(X)}${lvls(X.notes)}`
+    + (X.videos.length ? `<h3>Video YouTube</h3>${table('vid', X.videos.map(mz), ['name', 'Video', (v, r) => `${r.id ? `<a href="https://www.youtube.com/watch?v=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">${name(v || r.id)}</a>` : name(v)}<div class="sub">${esc(r.campaign)}${r.duration_s ? ' · ' + r.duration_s + 's' : ''}</div>`],
+      [C.impressions, ['views', 'Lượt xem', num, 'g'], ['view_rate', 'Tỷ lệ xem', pcv, 'g'], ['cpv', 'Giá / lượt xem', money, 'g'], ['p25', 'Xem 25%', pcv, 'g'], ['p50', '50%', pcv, 'g'], ['p75', '75%', pcv, 'g'], ['p100', 'Xem hết', pcv, 'g'], C.cost, C.conv, C.cpa])}` : '')
+    + (X.topics.length ? `<h3 class="mt-4">Chủ đề</h3>${table('top', X.topics.map(mz), ['name', 'Chủ đề', (v, r) => `${name(v)}<div class="sub">${esc(r.campaign)}</div>`], GCOLS())}` : '')
+    + (X.keywords.length ? `<h3 class="mt-4">Từ khóa hiển thị</h3>${table('dkw', X.keywords.map(mz), ['name', 'Từ khóa', (v, r) => `${name(v)}<div class="sub">${esc(r.campaign)}</div>`], GCOLS())}` : '');
+}
 const VIEW = {
   'tong-quan': () => `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Theo ngày</h2><select id="metric" aria-label="Chỉ số hiển thị trên biểu đồ theo ngày">${[['cost', 'Chi phí & chuyển đổi'], ['clicks', 'Hiển thị & click'], ['cpa', 'CPA & CPC'], ['ctr', 'CTR & tỷ lệ chuyển đổi']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div class="chartbox"><canvas id="ch"></canvas></div>${table('daily', D.daily, ['date', 'Ngày', (v) => `<span style="white-space:nowrap">${v.slice(8)}/${v.slice(5, 7)}</span>`], STD, { def: 'date' })}`,
   'chien-dich': () => table('camp', D.campaigns, ['name', 'Chiến dịch', (v, r) => `${name(v)}<div class="sub">${esc(r.channel || '')}</div>`], [...STD, ['roas', 'ROAS', (v) => v == null ? '–' : v.toFixed(2), 'g']]),
   'tu-khoa': () => `<p class="hint">Hiển thị / click / chi phí / chuyển đổi Google: 30 ngày gần nhất${D.keywordsAsOf ? ' (cập nhật ' + D.keywordsAsOf.split('-').reverse().join('/') + ')' : ' — chưa có (cần đồng bộ Điểm chất lượng ở Ads nâng cao)'}. Lượt vào web, chuyển đổi web, khách: theo khoảng đang chọn, tính theo từ khóa khách đã bấm (gclid).</p>`
-    + table('kw', D.keywords, ['keyword', 'Từ khóa', (v, r) => `${name(v)}<div class="sub">${esc(r.match || '')}${r.campaign ? ' · ' + esc(r.campaign) : ''}</div>`], [['qs', 'Điểm CL', (v) => v ?? '–', 'g'], ...STD]),
+    + table('kw', D.keywords, ['keyword', 'Từ khóa', (v, r) => `${name(v)}<div class="sub">${esc(r.match || '')}${r.campaign ? ' · ' + esc(r.campaign) : ''}</div>`], [['qs', 'Điểm CL', (v) => v ?? '–', 'g'], ...STD]) + poView(),
   'cum-tu': () => termsView(),
   'thiet-bi': () => table('dev', D.devices, ['label', 'Thiết bị', name], [...STD.filter((c) => c[0] !== 'cpl'), C.webCvr]),
   'trinh-duyet': () => {
@@ -348,13 +382,13 @@ const VIEW = {
       ${table('hr', D.hours, ['hour', 'Giờ', (v) => `${v}h – ${v + 1}h`], [['sessions', 'Lượt vào web', num, 'w'], ['estCost', 'Chi phí (ước tính)', money, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['estCpa', 'CPA (ước tính)', money, 'w'], ['leads', 'Khách', num, 'w']], { def: 'hour', limit: 24 })}
       <h3 class="mt-4">Bản đồ nhiệt thứ × giờ</h3><p class="hint">Số trong ô = chuyển đổi web; xanh lá đậm = nhiều chuyển đổi, xanh dương nhạt = có lượt vào nhưng chưa chuyển đổi.</p>${heat}${A ? '</details>' : ''}`;
   },
-  'trang-dich': () => `<p class="hint">Trang khách vào đầu tiên khi bấm quảng cáo.</p>` + table('lp', D.landing, ['page', 'Trang đích', name], [['sessions', 'Lượt vào web', num, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['leads', 'Khách', num, 'w'], ['avgSec', 'Thời gian TB (giây)', num, 'w'], ['fraudRate', 'Nghi click ảo', (v) => pc(v, 0), 'w']], { def: 'sessions' }),
+  'trang-dich': () => lpGoogle() + `<p class="hint">Trang khách vào đầu tiên khi bấm quảng cáo.</p>` + table('lp', D.landing, ['page', 'Trang đích', name], [['sessions', 'Lượt vào web', num, 'w'], ['webConv', 'CĐ web', num, 'w'], ['webCvr', 'Tỷ lệ CĐ web', (v) => pc(v), 'w'], ['leads', 'Khách', num, 'w'], ['avgSec', 'Thời gian TB (giây)', num, 'w'], ['fraudRate', 'Nghi click ảo', (v) => pc(v, 0), 'w']], { def: 'sessions' }),
   'doi-tuong': () => {
     const A = D.ads?.demo;
-    if (!A) return `<div class="empty">Chưa có số liệu tuổi & giới tính. Cần kết nối Google Ads qua API; số liệu tự cập nhật 6 giờ / lần. Chiến dịch Performance Max không có số liệu này.</div>`;
+    if (!A) return audView() + `<div class="empty">Chưa có số liệu tuổi & giới tính. Cần kết nối Google Ads qua API; số liệu tự cập nhật 6 giờ / lần. Chiến dịch Performance Max không có số liệu này.</div>`;
     const cols = [['share', 'Tỷ trọng chi phí', (v) => pc(v, 0), 'g'], C.impressions, C.clicks, C.ctr, C.cost, C.conv, C.cvr, C.cpa];
     const flag = (v, r) => `${name(v)}${r.flag === 'bad' ? ' <span class="badge b-red">kém</span>' : r.flag === 'good' ? ' <span class="badge b-green">tốt</span>' : ''}`;
-    return `<p class="hint">Google Ads: Tìm kiếm, Hiển thị, Video (Performance Max không có). "Kém" / "tốt" = CPA cao hơn ≥ 50% / thấp hơn ≥ 30% so với trung bình, chỉ xét nhóm tiêu ≥ 5% chi phí.</p>
+    return audView() + `<p class="hint">Google Ads: Tìm kiếm, Hiển thị, Video (Performance Max không có). "Kém" / "tốt" = CPA cao hơn ≥ 50% / thấp hơn ≥ 30% so với trung bình, chỉ xét nhóm tiêu ≥ 5% chi phí.</p>
       ${(A.notes || []).map((n) => `<div class="lvl ${n.level}">${esc(n.text)}</div>`).join('')}
       <h3>Độ tuổi</h3>${table('age', A.age, ['key', 'Độ tuổi', flag], cols)}<h3 class="mt-4">Giới tính</h3>${table('gen', A.gender, ['key', 'Giới tính', flag], cols)}`;
   },
@@ -372,6 +406,7 @@ const VIEW = {
       <h3 class="mt-4">Từng cuộc gọi</h3><div class="tbl"><table><tr><th>Lúc</th><th>Trạng thái</th><th class="num">Thời lượng</th><th>Mã vùng</th><th>Từ đâu</th><th>Chiến dịch</th></tr>
         ${A.rows.map((r) => `<tr><td style="white-space:nowrap">${esc(r.started.slice(8, 10) + '/' + r.started.slice(5, 7) + ' ' + r.started.slice(11, 16))}</td><td><span class="badge ${(ST[r.status] || ['', 'b-muted'])[1]}">${esc((ST[r.status] || [r.status])[0])}</span></td><td class="num">${sec(r.duration)}</td><td>${esc(r.area || '–')}</td><td class="small">${esc({ AD: 'Quảng cáo', LANDING_PAGE: 'Trang web' }[r.display] || r.display || '')}</td><td class="t">${name(r.campaign)}</td></tr>`).join('')}</table></div>` : ''}`;
   },
+  'hien-thi': () => displayView(),
   'khu-vuc': () => locView() + `<h3 class="mt-4">Theo vùng quan tâm / hiện diện (ảnh chụp gần nhất)</h3><p class="hint">Theo vị trí người xem (Google Ads, lần đồng bộ gần nhất — không theo khoảng ngày).</p>` + table('geo', D.geo, ['name', 'Khu vực', (v, r) => `${name(v)}<div class="sub">${esc(r.type || '')}</div>`], ['impressions', 'clicks', 'ctr', 'cpc', 'cpm', 'cost', 'conv', 'cvr', 'cpa'].map((k) => C[k])),
 };
 const CSV = { 'tong-quan': 'daily', 'chien-dich': 'campaigns', 'tu-khoa': 'keywords', 'cum-tu': 'terms', 'thiet-bi': 'devices', 'thoi-gian': 'weekdays', 'khu-vuc': 'geo' };
@@ -405,7 +440,7 @@ function render() {
   if ($('#metric')) { if (keep) $('#metric').value = keep; $('#metric').onchange = drawChart; drawChart(); }
   $('#csv').disabled = !CSV[TAB];
 }
-async function load() { for (const k in PLOADED) PLOADED[k] = false; if (PART_TAB[TAB]) render(); D = await api('/api/analytics?' + RP.query()); SEL = new Set(); kpis(); render(); }
+async function load() { for (const k in PLOADED) PLOADED[k] = false; if (PART_TAB[TAB]) render(); [D, M] = await Promise.all([api('/api/analytics?' + RP.query()), M ? Promise.resolve(M) : api('/api/ads/more').catch(() => null)]); SEL = new Set(); kpis(); render(); }
 $('#csv').onclick = () => { if (CSV[TAB]) location.href = B() + '/api/analytics.csv?dim=' + CSV[TAB] + '&' + RP.query(); };
 if (location.hash === '#y-tuong') location.replace((window.BASE || '') + '/coach'); // Gợi ý nhanh đã gộp vào Việc cần làm
 // Quảng cáo × SEO và Chấm SEO 200 yếu tố đã chuyển sang trang SEO (menu cấp 1)
