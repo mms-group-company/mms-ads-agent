@@ -458,6 +458,12 @@ Trang `/audits` (chủ & quản lý) — dùng để chốt khách mới. Xin kh
 
 Hệ thống chấm **điểm 0–100**, ước tính **tiền lãng phí mỗi tháng** và số chuyển đổi có thể thêm, liệt kê từng vấn đề (cụm từ / từ khóa tốn tiền không ra đơn, điểm chất lượng thấp, chiến dịch chi phí gấp đôi trung bình, mất hiển thị do xếp hạng, CTR thấp, chưa đo chuyển đổi) kèm cách sửa, và **cơ hội** (chiến dịch tốt đang thiếu ngân sách). Kết quả là một trang có logo agency, link riêng gửi khách, bấm **In / lưu PDF**. Chỉ lưu kết quả phân tích, không lưu file gốc.
 
+**Nguồn số liệu**: file CSV như trên, hoặc **khách hàng đã kết nối** trong hệ thống. Nguồn khách hàng đã kết nối lấy chiến dịch, tỉ lệ hiển thị bị mất, từ khóa / điểm chất lượng, cụm từ tìm kiếm đã đồng bộ, và tự điền một số mục trong checklist từ dữ liệu tài khoản: vị trí, mạng, lịch chạy, chiến lược giá thầu, tự động áp dụng, nhập chuyển đổi ngoại tuyến, chuyển đổi chính, PMax, thử nghiệm mẫu quảng cáo, chặn IP.
+
+**Checklist chuyên gia (26 mục, 7 nhóm)**: đo lường chuyển đổi · từ khóa & cụm từ tìm kiếm · mẫu quảng cáo · ngân sách & giá thầu · nhắm mục tiêu & cài đặt · Performance Max · chống click ảo & vị trí rác. Mục nào tự kiểm được từ số liệu thì hệ thống tự chấm. Các mục còn lại chuyên viên chọn *Đạt / Chưa đạt / Không rõ* ở mục "Checklist chuyên gia" khi tạo audit. Mục PMax tự bỏ qua nếu tài khoản không chạy PMax.
+
+**Điểm cuối cùng** = trung bình *điểm số liệu* và *điểm checklist*. Điểm checklist chỉ tính khi đã kiểm từ 6 mục trở lên. Báo cáo có điểm từng nhóm, **kế hoạch việc cần làm** chia Tuần 1 / Tuần 2 / Trong tháng đầu (kèm số tiền ước tính mỗi việc), và bảng checklist ghi rõ Đạt / Chưa đạt / Chưa kiểm cùng cách sửa. Trang in khổ A4, có tên, số điện thoại và website agency ở đầu và cuối báo cáo. PDF tạo bằng chức năng in của trình duyệt (chọn "Lưu dưới dạng PDF").
+
 ## 3o. Zalo OA: tin xác nhận cho khách & báo sale
 
 Mỗi khách hàng (doanh nghiệp) dùng Zalo OA riêng: **Cài đặt → Zalo OA**. Cần: Zalo OA đã xác thực, tài khoản ZNS có số dư, **mẫu tin ZNS đã được Zalo duyệt**, và App ID + Secret key + Refresh token lấy ở Zalo for Developers (khóa bí mật, không sao lưu).
