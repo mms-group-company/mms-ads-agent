@@ -354,3 +354,7 @@ a { color: var(--accent); }
 
 /* Dải nhắc kết nối trên điện thoại: 1 dòng ngắn để không đẩy số liệu xuống */
 @media (max-width: 640px) { .ag-start { flex-wrap: nowrap; padding-top: 6px; padding-bottom: 6px; } .ag-start .ag-long { display: none; } }
+
+/* Danh sách dài thu gọn (core.js: data-more) */
+.ui-more-hid { display: none !important; }
+.ui-more button, .ui-more td button { width: 100%; margin-top: 6px; background: var(--soft); border-color: var(--line); color: var(--text); font-weight: 550; }

@@ -59,7 +59,7 @@
   var MOVED = { '/growth': 'ads' };
   var AGROUPS = [
     { k: 'ag-cli', t: 'Tất cả khách hàng', i: 'building', items: [['/clients', 'Danh sách khách hàng', 'building'], ['/mcc', 'Tài khoản MCC', 'tree'], ['/audits', 'Audit khách mới', 'search']] },
-    { k: 'ag-task', t: 'Việc cần làm', i: 'check', badge: 'tasks', items: [['/tasks', 'Việc cần làm', 'check']] },
+    { k: 'ag-task', t: 'Việc của nhóm', i: 'check', badge: 'tasks', items: [['/tasks', 'Việc của nhóm', 'check']] },
     { k: 'ag-exec', t: 'Điều hành', i: 'briefcase', items: [['/chairman', 'Phòng điều hành', 'gauge'], ['/assets', 'Tài sản số', 'shield'], ['/exec', 'Bảng điều hành agency', 'briefcase'], ['/status', 'Kiểm tra kết nối', 'pulse'], ['/billing', 'Phí dịch vụ', 'cash'], ['/saas', 'Bán phần mềm', 'store'], ['/platform', 'Mọi dự án (toàn hệ thống)', 'pulse']] }
   ];
   // Mỗi trang 1 câu "để làm gì" — hiện dưới tiêu đề cho người mới, giúp phân biệt các trang gần giống nhau.

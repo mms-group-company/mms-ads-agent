@@ -104,7 +104,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
 .rs-k { border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 12px 14px; }
 .rs-k b { display: block; font-size: 22px; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
 .rs-k.good b { color: var(--green, #15803d); } .rs-k.warn b { color: var(--red, #b91c1c); }
-.rs-jump a { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -125,8 +124,15 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
   <section class="card" id="sResult">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kết quả 30 ngày qua</h2><span class="small muted" id="rsNote"></span></div>
     <div class="rs-grid" id="rsKpi"><div class="small muted">Đang tải…</div></div>
-    <nav class="rs-jump small" aria-label="Đi tới phần">Đi tới: <a href="#sScore">Mức chặn &amp; điểm</a> · <a href="#sGroups">Nhóm nghi cùng người</a> · <a href="#sReplay">Xem lại phiên</a> · <a href="#sRefund">Hoàn tiền</a> · <a href="#sChannels">Các kênh khác</a> · <a href="#sAccuracy">Chặn nhầm</a></nav>
   </section>
+
+  <!-- Chia tab: trang dài 6.400px → mỗi tab ~1,5 màn hình. #sXxx trong đường dẫn tự mở đúng tab -->
+  <div class="tabs" id="pTabs" role="tablist" aria-label="Phần của trang">
+    <button type="button" data-t="ket-qua" class="active" aria-pressed="true">Theo dõi click ảo</button>
+    <button type="button" data-t="cai-dat" aria-pressed="false">Mức chặn &amp; cài đặt</button>
+    <button type="button" data-t="mo-rong" aria-pressed="false">Chặn trên kênh khác</button>
+    <button type="button" data-t="hoan-tien" aria-pressed="false">Hoàn tiền</button>
+  </div>
 
   <section class="card" id="sScore">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Điểm click ảo &amp; mức chặn</h2><span id="scDirty" class="small"></span></div>
@@ -221,7 +227,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
   </section>
 
   <section class="card" id="sBack">
-    <h2>💸 Google đã hoàn lại bao nhiêu?</h2>
+    <h2>Google đã hoàn lại bao nhiêu?</h2>
     <p class="muted small" style="margin:-4px 0 8px">So số tiền Google thực sự hoàn lại vì click không hợp lệ với tiền click ảo Ads Guard phát hiện cùng tháng. Tài khoản trả bằng <b>hoá đơn hàng tháng</b> được đọc tự động mỗi ngày; tài khoản trả bằng thẻ thì nhập tay: Google Ads → <b>Thanh toán</b> → <b>Giao dịch</b> (hoặc <b>Tài liệu</b>) → dòng <b>"Hoạt động không hợp lệ"</b>.</p>
     <div id="bOut"><div class="empty">Đang tải…</div></div>
     <form id="bForm" class="row mt-3" autocomplete="off">
@@ -234,14 +240,14 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
   </section>
 
   <section class="card" id="sGroups">
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Nhóm nghi cùng một người</h2>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Nhóm nghi cùng một người</h2>
       <select id="gDays" aria-label="Khoảng ngày xét nhóm"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></div>
     <p class="muted small" style="margin:4px 0 8px">Gom các lượt click quảng cáo của <b>cùng một thiết bị / trình duyệt</b> dù đã đổi IP (4G, VPN) hoặc quay lại nhiều ngày. Chấm điểm theo số IP, số ngày, giờ giấc đều đặn, chỉ bấm chiến dịch đắt; có chuyển đổi thật thì trừ điểm. Chặn từng IP riêng lẻ thường không đủ với kiểu đối thủ này.</p>
     <div id="gOut"><div class="empty">Đang tải…</div></div>
   </section>
 
   <section class="card" id="sReplay">
-    <h2>🔍 Xem lại phiên đáng ngờ</h2>
+    <h2>Xem lại phiên đáng ngờ</h2>
     <p class="muted small" style="margin:-4px 0 8px">Dòng thời gian từng lượt click quảng cáo: vào trang nào, cuộn, chạm, bấm, gõ, bao lâu thì rời đi, kèm lý do bị chấm điểm. Không quay màn hình, không ghi nội dung khách gõ. Sao chép để đính kèm vào hồ sơ gửi Google.</p>
     <form class="row" id="rpForm"><input id="rpIp" aria-label="Địa chỉ IP cần xem" placeholder="Nhập IP, ví dụ 113.161.10.20" style="flex:1;min-width:180px" autocomplete="off"><button class="primary" type="submit">Xem các lượt click</button></form>
     <div class="mt-3" id="rpList"></div>
@@ -405,7 +411,7 @@ async function loadLearn() {
     ${d.buckets.map((b) => `<tr${b.lo >= d.threshold ? ' style="background:var(--red-bg, #fff1f1)"' : ''}><td>${b.lo}–${b.hi === 100 ? 100 : b.hi - 1}</td><td class="num">${num(b.n)}</td><td class="num">${num(b.leads)}</td><td class="num">${pc(b.rate)}</td><td class="num">${num(b.won)}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
-document.addEventListener('click', (e) => { if (e.target.id === 'lUse') { $('#scThr').value = $('#scThrR').value = e.target.dataset.v; scChanged(); $('#sScore').scrollIntoView({ behavior: 'smooth' }); toast('Đã điền ngưỡng đề xuất — xem trước rồi bấm Lưu'); } });
+document.addEventListener('click', (e) => { if (e.target.id === 'lUse') { $('#scThr').value = $('#scThrR').value = e.target.dataset.v; scChanged(); pTab('cai-dat'); $('#sScore').scrollIntoView({ behavior: 'smooth' }); toast('Đã điền ngưỡng đề xuất — xem trước rồi bấm Lưu'); } });
 $('#lDays').onchange = () => loadLearn().catch((e) => toast(e.message));
 async function loadRefund() {
   const d = $('#rDays').value; $('#rCsv').href = (window.BASE || '') + '/api/protect/refund.csv?days=' + d;
@@ -489,7 +495,7 @@ $('#syncNow').addEventListener('click', (e) => busy(e.target, async () => { cons
 $('#retStat').addEventListener('click', (e) => { if (e.target.id === 'retDone') busy(e.target, async () => { if (!await UI.confirm('Bạn đã tải file lên Google Ads và bấm Áp dụng?')) return; const r = await api('/api/protect/retract-done', {}); S = r.status; render(); toast(`Đã đánh dấu ${r.n} chuyển đổi đã rút.`); }); });
 $('#rDays').addEventListener('change', () => loadRefund().catch((e) => toast(e.message)));
 $('#rCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(RF.text); toast('Đã sao chép — dán vào biểu mẫu gửi Google.'); } catch { prompt('Sao chép nội dung:', RF.text); } });
-// ----- 👥 Nhóm nghi cùng một người -----
+// ----- Nhóm nghi cùng một người -----
 const DEVG = { mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
 async function loadGroups() {
   const d = await api('/api/protect/groups?days=' + $('#gDays').value);
@@ -623,6 +629,24 @@ $('#sx').addEventListener('click', (e) => {
     toast(r.sync ? (r.sync.error ? 'Lỗi: ' + r.sync.error : `Đã lưu. ${SX[p].msg}`) : 'Đã lưu', r.sync?.error ? { kind: 'bad' } : undefined);
   });
 });
+
+// ---------- Tab của trang ----------
+const PTAB = { 'ket-qua': ['sChannels', 'sAccuracy', 'sLanding', 'sGroups', 'sReplay'], 'cai-dat': ['sScore', 'sPreset', 'sExpiry', 'sLearn'], 'mo-rong': ['sAudience', 'sAccount', 'sClean'], 'hoan-tien': ['sRefund', 'sBack'] };
+function pTab(t, scrollTo) {
+  if (!PTAB[t]) t = 'ket-qua';
+  document.querySelectorAll('#pTabs button').forEach((b) => { b.classList.toggle('active', b.dataset.t === t); b.setAttribute('aria-pressed', b.dataset.t === t); });
+  for (const [k, ids] of Object.entries(PTAB)) for (const id of ids) { const el = document.getElementById(id); if (el) el.hidden = k !== t; }
+  if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ block: 'start' });
+}
+function pFromHash() {
+  const h = location.hash.slice(1);
+  if (PTAB[h]) return pTab(h);
+  const t = Object.keys(PTAB).find((k) => PTAB[k].includes(h));
+  pTab(t || 'ket-qua', t ? h : null);
+}
+document.getElementById('pTabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.t); pTab(b.dataset.t); });
+window.addEventListener('hashchange', pFromHash);
+pFromHash();
 </script>
 </body>
 </html>

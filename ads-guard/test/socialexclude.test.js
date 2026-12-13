@@ -185,7 +185,7 @@ test('[UI] Bảo vệ nâng cao: tải đối tượng Meta, chọn, bật tự 
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: base }]);
     const errs = []; page.on('pageerror', (er) => errs.push(er.message));
-    await page.goto(base + '/protect', { waitUntil: 'networkidle' });
+    await page.goto(base + '/protect#mo-rong', { waitUntil: 'networkidle' });
     const meta = page.locator('.sxp[data-p="meta"]');
     await meta.locator('[data-sx="list"]').click();
     await meta.locator('[data-sx="aud"] option[value="999"]').waitFor({ state: 'attached' });

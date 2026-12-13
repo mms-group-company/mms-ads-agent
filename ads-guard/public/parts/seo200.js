@@ -49,7 +49,7 @@
         if (t) busy(t, async () => {
           const a = st.d.latest, i = a.fixes[Number(t.dataset.task)];
           await api(P.H.base() + '/api/growth/task', { title: `SEO: ${i.name} — ${a.url.replace(/^https?:\/\//, '')}`.slice(0, 200), detail: `${i.v}\nCách sửa: ${i.fix}`, tab: 'seo200', priority: i.w >= 3 && i.s === 'fail' ? 'cao' : 'trung bình' });
-          t.textContent = '✓ Đã giao'; t.disabled = true; toast('Đã giao việc — xem ở Việc cần làm');
+          t.textContent = '✓ Đã giao'; t.dataset.done = '1'; toast('Đã giao việc — xem ở Việc cần làm');
         });
         const c = e.target.closest('[data-r=cmpRun]');
         if (c) busy(c, async () => {
