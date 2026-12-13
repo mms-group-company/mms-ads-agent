@@ -1534,3 +1534,63 @@ export async function removeCampaignNegatives(items) {
   await gfetch(`${adsBase()}/campaignCriteria:mutate`, { operations: names.map((n) => ({ remove: n })) }, adsHeaders());
   return { ok: true, removed: names.length, message: `Đã gỡ ${names.length} từ khóa phủ định` };
 }
+
+// ================= F3.2 Soi Performance Max & AI Max =================
+// Mỗi phần hỏi riêng: phiên bản API cũ / tài khoản không có PMax thì phần đó trả null, không làm hỏng phần khác.
+const PMAX = "campaign.advertising_channel_type = 'PERFORMANCE_MAX'";
+const between = (from, to) => `segments.date BETWEEN '${from}' AND '${to}'`;
+const mOf = (m = {}) => ({ impressions: Number(m.impressions || 0), clicks: Number(m.clicks || 0), cost: micros(m.costMicros), conversions: Number(m.conversions || 0), value: Number(m.conversionsValue || 0) });
+const tryQ = async (q) => { try { return await adsQuery(q); } catch { return null; } };
+
+// Chi tiêu PMax theo kênh: Tìm kiếm, YouTube, Hiển thị (CONTENT), Gmail, Discover, Maps…
+export async function fetchPmaxChannels(from, to) {
+  const rows = await tryQ(`SELECT campaign.id, campaign.name, segments.ad_network_type, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value
+    FROM campaign WHERE ${PMAX} AND ${between(from, to)}`);
+  return rows && rows.filter((r) => inScope(r.campaign.id)).map((r) => ({ campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, network: r.segments?.adNetworkType || 'UNKNOWN', ...mOf(r.metrics) }));
+}
+
+// Cụm từ tìm kiếm của PMax (cấp chiến dịch). Bản API chưa có chi phí ở view này → hỏi lại không có chi phí.
+export async function fetchPmaxSearchTerms(from, to) {
+  const sel = (cost) => `SELECT campaign.id, campaign.name, campaign_search_term_view.search_term, metrics.impressions, metrics.clicks${cost ? ', metrics.cost_micros' : ''}, metrics.conversions
+    FROM campaign_search_term_view WHERE ${PMAX} AND ${between(from, to)} AND metrics.clicks > 0`;
+  const rows = (await tryQ(sel(true))) || (await tryQ(sel(false)));
+  return rows && rows.filter((r) => inScope(r.campaign.id) && r.campaignSearchTermView?.searchTerm).map((r) => ({ campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
+    term: r.campaignSearchTermView.searchTerm, ...mOf(r.metrics), hasCost: r.metrics?.costMicros !== undefined }));
+}
+
+// Nhóm tài sản: độ mạnh quảng cáo, trạng thái, chi phí / chuyển đổi; tài sản từng nhóm (loại, trạng thái, bị từ chối)
+export async function fetchPmaxAssetGroups(from, to) {
+  const groups = await tryQ(`SELECT campaign.id, campaign.name, asset_group.id, asset_group.name, asset_group.status, asset_group.ad_strength, asset_group.primary_status,
+      metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value
+    FROM asset_group WHERE ${PMAX} AND asset_group.status = 'ENABLED' AND campaign.status = 'ENABLED' AND ${between(from, to)}`);
+  if (!groups) return null;
+  const assets = (await tryQ(`SELECT campaign.id, asset_group.id, asset_group_asset.field_type, asset_group_asset.status, asset_group_asset.primary_status,
+      asset_group_asset.policy_summary.approval_status, asset.text_asset.text, asset.name
+    FROM asset_group_asset WHERE ${PMAX} AND asset_group.status = 'ENABLED' AND asset_group_asset.status = 'ENABLED'`)) || [];
+  const byGroup = new Map();
+  for (const a of assets) {
+    if (!inScope(a.campaign.id)) continue;
+    const k = String(a.assetGroup.id), x = a.assetGroupAsset || {};
+    byGroup.set(k, [...(byGroup.get(k) || []), { field: x.fieldType || '', status: x.primaryStatus || '', approval: x.policySummary?.approvalStatus || '', text: a.asset?.textAsset?.text || a.asset?.name || '' }]);
+  }
+  const out = new Map();
+  for (const r of groups.filter((x) => inScope(x.campaign.id))) {
+    const id = String(r.assetGroup.id), cur = out.get(id) || { campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, id, name: r.assetGroup.name,
+      strength: r.assetGroup.adStrength || '', status: r.assetGroup.primaryStatus || '', impressions: 0, clicks: 0, cost: 0, conversions: 0, value: 0, assets: byGroup.get(id) || [] };
+    const m = mOf(r.metrics); for (const k of ['impressions', 'clicks', 'cost', 'conversions', 'value']) cur[k] += m[k];
+    out.set(id, cur);
+  }
+  return [...out.values()];
+}
+
+// AI Max cho chiến dịch Tìm kiếm: chiến dịch nào bật, cụm từ tìm kiếm theo nguồn khớp (từ khóa của bạn / AI Max mở rộng / AI Max không từ khóa)
+export async function fetchAiMax(from, to) {
+  const camps = await tryQ("SELECT campaign.id, campaign.name, campaign.ai_max_setting.enable_ai_max FROM campaign WHERE campaign.advertising_channel_type = 'SEARCH' AND campaign.status = 'ENABLED'");
+  if (!camps) return null;
+  const on = camps.filter((c) => inScope(c.campaign.id) && c.campaign.aiMaxSetting?.enableAiMax).map((c) => ({ campaign_id: String(c.campaign.id), campaign_name: c.campaign.name }));
+  if (!on.length) return { campaigns: [], terms: [] };
+  const rows = (await tryQ(`SELECT campaign.id, campaign.name, search_term_view.search_term, segments.search_term_match_source, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
+    FROM search_term_view WHERE campaign.id IN (${on.map((c) => Number(c.campaign_id)).join(',')}) AND ${between(from, to)} AND metrics.impressions > 0`)) || [];
+  return { campaigns: on, terms: rows.map((r) => ({ campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, term: r.searchTermView?.searchTerm || '',
+    source: r.segments?.searchTermMatchSource || 'UNKNOWN', ...mOf(r.metrics) })).filter((x) => x.term) };
+}

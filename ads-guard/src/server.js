@@ -1008,6 +1008,12 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         try {
           let m;
           if (req.method === 'GET' && p === '') return json(res, 200, cm.list({ days: q.get('days') }));
+          // F3.2 Soi Performance Max & AI Max
+          if (req.method === 'GET' && p === '/pmax') return json(res, 200, { ...ws.pmax.report(), todo: ws.pmax.todo().map((x) => ws.fixes.decorate(x)), on: !!enabled.ads, canEdit: !req.user || can(req.user, 'ads.edit') });
+          if (req.method === 'POST' && p === '/pmax/refresh') {
+            if (!enabled.ads) throw new Error('Cần kết nối Google Ads API (Kết nối → Google Ads) để lấy số liệu Performance Max / AI Max');
+            return json(res, 200, { message: await ws.pmax.sync(Date.now(), { force: true }) });
+          }
           if (req.method === 'GET' && (m = /^\/(\d+)$/.exec(p))) return json(res, 200, cm.detail(m[1], { days: q.get('days') }));
           if (req.method === 'POST' && (m = /^\/(\d+)\/act$/.exec(p))) return json(res, 200, await cm.act(m[1], await b()));
           if (req.method === 'POST' && (m = /^\/(\d+)\/ai$/.exec(p))) return json(res, 200, await cm.optimize(m[1], await b()));
