@@ -92,7 +92,9 @@ test('ads_hours / ads_audience / ads_calls / conversion_goals / budget_simulatio
   assert.equal(A.age.find((x) => x.key === '65+').flag, 'bad'); assert.equal(A.outside_area[0].key, 'Hà Nội'); assert.equal(A.outside_share_pct, 20);
   const C = (await call('ads_calls', { days: 7 })).structuredContent;
   assert.equal(C.total, 2); assert.equal(C.missed, 1); assert.equal(C.rows.length, 2);
-  assert.match((await call('conversion_goals')).structuredContent.notes[0].text, /Chỉ đường/);
+  const Gc = (await call('conversion_goals')).structuredContent;
+  assert.match(Gc.notes[0].text, /Chỉ đường/);
+  assert.ok(Array.isArray(Gc.campaignsFollowAccount) && Array.isArray(Gc.campaignsCustom), 'gọn: tách chiến dịch theo tài khoản / tự đặt');
   const S = (await call('budget_simulations', { campaign: 'search a' })).structuredContent.list[0];
   assert.equal(S.current_budget, 500000); assert.equal(S.points[1].marginal_cpa, 200000);
   assert.equal((await call('budget_simulations', { campaign: 'khác' })).structuredContent.list.length, 0);

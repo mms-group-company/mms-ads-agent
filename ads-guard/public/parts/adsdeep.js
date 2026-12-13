@@ -16,7 +16,7 @@
       if (!d.goals) { out.innerHTML = none('Chưa có dữ liệu mục tiêu chuyển đổi — cần kết nối Google Ads qua API; tự cập nhật 6 giờ / lần.'); return; }
       const G = d.goals, row = (x) => `<tr><td>${esc(x.label)}${x.weak ? ' <span class="badge b-amber">nhẹ</span>' : ''}</td><td class="small">${esc(x.origin_label)}</td><td>${x.biddable ? '<b style="color:var(--green)">✓ Đặt giá thầu</b>' : '<span class="muted">không</span>'}</td></tr>`;
       out.innerHTML = lv(G.notes) + `<div class="tbl"><table><tr><th>Mục tiêu (cấp tài khoản)</th><th>Nguồn</th><th>Đặt giá thầu</th></tr>${G.account.map(row).join('')}</table></div>`
-        + (G.campaigns.length ? `<details class="mt-3"><summary><b>Theo từng chiến dịch</b> <span class="muted small">(${G.campaigns.length} chiến dịch đang chạy)</span></summary>${G.campaigns.map((c) => `<h3 class="mt-3">${esc(c.campaign)}</h3><div class="tbl"><table><tr><th>Mục tiêu</th><th>Nguồn</th><th>Đặt giá thầu</th></tr>${c.goals.map(row).join('')}</table></div>`).join('')}</details>` : '');
+        + (G.campaigns.length ? `<details class="mt-3"><summary><b>Theo từng chiến dịch</b> <span class="muted small">(${G.campaigns.length} chiến dịch đang chạy)</span></summary>${[...G.campaigns].sort((a, b) => (b.custom?.length || 0) - (a.custom?.length || 0)).map((c) => `<h3 class="mt-3">${esc(c.campaign)} <span class="muted small">${c.custom?.length ? `· tự đặt ${c.custom.length} mục tiêu khác tài khoản` : '· theo mục tiêu tài khoản'}</span></h3><div class="tbl"><table><tr><th>Mục tiêu</th><th>Nguồn</th><th>Đặt giá thầu</th></tr>${c.goals.map(row).join('')}</table></div>`).join('')}</details>` : '');
     },
   });
 
