@@ -654,6 +654,15 @@ Dành cho người mới chạy Google Ads. Làm lần lượt từng bước, m
 2. **Đo lường:** mã theo dõi, tự gắn thẻ (GCLID), đẩy chuyển đổi về Ads.
    - **🚦 Chạy thử toàn bộ luồng (go-live)** — làm trước khi nhận khách / bật quảng cáo: bấm "Bắt đầu chạy thử" → mở link thử có `?ag_test=MÃ` → gửi form. Trang tự kiểm từng bước: có lượt vào → chuyển đổi được ghi → không bị chặn nhầm là click ảo / lead rác → thành khách tiềm năng → báo Telegram → giao sale → sẵn sàng đẩy về Google Ads. Đạt thì trang Tất cả khách hàng (mục kiểm tra nhận khách) ghi "Chạy thử: đạt". Nút **Dọn dữ liệu thử** chuyển khách thử sang Rác và không đẩy về Google Ads.
    - **Chất lượng dữ liệu đo lường (30 ngày)**: tỉ lệ click Google Ads về tới web còn mã click; lượt từ quảng cáo bị mất mã (chuyển hướng); tỉ lệ đẩy chuyển đổi thành công (lỗi / kẹt quá 24 giờ, lỗi gần nhất); độ trễ đồng bộ Google Ads; chuyển đổi trùng đã chặn; chênh lệch chuyển đổi Google Ads ↔ website ↔ GA4 (kèm cách hiểu); sự kiện bị từ chối theo lý do (tên miền lạ, quá nhiều sự kiện, dữ liệu hỏng, sai khóa, thiếu phiên, gửi trùng); phiên bản mã t.js (`v` trong mỗi sự kiện — bản cũ vẫn nhận, chỉ cảnh báo khi còn nhiều). Mỗi chuyển đổi đáng ngờ lưu **lý do** (điểm click ảo, IP bị gắn cờ, mã click lạ bị bỏ).
+   - **Kiểm tra đo lường hằng ngày** (đầu tab ③, nút "Kiểm tra lại ngay"). Mỗi ngày Ads Guard kiểm 3 việc:
+     - Mở trang đích quảng cáo nhiều lượt nhất và xem:
+       - còn mã theo dõi t.js **của dự án này** không;
+       - có thẻ Google (gtag AW- / GA4 / Tag Manager) không;
+       - có khai báo đồng ý cookie khớp chế độ đã chọn ở Dữ liệu cá nhân không: Consent Mode `gtag('consent','default',…)`, công cụ đồng ý cookie, hay `adsGuard('consent', true)`.
+     - Đọc tỉ lệ Google Ads nhận chuyển đổi Ads Guard đẩy lên (Google tự báo) kèm lỗi. Mỗi lỗi có giải thích cách sửa.
+     - Soát chất lượng dữ liệu 7 ngày.
+
+     Mỗi lỗi thành **1 việc trong Việc cần làm**, kèm cách sửa và nút mở đúng chỗ sửa. API: `GET /api/setup/check`, `POST /api/setup/check`.
 3. **Trang đích:** mở trang như khách bấm quảng cáo (kèm mã click thử) → báo trang lỗi, phản hồi chậm, **chuyển hướng làm mất gclid**, thiếu viewport / nút gọi / form / Zalo / H1, tiêu đề không khớp dịch vụ, chưa có mã Ads Guard hoặc thẻ Google. Chỉ mở địa chỉ công khai.
 4. **Từ khóa & chiến dịch:** mỗi dịch vụ 1 nhóm, từ khóa theo ý định mua, phủ định theo ngành, mẫu quảng cáo + **chấm điểm Sức mạnh quảng cáo** (ước tính, tự tính lại khi sửa) kèm gợi ý. Lịch chạy được đưa vào chiến dịch / file Google Ads Editor.
 5. **Tiện ích:** chú thích, liên kết trang web, đoạn mô tả có cấu trúc, số gọi.
