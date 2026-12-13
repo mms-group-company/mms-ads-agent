@@ -52,14 +52,14 @@ description: Phân tích và giao việc quảng cáo Google Ads bằng dữ li�
 
 # MMS Ads Guard — trợ lý phân tích & giao việc Google Ads
 
-Dữ liệu lấy từ connector MCP **MMS ADS GUARD** (chỉ đọc). Nếu không thấy các công cụ bên dưới, nhắc người dùng bật connector trong ô chat (nút + hoặc biểu tượng công cụ → bật MMS ADS GUARD) hoặc thêm connector ở Cài đặt → Connectors với đường dẫn MCP lấy ở trang Kết nối của Ads Guard.
+Dữ liệu lấy từ connector MCP **MMS ADS GUARD**. Đường dẫn thường chỉ cho xem; nếu chủ tài khoản bật **Cho trợ lý AI sửa Google Ads** (trang Kết nối) thì connector có thêm công cụ sửa (xem mục *Sửa Google Ads*). Nếu không thấy các công cụ bên dưới, nhắc người dùng bật connector trong ô chat (nút + hoặc biểu tượng công cụ → bật MMS ADS GUARD) hoặc thêm connector ở Cài đặt → Connectors với đường dẫn MCP lấy ở trang Kết nối của Ads Guard.
 
 ## Quy tắc
 - Trả lời bằng **tiếng Việt**, ngắn gọn, dễ hiểu cho người không chuyên. Tiền là **VND** (viết 1.250.000 ₫).
 - Luôn gọi công cụ để lấy số thật trước khi kết luận; không đoán số. Ghi rõ khoảng thời gian của số liệu.
-- Connector **chỉ đọc**: không hứa đã sửa Google Ads. Mỗi đề xuất phải nói rõ *làm ở đâu* (trang của Ads Guard hoặc Google Ads) và *ai làm*.
+- Không có công cụ \`apply_fix\` = connector chỉ xem: không hứa đã sửa Google Ads. Mỗi đề xuất phải nói rõ *làm ở đâu* (trang của Ads Guard hoặc Google Ads) và *ai làm*.
 - Không hỏi / không ghi tên, số điện thoại, email khách hàng. Dữ liệu đã ẩn những thông tin này; IP đã che số cuối.
-- Thay đổi trên Google Ads chỉ thực hiện sau khi người dùng bấm xác nhận trong Ads Guard.
+- Thay đổi trên Google Ads chỉ thực hiện sau khi người dùng đồng ý rõ ràng (trong Ads Guard hoặc trong cuộc trò chuyện sau khi xem bảng xem trước).
 
 ## Công cụ & khi nào dùng
 | Câu hỏi | Công cụ |
@@ -74,6 +74,13 @@ Dữ liệu lấy từ connector MCP **MMS ADS GUARD** (chỉ đọc). Nếu kh�
 | Tài khoản đang khỏe không, điểm sức khỏe, tuần này cần làm gì | \`weekly_coach\` |
 | Dựng chiến dịch mới, ngân sách, đo lường, trang đích, giai đoạn học, lộ trình giá thầu, việc hôm nay | \`setup_status\` |
 | Các thay đổi đang chờ duyệt | \`pending_actions\` |
+
+## Sửa Google Ads (chỉ khi có công cụ \`apply_fix\`)
+1. \`list_fixes\` để xem việc sửa được ngay (Ads Guard tự tìm) và việc theo yêu cầu: \`campaign_status\` (tạm dừng / bật), \`campaign_budget\` (ngân sách ngày), \`negatives\` (từ khóa phủ định). Chặn IP click ảo: \`ip_flags\`. Cụm từ lãng phí: \`waste\`.
+2. \`preview_fix\` → trình bày bảng thay đổi (mỗi dòng: đổi gì, vì sao, hoàn tác được không) và **hỏi người dùng đồng ý**.
+3. Chỉ khi người dùng đồng ý rõ ràng ("ok", "làm đi") mới gọi \`apply_fix\` với \`user_confirmed: true\` và đúng các \`ids\` họ chọn. Không tự gộp thêm dòng.
+4. Báo kết quả kèm \`fix_id\`, nói rõ cách hoàn tác (\`undo_fix\`). Thay đổi lớn được chuyển vào **Đề xuất chờ duyệt**: nói người dùng vào Tối ưu tự động để duyệt.
+5. Không bao giờ sửa khi người dùng chỉ hỏi số liệu; không gọi \`undo_fix\` nếu người dùng không yêu cầu.
 
 ## Ngày bắt đầu ghi nhận khách
 \`overview\` có \`tracking_since\`: ngày Ads Guard bắt đầu ghi nhận khách (gắn mã theo dõi). Chi phí Google Ads trước ngày đó có, nhưng khách / liên hệ / doanh thu thì chưa đo được.
@@ -215,12 +222,21 @@ MMS Ads Guard
 `;
 }
 
-export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, setup, coach = null }) {
+export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, setup, coach = null, fixes = null }) {
   const key = () => settings.get('openKey') || '';
   const ensureKey = () => { let k = key(); if (!k) { k = crypto.randomBytes(18).toString('base64url'); settings.set({ openKey: k }); } return k; };
   const rotateKey = () => { settings.set({ openKey: crypto.randomBytes(18).toString('base64url') }); return key(); };
-  const disable = () => settings.set({ openKey: '' });
-  const check = (k) => { const a = Buffer.from(key()), b = Buffer.from(String(k || '')); return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
+  // Tắt khoá dữ liệu = tắt luôn khoá sửa của trợ lý AI
+  const disable = () => settings.set({ openKey: '', openWriteKey: '' });
+  const same = (want, k) => { const a = Buffer.from(want), b = Buffer.from(String(k || '')); return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
+  const check = (k) => same(key(), k);
+  // Khoá sửa: đường dẫn MCP RIÊNG cho phép trợ lý AI sửa Google Ads (xem trước → áp dụng → hoàn tác). Mặc định tắt.
+  // Tách khỏi khoá dữ liệu vì khoá dữ liệu còn nằm trong công thức Google Sheets, ai xem bảng tính cũng thấy.
+  const writeKey = () => settings.get('openWriteKey') || '';
+  const enableWrite = () => { ensureKey(); settings.set({ openWriteKey: crypto.randomBytes(24).toString('base64url') }); return writeKey(); };
+  const disableWrite = () => settings.set({ openWriteKey: '' });
+  // 'write' | 'read' | null — MCP nhận cả 2 khoá; CSV chỉ nhận khoá dữ liệu
+  const level = (k) => (writeKey() && same(writeKey(), k) ? 'write' : check(k) ? 'read' : null);
   const thr = () => config.fraudThreshold;
 
   // ---------- Bộ dữ liệu (tổng hợp, không có SĐT / tên / email / IP đầy đủ) ----------
@@ -271,7 +287,8 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
 
   function status(base) {
     const k = key();
-    return { on: !!k, mcpUrl: k ? `${base}/mcp/${k}` : '', datasets: Object.entries(DATASETS).map(([id, d]) => ({ id, label: d.label, url: k ? `${base}/x/${k}/${id}.csv?days=90` : '' })),
+    const w = writeKey();
+    return { on: !!k, mcpUrl: k ? `${base}/mcp/${k}` : '', write: { on: !!w, mcpUrl: w ? `${base}/mcp/${w}` : '', available: !!fixes }, datasets: Object.entries(DATASETS).map(([id, d]) => ({ id, label: d.label, url: k ? `${base}/x/${k}/${id}.csv?days=90` : '' })),
       scriptUrl: `${base}/t.js` };
   }
 
@@ -399,8 +416,63 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
         .map((x) => ({ ...x, created_at: new Date(x.created_at).toISOString() })), ips_waiting_approval: db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n }) },
   ];
 
+  // ---------- MCP: công cụ SỬA (chỉ có ở đường dẫn khoá sửa) ----------
+  // Luôn 2 bước: preview_fix trả danh sách thay đổi kèm mã từng dòng → người dùng đồng ý → apply_fix với đúng các mã đó.
+  // Mã dòng là mã băm (không phải IP / mã nội bộ) nên AI không tự bịa được thay đổi chưa xem trước. Mỗi lần sửa ghi nhật ký và hoàn tác được.
+  const AI_BY = 'Trợ lý AI (MCP)';
+  const hid = (k, id) => crypto.createHash('sha256').update(`${k}|${id}`).digest('base64url').slice(0, 12);
+  const isIp = (t) => /^[\d.]+$|^[0-9a-f:]+$/i.test(String(t || '')) && /[.:]/.test(String(t || ''));
+  const maskText = (t) => String(t ?? '').replace(/\b(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}\b/g, '$1.x');
+  const outItem = (k, x) => ({ id: hid(k, x.id), text: isIp(x.text) ? maskIp(x.text) : x.text, detail: x.sub || '' });
+  const keyOf = (a) => String(a?.key || '').trim();
+  const paramsOf = (a) => (a?.params && typeof a.params === 'object' && !Array.isArray(a.params) ? a.params : {});
+  const WRITE_TOOLS = !fixes ? [] : [
+    { name: 'list_fixes', description: 'Danh sách việc sửa được ngay trên Google Ads: việc Ads Guard tự tìm ra (cụm từ lãng phí, IP click ảo chờ chặn, đề xuất chờ duyệt, ngân sách lệch kế hoạch, từ khóa đắt không ra khách, link quảng cáo lỗi, chuyển đổi lỗi…) kèm số dòng; và các thay đổi theo yêu cầu (tạm dừng / bật chiến dịch, đổi ngân sách, thêm từ khóa phủ định) kèm tham số cần truyền.',
+      input: {},
+      async run() {
+        const auto = fixes.kinds().filter((k) => !fixes.custom().some((c) => c.key === k)).map((k) => {
+          try { const p = fixes.preview(k); return { key: k, label: p.label, items: p.items.length, blocked: p.blocked || undefined, summary: p.items.length ? p.intro : undefined }; }
+          catch (e) { return { key: k, items: 0, error: e.message }; }
+        }).filter((x) => x.items > 0 || x.blocked);
+        return { found_by_ads_guard: auto, on_request: fixes.custom(), how: 'Gọi preview_fix {key, params?} → cho người dùng xem bảng thay đổi → khi người dùng đồng ý gọi apply_fix {key, ids, params?, user_confirmed: true}. Hoàn tác bằng undo_fix {fix_id}.' };
+      } },
+    { name: 'preview_fix', description: 'Xem trước chính xác sẽ đổi gì trên Google Ads, CHƯA đổi gì. Trả mỗi dòng 1 mã (id), lời giải thích và khả năng hoàn tác. Bắt buộc gọi trước apply_fix và đưa bảng này cho người dùng xem.',
+      input: { key: { type: 'string', description: 'Mã việc từ list_fixes, vd. waste, ip_flags, budget, campaign_status, campaign_budget, negatives' },
+        params: { type: 'object', description: 'Chỉ cho việc theo yêu cầu. campaign_status: {campaigns:[tên/mã], status:"PAUSED"|"ENABLED"}; campaign_budget: {campaign, amount}; negatives: {campaign, terms:[...], match_type:"EXACT"|"PHRASE"}' } },
+      async run(a) {
+        const k = keyOf(a), p = fixes.preview(k, Date.now(), paramsOf(a));
+        return { key: k, label: p.label, intro: p.intro, blocked: p.blocked || undefined, undo: p.undo, undo_note: p.undoNote, items: (p.items || []).map((x) => outItem(k, x)),
+          next: p.items?.length ? 'Đưa bảng trên cho người dùng. Chỉ gọi apply_fix khi người dùng đồng ý rõ ràng; có thể bỏ bớt dòng người dùng không muốn.' : undefined };
+      } },
+    { name: 'apply_fix', description: 'Áp dụng thay đổi đã xem trước bằng preview_fix lên Google Ads. CHỈ gọi sau khi người dùng đã xem bảng xem trước và đồng ý rõ ràng trong cuộc trò chuyện. Thay đổi lớn (chiến dịch thương hiệu / chiếm nhiều chi phí / tăng ngân sách nhiều) không làm ngay mà vào Đề xuất chờ duyệt.',
+      input: { key: { type: 'string', description: 'Mã việc, giống preview_fix' }, ids: { type: 'array', items: { type: 'string' }, description: 'Mã các dòng (từ preview_fix) người dùng đồng ý' },
+        params: { type: 'object', description: 'Giống hệt params đã dùng ở preview_fix' }, user_confirmed: { type: 'boolean', description: 'true = người dùng đã đồng ý bảng xem trước' } },
+      write: true,
+      async run(a) {
+        if (a?.user_confirmed !== true) return { error: 'Cần người dùng đồng ý: đưa bảng xem trước cho người dùng, khi họ đồng ý thì gọi lại với user_confirmed: true.' };
+        const k = keyOf(a), params = paramsOf(a), want = new Set((Array.isArray(a?.ids) ? a.ids : []).map(String).slice(0, 100));
+        if (!want.size) return { error: 'Chưa chọn dòng nào (ids lấy từ preview_fix)' };
+        const items = fixes.preview(k, Date.now(), params).items || [];
+        const ids = items.filter((x) => want.has(hid(k, x.id))).map((x) => x.id);
+        if (!ids.length) return { error: 'Các dòng này không còn trong bản xem trước (đã được xử lý hoặc số liệu đã đổi). Gọi lại preview_fix.' };
+        const r = await fixes.apply(k, ids, AI_BY, Date.now(), params);
+        return { fix_id: r.id, ok: r.ok, message: maskText(r.message), applied: ids.length, skipped: want.size - ids.length, can_undo: r.canUndo };
+      } },
+    { name: 'undo_fix', description: 'Hoàn tác 1 lần sửa (trong 30 ngày) theo fix_id từ apply_fix hoặc fix_history. Chỉ gọi khi người dùng yêu cầu.',
+      input: { fix_id: { type: 'integer', description: 'Mã lần sửa' } }, write: true,
+      async run(a) { const r = await fixes.undo(Number(a?.fix_id), AI_BY); return { ...r, message: maskText(r.message) }; } },
+    { name: 'fix_history', description: 'Nhật ký các lần sửa nhanh gần đây (cả trong Ads Guard lẫn qua trợ lý AI): ai sửa, lúc nào, đổi gì, kết quả, đã hoàn tác chưa, còn hoàn tác được không.',
+      input: { limit: { type: 'integer', description: 'Tối đa (1–100)' } },
+      async run(a) {
+        return { rows: fixes.history(Math.min(100, Math.max(1, Number(a?.limit) || 20))).map((r) => ({ fix_id: r.id, key: r.key, title: r.title, by: r.by, at: new Date(r.at).toISOString(),
+          status: r.status, result: maskText(r.result), changes: (r.changes || []).map((c) => ({ text: isIp(c.text) ? maskIp(c.text) : c.text, detail: c.sub })), can_undo: r.canUndo,
+          undone_at: r.undone_at ? new Date(r.undone_at).toISOString() : null, undo_result: r.undo_result ? maskText(r.undo_result) : null })) };
+      } },
+  ];
+
   const rpcErr = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
-  function rpc(m) {
+  async function rpc(m, lvl = 'read') {
+    const tools = lvl === 'write' ? [...TOOLS, ...WRITE_TOOLS] : TOOLS;
     if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return rpcErr(m?.id, -32600, 'Invalid Request');
     const isNote = !('id' in m);
     if (isNote) return null; // notifications/initialized, cancelled…
@@ -408,30 +480,33 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
     switch (m.method) {
       case 'initialize':
         return { jsonrpc: '2.0', id: m.id, result: { protocolVersion: MCP_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : MCP_VERSIONS[0],
-          capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'mms-ads-guard', title: 'MMS Ads Guard', version: '1.1.0' },
-          instructions: 'Số liệu quảng cáo Google Ads, click ảo, danh sách chuyển đổi và khách tiềm năng của Ads Guard. Chỉ đọc. Tiền là VND. Trả lời người dùng bằng tiếng Việt.' } };
+          capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'mms-ads-guard', title: 'MMS Ads Guard', version: '1.2.0' },
+          instructions: lvl === 'write'
+            ? 'Số liệu quảng cáo Google Ads, click ảo, danh sách chuyển đổi và khách tiềm năng của Ads Guard, và sửa Google Ads. Mọi thay đổi: preview_fix → đưa bảng cho người dùng → chỉ apply_fix khi người dùng đồng ý rõ ràng. Tiền là VND. Trả lời người dùng bằng tiếng Việt.'
+            : 'Số liệu quảng cáo Google Ads, click ảo, danh sách chuyển đổi và khách tiềm năng của Ads Guard. Chỉ đọc. Tiền là VND. Trả lời người dùng bằng tiếng Việt.' } };
       case 'ping': return { jsonrpc: '2.0', id: m.id, result: {} };
       case 'tools/list':
-        return { jsonrpc: '2.0', id: m.id, result: { tools: TOOLS.map((t) => ({ name: t.name, description: t.description,
-          inputSchema: { type: 'object', properties: t.input, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } })) } };
+        return { jsonrpc: '2.0', id: m.id, result: { tools: tools.map((t) => ({ name: t.name, description: t.description,
+          inputSchema: { type: 'object', properties: t.input, additionalProperties: false },
+          annotations: t.write ? { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } : { readOnlyHint: true, openWorldHint: false } })) } };
       case 'tools/call': {
-        const t = TOOLS.find((x) => x.name === p.name);
+        const t = tools.find((x) => x.name === p.name);
         if (!t) return rpcErr(m.id, -32602, `Không có công cụ "${p.name}"`);
         try {
-          const out = t.run(p.arguments || {});
+          const out = await t.run(p.arguments || {});
           return { jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: false } };
         } catch (e) { return { jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: 'Lỗi: ' + e.message }], isError: true } }; }
       }
       default: return rpcErr(m.id, -32601, `Không hỗ trợ "${m.method}"`);
     }
   }
-  // Trả { status, body } — body null = 202 Accepted (chỉ có thông báo)
-  function mcp(raw) {
+  // Trả { status, body } — body null = 202 Accepted (chỉ có thông báo). lvl: 'read' (khoá dữ liệu) | 'write' (khoá sửa)
+  async function mcp(raw, lvl = 'read') {
     let msg; try { msg = JSON.parse(raw); } catch { return { status: 400, body: rpcErr(null, -32700, 'Parse error') }; }
-    if (Array.isArray(msg)) { const out = msg.map(rpc).filter(Boolean); return { status: out.length ? 200 : 202, body: out.length ? out : null }; }
-    const out = rpc(msg);
+    if (Array.isArray(msg)) { const out = []; for (const x of msg.slice(0, 20)) { const r = await rpc(x, lvl); if (r) out.push(r); } return { status: out.length ? 200 : 202, body: out.length ? out : null }; }
+    const out = await rpc(msg, lvl);
     return { status: out ? 200 : 202, body: out };
   }
 
-  return { key, ensureKey, rotateKey, disable, check, status, csv, DATASETS, mcp, tools: TOOLS };
+  return { key, ensureKey, rotateKey, disable, check, level, enableWrite, disableWrite, status, csv, DATASETS, mcp, tools: TOOLS, writeTools: WRITE_TOOLS };
 }

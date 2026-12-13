@@ -135,7 +135,7 @@
 
   <section class="card" id="sMcp">
     <h2>Hỏi số liệu bằng trợ lý AI (MCP)</h2>
-    <p class="muted small" style="margin-top:0">Kết nối Ads Guard với Claude, ChatGPT, Cursor… rồi hỏi bằng tiếng Việt: <i>"Tuần này CPA tăng vì sao?"</i>, <i>"Từ khóa nào tốn tiền mà không ra đơn?"</i>. Chỉ đọc, AI không sửa được gì.</p>
+    <p class="muted small" style="margin-top:0">Kết nối Ads Guard với Claude, ChatGPT, Cursor… rồi hỏi bằng tiếng Việt: <i>"Tuần này CPA tăng vì sao?"</i>, <i>"Từ khóa nào tốn tiền mà không ra đơn?"</i>. Đường dẫn này chỉ cho xem, AI không sửa được gì.</p>
     <div id="mcpOff" class="note">Bật <b>Khoá dữ liệu</b> ở trên để lấy đường dẫn.</div>
     <div id="mcpOn" hidden>
       <div class="copy"><code id="mcpUrl"></code><button class="sm" data-copy="#mcpUrl">Sao chép</button></div>
@@ -150,6 +150,18 @@
           <li>claude.ai → Cài đặt → <b>Capabilities</b> (Tính năng) → mục <b>Skills</b> → <b>Upload skill</b> → chọn file vừa tải → bật.</li>
           <li>Mở cuộc trò chuyện mới, bật connector MMS ADS GUARD rồi hỏi: <i>"Báo cáo sáng và giao việc hôm nay"</i>.</li></ol>
         <a href="/api/open/claude-skill.zip" id="skillDl"><button class="sm">⬇️ Tải Skill cho Claude</button></a>
+      </div>
+      <div class="note my-3" id="aiWrite">
+        <div class="row" style="justify-content:space-between"><b>Cho trợ lý AI sửa Google Ads</b><span id="wState"></span></div>
+        <p class="small mb-2">Đường dẫn <b>riêng</b>, khác đường dẫn chỉ xem ở trên. Thêm đường dẫn này làm connector thì AI làm được: tạm dừng / bật chiến dịch, đổi ngân sách ngày, thêm từ khóa phủ định, chặn IP click ảo, duyệt đề xuất và các việc <i>Sửa nhanh</i> trong Việc cần làm.
+          Mọi thay đổi AI đều phải <b>đưa bảng xem trước cho Bạn đồng ý</b>, ghi vào nhật ký (người sửa: <i>Trợ lý AI (MCP)</i>) và <b>hoàn tác được</b> trong 30 ngày. Thay đổi lớn (chiến dịch thương hiệu, chiến dịch chiếm nhiều chi phí, tăng ngân sách nhiều) không làm ngay mà vào <a href="/optimize">Đề xuất chờ duyệt</a>.
+          Không đưa đường dẫn này cho ai, không dán vào Google Sheets.</p>
+        <div id="wOn" hidden><div class="copy"><code id="wUrl"></code><button class="sm" data-copy="#wUrl">Sao chép</button></div></div>
+        <div class="row">
+          <button id="wEnable">Bật quyền sửa cho AI</button>
+          <button id="wRotate" class="sm" hidden>🔄 Đổi đường dẫn</button>
+          <button id="wOff" class="sm" hidden>Tắt quyền sửa</button>
+        </div>
       </div>
       <p class="muted small">Các công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), danh sách chuyển đổi (tổng hợp + từng dòng, có mã lead), trợ lý dựng chiến dịch (ngân sách, đo lường, giai đoạn học, lộ trình giá thầu, việc hôm nay), việc chờ duyệt. Connector đã thêm trước đây tự có công cụ mới — chỉ cần mở cuộc trò chuyện mới.</p>
     </div>
@@ -180,6 +192,11 @@ function render() {
   $('#kOn').hidden = S.on; $('#kRotate').hidden = $('#kOff').hidden = !S.on;
   $('#mcpOff').hidden = $('#shOff').hidden = S.on; $('#mcpOn').hidden = $('#shOn').hidden = !S.on;
   $('#mcpUrl').textContent = S.mcpUrl;
+  const W = S.write || {};
+  $('#aiWrite').hidden = !W.available;
+  $('#wState').innerHTML = W.on ? '<span class="badge b-amber">AI được sửa</span>' : '<span class="badge b-muted">AI chỉ xem</span>';
+  $('#wOn').hidden = $('#wRotate').hidden = $('#wOff').hidden = !W.on; $('#wEnable').hidden = !!W.on;
+  $('#wUrl').textContent = W.mcpUrl || '';
   $('#dsTbl').innerHTML = '<tr><th>Bảng</th><th>Công thức dán vào ô A1</th><th></th></tr>' + S.datasets.map((d, i) =>
     `<tr><td>${esc(d.label)}</td><td class="wrap"><code id="ds${i}">=IMPORTDATA("${esc(d.url)}")</code></td><td><button class="sm" data-copy="#ds${i}">Sao chép</button></td></tr>`).join('');
 }
@@ -192,6 +209,9 @@ document.addEventListener('click', async (e) => {
 $('#kOn').addEventListener('click', (e) => busy(e.target, async () => { S = await api('/api/open/enable', {}); render(); toast('Đã bật khoá dữ liệu.'); }));
 $('#kRotate').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Đổi khoá? Trợ lý AI và Google Sheets đang dùng đường dẫn cũ sẽ ngừng lấy được số liệu — Bạn phải dán đường dẫn mới.')) return; S = await api('/api/open/rotate', {}); render(); toast('Đã đổi khoá.'); }));
 $('#kOff').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Tắt khoá dữ liệu? Trợ lý AI và Google Sheets sẽ ngừng lấy được số liệu.')) return; S = await api('/api/open/disable', {}); render(); toast('Đã tắt.'); }));
+$('#wEnable').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Cho trợ lý AI sửa Google Ads? AI luôn phải đưa bảng xem trước để Bạn đồng ý, và mọi thay đổi hoàn tác được trong 30 ngày.')) return; S = await api('/api/open/write/enable', {}); render(); toast('Đã bật. Thêm đường dẫn mới làm connector (thay connector chỉ xem nếu muốn).'); }));
+$('#wRotate').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Đổi đường dẫn sửa? Connector đang dùng đường dẫn cũ sẽ mất quyền ngay.')) return; S = await api('/api/open/write/rotate', {}); render(); toast('Đã đổi đường dẫn sửa.'); }));
+$('#wOff').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Tắt quyền sửa? Connector dùng đường dẫn sửa sẽ ngừng hoạt động; đường dẫn chỉ xem vẫn dùng được.')) return; S = await api('/api/open/write/disable', {}); render(); toast('Đã tắt quyền sửa.'); }));
 load().catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>
 </body>

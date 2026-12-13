@@ -485,9 +485,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         res.setHeader('access-control-allow-origin', '*');
         if (req.method === 'OPTIONS') { res.setHeader('access-control-allow-methods', 'POST, GET, DELETE'); res.setHeader('access-control-allow-headers', 'content-type, authorization, mcp-protocol-version, mcp-session-id'); res.writeHead(204); return res.end(); }
         const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '')?.[1];
-        if (!ws.open.check(mk[1] || bearer)) { res.setHeader('www-authenticate', 'Bearer'); return json(res, 401, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Sai khoá dữ liệu' } }); }
+        const lvl = ws.open.level(mk[1] || bearer);
+        if (!lvl) { res.setHeader('www-authenticate', 'Bearer'); return json(res, 401, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Sai khoá dữ liệu' } }); }
         if (req.method !== 'POST') { res.setHeader('allow', 'POST'); return json(res, 405, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Chỉ hỗ trợ POST' } }); }
-        const r = ws.open.mcp(await readBody(req, 262_144));
+        const r = await ws.open.mcp(await readBody(req, 262_144), lvl);
         if (!r.body) { res.writeHead(202); return res.end(); }
         return json(res, r.status, r.body);
       }
@@ -1144,6 +1145,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && p === '/enable') { op.ensureKey(); return json(res, 200, op.status(base)); }
           if (req.method === 'POST' && p === '/rotate') { op.rotateKey(); return json(res, 200, op.status(base)); }
           if (req.method === 'POST' && p === '/disable') { op.disable(); return json(res, 200, op.status(base)); }
+          // Khoá sửa cho trợ lý AI: bật / đổi = tạo khoá mới (đường dẫn cũ hết hiệu lực), tắt = AI chỉ còn xem
+          if (req.method === 'POST' && (p === '/write/enable' || p === '/write/rotate')) { op.enableWrite(); return json(res, 200, op.status(base)); }
+          if (req.method === 'POST' && p === '/write/disable') { op.disableWrite(); return json(res, 200, op.status(base)); }
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }
       }
