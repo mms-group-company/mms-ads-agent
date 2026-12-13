@@ -141,9 +141,21 @@
         <label class="mt-2">Chờ <input type="number" id="vHold" min="3" max="72" style="width:70px"> giờ rồi mới đẩy (để sale kịp đánh dấu lead rác)</label>
         <p class="muted small">Đặt 0 ₫ cho loại nào thì loại đó không được đẩy. Đơn chốt kèm doanh thu thật vẫn được đẩy riêng (hành động "Chốt đơn").</p>
       </div>
+      <div class="rule mt-3">
+        <label class="row"><input type="checkbox" id="vRestate"> <b>Tự điều chỉnh giá trị đã gửi khi lead đổi trạng thái</b></label>
+        <p class="muted small" style="margin:4px 0 0 24px">Lead nghi ngờ được sale xác nhận tốt → nâng giá trị; khách <b>Không mua</b> / "không phải khách" → hạ về mức lead nghi ngờ; lead rác → rút lại chuyển đổi.
+          <span id="vWonNote"></span> Google nhận điều chỉnh trong 55 ngày, chỉ cho chuyển đổi có mã click (gclid), qua Google Ads API.</p>
+        <label class="mt-2">Giá trị đơn chốt gửi Google <select id="vWonBasis"><option value="revenue">Doanh thu</option><option value="profit">Lãi gộp (doanh thu × biên lãi)</option></select></label>
+        <span class="muted small" id="vMargin"></span>
+      </div>
       <div id="vSuggest" class="note mt-3"></div>
       <p id="vSync" class="small mt-3 mb-0"></p>
       <div class="row mt-3"><button class="primary" id="saveValues">Lưu</button></div>
+    </div>
+    <div class="card mt-4">
+      <h2>Giá trị đã gửi → giá trị hiện tại (30 ngày)</h2>
+      <p class="muted small" style="margin-top:0">So giá trị lúc gửi về Google Ads với giá trị sau khi điều chỉnh theo trạng thái lead và rút lại lead rác. ROAS = giá trị ÷ chi phí quảng cáo của chiến dịch.</p>
+      <div id="vReport"><div class="empty">Đang tải…</div></div>
     </div>
   </section>
 
@@ -500,12 +512,28 @@ function renderValues(d) {
   const s = d.suggest;
   $('#vSuggest').innerHTML = s.ready ? `💡 <b>Gợi ý từ doanh thu thật:</b> ${esc(s.note)} Lead tốt ≈ <b>${money(s.form_ok)}</b>, lead nghi ngờ ≈ <b>${money(s.form_suspect)}</b>. <button class="sm" id="useSug">Dùng gợi ý</button>` : '💡 ' + esc(s.note);
   if (s.ready) $('#useSug').onclick = () => { $('#v_form_ok').value = moneyIn(s.form_ok); $('#v_form_suspect').value = moneyIn(s.form_suspect); };
+  $('#vRestate').checked = c.restate !== false; $('#vWonBasis').value = c.wonBasis || 'revenue';
+  if (d.margin != null) { VM = d; $('#vMargin').textContent = `Biên lãi đang dùng: ${d.margin}% (đổi ở trang Kinh doanh).`;
+    $('#vWonNote').textContent = d.wonAction ? 'Đơn chốt được gửi riêng vào hành động "Chốt đơn".' : 'Chưa có hành động "Chốt đơn" riêng → lead chốt đơn được nâng lên giá trị đơn thật.'; }
+  if (d.report) renderValueReport(d.report);
   if (d.sync) $('#vSync').innerHTML = d.sync.api || d.sync.script ? `✅ Đang đẩy chuyển đổi về Google Ads qua ${d.sync.api ? 'Google Ads API' : 'Google Ads Script'}.`
     : '⚠️ Chưa bật đẩy chuyển đổi về Google Ads: vào <a href="/start">Kết nối → mục 5</a> bật "Đẩy chuyển đổi website".';
 }
+let VM = null;
+const roas = (v) => v == null ? '–' : (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: 0 }) + '%';
+function renderValueReport(r) {
+  if (!r.conv) { $('#vReport').innerHTML = UI.empty({ icon: '💎', title: 'Chưa có chuyển đổi nào được gửi kèm giá trị', text: 'Bật "giá trị theo chất lượng" và đẩy chuyển đổi về Google Ads; số liệu trước / sau điều chỉnh hiện ở đây.' }); return; }
+  const k = (l, v, sub = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="s small muted">${sub}</div>` : ''}</div>`;
+  const diff = r.now - r.sent;
+  $('#vReport').innerHTML = `<div class="kpis">${k('Giá trị đã gửi', money(r.sent), `${r.conv} chuyển đổi`)}${k('Giá trị hiện tại', money(r.now), `${diff >= 0 ? '+' : '−'}${money(Math.abs(diff))}`)}
+      ${k('Đã nâng / hạ', `${r.up} / ${r.down}`, 'theo trạng thái lead')}${k('Đã rút lại', r.retracted, 'lead rác / click ảo')}</div>
+    ${r.errors ? `<div class="note warn small mt-2">${r.errors} điều chỉnh bị Google từ chối — tự thử lại sau 1 ngày.</div>` : ''}
+    <div class="tbl mt-2"><table><thead><tr><th>Chiến dịch</th><th class="num">Chuyển đổi</th><th class="num">Chi phí</th><th class="num">Giá trị gửi</th><th class="num">Giá trị hiện tại</th><th class="num">ROAS lúc gửi</th><th class="num">ROAS hiện tại</th></tr></thead><tbody>
+    ${r.campaigns.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${c.conv}</td><td class="num">${c.cost ? money(c.cost) : '–'}</td><td class="num">${money(c.sent)}</td><td class="num"><b>${money(c.now)}</b></td><td class="num">${roas(c.roasSent)}</td><td class="num"><b>${roas(c.roasNow)}</b></td></tr>`).join('')}</tbody></table></div>`;
+}
 loaders['gia-tri'] = async () => renderValues(await api('/api/cv/values'));
 $('#saveValues').onclick = (e) => busy(e.target, async () => {
-  const b = { mode: $('#vMode').value, holdHours: Number($('#vHold').value) };
+  const b = { mode: $('#vMode').value, holdHours: Number($('#vHold').value), restate: $('#vRestate').checked, wonBasis: $('#vWonBasis').value };
   for (const k of VK) b[k] = parseMoney($('#v_' + k).value);
   renderValues(await api('/api/cv/values', b)); toast('Đã lưu giá trị chuyển đổi');
 });
