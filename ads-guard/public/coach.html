@@ -258,14 +258,16 @@ async function runFix(key) {
   toast(r.message || 'Đã áp dụng', { kind: r.ok ? 'ok' : 'bad' });
   return true;
 }
+let FH_OPEN = false; // người dùng đã mở mục lịch sử → giữ mở sau khi tải lại
 async function loadFixHist() {
   const H = await api('/api/fix/history').catch(() => null);
   if (!H || !H.items.length) { $('#fixHist').innerHTML = ''; return; }
   const ST = { applied: '', undone: ' · <b>đã hoàn tác</b>', failed: ' · <b style="color:var(--red)">lỗi</b>' };
-  $('#fixHist').innerHTML = `<details${H.items.some((x) => x.canUndo && Date.now() - x.at < 3600_000) ? ' open' : ''}><summary class="small"><b>⚡ Lịch sử sửa nhanh</b> <span class="muted">(${H.items.length})</span></summary>
+  $('#fixHist').innerHTML = `<details${FH_OPEN || H.items.some((x) => x.canUndo && Date.now() - x.at < 3600_000) ? ' open' : ''}><summary class="small"><b>⚡ Lịch sử sửa nhanh</b> <span class="muted">(${H.items.length})</span></summary>
     ${H.items.map((x) => `<div class="fh"><div><b>${esc(x.title)}</b> · ${x.changes.length} thay đổi · <span class="muted">${new Date(x.at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}${x.by ? ' · ' + esc(x.by) : ''}</span>${ST[x.status] || ''}
       <div class="small muted">${esc(x.status === 'undone' ? x.undo_result || '' : x.result || '')}</div></div>
       <div>${x.canUndo ? `<button type="button" class="sm" data-undo="${x.id}">Hoàn tác</button>` : ''}</div></div>`).join('')}</details>`;
+  $('#fixHist details').addEventListener('toggle', (e) => { FH_OPEN = e.target.open; });
 }
 async function load() { [A, V] = await Promise.all([api('/api/actions'), api('/api/coach')]); renderHealth(); renderList(); renderOpts(); loadFixHist(); if (!LISTED && window.UI && UI.track) { LISTED = 1; UI.track('list', { n: A.items.length }); } }
 let LISTED = 0;
