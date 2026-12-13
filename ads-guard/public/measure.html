@@ -137,6 +137,7 @@
       <p class="hint">Chỉ nên để <b>khách liên hệ thật</b> làm chuyển đổi "Chính" — Google dùng nó để tối ưu giá thầu.</p>
       <div id="convBox"><p class="muted small">Đang tải…</p></div>
     </div>
+    <div class="part" id="goalPart"></div>
     <div class="part">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Biết khách đến từ từ khóa nào</h2><span id="kwBadge"></span></div>
       <div class="small">Hệ thống ghép mã click Google (gclid) của từng khách với từ khóa đã khớp; khách gửi form vài ngày sau khi bấm quảng cáo cũng được tra lại (tối đa 90 ngày). Gắn thêm từ khóa vào đuôi link quảng cáo để vẫn biết từ khóa khi mã click bị mất (form chuyển trang, trình duyệt chặn cookie…).</div>
@@ -156,6 +157,7 @@
 </main>
 <div id="toast"></div>
 <script src="/range.js"></script>
+<script src="/parts/core.js"></script><script src="/parts/adsdeep.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -169,7 +171,8 @@ const fixLink = (f) => !f ? '' : f === 'test' ? '<a href="#" data-go-test>Gửi 
 let RP;
 const q = () => RP.query();
 const loaded = {};
-const LOAD = { 'cai-dat': () => Promise.all([loadSetup(), loadTech()]), 'doi-chieu': () => Promise.all([loadMeasure(), loadDiag(false), loadKw()]), 'chat-luong': loadQuality };
+const GOALS = AGParts.mount('convGoals', $('#goalPart')); // mục tiêu Google dùng đặt giá thầu (parts/adsdeep.js)
+const LOAD = { 'cai-dat': () => Promise.all([loadSetup(), loadTech()]), 'doi-chieu': () => Promise.all([loadMeasure(), loadDiag(false), loadKw(), GOALS.load()]), 'chat-luong': loadQuality };
 function showTab(t) {
   if (!LOAD[t]) t = 'cai-dat';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);

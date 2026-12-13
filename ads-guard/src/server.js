@@ -14,6 +14,7 @@ import { bump, dataQuality } from './dataquality.js';
 import { makeMaps } from './maps.js';
 import { makeCampaignTypes } from './campaigntypes.js';
 import { makePlatform } from './platform.js';
+import { makeDeepAds } from './deepads.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
@@ -1263,6 +1264,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         } catch (e) { return json(res, 400, { error: e.message }); }
       }
       if (req.method === 'GET' && url.pathname === '/analytics') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.analytics()); }
+      // Dữ liệu sâu Google Ads (deepads.js): mục tiêu chuyển đổi đặt giá thầu, giả lập ngân sách / CPA
+      if (req.method === 'GET' && url.pathname === '/api/ads/deep/goals') return json(res, 200, { goals: makeDeepAds(db).goals() });
+      if (req.method === 'GET' && url.pathname === '/api/ads/deep/sims') return json(res, 200, { sims: makeDeepAds(db).simulations() });
       if (req.method === 'GET' && (url.pathname === '/api/analytics' || url.pathname === '/api/analytics.csv')) {
         const R = rangeFromQuery(url.searchParams, { def: 30, maxDays: 400 }), an = makeAnalytics(db);
         if (url.pathname.endsWith('.csv')) {
