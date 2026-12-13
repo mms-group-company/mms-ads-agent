@@ -10,6 +10,7 @@ import { rangeFromQuery, compareRange } from './range.js';
 import { nameLabel } from './convlist.js';
 import { trackedCost } from './tracking.js';
 import { makeDeepAds } from './deepads.js';
+import { makeWebDeep } from './webdeep.js';
 
 const DAY = 86400_000;
 const VN = "date(started_at / 1000 + 25200, 'unixepoch')";
@@ -78,6 +79,9 @@ Dữ liệu lấy từ connector MCP **MMS ADS GUARD**. Đường dẫn thườn
 | Cuộc gọi từ quảng cáo, gọi nhỡ | \`ads_calls\` |
 | Google đang tối ưu theo mục tiêu nào, có đúng là khách thật không | \`conversion_goals\` |
 | Tăng / giảm ngân sách hoặc CPA mục tiêu thì được thêm bao nhiêu chuyển đổi | \`budget_simulations\` |
+| SEO: từ khóa tự nhiên theo từng trang, thiết bị, quốc gia | \`search_console_pages\` |
+| Google đã index trang nào, trang đích quảng cáo có bị lỗi index không | \`index_status\` |
+| GA4: nguồn / phương tiện, sự kiện, trang đích mọi kênh, tỉnh thành, khách mới / quay lại | \`ga4_breakdown\` |
 | Số khách tiềm năng, chất lượng, nguồn | \`leads_summary\` |
 | Chuyển đổi: loại, hợp lệ / đáng ngờ / trùng, đã đẩy về Ads chưa | \`conversions_summary\`, chi tiết từng dòng \`conversions\` |
 | Tài khoản đang khỏe không, điểm sức khỏe, tuần này cần làm gì | \`weekly_coach\` |
@@ -458,8 +462,35 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
         const c = String(a?.campaign || '').trim().toLowerCase();
         return { at: new Date(S.at).toISOString(), list: S.list.filter((x) => !c || String(x.campaign).toLowerCase().includes(c)).map((x) => ({ ...x, points: x.points.map(rnd) })) };
       } },
+    { name: 'search_console_pages', description: 'Google Search Console 28 ngày (cập nhật 6 giờ / lần): từ khóa tự nhiên theo TỪNG TRANG (click, hiển thị, CTR, vị trí TB, 10 từ khóa chính mỗi trang), theo thiết bị, quốc gia, kiểu hiển thị đặc biệt; nhận xét trang gần top (vị trí 4–15) và trang top 5 nhưng CTR thấp.',
+      input: { page: { type: 'string', description: 'Lọc trang có đường dẫn chứa chuỗi này' }, limit: { type: 'integer', description: 'Số trang tối đa (1–100)' } },
+      run(a) {
+        const D = web().report(); if (!D?.gsc) return { note: 'Chưa có số liệu Search Console. Kết nối Search Console ở trang Thiết lập; Ads Guard lấy 6 giờ / lần.' };
+        const f = String(a?.page || '').trim().toLowerCase(), lim = Math.min(100, Math.max(1, Number(a?.limit) || 20));
+        const pages = (D.gsc.pages || []).filter((p) => !f || p.page.toLowerCase().includes(f)).slice(0, lim).map((p) => ({ ...rnd(p), queries: p.queries.map(rnd) }));
+        return { from: D.from, to: D.to, pages, device: (D.gsc.device || []).map(rnd), country: (D.gsc.country || []).slice(0, 15).map(rnd), appearance: (D.gsc.appearance || []).map(rnd),
+          notes: D.notes.filter((n) => !/quay lại/.test(n.text)) };
+      } },
+    { name: 'index_status', description: 'Google đã INDEX trang nào chưa (Search Console URL Inspection): từng URL đã kiểm tra — trạng thái, lý do, lần Google ghé gần nhất, canonical Google chọn có khác không, có phải trang đích quảng cáo không; nhận xét trang đích quảng cáo chưa được index.',
+      input: { only_problems: { type: 'boolean', description: 'Chỉ trả trang chưa index / lỗi / canonical khác' } },
+      run(a) {
+        const I = web().index(); if (!I) return { note: 'Chưa kiểm tra trang nào. Ads Guard tự kiểm tra trang có hiển thị và trang đích quảng cáo khi đã kết nối Search Console; hoặc dùng ô "Kiểm tra ngay" ở Số liệu chi tiết › GA4 & Search Console.' };
+        const items = I.items.filter((x) => !a?.only_problems || x.error || x.verdict !== 'PASS' || x.canonicalDiff)
+          .map((x) => ({ url: x.url, status: x.label, coverage: x.coverage, last_crawl: x.lastCrawl, canonical_differs: x.canonicalDiff, google_canonical: x.canonicalDiff ? x.googleCanonical : undefined, ad_landing_page: x.ads, error: x.error || undefined, checked_at: new Date(x.at).toISOString() }));
+        return { total: I.total, indexed: I.indexed, items: items.slice(0, 200), notes: I.notes };
+      } },
+    { name: 'ga4_breakdown', description: 'Google Analytics 4, 28 ngày (cập nhật 6 giờ / lần): nguồn / phương tiện, sự kiện (sự kiện chính = chuyển đổi), trang đích mọi kênh, tỉnh thành, khách mới / quay lại; nhận xét khi khách quay lại chuyển đổi tốt hơn hẳn (nên remarketing).',
+      input: { part: { type: 'string', enum: ['all', 'sources', 'events', 'landing', 'geo', 'new_vs_returning'], description: 'Phần cần lấy (mặc định all)' } },
+      run(a) {
+        const D = web().report(); if (!D?.ga4) return { note: 'Chưa có số liệu GA4. Kết nối Google Analytics 4 ở trang Thiết lập; Ads Guard lấy 6 giờ / lần.' };
+        const G = D.ga4, want = (k) => !a?.part || a.part === 'all' || a.part === k;
+        return { from: D.from, to: D.to, sources: want('sources') ? (G.sources || []).slice(0, 50).map(rnd) : undefined, events: want('events') ? (G.events || []).slice(0, 60).map(rnd) : undefined,
+          landing: want('landing') ? (G.landing || []).slice(0, 80).map(rnd) : undefined, geo: want('geo') ? (G.geo || []).slice(0, 40).map(rnd) : undefined,
+          new_vs_returning: want('new_vs_returning') ? (G.nvr || []).map(rnd) : undefined, notes: D.notes.filter((n) => /quay lại/.test(n.text)) };
+      } },
   ];
   const deep = makeDeepAds(db);
+  const web = () => makeWebDeep(db);
   // Làm tròn số cho gọn (tiền: đồng, còn lại 1 chữ số thập phân)
   const rnd = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v !== 'number' ? v : /cost|cpa|value|budget|cpc/i.test(k) ? r0(v) : /share|ctr|rate/i.test(k) ? Math.round(v * 1000) / 1000 : r1(v)]));
   const noDeep = (R) => ({ from: R.from, to: R.to, note: 'Chưa có số liệu trong khoảng này. Ads Guard lấy dữ liệu này từ Google Ads mỗi 6 giờ khi đã kết nối Google Ads.' });
