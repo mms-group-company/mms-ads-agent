@@ -73,7 +73,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
 
   function targets() {
     let C = null; try { C = setup?.calc(); } catch { /* chưa có hồ sơ */ }
-    const t = db.prepare('SELECT SUM(cost) c, SUM(conversions) v FROM ads_daily WHERE date >= ?').get(vnDate(now() - 30 * DAY));
+    const t = db.prepare('SELECT SUM(cost) c, SUM(conversions) v FROM ads_daily WHERE date >= ?').get(vnDate(now() - 29 * DAY)); // 30 ngày tính cả hôm nay
     return { max_cpa: C?.profit ? C.maxCpa : null, target_cpa: C?.profit ? C.targetCpa : null, account_cpa_30d: t.v ? r0(t.c / t.v) : null };
   }
   function verdict(c, T) {

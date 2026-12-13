@@ -249,7 +249,7 @@ export function makeInsights({ db, settings, rules = null, telegram = null, scri
     if (ready) {
       const live = acts.filter((a) => a.status === 'ENABLED');
       const primary = live.filter((a) => a.primary_goal);
-      const clicks = db.prepare("SELECT COALESCE(SUM(clicks),0) c FROM ads_daily WHERE date >= ?").get(vnDate(Date.now() - 30 * DAY)).c;
+      const clicks = db.prepare("SELECT COALESCE(SUM(clicks),0) c FROM ads_daily WHERE date >= ?").get(vnDate(Date.now() - 29 * DAY)).c; // 30 ngày tính cả hôm nay
       if (!primary.length) issues.push({ level: 'bad', title: 'Không có hành động chuyển đổi "Chính" nào', detail: 'Google Ads không biết đâu là kết quả cần tối ưu.', fix: [`${CONV_PATH} → bấm hành động chuyển đổi gửi form/cuộc gọi → Chỉnh sửa cài đặt → Mục tiêu: "Hành động chính".`] });
       for (const a of primary) {
         const cat = CAT_LABEL[a.category] || a.category;

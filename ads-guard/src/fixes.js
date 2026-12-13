@@ -384,7 +384,7 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
       const { list } = campaignsOf(p.campaign ? [p.campaign] : []), c = list[0];
       if (!c) return [];
       const mt = String(p.match_type || 'EXACT').toUpperCase() === 'PHRASE' ? 'PHRASE' : 'EXACT';
-      const cost = new Map(safe(() => db.prepare('SELECT lower(term) t, SUM(cost) c, SUM(clicks) k FROM search_terms_daily WHERE campaign_id = ? AND date >= ? GROUP BY 1').all(String(c.campaign_id), vnDate(Date.now() - 30 * DAY)), []).map((r) => [r.t, r]));
+      const cost = new Map(safe(() => db.prepare('SELECT lower(term) t, SUM(cost) c, SUM(clicks) k FROM search_terms_daily WHERE campaign_id = ? AND date >= ? GROUP BY 1').all(String(c.campaign_id), vnDate(Date.now() - 29 * DAY)), []).map((r) => [r.t, r])); // 30 ngày tính cả hôm nay
       const seen = new Set();
       return (Array.isArray(p.terms) ? p.terms : []).map((t) => String(t ?? '').toLowerCase().replace(/[\[\]"+]/g, '').replace(/\s+/g, ' ').trim())
         .filter((t) => t && t.length <= 80 && t.split(' ').length <= 10 && !/\d{7,}|@/.test(t.replace(/[\s.-]/g, '')) && !seen.has(t) && seen.add(t))

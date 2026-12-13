@@ -731,6 +731,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       // ----- Xác nhận liên hệ thật + hộp liên hệ chờ xử lý (convcheck.js) -----
       if (url.pathname === '/api/inbox' && req.method === 'GET') return json(res, 200, ws.convCheck.inbox({ days: Math.min(60, Math.max(1, Number(url.searchParams.get('days')) || 14)) }));
+      if (url.pathname === '/api/inbox/mode' && req.method === 'POST') { // bật / tạm tắt hộp liên hệ (phòng sales chưa dùng)
+        const b = JSON.parse(await readBody(req, 1024) || '{}');
+        return json(res, 200, ws.convCheck.setInbox(!!b.on));
+      }
       const ib = /^\/api\/inbox\/(\d+)$/.exec(url.pathname);
       if (ib && req.method === 'POST') {
         try { return json(res, 200, ws.convCheck.resolve(Number(ib[1]), JSON.parse(await readBody(req) || '{}'), saleOnly(req) || req.user?.name || req.user?.username || '')); }

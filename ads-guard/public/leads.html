@@ -74,9 +74,11 @@
   <div class="pg" id="pg-ds">
   <section class="ui-kpis" id="kpis"></section>
 
+  <div class="note small" id="ibOff" hidden>Hộp liên hệ đang <b>tạm tắt</b> (phòng sales chưa dùng): lượt bấm gọi / Zalo vẫn được ghi nhận và báo Telegram, nhưng không đếm "chờ xử lý" và không nhắc việc.
+    <button class="small primary" data-ibmode="1">Bật — tính từ bây giờ</button></div>
   <section class="card" id="inbox" hidden>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Liên hệ chờ xử lý <span id="ibN" class="muted"></span></h2>
-      <span class="muted small">Khách bấm gọi / Zalo nhưng chưa thành lead. Bấm 1 nút để Google Ads học đúng khách thật.</span></div>
+      <span class="muted small">Khách bấm gọi / Zalo nhưng chưa thành lead. Bấm 1 nút để Google Ads học đúng khách thật. <button class="small" data-ibmode="0" title="Phòng sales chưa dùng hộp này: ẩn số chờ xử lý, không nhắc việc. Bật lại thì chỉ tính liên hệ từ lúc bật.">Tạm tắt</button></span></div>
     <div class="row mt-2 ib-bulk" id="ibBulk" hidden><b id="ibSel"></b><button class="small" data-bulk="none">Không phải khách</button><button class="small" data-bulk="junk">Rác</button><button class="small" data-bulk="clear">Bỏ chọn</button></div>
     <div class="tbl mt-3"><table>
       <thead><tr><th><input type="checkbox" id="ibAll" aria-label="Chọn tất cả liên hệ"></th><th>Thời gian</th><th>Loại</th><th>Chiến dịch / từ khóa</th><th>Tín hiệu</th><th>Xử lý</th></tr></thead>
@@ -264,6 +266,7 @@ setInterval(() => document.querySelectorAll('.wait[data-at]').forEach((el) => { 
 let IB = null;
 async function loadInbox() {
   try { IB = await api('/api/inbox'); } catch (e) { if (e.message !== 'login') $('#inbox').hidden = true; return; }
+  $('#ibOff').hidden = IB.on !== false;
   $('#inbox').hidden = !IB.total;
   $('#ibN').textContent = IB.total ? `(${IB.total}${IB.old ? ` · ${IB.old} quá 24 giờ` : ''})` : '';
   $('#ibRows').innerHTML = IB.items.map((x) => `<tr data-ib="${x.id}"${x.old ? ' style="background:var(--amber-bg, #fff7e6)"' : ''}>
@@ -311,6 +314,13 @@ document.addEventListener('click', async (e) => {
   b.disabled = true;
   try { const r = await api('/api/inbox/' + id, body); toast(r.lead_id ? `Đã tạo khách #${r.lead_id}` : act === 'junk' ? 'Đã đánh dấu rác' : 'Đã xử lý'); await loadInbox(); if (r.lead_id) load(); }
   catch (err) { if (err.message !== 'login') toast(err.message); b.disabled = false; }
+});
+// Bật / tạm tắt hộp liên hệ (cần quyền Cài đặt). Bật lại = chỉ tính liên hệ từ lúc bật, liên hệ cũ không bị xoá.
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-ibmode]'); if (!b) return;
+  const on = b.dataset.ibmode === '1';
+  if (!on && !(await UI.confirm('Tạm tắt hộp liên hệ?\nKhông đếm "chờ xử lý" và không nhắc việc cho tới khi bật lại. Khi bật lại chỉ tính liên hệ từ lúc bật. Dữ liệu cũ vẫn giữ nguyên.'))) return;
+  UI.busy(b, async () => { await api('/api/inbox/mode', { on }); toast(on ? 'Đã bật hộp liên hệ — tính từ bây giờ' : 'Đã tạm tắt hộp liên hệ'); await loadInbox(); });
 });
 if (location.hash === '#inbox') setTimeout(() => $('#inbox').scrollIntoView({ behavior: 'smooth' }), 600);
 

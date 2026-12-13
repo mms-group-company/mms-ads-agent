@@ -367,7 +367,7 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
             return { real_contacts: { contacts: U.contacts, unique_people: U.unique, ads: U.ads, by_campaign: U.byCampaign.slice(0, 15) },
               verification: { call_clicks: C.call.total, call_real: C.call.real, call_not_pushed: { desktop: C.call.desktop, no_dialer: C.call.noLeave, cancelled: C.call.back },
                 zalo_clicks: C.zalo.total, zalo_confirmed: C.zalo.confirmed, zalo_oa_messages: C.zalo.oa, iphone_click_ids: C.braid },
-              inbox_pending: I.total, inbox_older_24h: I.old }; })() : {}) };
+              inbox_on: I.on !== false, inbox_pending: I.total, inbox_older_24h: I.old }; })() : {}) };
       } },
     { name: 'conversions', description: 'Danh sách từng chuyển đổi (mới nhất trước), có lọc: loại, nguồn, chiến dịch, thiết bị, chất lượng (hợp lệ / đáng ngờ / trùng), trạng thái đẩy về Ads, lead đi kèm. Có mã lead + trạng thái lead; không có tên / số điện thoại khách, IP đã che số cuối.',
       input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' }, limit: { type: 'integer', description: 'Tối đa (1–100), mặc định 30' },

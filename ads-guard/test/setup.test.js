@@ -178,7 +178,7 @@ test('7+8. Giai đoạn học (chiến dịch mới, sửa quá nhiều, đổi 
   assert.ok(n.warn.some((w) => /6 lần sửa/.test(w))); assert.ok(n.warn.some((w) => /Ngân sách thay đổi 100%/.test(w)));
   assert.equal(o.learning, false); assert.equal(L[0].id, 'N', 'chiến dịch đang học xếp trước');
   const G = S.bidding().items, go = G.find((x) => x.id === 'O'), gc = G.find((x) => x.id === 'C'), gn = G.find((x) => x.id === 'N');
-  assert.equal(go.step, 2); assert.equal(go.ready, true, '36 chuyển đổi/30 ngày + CPA ổn định → lên CPA mục tiêu'); assert.match(go.next, /CPA mục tiêu ≈ 275\.000/);
+  assert.equal(go.step, 2); assert.equal(go.ready, true, '35 chuyển đổi/30 ngày + CPA ổn định → lên CPA mục tiêu'); assert.match(go.next, /CPA mục tiêu ≈ 275\.000/);
   assert.equal(gc.step, 1); assert.equal(gc.ready, true, '18 chuyển đổi → lên Tối đa hoá chuyển đổi'); assert.equal(gn.ready, false);
   assert.match(gn.current, /Chưa rõ/);
 });

@@ -187,11 +187,20 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.conv_id = c.id)
     AND NOT (c.uploaded_to_ads = 2 AND c.upload_error LIKE 'Trùng%')
     AND NOT (c.uploaded_to_ads = 2 AND (c.upload_error LIKE 'Bấm gọi%' OR c.upload_error LIKE 'Quay lại trang%'))`;
+  // Bật / tạm tắt hộp liên hệ (phòng sales chưa dùng → không đếm "chờ xử lý", không nhắc việc).
+  // 'inbox.since': '' = bật từ trước tới nay · 'off' = tạm tắt · số ms = bật, chỉ tính liên hệ từ lúc đó
+  function inboxMode() {
+    const v = String(settings.get('inbox.since') || '');
+    return v === 'off' ? { on: false, since: null } : { on: true, since: Number(v) || null };
+  }
+  function setInbox(on, at = now()) { settings.set({ 'inbox.since': on ? String(at) : 'off' }); return inboxMode(); }
   function inbox({ days = 14, at = now() } = {}) {
+    const M = inboxMode();
+    if (!M.on) return { items: [], total: 0, old: 0, zaloOa: zaloReady(), on: false, since: null };
     const rows = db.prepare(`SELECT c.id, c.name, c.created_at, c.gclid, c.gbraid, c.wbraid, c.page_url, c.confirmed_at, c.confirm_src, c.chk_left, c.chk_away,
         c.uploaded_to_ads, c.upload_error, s.device, s.utm_source, s.referrer, m.campaign_name, m.keyword, c.utm_campaign
       FROM conversions c LEFT JOIN sessions s ON s.id = c.session_id LEFT JOIN gclid_map m ON m.gclid = c.gclid
-      WHERE ${INBOX_WHERE} ORDER BY c.created_at DESC LIMIT 300`).all(at - days * DAY);
+      WHERE ${INBOX_WHERE} ORDER BY c.created_at DESC LIMIT 300`).all(Math.max(at - days * DAY, M.since || 0));
     const zl = zaloRot ? zaloRot.linesOf(rows.filter((r) => isZalo(r.name)).map((r) => r.id)) : new Map();
     const items = rows.map((r) => ({
       id: r.id, at: r.created_at, kind: isZalo(r.name) ? 'zalo' : 'call', ads: clickId(r), ...(zl.get(r.id) ? { sale: zl.get(r.id) } : {}),
@@ -202,7 +211,7 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
       upload: r.uploaded_to_ads === 1 ? 'sent' : r.uploaded_to_ads === -1 ? 'error' : r.uploaded_to_ads === 2 ? 'skipped' : clickId(r) ? 'pending' : 'none',
       old: at - r.created_at > DAY,
     }));
-    return { items, total: items.length, old: items.filter((x) => x.old).length, zaloOa: zaloReady() };
+    return { items, total: items.length, old: items.filter((x) => x.old).length, zaloOa: zaloReady(), on: true, since: M.since };
   }
   // Lượt bấm gọi / Zalo mới để báo Telegram ngay (chờ 30 giây để có tín hiệu bấm gọi: có mở trình gọi không)
   function fresh(afterId, at = now()) {
@@ -376,5 +385,5 @@ export function makeConvCheck({ db, settings, leads = null, telegram = null, das
     return cfg();
   }
 
-  return { cfg, decide: (c, at = now(), device) => decide(db, c, cfg(), at, device), callSignal, zaloKey, zaloWebhook, confirm, inbox, fresh, maxId, resolve, unique, health, tick, stats, state, save };
+  return { cfg, decide: (c, at = now(), device) => decide(db, c, cfg(), at, device), callSignal, zaloKey, zaloWebhook, confirm, inbox, inboxMode, setInbox, fresh, maxId, resolve, unique, health, tick, stats, state, save };
 }
