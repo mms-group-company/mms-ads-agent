@@ -32,6 +32,11 @@
   tr.proj td { font-size: 13px; background: var(--bg); } tr.proj td:first-child { padding-left: 28px; }
   .up { color: var(--red); } .down { color: var(--green); }
   .risks { margin: 4px 0 0; padding-left: 18px; font-size: 13px; } .risks li.red { color: var(--red); }
+  .ap { display: grid; gap: 8px; margin-top: 10px; }
+  .ap > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .ap .lv { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--soft, #eef0f3); white-space: nowrap; }
+  .ap .lv.exec { background: var(--red-bg); color: var(--red); }
+  @media (max-width: 640px) { .ap > div { grid-template-columns: 1fr; } }
   details.cfg summary { cursor: pointer; font-weight: 600; }
   .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
   input, select, button { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); max-width: 100%; }
@@ -53,6 +58,11 @@
     <div class="dec" id="dec"></div>
   </section>
 
+  <section class="card" aria-labelledby="apH" id="apCard" hidden>
+    <div class="row" style="justify-content:space-between"><h2 id="apH" style="margin:0">Chờ lãnh đạo duyệt</h2><span class="small muted" id="apRule"></span></div>
+    <div class="ap" id="ap"></div>
+  </section>
+
   <section class="card" aria-labelledby="unitH">
     <div class="row" style="justify-content:space-between"><h2 id="unitH" style="margin:0">Các đơn vị</h2><span class="small muted">Bấm vào đơn vị để xem từng website · đèn đỏ lên đầu</span></div>
     <div class="tbl mt-2"><table>
@@ -72,6 +82,11 @@
       <div class="grid2" id="cUnits"></div>
       <h2 style="margin-top:16px">Kế hoạch tháng theo đơn vị</h2>
       <div class="tbl"><table><thead><tr><th>Đơn vị</th><th>Ngân sách tháng (₫)</th><th>Doanh thu mục tiêu (₫)</th></tr></thead><tbody id="cPlans"></tbody></table></div>
+      <h2 style="margin-top:16px">Ma trận duyệt ngân sách (mọi website)</h2>
+      <div class="row small"><label class="row"><input type="checkbox" id="mOn" style="width:auto"> Bật</label>
+        <label>Nhân viên tự tăng tối đa <input id="mStaff" inputmode="numeric" style="width:64px">%</label>
+        <label>Trưởng nhóm duyệt đến <input id="mLead" inputmode="numeric" style="width:64px">%</label>
+        <span class="muted">Tăng hơn mức này: Chủ tịch duyệt.</span></div>
       <div class="row" style="margin-top:12px"><button class="primary" id="cSave">Lưu</button><button id="cTest">Gửi thử bản tin</button><span class="small muted" id="cMsg"></span></div>
     </details>
   </section>
@@ -137,6 +152,7 @@ async function loadCfg() {
   $('#cUnits').innerHTML = C.projects.map((p) => `<label>${esc(p.name)}<input data-unit="${p.id}" value="${esc(C.units[p.id] || '')}" placeholder="${esc(p.name)} (mặc định)" list="unitNames"></label>`).join('')
     + `<datalist id="unitNames">${[...new Set(Object.values(C.units))].map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   paintPlans();
+  if (A) renderAp();
 }
 function unitNames() {
   const names = new Set();
@@ -154,16 +170,36 @@ $('#cSave').addEventListener('click', (e) => UI.busy(e.target, async () => {
   const units = {}; document.querySelectorAll('[data-unit]').forEach((i) => { units[i.dataset.unit] = i.value.trim(); });
   const plans = {}; for (const n of Object.keys(C.plans)) plans[n] = { spend: 0, revenue: 0 };
   document.querySelectorAll('#cPlans tr').forEach((tr) => { const num = (f) => Number(tr.querySelector(`[data-f=${f}]`).value.replace(/[^\d]/g, '')) || 0; plans[tr.dataset.n] = { spend: num('spend'), revenue: num('revenue') }; });
+  await UI.api('/api/chairman/matrix', { on: $('#mOn').checked, staffPct: Number($('#mStaff').value), leadPct: Number($('#mLead').value) });
   await UI.api('/api/chairman/config', { group: $('#cGroup').value, units, plans, brief: { on: $('#cBrief').checked, hour: Number($('#cHour').value) } });
-  UI.toast('Đã lưu'); await load(); await loadCfg();
+  UI.toast('Đã lưu'); await load(); await loadCfg(); await loadAp();
 }));
 $('#cTest').addEventListener('click', (e) => UI.busy(e.target, async () => { const r = await UI.api('/api/chairman/brief/test', {}); UI.toast(r.message); }));
+
+// Hàng chờ duyệt theo ma trận: tăng ngân sách vượt mức nhân viên tự quyết
+let A = null;
+const KIND = { budget: 'Tăng ngân sách' };
+function renderAp() {
+  const M = A.matrix;
+  $('#apRule').textContent = M.on ? `Nhân viên tự tăng ≤ ${M.staffPct}% · Trưởng nhóm ≤ ${M.leadPct}% · hơn nữa: Chủ tịch` : 'Ma trận duyệt đang tắt';
+  if (C) { $('#mOn').checked = !!M.on; $('#mStaff').value = M.staffPct; $('#mLead').value = M.leadPct; }
+  $('#apCard').hidden = !A.items.length && !A.canEdit;
+  $('#ap').innerHTML = A.items.map((a) => `<div><div><span class="lv ${a.level}">${esc(a.levelText)}</span> <b>${esc(a.unit)}</b> · ${esc(KIND[a.kind] || a.kind)} <b>${esc(a.campaign || '')}</b>
+      ${a.kind === 'budget' && a.from ? `<span class="small">${short(a.from)} → ${short(a.amount)}/ngày${a.upPct != null ? ` (<span class="up">+${a.upPct}%</span>)` : ''}</span>` : ''}
+      <div class="small muted">${esc(a.project)} · ${esc(a.reason)}${a.need2 ? ` · 🔐 cần 2 người duyệt${a.firstBy ? ` (đã có ${esc(a.firstBy)})` : ''}` : ''}</div></div>
+    <div class="row">${a.mine ? `<button class="primary" data-ap="${a.clientId}/${a.id}/approve">Duyệt</button><button data-ap="${a.clientId}/${a.id}/reject">Từ chối</button>` : `<span class="small muted">Chờ ${esc(a.levelText.toLowerCase())}</span>`}
+      <a class="small" href="${esc(a.dashboard)}">Chi tiết</a></div></div>`).join('') || '<p class="small muted" style="margin:0">Không có đề xuất nào chờ lãnh đạo duyệt.</p>';
+}
+$('#ap').addEventListener('click', (e) => { const b = e.target.closest('[data-ap]'); if (!b) return; UI.busy(b, async () => {
+  const r = await UI.api('/api/chairman/approvals/' + b.dataset.ap, {}); UI.toast(r.message || 'Đã xử lý'); A.items = r.items; renderAp();
+}); });
+async function loadAp() { try { A = await UI.api('/api/chairman/approvals'); renderAp(); } catch { /* không có quyền / lỗi: ẩn khối */ } }
 
 async function load() {
   try { D = await UI.api('/api/chairman'); render(); if (D.canEdit && !C) loadCfg().catch((er) => UI.toast(er.message)); }
   catch (e) { $('#hero').innerHTML = `<div class="k"><div class="l">Chưa tải được: ${esc(e.message)}</div></div>`; }
 }
-load();
+load(); loadAp();
 </script>
 </body>
 </html>

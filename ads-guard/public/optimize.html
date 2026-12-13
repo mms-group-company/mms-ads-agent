@@ -469,6 +469,7 @@ function renderRules(d) {
       <div class="row" style="justify-content:space-between"><b>${esc(kindTxt(a))}${a.auto ? ' · 🤖 tự động' : ''}</b>${badge(a.status)}</div>
       <div><b>${esc(a.campaign_name)}</b></div>
       <div class="muted why">${esc(a.reason)}</div>${itemsHtml(a)}${adHtml(a)}
+      ${a.level && a.status === 'pending' ? `<div class="small" style="color:var(--red)">👤 ${a.level === 'exec' ? 'Chủ tịch duyệt' : 'Trưởng nhóm duyệt'} — vượt mức nhân viên tự quyết (ma trận duyệt ở Phòng điều hành)</div>` : ''}
       ${a.need2 && a.status === 'pending' ? `<div class="small" style="color:var(--amber)">🔐 ${a.approved1_by ? `Đã duyệt bước 1: <b>${esc(a.approved1_by)}</b> — cần 1 người khác duyệt bước 2` : 'Cần 2 người khác nhau duyệt'}</div>` : ''}
       <div class="row small muted">${when(a.created_at)}${a.status === 'pending' ? `<span style="flex:1"></span><button class="ok sm" data-a="approve" data-id="${a.id}">✅ ${a.need2 ? (a.approved1_by ? 'Duyệt bước 2' : 'Duyệt bước 1') : 'Áp dụng'}</button><button class="sm" data-a="reject" data-id="${a.id}">Bỏ qua</button>` : ''}</div>
     </div>`).join('') : '<div class="empty">Không có đề xuất nào. Hệ thống sẽ báo Telegram khi có việc cần bạn duyệt.</div>';

@@ -338,6 +338,7 @@ export function openDb(file = config.dbPath) {
   add('conversions', 'adj_at', 'INTEGER');
   add('conversions', 'adj_error', 'TEXT');             // mô phỏng tác động (JSON): chi phí / chuyển đổi / doanh thu dự kiến
   add('rule_actions', 'need2', 'INTEGER DEFAULT 0');  // thay đổi lớn: cần 2 người khác nhau duyệt
+  add('rule_actions', 'level', 'TEXT');               // ma trận duyệt: lead (trưởng nhóm) | exec (Chủ tịch) — src/approvals.js
   add('rule_actions', 'approved1_by', 'TEXT');
   add('rule_actions', 'approved1_at', 'INTEGER');
   add('rule_actions', 'review', 'TEXT');             // đánh giá sau thay đổi (JSON) — dùng để tự hoàn tác

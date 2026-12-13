@@ -6,6 +6,7 @@ import * as g from './google.js';
 import { makeAdsChangeLog, withActor } from './adschange.js';
 import { inventoryAt, normKw, placementCriterion } from './inventory.js';
 import { wastedTerms } from './terms.js';
+import { readMatrix, levelFor, levelText, canApprove } from './approvals.js';
 
 const DAY = 86400_000;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
@@ -222,6 +223,8 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     let auto = mode === 'auto';
     const impact = simulate(a, now);
     const big = bigReason(a, impact);
+    const level = levelFor(a, readMatrix(settings));
+    if (level) { a = { ...a, reason: `${a.reason}\n👤 Cần ${levelText(level).toLowerCase()} (ma trận duyệt ngân sách).` }; if (auto) { auto = false; a = { ...a, reason: `${a.reason}\n⚠️ Không tự làm — vượt mức nhân viên được tự quyết.` }; } }
     if (impact) a = { ...a, reason: `${a.reason}\n${impact.text}` };
     if (big) a = { ...a, reason: `${a.reason}\n🔐 Thay đổi lớn (${big}): cần 2 người khác nhau duyệt.` };
     if (auto) {
@@ -233,6 +236,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     if (!r.changes) return null;
     const id = Number(r.lastInsertRowid);
     if (impact || big) db.prepare('UPDATE rule_actions SET impact = ?, need2 = ? WHERE id = ?').run(impact ? JSON.stringify(impact) : null, big ? 1 : 0, id);
+    if (level) db.prepare('UPDATE rule_actions SET level = ? WHERE id = ?').run(level, id);
     return id;
   }
   const openFor = (campaignId, kind) => db.prepare("SELECT 1 FROM rule_actions WHERE campaign_id = ? AND kind = ? AND status IN ('pending','approved')").get(campaignId, kind);
@@ -695,7 +699,8 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     return 'Chưa kết nối Google Ads để tự thực hiện.';
   }
 
-  async function decide(id, action, now = Date.now(), by = '') {
+  // actor: { role } của người bấm duyệt (web, Telegram đã khớp nhân viên). Thiếu vai trò thì không duyệt được đề xuất có cấp duyệt.
+  async function decide(id, action, now = Date.now(), by = '', actor = null) {
     const a = db.prepare('SELECT * FROM rule_actions WHERE id = ?').get(id);
     if (!a) return { ok: false, message: 'Không tìm thấy đề xuất' };
     if (a.status !== 'pending') return { ok: true, status: a.status, message: 'Đề xuất này đã được xử lý trước đó' };
@@ -708,6 +713,9 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
       return { ok: false, status: 'expired', message: 'Đề xuất đã hết hạn (sang ngày mới)' };
     }
     const who = String(by || '').slice(0, 80);
+    if (a.level && !canApprove(a.level, actor?.role)) {
+      return { ok: false, status: 'pending', level: a.level, message: `Đề xuất này cần ${levelText(a.level).toLowerCase()}${actor?.role ? '' : ' — hãy duyệt trên web, hoặc gắn tài khoản Telegram của bạn ở trang Nhân viên'}.` };
+    }
     if (a.need2) {
       if (!a.approved1_by) {
         if (!who) return { ok: false, status: 'pending', message: 'Thay đổi lớn: cần biết ai duyệt — hãy duyệt trên trang Tối ưu hoặc Telegram.' };
@@ -889,8 +897,9 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     if (kind === 'budget' && !(params.amount > 0)) throw new Error('Nhập ngân sách mới');
     const a = { kind, campaign_id: c.campaign_id, campaign_name: c.campaign_name, params };
     const impact = simulate(a, now);
-    return { campaign: c.campaign_name, params, impact, big: bigReason(a, impact) };
+    const big = bigReason(a, impact), level = levelFor(a, readMatrix(settings));
+    return { campaign: c.campaign_name, params, impact, big, level, levelText: level ? `cần ${levelText(level).toLowerCase()}` : null };
   }
-  return { tick, decide, list, whatIf, simulate, saveConfig, scriptQueue, markResult, runApproved, enqueue, suggest, waitingNote, viaApi, config: getCfg,
+  return { tick, decide, list, whatIf, levelOf: (a) => levelFor(a, readMatrix(settings)), simulate, saveConfig, scriptQueue, markResult, runApproved, enqueue, suggest, waitingNote, viaApi, config: getCfg,
     placementCandidates: () => placementCandidates(getCfg().placement), geoCandidates: () => geoCandidates(getCfg().geo) };
 }
