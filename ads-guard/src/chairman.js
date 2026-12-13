@@ -7,6 +7,7 @@
 // - Mọi tỉ lệ (chi phí / khách, ROAS) cùng quy tắc với src/metrics.js: chi phí tính từ ngày bắt đầu ghi nhận khách.
 // - Đèn: đỏ = có rủi ro cần quyết, vàng = cần để ý, xanh = ổn, xám = thiếu dữ liệu.
 import { dataHealth, errorHealth, safeError } from './datahealth.js';
+import { canApprove, levelText } from './approvals.js';
 
 const DAY = 86400_000, VN = 7 * 3600_000;
 const vnDate = (ms) => new Date(ms + VN).toISOString().slice(0, 10);
@@ -173,5 +174,28 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, canSee = () 
   }
   function start() { const h = setInterval(() => tick().catch((e) => console.error('[chairman]', e.message)), 15 * 60_000); h.unref(); return h; }
 
-  return { cfg, saveCfg, overview, brief, tick, start };
+  // Hàng chờ duyệt theo ma trận (src/approvals.js): đề xuất đổi ngân sách / tạm dừng lớn ở mọi dự án người xem thấy.
+  // mine = người xem có quyền duyệt cấp này. Duyệt ở đây vẫn đi qua rules.decide (giữ luật 2 người với thay đổi lớn).
+  function approvals(req, now = Date.now()) {
+    const c = cfg(), role = req?.user?.role, out = [];
+    for (const entry of visible(req)) {
+      let rows = []; try { rows = entry.ws.run(() => entry.ws.db.prepare("SELECT id, kind, campaign_name, params, reason, level, need2, approved1_by, created_at FROM rule_actions WHERE status = 'pending' AND level IS NOT NULL ORDER BY id DESC LIMIT 20").all()); } catch { continue; }
+      for (const r of rows) {
+        let p = {}; try { p = JSON.parse(r.params || '{}'); } catch { /* bỏ qua */ }
+        const up = r.kind === 'budget' && p.from > 0 ? Math.round(((p.amount - p.from) / p.from) * 100) : null;
+        out.push({ clientId: entry.row.id, id: r.id, unit: unitOf(c, entry.row), project: entry.row.name || 'Dự án gốc', kind: r.kind, campaign: r.campaign_name,
+          from: p.from || null, amount: p.amount || null, upPct: up, level: r.level, levelText: levelText(r.level), mine: canApprove(r.level, role),
+          need2: !!r.need2, firstBy: r.approved1_by || null, reason: String(r.reason || '').split('\n')[0].slice(0, 240), createdAt: r.created_at, dashboard: entry.ws.prefix + '/optimize' });
+      }
+    }
+    return out.sort((a, b) => (a.level === 'exec' ? 0 : 1) - (b.level === 'exec' ? 0 : 1) || b.createdAt - a.createdAt);
+  }
+  async function decideApproval(req, clientId, id, action, now = Date.now()) {
+    const entry = visible(req).find((e) => Number(e.row.id) === Number(clientId));
+    if (!entry) throw new Error('Không thấy dự án này');
+    const u = req.user || {};
+    return entry.ws.run(() => entry.ws.rules.decide(Number(id), action === 'approve' ? 'approve' : 'reject', now, String(u.name || u.username || 'Chủ tịch').slice(0, 80), { role: u.role }));
+  }
+
+  return { cfg, saveCfg, overview, brief, tick, start, approvals, decideApproval };
 }

@@ -212,13 +212,21 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
           undo: 'yes', undoNote: 'Hoàn tác: trả ngân sách từng chiến dịch về mức cũ.' };
       },
       async apply(sel, by) {
-        const done = [];
+        const done = []; let queued = 0;
         for (const x of sel) {
+          // Ma trận duyệt: tăng vượt mức nhân viên tự quyết → gửi vào Đề xuất chờ duyệt, chưa làm ngay
+          if (rules.levelOf?.({ kind: 'budget', params: { amount: x.data.amount, from: x.data.from } })) {
+            rules.suggest({ rule: 'fix', kind: 'budget', campaign_id: x.id, campaign_name: x.data.name, params: { amount: x.data.amount, from: x.data.from },
+              reason: `Sửa nhanh (${by || 'người dùng'}): chỉnh ngân sách theo kế hoạch tháng`, dedupe: `fix|budget|${x.id}|${Date.now()}` });
+            queued++; continue;
+          }
           const r = await rules.enqueue({ rule: 'fix', kind: 'budget', campaign_id: x.id, campaign_name: x.data.name, params: { amount: x.data.amount, from: x.data.from },
             reason: `Sửa nhanh (${by || 'người dùng'}): chỉnh ngân sách theo kế hoạch tháng`, dedupe: `fix|budget|${x.id}|${Date.now()}` });
           if (r.status !== 'failed') done.push({ id: x.id, name: x.data.name, from: x.data.from, amount: x.data.amount });
         }
-        return { ok: done.length > 0, message: `Đã gửi đổi ngân sách ${done.length}/${sel.length} chiến dịch.${isApi() ? '' : ' Google Ads Script sẽ thực hiện trong lần chạy tới (tối đa 1 giờ).'}`, undo: { items: done } };
+        return { ok: done.length + queued > 0, undo: { items: done },
+          message: [done.length || !queued ? `Đã gửi đổi ngân sách ${done.length}/${sel.length} chiến dịch.${isApi() ? '' : ' Google Ads Script sẽ thực hiện trong lần chạy tới (tối đa 1 giờ).'}` : '',
+            queued ? `${queued} chiến dịch tăng vượt mức nhân viên tự quyết: đã gửi vào Đề xuất chờ duyệt (cấp trên duyệt).` : ''].filter(Boolean).join(' ') };
       },
       async undo(u) {
         for (const x of u.items || []) await rules.enqueue({ rule: 'revert', kind: 'budget', campaign_id: x.id, campaign_name: x.name, params: { amount: x.from, from: x.amount }, reason: 'Hoàn tác sửa nhanh ngân sách', dedupe: `fixundo|budget|${x.id}|${Date.now()}` });
@@ -303,7 +311,8 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
   }
   const missNote = (miss) => miss.length ? ` Không tìm thấy chiến dịch: ${miss.join(', ')} (dùng đúng tên hoặc mã trong công cụ campaigns).` : '';
   const STATUS_VI = { ENABLED: 'Đang chạy', PAUSED: 'Tạm dừng', REMOVED: 'Đã xoá' };
-  const bigOf = (a) => safe(() => rules.whatIf({ kind: a.kind, campaign_id: a.campaign_id, amount: a.params?.amount }), null);
+  // big: lý do phải qua Đề xuất chờ duyệt (thay đổi lớn, hoặc vượt mức nhân viên tự quyết theo ma trận duyệt)
+  const bigOf = (a) => safe(() => { const w = rules.whatIf({ kind: a.kind, campaign_id: a.campaign_id, amount: a.params?.amount }); return w && !w.big && w.level ? { ...w, big: w.levelText } : w; }, null);
 
   const CUSTOM = {
     // Tạm dừng / bật chiến dịch. params: { campaigns: [tên hoặc mã], status: 'PAUSED' | 'ENABLED' }

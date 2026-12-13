@@ -37,6 +37,8 @@ import { makeBackup } from './backup.js';
 import { makeTeam } from './team.js';
 import { makeExec } from './exec.js';
 import { makeChairman } from './chairman.js';
+import { setTelegramActorResolver } from './telegram.js';
+import { readMatrix, saveMatrix } from './approvals.js';
 import { makeMcc } from './mcc.js';
 import { clickDaysStatus } from './clickdays.js';
 import { sendMail } from './mailer.js';
@@ -122,6 +124,14 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     sendMail: (c, m) => (c.user && c.pass ? sendMail(c, m) : Promise.reject(new Error('Chưa cài email gửi (SMTP)'))), smtp: smtpOf,
     notify: (t) => root.run(() => root.telegram.sendAgency(t)) });
   if (background && !monitorFetch) exec.start();
+  // Duyệt qua Telegram: khớp người bấm với nhân viên (ô Telegram ở trang Nhân viên: @username hoặc id số)
+  setTelegramActorResolver((from) => {
+    if (!from) return null;
+    const keys = [String(from.username || '').toLowerCase(), from.id ? String(from.id) : ''].filter(Boolean);
+    const norm = (t) => String(t || '').trim().replace(/^@/, '').toLowerCase();
+    const u = [auth.getUser(0), ...auth.listUsers()].find((x) => x && x.active !== false && norm(x.tg) && keys.includes(norm(x.tg)));
+    return u ? { role: u.role, name: u.name } : null;
+  });
   // Phòng điều hành tập đoàn (Chủ tịch): gộp mọi dự án theo đơn vị, bản tin sáng qua Telegram agency
   const chairman = makeChairman({ rootDb: db, rootSettings, clients, exec, canSee: team.canSee, notify: (t) => root.run(() => root.telegram.sendAgency(t)) });
   if (background && !monitorFetch) chairman.start();
@@ -325,6 +335,17 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (raw.pathname === '/api/chairman/config' && req.method === 'POST') {
             if (u.role !== 'owner') return json(res, 403, { error: 'Chỉ chủ tài khoản đổi đơn vị và kế hoạch' });
             return json(res, 200, chairman.saveCfg(JSON.parse(await readBody(req, 65536) || '{}')));
+          }
+          // Ma trận duyệt ngân sách + hàng chờ duyệt của lãnh đạo
+          if (raw.pathname === '/api/chairman/approvals' && req.method === 'GET') return json(res, 200, { items: chairman.approvals(req), matrix: readMatrix(rootSettings), canEdit: u.role === 'owner' });
+          const am = /^\/api\/chairman\/approvals\/(\d+)\/(\d+)\/(approve|reject)$/.exec(raw.pathname);
+          if (am && req.method === 'POST') {
+            const r = await chairman.decideApproval(req, am[1], am[2], am[3]);
+            return json(res, r.ok === false && r.status !== 'pending' ? 400 : 200, { ...r, items: chairman.approvals(req) });
+          }
+          if (raw.pathname === '/api/chairman/matrix' && req.method === 'POST') {
+            if (u.role !== 'owner') return json(res, 403, { error: 'Chỉ chủ tài khoản đổi ngưỡng duyệt' });
+            return json(res, 200, saveMatrix(rootSettings, JSON.parse(await readBody(req, 4096) || '{}')));
           }
           if (raw.pathname === '/api/chairman/brief/test' && req.method === 'POST') {
             if (u.role !== 'owner') return json(res, 403, { error: 'Chỉ chủ tài khoản gửi thử' });
@@ -749,7 +770,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       }
       const rm = /^\/api\/rules\/(\d+)\/(approve|reject)$/.exec(url.pathname);
       if (req.method === 'POST' && rm) {
-        const r = await rules.decide(Number(rm[1]), rm[2], Date.now(), req.user?.name || req.user?.username || '');
+        const r = await rules.decide(Number(rm[1]), rm[2], Date.now(), req.user?.name || req.user?.username || '', req.user ? { role: req.user.role } : null);
         return json(res, r.status ? 200 : 404, { ...r, state: rules.list() });
       }
       // ----- Ngân sách tháng + mô phỏng, sức khỏe quảng cáo, mẫu quảng cáo AI, danh sách loại trừ đề xuất -----

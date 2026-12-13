@@ -24,6 +24,11 @@ function chatOf(u) {
 }
 
 // tag: tiền tố nút bấm để biết thuộc khách hàng nào ("12~"); prefix: đường dẫn dashboard của khách ("/c/ten-khach")
+// Ai bấm nút duyệt trên Telegram → vai trò trong app (server gắn: khớp ô Telegram của nhân viên với @username hoặc id).
+// Dùng cho ma trận duyệt ngân sách (src/approvals.js); không khớp được thì đề xuất có cấp duyệt không duyệt được qua Telegram.
+let actorOf = () => null;
+export const setTelegramActorResolver = (fn) => { actorOf = typeof fn === 'function' ? fn : () => null; };
+
 export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = '', label = '' }) {
   const enabled = () => !!(config.telegram.botToken && config.telegram.chatId);
   let rules = null; // quy tắc tự động (gắn sau)
@@ -415,7 +420,8 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       return ok();
     }
     if (act === 'ra' && rules) {
-      const r = await rules.decide(Number(ip), arg === 'ap' ? 'approve' : 'reject', Date.now(), `Telegram${q.from?.first_name ? ' · ' + String(q.from.first_name).slice(0, 40) : ''}${q.from?.id ? ` [${q.from.id}]` : ''}`);
+      let actor = null; try { actor = actorOf(q.from); } catch { actor = null; }
+      const r = await rules.decide(Number(ip), arg === 'ap' ? 'approve' : 'reject', Date.now(), `Telegram${q.from?.first_name ? ' · ' + String(q.from.first_name).slice(0, 40) : ''}${q.from?.id ? ` [${q.from.id}]` : ''}`, actor);
       await call('answerCallbackQuery', { callback_query_id: q.id, text: r.message.slice(0, 190) }).catch(() => {});
       await call('editMessageText', {
         chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
