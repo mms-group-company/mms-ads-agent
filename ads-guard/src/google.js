@@ -343,6 +343,25 @@ export async function fetchTrackingSettings() {
   return { autoTagging: !!r.autoTaggingEnabled, ecl, terms: t.acceptedCustomerDataTerms == null ? null : !!t.acceptedCustomerDataTerms };
 }
 
+// Mẫu theo dõi (tracking template): cấp tài khoản + chiến dịch / nhóm quảng cáo có mẫu riêng (mẫu cấp thấp hơn GHI ĐÈ mẫu tài khoản)
+export async function fetchTrackingTemplates() {
+  const c = (await adsQuery('SELECT customer.tracking_url_template FROM customer'))[0]?.customer || {};
+  const camps = (await adsQuery("SELECT campaign.id, campaign.name, campaign.tracking_url_template FROM campaign WHERE campaign.status != 'REMOVED'"))
+    .map((r) => r.campaign || {}).filter((x) => x.trackingUrlTemplate).map((x) => ({ id: String(x.id), name: x.name, template: x.trackingUrlTemplate }));
+  const groups = (await adsQuery("SELECT ad_group.id, ad_group.name, campaign.name, ad_group.tracking_url_template FROM ad_group WHERE ad_group.status != 'REMOVED' AND campaign.status != 'REMOVED'"))
+    .filter((r) => r.adGroup?.trackingUrlTemplate).map((r) => ({ id: String(r.adGroup.id), name: r.adGroup.name, campaign: r.campaign?.name || '', template: r.adGroup.trackingUrlTemplate }));
+  return { account: c.trackingUrlTemplate || '', campaigns: camps, adGroups: groups };
+}
+// Đặt mẫu theo dõi cấp tài khoản ('' = gỡ)
+export async function setAccountTrackingTemplate(template, before = '') {
+  return logged({ kind: 'tracking_template', before: { template: before }, after: { template } }, async () => {
+    await gfetch(`${adsBase()}:mutate`, {
+      operation: { update: { resourceName: `customers/${config.ads.customerId}`, trackingUrlTemplate: template }, updateMask: 'tracking_url_template' },
+    }, adsHeaders());
+    return { ok: true, message: template ? 'Đã đặt mẫu theo dõi cấp tài khoản (Google Ads API)' : 'Đã gỡ mẫu theo dõi cấp tài khoản (Google Ads API)' };
+  });
+}
+
 // 84. Nhu cầu tìm kiếm theo tháng (Keyword Planner, Việt Nam, tiếng Việt)
 export async function fetchKeywordHistory(keywords) {
   const j = await gfetch(`${adsBase()}:generateKeywordHistoricalMetrics`, { keywords: keywords.slice(0, 20), keywordPlanNetwork: 'GOOGLE_SEARCH',

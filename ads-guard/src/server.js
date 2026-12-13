@@ -7,7 +7,7 @@ import { openDb } from './db.js';
 import { normalizeIp, validIpOrCidr } from './fraud.js';
 import { pickClientIp } from './clientip.js';
 import { makeIngestKey } from './ingest.js';
-import { allowedHosts, redirectTarget, recordClick, landingStats, _resetHostCache } from './clicklog.js';
+import { allowedHosts, redirectTarget, recordClick, landingStats, _resetHostCache, templatePlan, finalUrlHosts, isOurTemplate } from './clicklog.js';
 import { verifyHook, hookSigStatus, setHookSig } from './hooksig.js';
 import { fraudLearn } from './fraudlearn.js';
 import { bump, dataQuality } from './dataquality.js';
@@ -17,7 +17,7 @@ import { makePlatform } from './platform.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
-import { onAdsVersionDetected } from './google.js';
+import { onAdsVersionDetected, fetchTrackingTemplates, setAccountTrackingTemplate } from './google.js';
 import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
@@ -920,6 +920,28 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             const bad = hs.find((h) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(h)); if (bad) throw new Error(`Tên miền không hợp lệ: ${bad.slice(0, 60)}`);
             ws.settings.set({ clickHosts: hs.join(',') }); _resetHostCache(db);
             return json(res, 200, { ok: true });
+          }
+          // Tự gán mẫu theo dõi cấp tài khoản qua Google Ads API (chế độ Script: dán tay)
+          if (p === '/landing/ads') {
+            if (!enabled.ads) throw new Error('Cần kết nối Google Ads API để tự gán mẫu theo dõi — chế độ Script: chép mẫu và dán tay trong Google Ads');
+            const ours = `${publicBaseUrl(req)}${ws.prefix || ''}/r?u={lpurl}`;
+            const cur = await fetchTrackingTemplates();
+            const overrides = [...cur.campaigns.map((x) => ({ level: 'Chiến dịch', name: x.name, template: x.template })), ...cur.adGroups.map((x) => ({ level: 'Nhóm quảng cáo', name: `${x.campaign} › ${x.name}`, template: x.template }))]
+              .filter((x) => !isOurTemplate(x.template)).slice(0, 30);
+            const state = { ours, current: cur.account, active: cur.account === ours, overrides, previous: ws.settings.get('_tplPrev') || '' };
+            if (req.method === 'GET') return json(res, 200, state);
+            const b = JSON.parse(await readBody(req, 1024) || '{}');
+            if (b.action === 'undo') {
+              if (!isOurTemplate(cur.account)) throw new Error('Mẫu theo dõi hiện tại không phải của Ads Guard — không gỡ');
+              const r = await setAccountTrackingTemplate(state.previous, cur.account);
+              return json(res, 200, { ...r, ...state, current: state.previous, active: false });
+            }
+            const plan = templatePlan({ ours, current: cur.account, finalHosts: finalUrlHosts(db), hosts: allowedHosts(db, ws.settings), force: !!b.force });
+            if (!plan.ok) return json(res, plan.conflict ? 409 : 400, { error: plan.error, ...state, conflict: !!plan.conflict });
+            if (plan.unchanged) return json(res, 200, { ok: true, message: 'Mẫu theo dõi đã đúng từ trước', ...state });
+            const r = await setAccountTrackingTemplate(plan.set, plan.previous);
+            if (plan.previous && !isOurTemplate(plan.previous)) ws.settings.set({ _tplPrev: plan.previous }); // giữ để gỡ lại
+            return json(res, 200, { ...r, ...state, current: plan.set, active: true });
           }
           if (req.method === 'GET' && p === '/accuracy') return json(res, 200, pr.accuracy(Math.min(180, Math.max(7, Number(q.get('days')) || 30))));
           if (req.method === 'GET' && p === '/learn') return json(res, 200, fraudLearn(db, Number(config.fraudThreshold) || 60, { days: Math.min(180, Math.max(30, Number(q.get('days')) || 90)) }));

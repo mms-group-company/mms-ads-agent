@@ -143,3 +143,22 @@ test('1. /r: chuyển hướng 302 tới trang thật và ghi click; tên miền
   assert.equal(bad.status, 400);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM ad_clicks WHERE gclid = 'GG8'").get().n, 0);
 });
+
+test('1b. Tự gán mẫu theo dõi: chặn khi máy chủ không phải https công khai, thiếu tên miền trang đích, hoặc đang có mẫu khác', async () => {
+  const { templatePlan, finalUrlHosts, isOurTemplate } = await import('../src/clicklog.js');
+  const ours = 'https://guard.mms.vn/c/nhakhoa/r?u={lpurl}', hosts = new Set(['nhakhoa.vn']);
+  assert.match(templatePlan({ ours: 'http://localhost:8080/r?u={lpurl}', hosts }).error, /https công khai/);
+  assert.match(templatePlan({ ours: 'https://192.168.1.5/r?u={lpurl}', hosts }).error, /https công khai/);
+  const miss = templatePlan({ ours, hosts, finalHosts: ['www.nhakhoa.vn', 'landing.khac.vn'] });
+  assert.deepEqual(miss.missing, ['landing.khac.vn']);
+  assert.deepEqual(templatePlan({ ours, hosts, finalHosts: ['www.nhakhoa.vn'] }), { ok: true, set: ours, previous: '' });
+  assert.deepEqual(templatePlan({ ours, hosts, current: ours }), { ok: true, unchanged: true });
+  const other = templatePlan({ ours, hosts, current: 'https://tracker.khac.com/?url={lpurl}' });
+  assert.equal(other.conflict, true); assert.equal(other.ok, false);
+  assert.deepEqual(templatePlan({ ours, hosts, current: 'https://tracker.khac.com/?url={lpurl}', force: true }), { ok: true, set: ours, previous: 'https://tracker.khac.com/?url={lpurl}' });
+  assert.equal(templatePlan({ ours, hosts, current: 'https://cu.mms.vn/r?u={lpurl}' }).ok, true, 'mẫu Ads Guard cũ (đổi tên miền máy chủ) → cập nhật, không hỏi');
+  assert.ok(isOurTemplate(ours)); assert.ok(!isOurTemplate('https://x/?u={lpurl}'));
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO ads_ad_groups (ad_group_id, ad_group_name, campaign_id, campaign_name, final_url) VALUES ('1','A','1','C','https://www.nhakhoa.vn/a'), ('2','B','1','C','https://nhakhoa.vn/b')").run();
+  assert.deepEqual(finalUrlHosts(db), ['nhakhoa.vn']);
+});

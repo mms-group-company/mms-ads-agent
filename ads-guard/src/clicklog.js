@@ -77,3 +77,26 @@ export function landingStats(db, days = 7, now = Date.now()) {
   const lastAt = db.prepare('SELECT MAX(at) t FROM ad_clicks').get().t || null;
   return { days, clicks: r.n, landed: r.landed, ghost: r.n - r.landed, rate: r.n ? r.landed / r.n : null, topIps, lastAt };
 }
+
+// ---------- Tự gán mẫu theo dõi qua Google Ads API ----------
+// Kiểm tra trước khi gán (gán sai = click báo lỗi 400 trên các quảng cáo không dùng theo dõi song song):
+//  • địa chỉ máy chủ phải là https công khai (không phải localhost / IP nội bộ — Google không gọi tới được);
+//  • mọi tên miền trang đích của quảng cáo (đồng bộ từ Google Ads) phải nằm trong danh sách được phép chuyển tới;
+//  • tài khoản đang có mẫu theo dõi KHÁC (công cụ đo khác) → không ghi đè, trừ khi Sếp bấm "Thay thế".
+export const isOurTemplate = (t) => /\/r\?u=\{lpurl\}$/.test(String(t || ''));
+export function templatePlan({ ours, current = '', finalHosts = [], hosts = new Set(), force = false }) {
+  let u; try { u = new URL(ours.replace('{lpurl}', 'x')); } catch { return { ok: false, error: 'Địa chỉ máy chủ không hợp lệ' }; }
+  if (u.protocol !== 'https:' || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/.test(u.hostname))
+    return { ok: false, error: `Mẫu theo dõi cần địa chỉ https công khai (đang là ${u.origin}) — mở trang quản trị bằng tên miền thật của máy chủ rồi thử lại` };
+  const missing = [...new Set(finalHosts.map(bare))].filter((h) => h && !hosts.has(h));
+  if (missing.length) return { ok: false, error: `Trang đích của quảng cáo có tên miền chưa được phép: ${missing.slice(0, 5).join(', ')} — thêm vào ô "Tên miền website" trước, nếu không click sẽ báo lỗi`, missing };
+  if (current === ours) return { ok: true, unchanged: true };
+  if (current && !isOurTemplate(current) && !force) return { ok: false, conflict: true, current, error: 'Tài khoản đang dùng mẫu theo dõi khác (công cụ đo khác). Thay thế sẽ làm công cụ đó ngừng nhận click.' };
+  return { ok: true, set: ours, previous: current };
+}
+export function finalUrlHosts(db) {
+  try {
+    return [...new Set(db.prepare('SELECT DISTINCT final_url FROM ads_ad_groups WHERE final_url IS NOT NULL').all()
+      .map((r) => { try { return bare(new URL(r.final_url).hostname); } catch { return ''; } }).filter(Boolean))];
+  } catch { return []; }
+}
