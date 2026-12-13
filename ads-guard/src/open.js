@@ -17,6 +17,7 @@ const r1 = (x) => Math.round((x || 0) * 10) / 10;
 // Chỉ giữ đường dẫn trang (bỏ tên miền + ?tham số có thể chứa thông tin khách)
 const pathOnly = (u) => { const s = String(u || ''); if (!s) return ''; try { return new URL(s).pathname; } catch { return s.split(/[?#]/)[0]; } };
 const maskIp = (ip) => String(ip || '').replace(/\.\d+$/, '.x').replace(/(:[0-9a-f]*){1,4}$/i, ':…');
+const safe = (fn, d) => { try { return fn(); } catch { return d; } };
 const safeTerm = (t) => !/\d{7,}|@/.test(String(t).replace(/[\s.-]/g, ''));
 export const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -69,6 +70,8 @@ Dữ liệu lấy từ connector MCP **MMS ADS GUARD**. Đường dẫn thườn
 | Vì sao CPA tăng | \`why_cpa\` |
 | Click ảo, IP đáng ngờ, đã chặn chưa | \`fraud_ips\` |
 | Từ khóa / cụm tìm kiếm tốn tiền không ra khách | \`wasted_terms\` |
+| Từng từ khóa: chi phí, CPA, điểm chất lượng 1–10 và 3 thành phần, khách từ website | \`keyword_performance\` (sort: cost / waste / low_qs / best) |
+| Click ảo theo giờ trong ngày và theo thiết bị, giờ nào nên giảm giá thầu | \`click_quality\` |
 | Số khách tiềm năng, chất lượng, nguồn | \`leads_summary\` |
 | Chuyển đổi: loại, hợp lệ / đáng ngờ / trùng, đã đẩy về Ads chưa | \`conversions_summary\`, chi tiết từng dòng \`conversions\` |
 | Tài khoản đang khỏe không, điểm sức khỏe, tuần này cần làm gì | \`weekly_coach\` |
@@ -419,7 +422,70 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
       input: {},
       run: () => ({ rules: db.prepare("SELECT id, kind, campaign_name, reason, created_at FROM rule_actions WHERE status = 'pending' ORDER BY created_at DESC LIMIT 50").all()
         .map((x) => ({ ...x, created_at: new Date(x.created_at).toISOString() })), ips_waiting_approval: db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n }) },
+    { name: 'keyword_performance', description: 'Hiệu quả TỪNG TỪ KHÓA Google Ads (30 ngày Google báo, ảnh chụp mới nhất): chi phí, click, chuyển đổi, CPA, điểm chất lượng 1–10 kèm 3 thành phần (tỉ lệ click dự kiến, mức liên quan quảng cáo, trải nghiệm trang đích), cùng số khách tiềm năng và click nghi ảo mà website ghi nhận cho từ khóa đó. Sắp xếp: cost (tốn nhiều nhất), waste (tốn tiền không ra chuyển đổi), low_qs (điểm chất lượng thấp), best (CPA tốt nhất).',
+      input: { sort: { type: 'string', enum: ['cost', 'waste', 'low_qs', 'best'], description: 'Cách sắp xếp (mặc định cost)' }, limit: { type: 'integer', description: 'Tối đa (1–200)' },
+        campaign: { type: 'string', description: 'Lọc theo tên chiến dịch (chứa chuỗi này)' } },
+      run(a) { return keywordPerf(a); } },
+    { name: 'click_quality', description: 'Chất lượng click quảng cáo về website theo GIỜ trong ngày (0–23h, giờ Việt Nam) và theo THIẾT BỊ: số click quảng cáo, click nghi ảo và %, thời gian ở lại TB, tỉ lệ có tương tác, số khách tiềm năng; kèm chi phí / click / chuyển đổi Google Ads theo thiết bị và click không hợp lệ Google đã tự loại. Dùng để quyết định giảm giá thầu / tắt quảng cáo theo khung giờ hoặc thiết bị.',
+      input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
+      run(a) { return clickQuality(rangeOf(a)); } },
   ];
+
+  // ---------- Báo cáo sâu cho MCP ----------
+  const QS_LABEL = { 0: null, 1: 'Dưới trung bình', 2: 'Trung bình', 3: 'Trên trung bình' };
+  function keywordPerf(a) {
+    const lim = Math.min(200, Math.max(1, Number(a?.limit) || 50)), sort = ['cost', 'waste', 'low_qs', 'best'].includes(a?.sort) ? a.sort : 'cost';
+    const date = safe(() => db.prepare('SELECT MAX(date) d FROM qs_daily').get().d, null);
+    if (!date) return { snapshot: null, rows: [], note: 'Chưa có số liệu từ khóa. Bật "Ads nâng cao" (trang /adsplus) để Ads Guard lấy điểm chất lượng và hiệu quả từng từ khóa mỗi ngày.' };
+    const camp = String(a?.campaign || '').trim().toLowerCase();
+    let rows = db.prepare(`SELECT keyword, match_type, campaign_name campaign, ad_group_name ad_group, qs, ctr, rel, lp, impressions, clicks, cost, conversions FROM qs_daily WHERE date = ?`).all(date)
+      .filter((x) => !camp || String(x.campaign).toLowerCase().includes(camp));
+    // Khách tiềm năng + click nghi ảo website ghi nhận theo từ khóa (qua gclid) — 30 ngày gần nhất
+    const since = Date.now() - 30 * DAY, k = (kw, mt) => `${String(kw || '').toLowerCase()}|${String(mt || '').toUpperCase()}`;
+    const leads = new Map(safe(() => db.prepare(`SELECT m.keyword kw, m.match_type mt, COUNT(*) n, SUM(l.quality IN ('ok','suspect') AND l.status != 'junk') ok FROM leads l JOIN gclid_map m ON m.gclid = l.gclid
+      WHERE l.created_at >= ? GROUP BY kw, mt`).all(since), []).map((x) => [k(x.kw, x.mt), x]));
+    const fraud = new Map(safe(() => db.prepare(`SELECT m.keyword kw, m.match_type mt, COUNT(*) n, SUM(s.fraud_score >= ?) f FROM sessions s JOIN gclid_map m ON m.gclid = s.gclid
+      WHERE s.started_at >= ? GROUP BY kw, mt`).all(thr(), since), []).map((x) => [k(x.kw, x.mt), x]));
+    rows = rows.map((x) => {
+      const l = leads.get(k(x.keyword, x.match_type)), f = fraud.get(k(x.keyword, x.match_type));
+      return { keyword: x.keyword, match_type: x.match_type, campaign: x.campaign, ad_group: x.ad_group, cost: r0(x.cost), clicks: x.clicks, impressions: x.impressions, conversions: r1(x.conversions),
+        cpa: x.conversions ? r0(x.cost / x.conversions) : null, ctr_pct: x.impressions ? r1(x.clicks / x.impressions * 100) : null,
+        quality_score: x.qs, expected_ctr: QS_LABEL[x.ctr], ad_relevance: QS_LABEL[x.rel], landing_page: QS_LABEL[x.lp],
+        site_leads: l?.ok || 0, site_ad_clicks: f?.n || 0, site_fraud_clicks: f?.f || 0 };
+    });
+    const all = rows;
+    if (sort === 'waste') rows = rows.filter((x) => x.cost > 0 && !x.conversions).sort((p, q) => q.cost - p.cost);
+    else if (sort === 'low_qs') rows = rows.filter((x) => x.quality_score != null && x.quality_score <= 4).sort((p, q) => p.quality_score - q.quality_score || q.cost - p.cost);
+    else if (sort === 'best') rows = rows.filter((x) => x.cpa != null).sort((p, q) => p.cpa - q.cpa);
+    else rows = rows.sort((p, q) => q.cost - p.cost);
+    const tc = all.reduce((s, x) => s + x.cost, 0), waste = all.filter((x) => x.cost > 0 && !x.conversions).reduce((s, x) => s + x.cost, 0);
+    const withQs = all.filter((x) => x.quality_score != null);
+    return { snapshot: date, window: '30 ngày Google Ads tính đến ngày chụp', keywords: all.length, cost: r0(tc), cost_no_conversion: r0(waste), cost_no_conversion_pct: tc ? r1(waste / tc * 100) : 0,
+      avg_quality_score: withQs.length ? r1(withQs.reduce((s, x) => s + x.quality_score * (x.impressions || 1), 0) / withQs.reduce((s, x) => s + (x.impressions || 1), 0)) : null,
+      low_qs_keywords: withQs.filter((x) => x.quality_score <= 4).length, sort, rows: rows.slice(0, lim) };
+  }
+  function clickQuality(R) {
+    const T = thr(), args = [R.since, R.until + DAY];
+    const hourExpr = "CAST(strftime('%H', started_at / 1000 + 25200, 'unixepoch') AS INTEGER)";
+    const agg = (by) => db.prepare(`SELECT ${by} k, COUNT(*) n, SUM(fraud_score >= ${Number(T)}) f, AVG(duration_ms) dur, SUM(pageviews > 1 OR duration_ms >= 10000 OR clicks > 0) eng
+      FROM sessions WHERE started_at >= ? AND started_at < ? AND gclid IS NOT NULL GROUP BY k`).all(...args);
+    // Khách tiềm năng đến từ click quảng cáo (có gclid): theo giờ gửi, theo thiết bị của lượt vào (1 lead đếm 1 lần)
+    const leadsBy = (by) => new Map(safe(() => db.prepare(`SELECT ${by} k, COUNT(*) n FROM leads l WHERE l.gclid IS NOT NULL AND l.created_at >= ? AND l.created_at < ? GROUP BY k`).all(...args), []).map((x) => [x.k, x.n]));
+    const fmt = (x, lm) => ({ ad_clicks: x.n, fraud_clicks: x.f || 0, fraud_pct: x.n ? r1((x.f || 0) / x.n * 100) : 0, avg_time_s: r0((x.dur || 0) / 1000), engaged_pct: x.n ? r1((x.eng || 0) / x.n * 100) : 0, leads: lm.get(x.k) || 0 });
+    const lh = leadsBy(hourExpr.replace(/started_at/g, 'l.created_at')), hm = new Map(agg(hourExpr).map((x) => [x.k, x]));
+    const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, ...fmt(hm.get(h) || { k: h, n: 0 }, lh) }));
+    const ld = leadsBy("COALESCE((SELECT s.device FROM sessions s WHERE s.gclid = l.gclid ORDER BY s.started_at LIMIT 1), 'khác')");
+    const gdev = new Map(db.prepare(`SELECT device, SUM(cost) cost, SUM(clicks) clicks, SUM(conversions) conv FROM ads_device_daily WHERE date BETWEEN ? AND ? GROUP BY device`).all(R.from, R.to)
+      .map((x) => [String(x.device).toLowerCase(), x]));
+    const devices = agg("COALESCE(device, 'khác')").map((x) => { const g = gdev.get(String(x.k).toLowerCase()); return { device: x.k, ...fmt(x, ld),
+      google_cost: g ? r0(g.cost) : null, google_clicks: g?.clicks ?? null, google_conversions: g ? r1(g.conv) : null, google_cpa: g?.conv ? r0(g.cost / g.conv) : null }; }).sort((p, q) => q.ad_clicks - p.ad_clicks);
+    const tot = hours.reduce((s, x) => ({ n: s.n + x.ad_clicks, f: s.f + x.fraud_clicks }), { n: 0, f: 0 });
+    const avg = tot.n ? tot.f / tot.n : 0;
+    const worst = hours.filter((x) => x.ad_clicks >= 10 && x.fraud_pct / 100 >= Math.max(0.2, avg * 1.5)).sort((p, q) => q.fraud_pct - p.fraud_pct).slice(0, 5).map((x) => x.hour);
+    const inv = db.prepare('SELECT SUM(invalid_clicks) i, SUM(clicks) c FROM ads_daily WHERE date BETWEEN ? AND ?').get(R.from, R.to);
+    return { from: R.from, to: R.to, fraud_threshold: T, ad_clicks: tot.n, fraud_clicks: tot.f, fraud_pct: r1(avg * 100),
+      google_invalid_clicks: inv?.i || 0, google_clicks: inv?.c || 0, suspicious_hours: worst, hours, devices };
+  }
 
   // ---------- MCP: công cụ SỬA (chỉ có ở đường dẫn khoá sửa) ----------
   // Luôn 2 bước: preview_fix trả danh sách thay đổi kèm mã từng dòng → người dùng đồng ý → apply_fix với đúng các mã đó.

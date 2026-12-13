@@ -1,0 +1,72 @@
+// MCP báo cáo sâu: hiệu quả từng từ khóa (điểm chất lượng + khách từ website), chất lượng click theo giờ / thiết bị.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+process.env.ENV_FILE = '/nonexistent';
+const { openDb } = await import('../src/db.js');
+const { makeOpen } = await import('../src/open.js');
+const { makeAdsPlus } = await import('../src/adsplus.js');
+
+const DAY = 86400_000;
+const vnDate = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+const settings = { get: () => '', set: () => {} };
+function setup() {
+  const db = openDb(':memory:');
+  makeAdsPlus({ db, settings }); // tạo bảng qs_daily
+  const open = makeOpen({ db, settings, whyCpa: {}, convList: {}, setup: {} });
+  const call = async (name, args = {}) => (await open.mcp(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }))).body.result;
+  return { db, call };
+}
+
+test('keyword_performance: chưa có số liệu → hướng dẫn bật; có → CPA, điểm chất lượng, khách & click ảo theo từ khóa, các kiểu sắp xếp', async () => {
+  const { db, call } = setup();
+  let r = (await call('keyword_performance')).structuredContent;
+  assert.equal(r.snapshot, null); assert.match(r.note, /Ads nâng cao/);
+  const today = vnDate(Date.now()), old = vnDate(Date.now() - 3 * DAY);
+  const qs = db.prepare('INSERT INTO qs_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  qs.run(old, '1', 'Search A', 'g1', 'Nhóm 1', 'k0', 'cũ', 'EXACT', 9, 3, 3, 3, 10, 1, 999, 0);
+  qs.run(today, '1', 'Search A', 'g1', 'Nhóm 1', 'k1', 'dịch vụ seo', 'PHRASE', 7, 3, 2, 2, 1000, 100, 2_000_000, 10);
+  qs.run(today, '1', 'Search A', 'g1', 'Nhóm 1', 'k2', 'seo giá rẻ', 'BROAD', 3, 1, 2, 1, 500, 40, 800_000, 0);
+  qs.run(today, '2', 'Search B', 'g2', 'Nhóm 2', 'k3', 'thiết kế web', 'EXACT', null, 0, 0, 0, 100, 10, 300_000, 3);
+  db.prepare("INSERT INTO gclid_map (gclid, date, campaign_id, campaign_name, ad_group_name, keyword, match_type) VALUES ('a', ?, '1', 'Search A', 'Nhóm 1', 'dịch vụ seo', 'PHRASE'), ('b', ?, '1', 'Search A', 'Nhóm 1', 'Seo giá rẻ', 'broad')").run(today, today);
+  const now = Date.now();
+  db.prepare("INSERT INTO leads (gclid, created_at, quality, status) VALUES ('a', ?, 'ok', 'new'), ('a', ?, 'spam', 'new')").run(now, now);
+  db.prepare("INSERT INTO sessions (id, gclid, started_at, fraud_score) VALUES ('s1', 'b', ?, 90), ('s2', 'b', ?, 10), ('s3', 'a', ?, 0)").run(now, now, now);
+  r = (await call('keyword_performance')).structuredContent;
+  assert.equal(r.snapshot, today); assert.equal(r.keywords, 3, 'chỉ lấy ảnh chụp mới nhất');
+  assert.equal(r.cost, 3_100_000); assert.equal(r.cost_no_conversion, 800_000); assert.equal(r.low_qs_keywords, 1);
+  assert.equal(r.avg_quality_score, 5.7, 'điểm TB theo lượt hiển thị: (7×1000 + 3×500) / 1500');
+  const top = r.rows[0];
+  assert.equal(top.keyword, 'dịch vụ seo'); assert.equal(top.cpa, 200_000); assert.equal(top.ctr_pct, 10);
+  assert.equal(top.expected_ctr, 'Trên trung bình'); assert.equal(top.landing_page, 'Trung bình');
+  assert.equal(top.site_leads, 1, 'lead rác không tính'); assert.equal(top.site_ad_clicks, 1);
+  const cheap = r.rows.find((x) => x.keyword === 'seo giá rẻ');
+  assert.equal(cheap.site_fraud_clicks, 1, 'khớp từ khóa không phân biệt hoa thường'); assert.equal(cheap.site_ad_clicks, 2);
+  assert.deepEqual((await call('keyword_performance', { sort: 'waste' })).structuredContent.rows.map((x) => x.keyword), ['seo giá rẻ']);
+  assert.deepEqual((await call('keyword_performance', { sort: 'low_qs' })).structuredContent.rows.map((x) => x.keyword), ['seo giá rẻ']);
+  assert.deepEqual((await call('keyword_performance', { sort: 'best' })).structuredContent.rows.map((x) => x.keyword), ['thiết kế web', 'dịch vụ seo']);
+  assert.deepEqual((await call('keyword_performance', { campaign: 'search b' })).structuredContent.rows.map((x) => x.keyword), ['thiết kế web']);
+  assert.equal((await call('keyword_performance', { limit: 1 })).structuredContent.rows.length, 1);
+});
+
+test('click_quality: 24 giờ (giờ VN) + thiết bị, % nghi ảo, tương tác, khách, số Google Ads theo thiết bị, giờ đáng ngờ', async () => {
+  const { db, call } = setup();
+  // Mốc 02:00 giờ VN hôm qua
+  const y = vnDate(Date.now() - DAY), at2 = Date.parse(y + 'T02:00:00+07:00'), at10 = Date.parse(y + 'T10:00:00+07:00');
+  const s = db.prepare('INSERT INTO sessions (id, gclid, started_at, fraud_score, device, duration_ms, pageviews, clicks) VALUES (?,?,?,?,?,?,?,?)');
+  for (let i = 0; i < 12; i++) s.run('n' + i, 'g' + i, at2 + i * 1000, i < 8 ? 90 : 0, 'mobile', 2000, 1, 0);
+  for (let i = 0; i < 20; i++) s.run('d' + i, 'h' + i, at10 + i * 1000, i < 2 ? 80 : 5, 'desktop', 60000, 3, 1);
+  s.run('x', null, at10, 99, 'desktop', 0, 1, 0); // không phải click quảng cáo
+  db.prepare("INSERT INTO leads (gclid, created_at) VALUES ('h1', ?), ('h2', ?), ('g9', ?)").run(at10 + 5000, at10 + 6000, at2 + 60_000);
+  db.prepare("INSERT INTO ads_device_daily (date, campaign_id, campaign_name, device, impressions, clicks, cost, conversions) VALUES (?, '1', 'A', 'MOBILE', 100, 12, 600000, 0), (?, '1', 'A', 'DESKTOP', 100, 20, 1000000, 4)").run(y, y);
+  db.prepare("INSERT INTO ads_daily (date, campaign_id, campaign_name, channel, status, impressions, clicks, cost, conversions, conv_value, invalid_clicks, budget) VALUES (?, '1', 'A', 'SEARCH', 'ENABLED', 200, 32, 1600000, 4, 0, 3, 0)").run(y);
+  const r = (await call('click_quality', { days: 7 })).structuredContent;
+  assert.equal(r.ad_clicks, 32); assert.equal(r.fraud_clicks, 10); assert.equal(r.fraud_pct, 31.3);
+  assert.equal(r.hours.length, 24);
+  assert.equal(r.hours[2].ad_clicks, 12); assert.equal(r.hours[2].fraud_pct, 66.7); assert.equal(r.hours[2].engaged_pct, 0); assert.equal(r.hours[2].leads, 1);
+  assert.equal(r.hours[10].leads, 2); assert.equal(r.hours[10].avg_time_s, 60); assert.equal(r.hours[10].engaged_pct, 100);
+  assert.deepEqual(r.suspicious_hours, [2]);
+  const mob = r.devices.find((x) => x.device === 'mobile'), desk = r.devices.find((x) => x.device === 'desktop');
+  assert.equal(desk.ad_clicks, 20); assert.equal(desk.leads, 2); assert.equal(desk.google_cpa, 250000);
+  assert.equal(mob.google_cost, 600000); assert.equal(mob.google_cpa, null); assert.equal(mob.leads, 1);
+  assert.equal(r.google_invalid_clicks, 3);
+});
