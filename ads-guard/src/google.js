@@ -676,6 +676,23 @@ export async function fetchGa4By(dims, mets, from, to, limit = 500) {
   return ga4Rows(j, dims, mets);
 }
 
+// Sitemap đã gửi lên Search Console: số URL đã gửi, lỗi, cảnh báo, lần Google tải gần nhất
+export async function fetchSitemaps() {
+  const j = await gfetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(config.gscSiteUrl)}/sitemaps`);
+  return (j.sitemap || []).map((x) => ({ path: x.path || '', type: x.type || '', isIndex: !!x.isSitemapsIndex, pending: !!x.isPending, lastSubmitted: x.lastSubmitted || '', lastDownloaded: x.lastDownloaded || '',
+    errors: Number(x.errors || 0), warnings: Number(x.warnings || 0), submitted: (x.contents || []).reduce((a, c) => a + Number(c.submitted || 0), 0) }));
+}
+// GA4 thời gian thực (30 phút gần nhất): người đang hoạt động theo trang, thành phố, thiết bị
+export async function fetchGa4Realtime() {
+  const rt = (dims, mets) => gfetch(`https://analyticsdata.googleapis.com/v1beta/properties/${config.ga4PropertyId}:runRealtimeReport`,
+    { dimensions: dims.map((name) => ({ name })), metrics: mets.map((name) => ({ name })), limit: 50 }).then((j) => ga4Rows(j, dims, mets));
+  const [total, pages, cities, devices, recent] = await Promise.all([
+    rt([], ['activeUsers']), rt(['unifiedScreenName'], ['activeUsers', 'screenPageViews', 'keyEvents']), rt(['city'], ['activeUsers']), rt(['deviceCategory'], ['activeUsers']),
+    gfetch(`https://analyticsdata.googleapis.com/v1beta/properties/${config.ga4PropertyId}:runRealtimeReport`, { metrics: [{ name: 'activeUsers' }], minuteRanges: [{ name: '5p', startMinutesAgo: 4 }] }).then((j) => ga4Rows(j, [], ['activeUsers'])),
+  ]);
+  return { active30: total[0]?.activeUsers || 0, active5: recent[0]?.activeUsers || 0, pages, cities, devices, at: Date.now() };
+}
+
 // ================= Đăng nhập Google (OAuth web) =================
 export const OAUTH_SCOPES = [
   'openid', 'email',
