@@ -21,7 +21,7 @@ function friendly(status, j, text, url) {
   const details = JSON.stringify(err?.details || '');
   if (url.includes('datamanager') && status === 400) return new GoogleError(`Data Manager API từ chối dữ liệu: ${msg}`, { code: 'DM_INVALID', raw: details.slice(0, 1500) });
   const api = url.includes('googleads') ? 'Google Ads API' : url.includes('analyticsadmin') ? 'Google Analytics Admin API'
-    : url.includes('analyticsdata') ? 'Google Analytics Data API' : url.includes('webmasters') ? 'Google Search Console API'
+    : url.includes('analyticsdata') ? 'Google Analytics Data API' : (url.includes('webmasters') || url.includes('searchconsole')) ? 'Google Search Console API'
     : url.includes('/drive/') ? 'Google Drive API' : url.includes('datamanager') ? 'Data Manager API' : 'Google API';
   if (url.includes('/drive/') && /insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(msg + details)) {
     return new GoogleError('Chưa cấp quyền Google Drive. Bấm "Đăng nhập Google lại" và tick ô cho phép Google Drive.', { code: 'NO_DRIVE_SCOPE', raw: msg });
@@ -566,6 +566,39 @@ export async function fetchGscQueryDaily(from, to) {
 export async function fetchGscQueries(from, to) {
   const j = await gfetch(gscUrl(), { startDate: from, endDate: to, dimensions: ['query'], rowLimit: 1000 });
   return (j.rows || []).map((r) => ({ query: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
+}
+
+// ---------- Search Console & GA4 chi tiết (webdeep.js) ----------
+// Từ khóa tự nhiên theo TỪNG TRANG (trang × từ khóa)
+export async function fetchGscPageQueries(from, to) {
+  const out = [];
+  for (let start = 0; start < 50000; start += 25000) {
+    const j = await gfetch(gscUrl(), { startDate: from, endDate: to, dimensions: ['page', 'query'], rowLimit: 25000, startRow: start });
+    const rows = j.rows || [];
+    out.push(...rows.map((r) => ({ page: r.keys[0], query: r.keys[1], clicks: r.clicks, impressions: r.impressions, position: r.position })));
+    if (rows.length < 25000) break;
+  }
+  return out;
+}
+// Theo 1 chiều: 'page' | 'device' | 'country' | 'searchAppearance'
+export async function fetchGscBy(dim, from, to, rowLimit = 1000) {
+  const j = await gfetch(gscUrl(), { startDate: from, endDate: to, dimensions: [dim], rowLimit });
+  return (j.rows || []).map((r) => ({ key: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
+}
+// Kiểm tra lập chỉ mục 1 URL (URL Inspection API; giới hạn của Google ~2.000 URL / ngày / trang web)
+export async function inspectUrl(url) {
+  const j = await gfetch('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', { inspectionUrl: url, siteUrl: config.gscSiteUrl, languageCode: 'vi' });
+  const x = j.inspectionResult?.indexStatusResult || {}, m = j.inspectionResult?.mobileUsabilityResult || {};
+  return { url, verdict: x.verdict || '', coverage: x.coverageState || '', indexing: x.indexingState || '', robots: x.robotsTxtState || '', fetch: x.pageFetchState || '',
+    lastCrawl: x.lastCrawlTime || '', googleCanonical: x.googleCanonical || '', userCanonical: x.userCanonical || '', mobile: m.verdict || '', link: j.inspectionResult?.inspectionResultLink || '' };
+}
+const ga4Report = (body) => gfetch(`https://analyticsdata.googleapis.com/v1beta/properties/${config.ga4PropertyId}:runReport`, body);
+const ga4Rows = (j, dims, mets) => (j.rows || []).map((r) => Object.fromEntries([...dims.map((d, i) => [d, r.dimensionValues[i].value]), ...mets.map((m, i) => [m, Number(r.metricValues[i].value || 0)])]));
+// GA4: 1 báo cáo tổng cả khoảng theo các chiều cho trước
+export async function fetchGa4By(dims, mets, from, to, limit = 500) {
+  const j = await ga4Report({ dateRanges: [{ startDate: from, endDate: to }], dimensions: dims.map((name) => ({ name })), metrics: mets.map((name) => ({ name })),
+    orderBys: [{ metric: { metricName: mets[0] }, desc: true }], limit });
+  return ga4Rows(j, dims, mets);
 }
 
 // ================= Đăng nhập Google (OAuth web) =================
