@@ -10,6 +10,7 @@ import { readValues, valueFor, wantValue, wonValue, marginOf } from './values.js
 import { userIdentifiers } from './hashid.js';
 import { readCheck, decide } from './convcheck.js';
 import { missingClickDays, markClickDays } from './clickdays.js';
+import { syncWebDeep, webDeepDue } from './webdeep.js';
 import { syncDeep, deepDue } from './deepads.js';
 
 const ymd = (d) => d.toISOString().slice(0, 10);
@@ -301,6 +302,8 @@ async function doSync(db) {
   if (enabled.offlineConversions || (enabled.ads && !!config.ads.wonConversionAction)) {
     try { requeueFixableUploads(db); } catch (e) { console.error('[sync] requeue', e.message); }
   }
+  // Search Console & GA4 chi tiết + kiểm tra index — tối đa 1 lần / 6 giờ
+  await step(db, 'web_deep', (enabled.gsc || enabled.ga4) && webDeepDue(db), () => syncWebDeep(db, g, { gsc: enabled.gsc, ga4: enabled.ga4 }, daysAgo(28), daysAgo(1)));
   await step(db, 'offline_conversions', enabled.offlineConversions, async () => {
     const vc = readValues({ get: (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null });
     // Bật Enhanced Conversions for Leads → gửi cả chuyển đổi KHÔNG có gclid nếu lead có email / SĐT (Google khớp bằng chuỗi đã băm)

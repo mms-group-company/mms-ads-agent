@@ -277,6 +277,9 @@ export function openDb(file = config.dbPath) {
     -- 59–68: dữ liệu ghép Google Ads × Search Console × GA4
     CREATE TABLE IF NOT EXISTS gsc_query_daily (date TEXT, query TEXT, clicks INTEGER, impressions INTEGER, position REAL, PRIMARY KEY (date, query));
     CREATE INDEX IF NOT EXISTS idx_gsc_qd_query ON gsc_query_daily(query);
+    -- Kiểm tra lập chỉ mục từng URL (Search Console URL Inspection API, webdeep.js)
+    CREATE TABLE IF NOT EXISTS gsc_index (url TEXT PRIMARY KEY, at INTEGER, verdict TEXT, coverage TEXT, indexing TEXT, robots TEXT, fetch TEXT, last_crawl TEXT,
+      google_canonical TEXT, user_canonical TEXT, mobile TEXT, link TEXT, error TEXT);
     -- Dữ liệu sâu Google Ads (deepads.js): theo giờ, tuổi, giới tính, vị trí thật trong / ngoài vùng nhắm
     CREATE TABLE IF NOT EXISTS ads_seg_daily (date TEXT, campaign_id TEXT, campaign_name TEXT, dim TEXT, key TEXT, impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL, conv_value REAL,
       PRIMARY KEY (date, campaign_id, dim, key));
