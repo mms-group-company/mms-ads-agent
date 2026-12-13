@@ -11,6 +11,7 @@ import { nameLabel } from './convlist.js';
 import { trackedCost } from './tracking.js';
 import { makeDeepAds } from './deepads.js';
 import { makeWebDeep } from './webdeep.js';
+import { makeAdsMore } from './adsmore.js';
 
 const DAY = 86400_000;
 const VN = "date(started_at / 1000 + 25200, 'unixepoch')";
@@ -82,6 +83,11 @@ Dữ liệu lấy từ connector MCP **MMS ADS GUARD**. Đường dẫn thườn
 | SEO: từ khóa tự nhiên theo từng trang, thiết bị, quốc gia | \`search_console_pages\` |
 | Google đã index trang nào, trang đích quảng cáo có bị lỗi index không | \`index_status\` |
 | GA4: nguồn / phương tiện, sự kiện, trang đích mọi kênh, tỉnh thành, khách mới / quay lại | \`ga4_breakdown\` |
+| Tệp đối tượng nào ra khách, tệp nào lãng phí | \`audience_performance\` |
+| Trang đích nào chậm / tốn tiền không ra chuyển đổi (số Google) | \`landing_pages_google\` |
+| Từ khóa đã lên top SEO mà vẫn trả tiền / chỉ có khách nhờ quảng cáo | \`paid_vs_organic\` |
+| Chiến dịch Hiển thị / YouTube: chủ đề, từ khóa, video | \`display_video\` |
+| Lead Form của Google | \`lead_forms\` |
 | Số khách tiềm năng, chất lượng, nguồn | \`leads_summary\` |
 | Chuyển đổi: loại, hợp lệ / đáng ngờ / trùng, đã đẩy về Ads chưa | \`conversions_summary\`, chi tiết từng dòng \`conversions\` |
 | Tài khoản đang khỏe không, điểm sức khỏe, tuần này cần làm gì | \`weekly_coach\` |
@@ -488,7 +494,21 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
           landing: want('landing') ? (G.landing || []).slice(0, 80).map(rnd) : undefined, geo: want('geo') ? (G.geo || []).slice(0, 40).map(rnd) : undefined,
           new_vs_returning: want('new_vs_returning') ? (G.nvr || []).map(rnd) : undefined, notes: D.notes.filter((n) => /quay lại/.test(n.text)) };
       } },
+    { name: 'audience_performance', description: 'Hiệu quả TỪNG TỆP ĐỐI TƯỢNG Google Ads (30 ngày): tiếp thị lại, đang tìm mua, sở thích, tệp tùy chỉnh… — chi phí, click, chuyển đổi, CPA, điều chỉnh giá thầu hiện tại, chấm tệp kém / tốt so với CPA trung bình kèm gợi ý tăng / giảm giá thầu.',
+      input: { limit: { type: 'integer', description: 'Tối đa (1–200)' } },
+      run(a) { const A = more().audiences(); if (!A) return noMore(); return { from: A.from, to: A.to, avg_cpa: r0(A.avgCpa), rows: A.rows.slice(0, Math.min(200, Number(a?.limit) || 50)).map(rnd), notes: A.notes }; } },
+    { name: 'landing_pages_google', description: 'Trang đích theo SỐ GOOGLE ADS (30 ngày): chi phí, click, chuyển đổi, CPA, điểm tốc độ trang trên di động (1–10) và % click thân thiện di động; nhận xét trang chậm, trang tiêu nhiều mà không ra chuyển đổi.',
+      input: {}, run() { const L = more().landing(); return L ? { from: L.from, to: L.to, rows: L.rows.slice(0, 100).map(rnd), notes: L.notes } : noMore(); } },
+    { name: 'paid_vs_organic', description: 'Cùng một từ khóa: click từ QUẢNG CÁO và click TỰ NHIÊN (SEO) của website (30 ngày, cần liên kết Search Console với Google Ads). Chỉ ra từ khóa đã lên top tự nhiên mà vẫn trả tiền, và từ khóa chỉ có khách nhờ quảng cáo (nên làm SEO).',
+      input: { limit: { type: 'integer', description: 'Tối đa (1–200)' } },
+      run(a) { const P = more().paidOrganic(); return P ? { from: P.from, to: P.to, linked: P.linked, rows: P.rows.slice(0, Math.min(200, Number(a?.limit) || 50)), notes: P.notes } : noMore(); } },
+    { name: 'display_video', description: 'Chiến dịch Hiển thị / YouTube (30 ngày): từ khóa hiển thị, chủ đề, từng video (lượt xem, tỷ lệ xem, xem 25/50/75/100%, giá mỗi lượt xem, chuyển đổi); nhận xét mục tốn tiền không ra chuyển đổi, video ít người xem hết.',
+      input: {}, run() { const X = more().display(); return X ? { from: X.from, to: X.to, videos: X.videos.slice(0, 50).map(rnd), topics: X.topics.slice(0, 50).map(rnd), keywords: X.keywords.slice(0, 50).map(rnd), notes: X.notes } : noMore(); } },
+    { name: 'lead_forms', description: 'Form khách hàng tiềm năng (Lead Form) gửi ngay trên quảng cáo Google: tổng số bài gửi đã nhận, đã chuyển vào Khách hàng, lần gửi gần nhất (không có tên / SĐT — xem ở trang Khách hàng).',
+      input: {}, run: () => more().leadForms() || { total: 0, note: 'Chưa có bài gửi Lead Form nào (hoặc tài khoản không dùng Lead Form).' } },
   ];
+  const more = () => makeAdsMore(db);
+  const noMore = () => ({ note: 'Chưa có số liệu. Ads Guard lấy dữ liệu này từ Google Ads mỗi 6 giờ khi đã kết nối Google Ads.' });
   const deep = makeDeepAds(db);
   const web = () => makeWebDeep(db);
   // Làm tròn số cho gọn (tiền: đồng, còn lại 1 chữ số thập phân)

@@ -122,3 +122,27 @@ test('search_console_pages / index_status / ga4_breakdown: chưa có → ghi ch�
   assert.equal(G.sources[0].sessionMedium, 'cpc'); assert.equal(G.events, undefined);
   assert.ok((await call('ga4_breakdown')).structuredContent.notes.some((n) => /remarketing/.test(n.text)));
 });
+
+test('audience_performance / landing_pages_google / paid_vs_organic / display_video / lead_forms', async () => {
+  const { db, call } = setup();
+  const { syncMore } = await import('../src/adsmore.js');
+  assert.match((await call('audience_performance')).structuredContent.note, /Chưa có số liệu/);
+  assert.equal((await call('lead_forms')).structuredContent.total, 0);
+  const m = (cost, conv) => ({ impressions: 1000, clicks: 50, cost, conversions: conv, conv_value: 0 });
+  await syncMore(db, {
+    fetchAudiencePerf: async () => [{ level: 'campaign', campaign_id: '1', campaign: 'A', ad_group: '', id: '1', name: 'Khách cũ', type: 'USER_LIST', bid_modifier: 1, ...m(1_000_000.4, 10) },
+      { level: 'campaign', campaign_id: '1', campaign: 'A', ad_group: '', id: '2', name: 'Đang tìm mua', type: 'USER_INTEREST', bid_modifier: null, ...m(2_000_000, 0) }],
+    fetchAdsLandingPages: async () => [{ url: 'https://x.vn/a', ...m(500_000, 5), speed: 3, mobile_friendly: 1 }],
+    fetchPaidOrganic: async () => [{ term: 'mms', ad_impressions: 10, ad_clicks: 12, organic_impressions: 50, organic_clicks: 30, queries: 60, combined_clicks: 42 }],
+    fetchDisplayTargets: async () => ({ keywords: [], topics: [], videos: [{ campaign: 'V', id: 'v1', name: 'Clip', duration_s: 15, ...m(100_000, 0), views: 500, view_rate: 0.3, p25: 0.5, p50: 0.3, p75: 0.2, p100: 0.1 }], errors: [] }),
+    fetchLeadForms: async () => [{ id: 'x1', campaign_id: '1', gclid: '', submitted: '2026-12-12 10:00:00+07:00', fields: [{ type: 'FULL_NAME', value: 'B' }], custom: [] }],
+  }, '2026-11-13', '2026-12-12');
+  const A = (await call('audience_performance', { limit: 1 })).structuredContent;
+  assert.equal(A.rows.length, 1); assert.equal(A.rows[0].name, 'Đang tìm mua'); assert.equal(A.rows[0].flag, 'bad'); assert.equal(A.avg_cpa, 300000);
+  assert.equal((await call('audience_performance')).structuredContent.rows[1].cost, 1000000, 'làm tròn đồng');
+  assert.equal((await call('landing_pages_google')).structuredContent.rows[0].speed, 3);
+  assert.equal((await call('paid_vs_organic')).structuredContent.rows[0].organic_clicks, 30);
+  assert.equal((await call('display_video')).structuredContent.videos[0].cpv, 200);
+  const LF = (await call('lead_forms')).structuredContent;
+  assert.equal(LF.total, 1); assert.equal(LF.imported, 0); assert.equal(JSON.stringify(LF).includes('"B"'), false, 'không lộ tên khách');
+});
