@@ -113,7 +113,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   if (background && !monitorFetch) backup.start();
   const portal = makePortal({ rootDb: db, clients, auth, tasks, billing, brand: brandOf,
     notify: (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : Promise.resolve()) });
-  const audits = makeAudits({ rootDb: db, auth, brand: brandOf });
+  const audits = makeAudits({ rootDb: db, auth, brand: brandOf, clients: () => clients.all().map((e) => ({ id: e.row.id ?? 'root', name: e.row.name || 'Dự án gốc', ws: e.ws })) });
   const checkup = makeCheckup({ rootDb: db, rootSettings, clients, auth, backup, billing, tasks, canSee: team.canSee });
   const smtpOf = () => ({ host: rootSettings.get('agency.smtpHost'), port: Number(rootSettings.get('agency.smtpPort')) || 465, user: rootSettings.get('agency.smtpUser'), pass: rootSettings.get('agency.smtpPass'), from: rootSettings.get('agency.smtpFrom') || rootSettings.get('agency.smtpUser'), fromName: rootSettings.get('agency.name') });
   const exec = makeExec({ rootDb: db, rootSettings, clients, auth, billing, tasks, checkup, brand: brandOf, canSee: team.canSee,

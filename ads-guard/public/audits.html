@@ -39,18 +39,28 @@
   .n { text-align: right; white-space: nowrap; }
   ol.guide { margin: 6px 0 0; padding-left: 20px; font-size: 14px; } ol.guide li { margin: 3px 0; }
   .files { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  /* F3.4 nguồn số liệu + checklist chuyên gia */
+  .src { display: flex; gap: 6px 18px; flex-wrap: wrap; margin: 12px 0 4px; } .src label { display: inline-flex; gap: 6px; align-items: center; margin: 0; color: var(--text); font-size: 14px; }
+  .ckl { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; } .ckl summary { cursor: pointer; font-weight: 600; }
+  .ckl h3 { font-size: 14px; margin: 12px 0 4px; } .ckr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+  .ckr select { padding: 4px 6px; font: inherit; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  @media (max-width: 560px) { .ckr { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Audit tài khoản khách tiềm năng</h1>
+  <h1>Audit tài khoản Google Ads</h1>
   <div class="row" style="margin:0"><a class="btn sm" href="/clients">← Danh sách khách hàng</a></div>
 </header>
 <main>
   <section class="card">
     <h2>Tạo báo cáo audit mới</h2>
     <div class="muted small">Xin khách tiềm năng tải 1–3 báo cáo từ Google Ads của họ (hoặc họ cấp quyền xem để bạn tự tải), tải lên đây → hệ thống chấm điểm, tính tiền lãng phí và cách sửa, tạo trang báo cáo có logo agency để gửi khách hoặc in PDF.</div>
-    <div class="info mt-3"><b>Cách tải báo cáo từ Google Ads</b> (chọn khoảng thời gian, ví dụ 30 ngày qua, rồi bấm biểu tượng ⬇ Tải xuống → CSV):
+    <div class="src" role="radiogroup" aria-label="Nguồn số liệu"><label><input type="radio" name="aSrc" value="csv" checked> Từ file CSV khách gửi</label>
+      <label><input type="radio" name="aSrc" value="client"> Từ khách hàng đã kết nối Google Ads (vd tài khoản mới vừa liên kết MCC)</label></div>
+    <div id="srcClient" hidden><label for="aClient">Khách hàng</label><select id="aClient" style="max-width:420px;width:100%"></select>
+      <div class="small muted mt-1">Lấy số liệu đã đồng bộ (chiến dịch, từ khóa, cụm từ tìm kiếm) và tự kiểm thêm: cài đặt chiến dịch, PMax, thử nghiệm mẫu quảng cáo, nhập lead, chặn IP.</div></div>
+    <div class="info mt-3" id="srcCsv"><b>Cách tải báo cáo từ Google Ads</b> (chọn khoảng thời gian, ví dụ 30 ngày qua, rồi bấm biểu tượng ⬇ Tải xuống → CSV):
       <ol class="guide">
         <li><b>Chiến dịch</b>: menu Chiến dịch → bảng chiến dịch. Nên thêm cột "Tỷ lệ hiển thị bị mất (ngân sách)" và "(xếp hạng)".</li>
         <li><b>Từ khóa</b>: Từ khóa → Từ khóa tìm kiếm. Nên thêm cột "Điểm chất lượng".</li>
@@ -61,8 +71,11 @@
       <div><label>Tên doanh nghiệp *</label><input id="aName" aria-label="Tên doanh nghiệp" maxlength="100" placeholder="vd: Nha khoa Ánh Dương"></div>
       <div><label>Website</label><input id="aSite" aria-label="Website" maxlength="200" placeholder="nhakhoaanhduong.vn"></div>
       <div><label>Số ngày của báo cáo</label><input id="aDays" aria-label="Số ngày của báo cáo" type="number" min="7" max="365" value="30"></div>
-      <div><label>File báo cáo CSV (chọn nhiều file) *</label><input id="aFiles" aria-label="File báo cáo CSV" type="file" accept=".csv,.tsv,.txt" multiple></div>
+      <div id="filesBox"><label>File báo cáo CSV (chọn nhiều file) *</label><input id="aFiles" aria-label="File báo cáo CSV" type="file" accept=".csv,.tsv,.txt" multiple></div>
     </div>
+    <details class="ckl" id="ckl"><summary>Checklist chuyên gia <span class="muted small" id="cklN"></span></summary>
+      <div class="small muted mt-1">Điểm nào số liệu tự kiểm được thì hệ thống tự chấm (ghi đè câu trả lời). Còn lại bạn xem trong tài khoản của khách rồi chọn Đạt / Chưa đạt; trả lời từ 6 điểm trở lên thì điểm checklist được tính vào điểm tổng.</div>
+      <div id="cklBody"></div></details>
     <label>Nhận xét của chuyên viên (hiện trên báo cáo, không bắt buộc)</label><textarea id="aNote" aria-label="Nhận xét của chuyên viên" rows="3" maxlength="1000"></textarea>
     <div class="row"><button class="btn primary" id="aGo">Phân tích & tạo báo cáo</button><span class="msg small" id="aMsg"></span></div>
   </section>
@@ -77,8 +90,24 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(v || 0)) + ' ₫';
 const b64 = (buf) => { let s = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
+let CK = null;
+const AUTO = new Set(['conv_tracking', 'neg_terms', 'kw_waste', 'broad', 'qs', 'ctr', 'budget_lost', 'rank_lost', 'poor_campaigns']);
+function renderChecks(d) {
+  if (CK) return; CK = d;
+  $('#cklBody').innerHTML = d.areas.map((a) => `<h3>${esc(a.label)}</h3>${d.checks.filter((c) => c.area === a.key).map((c) => `<div class="ckr"><span>${esc(c.label)}${AUTO.has(c.key) ? ' <span class="badge">tự kiểm từ số liệu</span>' : ''}</span>
+    <select data-ck="${c.key}" aria-label="${esc(c.label)}"><option value="">Không rõ</option><option value="pass">Đạt</option><option value="fail">Chưa đạt</option>${c.area === 'pmax' ? '<option value="na">Không chạy PMax</option>' : ''}</select></div>`).join('')}`).join('');
+  $('#aClient').innerHTML = d.clients.length ? d.clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') : '<option value="">Chưa có khách hàng nào kết nối</option>';
+  countChecks();
+}
+const answers = () => Object.fromEntries([...document.querySelectorAll('[data-ck]')].filter((x) => x.value).map((x) => [x.dataset.ck, x.value]));
+const countChecks = () => { $('#cklN').textContent = `(đã trả lời ${Object.keys(answers()).length}/${CK.checks.length})`; };
+document.addEventListener('change', (e) => {
+  if (e.target.dataset?.ck) countChecks();
+  if (e.target.name === 'aSrc') { const cl = e.target.value === 'client'; $('#srcClient').hidden = !cl; $('#srcCsv').hidden = cl; $('#filesBox').hidden = cl; }
+});
 async function load() {
   const d = await api('/api/audits');
+  renderChecks(d);
   $('#list').innerHTML = d.items.map((a) => `<tr><td><b>${esc(a.name)}</b>${a.website ? `<div class="small muted">${esc(a.website)}</div>` : ''}</td>
     <td class="n"><span class="badge ${a.score >= 80 ? 'b-green' : a.score >= 60 ? 'b-amber' : 'b-red'}">${a.score}/100</span></td><td class="n">${money(a.cost)}</td><td class="n"><b>${money(a.waste)}</b></td>
     <td class="small">${new Date(a.createdAt).toLocaleDateString('vi-VN')}<div class="muted">${esc(a.createdBy)}</div></td>
@@ -86,15 +115,18 @@ async function load() {
     || '<tr><td colspan="6" class="muted">Chưa có báo cáo nào.</td></tr>';
 }
 $('#aGo').onclick = async (e) => {
-  const fs = [...$('#aFiles').files];
-  if (!fs.length) return toast('Chọn file báo cáo CSV');
+  const src = document.querySelector('[name="aSrc"]:checked').value, fs = [...$('#aFiles').files];
+  if (src === 'csv' && !fs.length) return toast('Chọn file báo cáo CSV');
+  if (src === 'client' && !$('#aClient').value) return toast('Chọn khách hàng đã kết nối');
+  if (src === 'client' && !$('#aName').value.trim()) $('#aName').value = $('#aClient').selectedOptions[0].textContent;
   e.target.disabled = true; $('#aMsg').textContent = 'Đang phân tích…';
   try {
-    const files = await Promise.all(fs.slice(0, 6).map(async (f) => ({ name: f.name, data: b64(await f.arrayBuffer()) })));
-    const r = await api('/api/audits', { name: $('#aName').value, website: $('#aSite').value, days: Number($('#aDays').value), note: $('#aNote').value, files });
+    const files = src === 'csv' ? await Promise.all(fs.slice(0, 6).map(async (f) => ({ name: f.name, data: b64(await f.arrayBuffer()) }))) : [];
+    const r = await api('/api/audits', { name: $('#aName').value, website: $('#aSite').value, days: Number($('#aDays').value), note: $('#aNote').value, files, source: src, clientId: $('#aClient').value, answers: answers() });
     $('#aMsg').textContent = '';
     toast(`Xong: ${r.audit.result.score}/100 điểm`);
     ['#aName', '#aSite', '#aNote', '#aFiles'].forEach((s) => ($(s).value = ''));
+    document.querySelectorAll('[data-ck]').forEach((x) => { x.value = ''; }); countChecks();
     window.open(r.audit.link, '_blank');
     load();
   } catch (err) { $('#aMsg').textContent = ''; toast(err.message); } finally { e.target.disabled = false; }

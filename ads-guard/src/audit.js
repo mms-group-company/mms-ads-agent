@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import { decodeFile } from './competitors.js';
 import { junkOf } from './terms.js';
+import { autoChecks, scoreChecks, actionPlan, cleanAnswers, CHECKS, AREAS } from './auditcheck.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (v, d = 0) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: d }).format(v || 0);
@@ -99,7 +100,7 @@ const MATCH = { broad: 'Đối sánh rộng', phrase: 'Đối sánh cụm từ',
 const sum = (a, k) => a.reduce((s, r) => s + (r[k] || 0), 0);
 
 // Phân tích: trả điểm, tổng quan, các phát hiện (mức độ, tiền ảnh hưởng/tháng, cách sửa)
-export function analyze({ campaigns = [], keywords = [], terms = [] }, { days = 30 } = {}) {
+export function analyze({ campaigns = [], keywords = [], terms = [] }, { days = 30, answers = {}, known = {}, hasPmax = null } = {}) {
   const base = campaigns.length ? campaigns : keywords.length ? keywords : terms;
   const cost = sum(base, 'cost'), conv = sum(base, 'conv'), clicks = sum(base, 'clicks'), impr = sum(base, 'impr'), value = sum(base, 'conv_value');
   const cpa = conv > 0 ? cost / conv : null, perMonth = 30 / Math.max(1, days);
@@ -163,12 +164,73 @@ export function analyze({ campaigns = [], keywords = [], terms = [] }, { days = 
   score = Math.max(10, Math.min(100, score));
   const order = { high: 0, med: 1, opp: 2 };
   findings.sort((a, b) => order[a.sev] - order[b.sev] || (b.waste || 0) - (a.waste || 0));
-  return { score, grade: score >= 80 ? 'Tốt' : score >= 60 ? 'Khá — còn chỗ tối ưu' : score >= 40 ? 'Lãng phí nhiều' : 'Lãng phí nghiêm trọng',
+  // F3.4 Checklist chuyên gia: số liệu tự chấm > dữ liệu khách đã kết nối > câu trả lời của chuyên viên
+  const base0 = { totals: { cost, conv, clicks, impr, ctr: impr ? clicks / impr : null, cpa }, findings, days };
+  const checks = scoreChecks({ answers: cleanAnswers(answers), auto: { ...known, ...autoChecks({ campaigns, keywords, terms }, base0) },
+    hasPmax: hasPmax ?? (campaigns.some((c) => /performance|pmax/i.test(String(c.type || ''))) || null) });
+  const dataScore = score;
+  if (checks.score != null) score = Math.max(10, Math.round((dataScore + checks.score) / 2));
+  const plan = actionPlan(checks, findings.map((f) => ({ ...f, monthly: Math.round((f.waste || 0) * perMonth) })));
+  return { dataScore, checks, plan, score, grade: score >= 80 ? 'Tốt' : score >= 60 ? 'Khá — còn chỗ tối ưu' : score >= 40 ? 'Lãng phí nhiều' : 'Lãng phí nghiêm trọng',
     totals: { cost, conv, clicks, impr, value, cpa, ctr, campaigns: campaigns.length, keywords: keywords.length, terms: terms.length },
     waste, wasteMonthly: Math.round(waste * perMonth), wastePct: cost ? waste / cost : 0, extraConv: cpa ? Math.round((waste * perMonth) / cpa) : null, days, findings };
 }
 
-export function makeAudits({ rootDb, auth, brand = () => ({}) }) {
+// F3.4 Audit khách đã kết nối (vd tài khoản mới vừa liên kết MCC): lấy số liệu từ dữ liệu đã đồng bộ của khách hàng đó
+// + tự trả lời các điểm checklist từ soát cài đặt, PMax, thử nghiệm mẫu quảng cáo, chặn IP, nhập chuyển đổi.
+export function dataFromWorkspace(ws, days = 30, now = Date.now()) {
+  const db = ws.db, from = new Date(now + 7 * 3600_000 - days * 86_400_000).toISOString().slice(0, 10);
+  const safe = (f, d) => { try { return f(); } catch { return d; } };
+  const isMap = new Map(safe(() => db.prepare(`SELECT campaign_id, SUM(budget_lost * impressions) / NULLIF(SUM(impressions), 0) lb, SUM(rank_lost * impressions) / NULLIF(SUM(impressions), 0) lr
+    FROM ads_is_daily WHERE date >= ? GROUP BY campaign_id`).all(from), []).map((r) => [r.campaign_id, r]));
+  const campaigns = safe(() => db.prepare(`SELECT campaign_id, MAX(campaign_name) campaign, MAX(channel) type, SUM(cost) cost, SUM(clicks) clicks, SUM(impressions) impr, SUM(conversions) conv,
+    SUM(conv_value) conv_value FROM ads_daily WHERE date >= ? GROUP BY campaign_id HAVING SUM(cost) > 0`).all(from), [])
+    .map((c) => ({ ...c, lost_budget: isMap.get(c.campaign_id)?.lb ?? null, lost_rank: isMap.get(c.campaign_id)?.lr ?? null }));
+  const qd = safe(() => db.prepare('SELECT MAX(date) d FROM qs_daily').get().d, null);
+  const keywords = qd ? safe(() => db.prepare(`SELECT keyword, match_type match, campaign_name campaign, ad_group_name ad_group, qs, cost, clicks, impressions impr, conversions conv
+    FROM qs_daily WHERE date = ? AND cost > 0`).all(qd), []) : [];
+  const terms = safe(() => db.prepare(`SELECT term, MAX(campaign_name) campaign, SUM(cost) cost, SUM(clicks) clicks, SUM(impressions) impr, SUM(conversions) conv
+    FROM search_terms_daily WHERE date >= ? GROUP BY term HAVING SUM(cost) > 0 ORDER BY SUM(cost) DESC LIMIT 5000`).all(from), []);
+  const known = {}, k = (key, ok, note) => { known[key] = { status: ok ? 'pass' : 'fail', note, auto: true, src: 'client' }; };
+  const run = (f) => safe(() => (ws.run ? ws.run(f) : f()), null);
+  // Soát cài đặt chiến dịch (Google Ads API)
+  const au = run(() => ws.setup?.audit());
+  if (au?.fresh && au.campaigns?.length) {
+    const has = (...keys) => au.issues.filter((i) => keys.includes(i.key));
+    const note = (xs) => (xs.length ? xs.slice(0, 2).map((i) => `${i.campaign}: ${i.text}`).join(' · ') : 'Đạt ở mọi chiến dịch');
+    k('location', !has('presence', 'location').length, note(has('presence', 'location')));
+    k('networks', !has('display', 'partners').length, note(has('display', 'partners')));
+    k('schedule', !has('schedule').length, note(has('schedule')));
+    k('bidding', !has('bidding').length, note(has('bidding')));
+    k('autoapply', !has('autoapply').length, note(has('autoapply')));
+  }
+  // Nhập lead chất lượng về Google Ads
+  const up = run(() => ws.setup?.uploadOn());
+  if (up != null) k('offline_import', !!up, up ? 'Đang nhập lead về Google Ads' : 'Chưa nhập lead chất lượng về Google Ads');
+  // Chuyển đổi chính đếm sai (đếm thổi phồng)
+  const diag = run(() => ws.adsplus?.localDiagnostics());
+  if (diag && safe(() => db.prepare('SELECT COUNT(*) n FROM ads_conv_actions').get().n, 0) > 0) {
+    const bad = (diag.issues || []).filter((x) => x.fixId);
+    k('conv_primary', !bad.length, bad.length ? bad.slice(0, 2).map((x) => x.text).join(' · ') : 'Hành động chuyển đổi chính hợp lý');
+  }
+  // PMax
+  const pm = run(() => ws.pmax?.report());
+  const hasPmax = pm?.hasData ? pm.campaigns.length > 0 : campaigns.some((c) => c.type === 'PERFORMANCE_MAX') || null;
+  if (pm?.hasData && pm.campaigns.length) {
+    if (pm.brandInfo) k('pmax_brand', !(pm.brandInfo.clicks >= 10 && pm.brandInfo.convShare >= 0.3), `${Math.round(pm.brandInfo.convShare * 100)}% chuyển đổi PMax từ lượt tìm thương hiệu`);
+    if (pm.groups.length) { const w = pm.groups.filter((g) => g.issues.length); k('pmax_assets', !w.length, w.length ? `${w.length} nhóm tài sản cần xem lại` : 'Đủ tài sản'); }
+    k('pmax_terms', !pm.terms.waste.length, pm.terms.waste.length ? `${pm.terms.waste.length} cụm từ PMax không ra chuyển đổi` : 'Không có cụm từ lãng phí rõ ràng');
+  }
+  // Thử nghiệm mẫu quảng cáo
+  const at = run(() => ws.adtest?.report());
+  if (at?.hasData) { const single = at.groups.filter((g) => g.status === 'single' && g.cost >= 300_000); k('rsa_test', !single.length, single.length ? `${single.length} nhóm tốn tiền chỉ có 1 mẫu` : 'Các nhóm chính có từ 2 mẫu'); }
+  // Chặn click ảo (Ads Guard đang theo dõi IP / đã chặn)
+  const blocked = safe(() => db.prepare('SELECT COUNT(*) n FROM ads_ip_blocks').get().n, 0), flagged = safe(() => db.prepare('SELECT COUNT(*) n FROM ip_flags').get().n, 0);
+  if (blocked || flagged) k('ip_block', true, `${blocked} IP đang chặn, ${flagged} IP đã đánh giá`);
+  return { data: { campaigns, keywords, terms }, known, hasPmax, counts: { campaigns: campaigns.length, keywords: keywords.length, terms: terms.length } };
+}
+
+export function makeAudits({ rootDb, auth, brand = () => ({}), clients = () => [] }) {
   rootDb.exec(`CREATE TABLE IF NOT EXISTS audits (id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT UNIQUE, name TEXT, website TEXT, note TEXT, days INTEGER,
     result TEXT, files TEXT, created_at INTEGER, created_by TEXT)`);
   const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
@@ -178,6 +240,16 @@ export function makeAudits({ rootDb, auth, brand = () => ({}) }) {
     if (!name) throw new Error('Nhập tên doanh nghiệp được audit');
     const days = Number(b.days) || 30;
     if (!Number.isInteger(days) || days < 7 || days > 365) throw new Error('Số ngày của báo cáo từ 7 đến 365');
+    const answers = cleanAnswers(b.answers);
+    if (b.source === 'client') {
+      const c = clients().find((x) => String(x.id) === String(b.clientId));
+      if (!c?.ws) throw new Error('Chọn khách hàng đã kết nối');
+      const W = dataFromWorkspace(c.ws, days, now);
+      if (!W.counts.campaigns) throw new Error('Khách hàng này chưa có số liệu chiến dịch trong khoảng ngày đã chọn — đợi đồng bộ Google Ads xong');
+      const used = Object.entries(W.counts).filter(([, n]) => n).map(([kind, rows]) => ({ name: 'Dữ liệu đã kết nối', kind, rows }));
+      const result = analyze(W.data, { days, answers, known: W.known, hasPmax: W.hasPmax });
+      return save(u, b, name, days, result, used, now, 'client');
+    }
     const files = Array.isArray(b.files) ? b.files.slice(0, 6) : [];
     if (!files.length) throw new Error('Chọn ít nhất 1 file báo cáo CSV');
     const data = { campaigns: [], keywords: [], terms: [] }, used = [];
@@ -190,7 +262,11 @@ export function makeAudits({ rootDb, auth, brand = () => ({}) }) {
       data[r.kind].push(...r.rows);
       used.push({ name: String(f.name || '').slice(0, 80), kind: r.kind, rows: r.rows.length });
     }
-    const result = analyze(data, { days });
+    const result = analyze(data, { days, answers, hasPmax: b.hasPmax === true ? true : b.hasPmax === false ? false : null });
+    return save(u, b, name, days, result, used, now, 'csv');
+  }
+  function save(u, b, name, days, result, used, now, source) {
+    result.source = source;
     const token = crypto.randomBytes(12).toString('base64url');
     const id = Number(rootDb.prepare('INSERT INTO audits (token, name, website, note, days, result, files, created_at, created_by) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(token, name, String(b.website || '').trim().slice(0, 200), String(b.note || '').trim().slice(0, 1000), days, JSON.stringify(result), JSON.stringify(used), now, u.name).lastInsertRowid);
@@ -199,7 +275,9 @@ export function makeAudits({ rootDb, auth, brand = () => ({}) }) {
   const shape = (r) => r && { id: r.id, token: r.token, name: r.name, website: r.website, note: r.note, days: r.days, createdAt: r.created_at, createdBy: r.created_by,
     files: JSON.parse(r.files || '[]'), result: JSON.parse(r.result || '{}'), link: `/audit/${r.token}` };
   const get = (id) => shape(rootDb.prepare('SELECT * FROM audits WHERE id = ?').get(id));
-  const list = () => rootDb.prepare('SELECT * FROM audits ORDER BY id DESC LIMIT 100').all().map(shape).map(({ result, ...x }) => ({ ...x, score: result.score, waste: result.wasteMonthly, cost: result.totals?.cost }));
+  const list = () => rootDb.prepare('SELECT * FROM audits ORDER BY id DESC LIMIT 100').all().map(shape).map(({ result, ...x }) => ({ ...x, score: result.score, waste: result.wasteMonthly, cost: result.totals?.cost, source: result.source || 'csv' }));
+  // Khách đã kết nối Google Ads (chọn làm nguồn audit)
+  const clientList = () => clients().filter((c) => c.ws).map((c) => ({ id: c.id, name: c.name }));
 
   // Trang báo cáo có thương hiệu (công khai qua link bí mật, in / lưu PDF)
   function page(a) {
@@ -207,6 +285,7 @@ export function makeAudits({ rootDb, auth, brand = () => ({}) }) {
     const scCol = R.score >= 80 ? '#1f9d55' : R.score >= 60 ? '#b07800' : '#d93a3a';
     const SEV = { high: ['Nghiêm trọng', '#d93a3a', '#fdecec'], med: ['Cần cải thiện', '#b07800', '#fff6dc'], opp: ['Cơ hội tăng trưởng', '#1f9d55', '#e7f6ee'] };
     const dmy = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10).split('-').reverse().join('/');
+    const C = R.checks || null, ST = { pass: ['✓ Đạt', '#1f9d55'], fail: ['✗ Chưa đạt', '#d93a3a'], unknown: ['? Chưa kiểm', '#8a94a3'], na: ['–', '#8a94a3'] };
     return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Audit Google Ads — ${esc(a.name)}</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#1b1f24;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
@@ -222,7 +301,13 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}td,th{pa
 .fix{margin-top:8px;padding:8px 10px;background:#eaf1fe;border-radius:8px;font-size:14px}.cta{margin-top:26px;padding:18px;border-radius:12px;background:${color};color:#fff}
 .cta a{color:#fff}.btn{display:inline-block;margin-top:16px;padding:9px 16px;border-radius:8px;background:${color};color:#fff;text-decoration:none;font-weight:600;border:0;font:inherit;cursor:pointer}
 @media(max-width:560px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center}.doc{padding:18px}}
-@media print{body{background:#fff}.wrap{padding:0}.doc{box-shadow:none;border-radius:0}.noprint{display:none}}</style></head><body><div class="wrap"><div class="doc">
+.areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 18px;margin-top:10px}.ar{font-size:14px}.ar .bar{height:8px;background:#eef1f5;border-radius:99px;overflow:hidden;margin-top:4px}.ar .bar i{display:block;height:100%}
+.ck td.st{white-space:nowrap;font-weight:700}.ck .why{color:#5f6b7a;font-size:12px}.pl{border-left:4px solid ${color};padding:8px 12px;margin-top:8px;background:#f6f8fb;border-radius:0 8px 8px 0;break-inside:avoid}.pl .w{font-size:12px;font-weight:700;color:${color}}
+.pfoot{display:none}.two{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:#5f6b7a;margin-top:6px}
+@page{size:A4;margin:14mm 12mm 16mm}
+@media print{body{background:#fff;font-size:12.5px}.wrap{padding:0;max-width:none}.doc{box-shadow:none;border-radius:0;padding:0;border-top:0}.noprint{display:none}h2{break-after:avoid}.hero,.kpis,tr{break-inside:avoid}
+.pfoot{display:flex;justify-content:space-between;gap:10px;margin-top:18px;font-size:10px;color:#5f6b7a;border-top:1px solid #e3e7ec;padding-top:4px;break-inside:avoid}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><div class="wrap"><div class="doc">
 <div class="head"><div><div class="muted small">BÁO CÁO KIỂM TRA TÀI KHOẢN GOOGLE ADS</div><h1>${esc(a.name)}</h1>
 <div class="muted small">${a.website ? `${esc(a.website)} · ` : ''}Dữ liệu ${a.days} ngày · Lập ngày ${dmy(a.createdAt)}</div></div>
 ${b.logo ? `<img class="logo" src="/brand/logo" alt="${esc(b.name || '')}">` : `<b style="color:${color};font-size:18px">${esc(b.name || '')}</b>`}</div>
@@ -230,17 +315,26 @@ ${b.logo ? `<img class="logo" src="/brand/logo" alt="${esc(b.name || '')}">` : `
 ${R.wasteMonthly > 0 ? `<div style="margin-top:6px">Ước tính chi phí lãng phí mỗi tháng</div><div class="big">${money(R.wasteMonthly)}</div><div class="muted small">≈ ${pct(R.wastePct)} tổng chi phí${R.extraConv ? ` — nếu chuyển sang phần hiệu quả có thể thêm khoảng <b>${nf(R.extraConv)} chuyển đổi/tháng</b>` : ''}</div>` : '<div style="margin-top:6px">Không phát hiện lãng phí đáng kể trong dữ liệu được cung cấp.</div>'}</div></div>
 <div class="kpis"><div class="kpi"><div class="l">Chi phí (${a.days} ngày)</div><div class="v">${money(T.cost)}</div></div><div class="kpi"><div class="l">Chuyển đổi</div><div class="v">${nf(T.conv, 1)}</div></div>
 <div class="kpi"><div class="l">Chi phí / chuyển đổi</div><div class="v">${T.cpa ? money(T.cpa) : '–'}</div></div><div class="kpi"><div class="l">Click · CTR</div><div class="v">${nf(T.clicks)} · ${pct(T.ctr)}</div></div></div>
+${C ? `<div class="two"><span>Điểm số liệu: <b>${R.dataScore}</b>/100</span>${C.score != null ? `<span>Điểm checklist chuyên gia: <b>${C.score}</b>/100 (${C.answered}/${C.total} điểm đã kiểm)</span>` : `<span>Checklist chuyên gia: mới kiểm ${C.answered}/${C.total} điểm — chưa tính vào điểm</span>`}</div>
+<h2>Điểm theo từng nhóm</h2><div class="areas">${C.areas.filter((x) => x.total).map((x) => { const col = x.score == null ? '#c3cad3' : x.score >= 80 ? '#1f9d55' : x.score >= 50 ? '#b07800' : '#d93a3a';
+  return `<div class="ar"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.label)}</span><b style="color:${col}">${x.score == null ? 'chưa kiểm' : x.score + '/100'}</b></div><div class="bar"><i style="width:${x.score ?? 0}%;background:${col}"></i></div></div>`; }).join('')}</div>` : ''}
+${R.plan?.length ? `<h2>Kế hoạch việc cần làm (${R.plan.length})</h2>${R.plan.map((t, i) => `<div class="pl"><div class="w">${esc(t.when)} · ${esc(t.area)}</div><b>${i + 1}. ${esc(t.title)}</b>${t.monthly ? ` <span style="color:#d93a3a;font-weight:600">≈ ${money(t.monthly)}/tháng</span>` : ''}
+  <div class="small">${esc(t.why)}</div><div class="small">🔧 ${esc(t.how)}</div></div>`).join('')}` : ''}
 <h2>Các vấn đề & cơ hội (${R.findings.length})</h2>
 ${R.findings.map((f) => { const [lb, c, bg] = SEV[f.sev] || SEV.med; return `<div class="f"><span class="tag" style="background:${bg};color:${c}">${lb}</span> <span class="muted small">${esc(f.area)}</span>
 <h3>${esc(f.title)}</h3><div>${esc(f.detail)}</div>${f.monthly ? `<div style="margin-top:4px;font-weight:600;color:#d93a3a">Ảnh hưởng ≈ ${money(f.monthly)}/tháng</div>` : ''}
 ${f.items?.length ? `<table><thead><tr><th>${f.area === 'Chiến dịch' || f.area === 'Ngân sách' || f.area === 'Xếp hạng' ? 'Chiến dịch' : f.area === 'Cụm từ tìm kiếm' ? 'Cụm từ tìm kiếm' : 'Từ khóa'}</th><th class="n">Chi phí</th><th class="n">Click</th><th>Ghi chú</th></tr></thead><tbody>
 ${f.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="n">${money(i.cost)}</td><td class="n">${nf(i.clicks)}</td><td class="small muted">${esc(i.note)}</td></tr>`).join('')}</tbody></table>` : ''}
 <div class="fix">🔧 <b>Cách khắc phục:</b> ${esc(f.fix)}</div></div>`; }).join('') || '<p class="muted">Không phát hiện vấn đề lớn.</p>'}
+${C ? `<h2>Checklist chuyên gia (${C.items.filter((i) => i.status !== 'na').length} điểm)</h2>${C.areas.filter((x) => x.total).map((x) => `<h3 style="margin:14px 0 2px;font-size:15px">${esc(x.label)}</h3>
+<table class="ck"><tbody>${C.items.filter((i) => i.area === x.key && i.status !== 'na').map((i) => `<tr><td class="st" style="color:${ST[i.status][1]}">${ST[i.status][0]}</td><td>${esc(i.label)}${i.note ? `<div class="why">${esc(i.note)}</div>` : ''}${i.status === 'fail' ? `<div class="why">🔧 ${esc(i.fix)}</div>` : ''}</td>
+<td class="small muted" style="white-space:nowrap">${i.auto ? (i.src === 'client' ? 'dữ liệu tài khoản' : 'tự kiểm từ số liệu') : i.status === 'unknown' ? '' : 'chuyên viên kiểm'}</td></tr>`).join('')}</tbody></table>`).join('')}` : ''}
 ${a.note ? `<h2>Nhận xét của chuyên viên</h2><p style="white-space:pre-line">${esc(a.note)}</p>` : ''}
 <div class="cta"><div style="font-weight:700;font-size:17px">${esc(b.name || 'Chúng tôi')} có thể giúp gì?</div><div>Khắc phục các điểm trên, chặn click ảo, theo dõi khách tiềm năng thật và báo cáo minh bạch hằng tuần.</div>
 ${b.phone || b.website ? `<div style="margin-top:6px;font-weight:600">${b.phone ? `☎ ${esc(b.phone)}` : ''}${b.phone && b.website ? ' · ' : ''}${b.website ? `<a href="${esc(/^https?:/.test(b.website) ? b.website : 'https://' + b.website)}">${esc(b.website.replace(/^https?:\/\//, ''))}</a>` : ''}</div>` : ''}</div>
-<p class="muted small" style="margin-top:16px">Phân tích dựa trên báo cáo do doanh nghiệp cung cấp (${a.files.map((f) => `${{ campaigns: 'chiến dịch', keywords: 'từ khóa', terms: 'cụm từ tìm kiếm' }[f.kind]}: ${f.rows} dòng`).join(', ')}). Số liệu ước tính mang tính tham khảo.</p>
-<div class="noprint"><button class="btn" onclick="print()">🖨 In / lưu PDF</button></div>
+<p class="muted small" style="margin-top:16px">${R.source === 'client' ? 'Phân tích dựa trên dữ liệu tài khoản Google Ads đã kết nối (' : 'Phân tích dựa trên báo cáo do doanh nghiệp cung cấp ('}${a.files.map((f) => `${{ campaigns: 'chiến dịch', keywords: 'từ khóa', terms: 'cụm từ tìm kiếm' }[f.kind]}: ${f.rows} dòng`).join(', ')}). Số liệu ước tính mang tính tham khảo.</p>
+<div class="noprint"><button class="btn" onclick="print()">⬇ In / lưu PDF</button> <span class="muted small">Trong hộp in, chọn "Lưu dưới dạng PDF", khổ A4.</span></div>
+<div class="pfoot"><span>${esc(b.name || '')}${b.phone ? ' · ' + esc(b.phone) : ''}${b.website ? ' · ' + esc(b.website.replace(/^https?:\/\//, '')) : ''}</span><span>Audit Google Ads — ${esc(a.name)} · ${dmy(a.createdAt)}</span></div>
 </div></div></body></html>`;
   }
 
@@ -261,7 +355,7 @@ ${b.phone || b.website ? `<div style="margin-top:6px;font-weight:600">${b.phone 
     if (!u) { if (p === '/audits') { res.writeHead(302, { location: '/login?next=/audits' }); res.end(); } else json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' }); return true; }
     try {
       if (p === '/audits' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(pages.audits()); return true; }
-      if (p === '/api/audits' && req.method === 'GET') return json(res, 200, { items: list() }), true;
+      if (p === '/api/audits' && req.method === 'GET') return json(res, 200, { items: list(), clients: clientList(), checks: CHECKS.map(({ key, area, label, weight }) => ({ key, area, label, weight })), areas: AREAS.map(([key, label]) => ({ key, label })) }), true;
       if (p === '/api/audits' && req.method === 'POST') return json(res, 200, { audit: create(u, await readJson(req)) }), true;
       const m = /^\/api\/audits\/(\d+)(\/delete)?$/.exec(p);
       if (m && req.method === 'GET') { const a = get(Number(m[1])); return a ? json(res, 200, { audit: a }) : json(res, 404, { error: 'Không tìm thấy' }), true; }
