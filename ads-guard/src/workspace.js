@@ -48,6 +48,7 @@ import { makeCampaigns } from './campaigns.js';
 import { makeCoach } from './coach.js';
 import { fetchKeywordHistory, fetchOfflineUploadDiagnostics } from './google.js';
 import { makeMeasureCheck } from './measurecheck.js';
+import { makeFixes } from './fixes.js';
 
 export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings, monitorFetch = null, background = true, aiFetch = null, webFetch = null }) {
   const prefix = slug ? `/c/${slug}` : '';
@@ -133,6 +134,9 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       adsDiag: () => (enabled.ads && enabled.offlineConversions ? fetchOfflineUploadDiagnostics() : null), uploadOn: () => setup.uploadOn(), consentMode: () => privacy.cfg().consent });
     today.addSource(() => measureCheck.todo());
     today.addSource((now) => calls.todo(now));   // khách gọi nhỡ chưa gọi lại
+    // F3.1 Sửa bằng 1 nút: xem trước → áp dụng → hoàn tác (+ việc "từ khóa đắt không ra khách")
+    const fixes = makeFixes({ db, settings, rules, actions, ipBlocks, adsplus, budget, setup });
+    today.addSource((now) => fixes.todo(now));
     const coach = makeCoach({ db, settings, today, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '' });
     const campaigns = makeCampaigns({ db, settings, rules, actions, setup, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const open = makeOpen({ db, settings, whyCpa, convList, convCheck, setup, coach });
@@ -173,7 +177,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
 
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, zaloAds, measureCheck, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
+      coach, convCheck, zaloRot, zaloAds, measureCheck, fixes, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

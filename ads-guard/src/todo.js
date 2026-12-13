@@ -91,7 +91,7 @@ export function makeTodo({ ws, tasks, can, now = () => Date.now() }) {
       if (hide[x.id] && hide[x.id] > t) continue;
       const k = norm(x.title), tp = topic(x); if (seen.has(k) || seen.has(x.id) || (tp && seen.has('#' + tp))) continue;
       seen.add(k); seen.add(x.id); if (tp) seen.add('#' + tp);
-      out.push({ ...x, srcLabel: SRC[x.src] || '' });
+      out.push({ ...(x.src === 'alert' && ws.fixes ? ws.fixes.decorate(x) : x), srcLabel: SRC[x.src] || '' });
     }
     out.sort((a, b) => L[a.level] - L[b.level] || (b.money || 0) - (a.money || 0));
     const hiddenN = Object.values(hide).filter((v) => v > t).length;
