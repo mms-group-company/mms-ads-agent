@@ -123,7 +123,7 @@ test('8. MCP: initialize / tools/list / tools/call (chỉ đọc), khoá đườ
   assert.equal(r.status, 202);
   j = await (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
   const names = j.result.tools.map((t) => t.name);
-  assert.deepEqual(names, ['overview', 'daily', 'campaigns', 'why_cpa', 'fraud_ips', 'wasted_terms', 'leads_summary', 'conversions_summary', 'conversions', 'weekly_coach', 'setup_status', 'pending_actions', 'group_overview', 'group_approvals', 'group_assets'], 'dự án gốc có thêm 3 công cụ cấp tập đoàn');
+  assert.deepEqual(names, ['overview', 'daily', 'campaigns', 'why_cpa', 'fraud_ips', 'wasted_terms', 'leads_summary', 'conversions_summary', 'conversions', 'weekly_coach', 'setup_status', 'pending_actions', 'keyword_performance', 'click_quality', 'ads_hours', 'ads_audience', 'ads_calls', 'conversion_goals', 'budget_simulations', 'group_overview', 'group_approvals', 'group_assets'], 'dự án gốc có thêm 3 công cụ cấp tập đoàn');
   assert.ok(j.result.tools.every((t) => t.annotations.readOnlyHint && t.inputSchema.type === 'object'));
   j = await (await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'overview', arguments: { days: 7 } } }, { authorization: 'Bearer ' + key }, '/mcp')).json();
   assert.equal(j.result.isError, false); assert.equal(j.result.structuredContent.cost, 21e6); assert.equal(j.result.structuredContent.ips_waiting_approval, 1);
