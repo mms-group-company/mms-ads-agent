@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tài sản số — MMS Ads Guard</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 15px; margin: 0 0 10px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .k { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .k .l { font-size: 13px; color: var(--muted); } .k .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; margin-top: 5px; }
+  .dot.red { background: var(--red); } .dot.amber { background: var(--amber); } .dot.green { background: var(--green); }
+  table { width: 100%; border-collapse: collapse; } th, td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; } .tbl { overflow-x: auto; }
+  .risks { margin: 2px 0 0; padding-left: 18px; font-size: 13px; } .risks li.red { color: var(--red); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  label { display: grid; gap: 2px; font-size: 13px; }
+  input, select, textarea, button { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); max-width: 100%; }
+  textarea { min-height: 64px; } button { cursor: pointer; } button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  @media (max-width: 640px) { main { padding: 12px; gap: 12px; } .hero { grid-template-columns: 1fr 1fr; } .hide-m { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tài sản số</h1>
+  <button class="primary" id="addBtn" hidden>+ Thêm tài sản</button>
+</header>
+<main>
+  <section class="hero" id="hero"><div class="k"><div class="l">Đang tải…</div></div></section>
+
+  <section class="card" id="formCard" hidden>
+    <h2 id="formH">Thêm tài sản</h2>
+    <form id="f" class="grid2">
+      <input type="hidden" name="id">
+      <label>Loại<select name="type" id="fType"></select></label>
+      <label>Tên gọi<input name="name" maxlength="120" placeholder="Fanpage MMS Land"></label>
+      <label>Mã / địa chỉ<input name="ident" maxlength="200" required placeholder="ID tài khoản, link Fanpage, tên miền…"></label>
+      <label>Thuộc website / dự án<select name="clientId" id="fClient"></select></label>
+      <label>Đứng tên tập đoàn?<select name="owned"><option value="">Chưa xác nhận</option><option value="1">Có</option><option value="0">Không</option></select></label>
+      <label>Đang đứng tên ai<input name="owner" maxlength="120" placeholder="Công ty CP MMS / cá nhân / agency…"></label>
+      <label>Ngày hết hạn (tên miền, hosting)<input name="expires" type="date"></label>
+      <label>Người quản trị (mỗi dòng 1 người: tên, email hoặc @telegram)<textarea name="admins"></textarea></label>
+      <label>Ghi chú<textarea name="note" maxlength="500"></textarea></label>
+      <label class="row" style="display:flex"><input type="checkbox" name="reviewed" style="width:auto"> Vừa rà soát danh sách quyền hôm nay</label>
+      <div class="row"><button class="primary" type="submit">Lưu</button><button type="button" id="cancel">Huỷ</button></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="listH">
+    <h2 id="listH">Danh sách tài sản</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Tài sản</th><th class="hide-m">Website</th><th>Chủ sở hữu</th><th class="hide-m">Người quản trị</th><th></th></tr></thead>
+      <tbody id="list"></tbody>
+    </table></div>
+    <p class="small muted" id="rules"></p>
+  </section>
+
+  <section class="card" id="leaveCard" hidden>
+    <h2>Người đã nghỉ việc (không có tài khoản trong app)</h2>
+    <p class="small muted">Nhân viên đã khoá ở trang Nhân viên được tự tính là đã nghỉ. Thêm ở đây người ngoài app (agency cũ, cộng tác viên đã nghỉ), mỗi dòng 1 người.</p>
+    <textarea id="leavers" style="width:100%"></textarea>
+    <div class="row" style="margin-top:8px"><button id="saveLeavers">Lưu</button></div>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = UI.esc;
+let D = null;
+const OWN = { 1: 'Đứng tên tập đoàn', 0: 'Không đứng tên tập đoàn' };
+
+function render() {
+  const S = D.summary;
+  const k = (l, v, title = '') => `<div class="k" title="${esc(title)}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  $('#hero').innerHTML = k('Tài sản', S.total) + k('Cần xử lý ngay', `<span style="color:var(--red)">${S.red}</span>`) + k('Không đứng tên tập đoàn', S.notOwned) + k('Người đã nghỉ còn quyền', S.leaverAccess);
+  $('#list').innerHTML = D.items.map((a) => `<tr><td><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="dot ${a.light}"></span><div><b>${esc(a.name)}</b>
+      <div class="small muted">${esc(a.typeLabel)} · ${esc(a.ident)}${a.auto ? ' · tự tìm' : ''}</div>
+      ${a.risks.length ? `<ul class="risks">${a.risks.map((r) => `<li class="${r.level}">${esc(r.text)}</li>`).join('')}</ul>` : ''}</div></div></td>
+    <td class="hide-m small">${esc(a.project || '–')}</td>
+    <td class="small">${a.owned == null ? '<span class="muted">Chưa xác nhận</span>' : esc(OWN[a.owned])}${a.owner ? `<div class="muted">${esc(a.owner)}</div>` : ''}${a.expires ? `<div class="muted">Hết hạn ${esc(a.expires)}</div>` : ''}</td>
+    <td class="hide-m small">${a.admins.map(esc).join('<br>') || '<span class="muted">–</span>'}</td>
+    <td>${D.canEdit ? `<button data-edit="${a.id}">Sửa</button>` : ''}</td></tr>`).join('')
+    || `<tr><td colspan="5">${UI.empty({ title: 'Chưa có tài sản nào', text: 'Kết nối Google Ads / GA4 / Facebook ở từng website để app tự tìm, hoặc thêm tay Fanpage, Zalo OA, tên miền.' })}</td></tr>`;
+  $('#rules').textContent = `Đỏ: không đứng tên ${D.group}, người đã nghỉ còn quyền, hết hạn trong 30 ngày. Vàng: chưa xác nhận chủ sở hữu, chỉ 1 người quản trị, quá ${D.reviewDays} ngày chưa rà soát quyền.`;
+  $('#addBtn').hidden = !D.canEdit; $('#leaveCard').hidden = !D.canEdit;
+  $('#leavers').value = D.leavers.join('\n');
+  $('#fType').innerHTML = Object.entries(D.types).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+  $('#fClient').innerHTML = '<option value="">Cả tập đoàn</option>' + D.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+}
+function openForm(a = null) {
+  const f = $('#f'); f.reset();
+  $('#formH').textContent = a ? 'Sửa tài sản' : 'Thêm tài sản';
+  if (a) for (const [k, v] of Object.entries({ id: a.id, type: a.type, name: a.name, ident: a.ident, clientId: a.client_id ?? '', owned: a.owned ?? '', owner: a.owner || '', expires: a.expires || '', admins: a.admins.join('\n'), note: a.note || '' })) f.elements[k].value = v;
+  $('#formCard').hidden = false; $('#formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('#addBtn').onclick = () => openForm();
+$('#cancel').onclick = () => { $('#formCard').hidden = true; };
+$('#list').addEventListener('click', (e) => { const b = e.target.closest('[data-edit]'); if (b) openForm(D.items.find((x) => String(x.id) === b.dataset.edit)); });
+$('#f').addEventListener('submit', (e) => { e.preventDefault(); const btn = e.submitter || e.target.querySelector('[type=submit]'); UI.busy(btn, async () => {
+  const f = e.target, b = Object.fromEntries(new FormData(f)); b.reviewed = f.elements.reviewed.checked;
+  const r = await UI.api('/api/assets', b); D = { ...D, ...r }; render(); $('#formCard').hidden = true; UI.toast('Đã lưu');
+}); });
+$('#saveLeavers').onclick = (e) => UI.busy(e.target, async () => { const r = await UI.api('/api/assets/leavers', { leavers: $('#leavers').value }); D = { ...D, ...r }; render(); UI.toast('Đã lưu'); });
+(async () => { try { D = await UI.api('/api/assets'); render(); } catch (e) { $('#hero').innerHTML = `<div class="k"><div class="l">Chưa tải được: ${esc(e.message)}</div></div>`; } })();
+</script>
+</body>
+</html>

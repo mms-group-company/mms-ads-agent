@@ -222,7 +222,12 @@ MMS Ads Guard
 `;
 }
 
-export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, setup, coach = null, fixes = null }) {
+// Công cụ cấp tập đoàn (Giai đoạn 5): chỉ có trong MCP của dự án gốc (khoá của chủ tài khoản), không có ở khoá của từng khách.
+// server.js gắn nguồn số liệu: { overview(), approvals(), assets() } — số đã gộp ở Phòng điều hành (src/chairman.js).
+let groupProvider = null;
+export const setGroupProvider = (p) => { groupProvider = p && typeof p.overview === 'function' ? p : null; };
+
+export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, setup, coach = null, fixes = null, isRoot = false }) {
   const key = () => settings.get('openKey') || '';
   const ensureKey = () => { let k = key(); if (!k) { k = crypto.randomBytes(18).toString('base64url'); settings.set({ openKey: k }); } return k; };
   const rotateKey = () => { settings.set({ openKey: crypto.randomBytes(18).toString('base64url') }); return key(); };
@@ -470,9 +475,35 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
       } },
   ];
 
+  const r0g = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v));
+  const r2 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
+  const unitOut = (u) => ({ name: u.name, light: u.light, plan: u.plan || null,
+    month: { spend_all_channels: r0g(u.kpi.spend), spend_google: r0g(u.kpi.spendGoogle), spend_by_channel: Object.fromEntries(Object.entries(u.kpi.channels || {}).map(([k, v]) => [k, r0g(v)])),
+      revenue: r0g(u.kpi.revenue), leads: u.kpi.leads, won: u.kpi.won, cost_per_lead: r0g(u.kpi.cpl), roas: r2(u.kpi.roas), roas_all_channels: r2(u.kpi.roasMix),
+      forecast_spend: r0g(u.kpi.fcSpend), forecast_revenue: r0g(u.kpi.fcRevenue), spend_vs_plan_pace: r2(u.kpi.spendPace), revenue_vs_plan_pace: r2(u.kpi.revPace) },
+    last30_vs_prev30: { cost_per_lead: r0g(u.kpi.cpl30), cost_per_lead_prev: r0g(u.kpi.cplPrev30), revenue: r0g(u.kpi.rev30), revenue_prev: r0g(u.kpi.revPrev30) },
+    risks: (u.risks || []).map((r) => ({ level: r.level, text: r.text })), pending_approvals: u.pending,
+    websites: (u.projects || []).map((p) => ({ name: p.name, spend_month: r0g(p.spend), leads_month: p.leads ?? null, revenue_month: r0g(p.revenue), error: p.error || undefined })) });
+  const GROUP_TOOLS = [
+    { name: 'group_overview', description: 'Cấp tập đoàn: tổng chi marketing mọi kênh (Google, Facebook, TikTok…), doanh thu, khách, ROAS, so kế hoạch tháng và dự báo cuối tháng, đèn xanh / vàng / đỏ và rủi ro của TỪNG ĐƠN VỊ (gộp nhiều website), việc lãnh đạo cần quyết hôm nay. Dùng để trả lời "đơn vị nào lãng phí nhất", "tháng này có vượt kế hoạch không". Tiền là VND, kỳ là từ đầu tháng đến hôm nay.',
+      input: { unit: { type: 'string', description: 'Tên đơn vị để chỉ xem 1 đơn vị (bỏ trống = tất cả)' } },
+      run(a) {
+        const o = groupProvider.overview(), want = String(a?.unit || '').trim().toLowerCase();
+        const units = o.units.filter((u) => !want || u.name.toLowerCase().includes(want));
+        if (want && !units.length) throw new Error(`Không có đơn vị "${a.unit}". Các đơn vị: ${o.units.map((u) => u.name).join(', ')}`);
+        return { group: o.group, month: o.month, day: o.day, days_in_month: o.daysInMonth, total: want ? undefined : unitOut({ ...o.total, name: o.group }),
+          units: units.map(unitOut), decisions_today: o.decisions.map((d) => ({ unit: d.unit, text: d.text })),
+          definitions: 'cost_per_lead, roas: chỉ tính chi phí Google Ads từ ngày bắt đầu ghi nhận khách. roas_all_channels: doanh thu ÷ chi mọi kênh (chỉ có khi có chi ngoài Google).' };
+      } },
+    { name: 'group_approvals', description: 'Cấp tập đoàn: các thay đổi ngân sách đang chờ lãnh đạo duyệt theo ma trận duyệt (tăng > 10% cần Trưởng nhóm, > 30% cần Chủ tịch), ở mọi website: đơn vị, chiến dịch, ngân sách cũ → mới, % tăng, cấp cần duyệt, lý do. Chỉ đọc — duyệt trên app hoặc Telegram.',
+      input: {}, run: () => ({ items: groupProvider.approvals().map((x) => ({ unit: x.unit, website: x.project, campaign: x.campaign, from: x.from, to: x.amount, increase_pct: x.upPct, needs: x.levelText, two_people: x.need2, reason: x.reason, created_at: new Date(x.createdAt).toISOString() })) }) },
+    { name: 'group_assets', description: 'Cấp tập đoàn: kiểm kê tài sản số (tài khoản quảng cáo, Fanpage, GA4, tên miền…) — cái nào không đứng tên tập đoàn, người đã nghỉ còn quyền, tên miền sắp hết hạn, chưa rà soát quyền.',
+      input: {}, run: () => { const a = groupProvider.assets(); return { summary: a.summary, items: a.items.filter((x) => x.light !== 'green').map((x) => ({ type: x.typeLabel, name: x.name, ident: x.ident, website: x.project, light: x.light, risks: x.risks.map((r) => r.text) })) }; } },
+  ];
+
   const rpcErr = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
   async function rpc(m, lvl = 'read') {
-    const tools = lvl === 'write' ? [...TOOLS, ...WRITE_TOOLS] : TOOLS;
+    const tools = [...TOOLS, ...(lvl === 'write' ? WRITE_TOOLS : []), ...(isRoot && groupProvider ? GROUP_TOOLS : [])];
     if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return rpcErr(m?.id, -32600, 'Invalid Request');
     const isNote = !('id' in m);
     if (isNote) return null; // notifications/initialized, cancelled…

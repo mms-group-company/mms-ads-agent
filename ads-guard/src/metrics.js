@@ -30,6 +30,11 @@ export const METRIC_DEFS = {
     formula: 'Doanh thu chốt mọi nguồn ÷ Chi phí Google Ads',
     note: TRACK,
   },
+  roas_mix: {
+    label: 'ROAS toàn kênh',
+    formula: 'Doanh thu chốt mọi nguồn ÷ Chi quảng cáo mọi kênh (Google + Facebook + TikTok + kênh nhập file)',
+    note: 'Chỉ hiện khi có chi phí kênh ngoài Google (kết nối Facebook / TikTok ở trang Website → Đa kênh, hoặc nhập file CSV). Kỳ: từ đầu tháng đến hôm nay.',
+  },
   conv_google: {
     label: 'Chuyển đổi (theo Google)',
     formula: 'Số chuyển đổi Google Ads tự đếm — có thể đếm trùng, gồm cả hành động phụ',

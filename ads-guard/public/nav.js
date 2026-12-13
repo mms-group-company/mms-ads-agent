@@ -60,7 +60,7 @@
   var AGROUPS = [
     { k: 'ag-cli', t: 'Tất cả khách hàng', i: 'building', items: [['/clients', 'Danh sách khách hàng', 'building'], ['/mcc', 'Tài khoản MCC', 'tree'], ['/audits', 'Audit khách mới', 'search']] },
     { k: 'ag-task', t: 'Việc cần làm', i: 'check', badge: 'tasks', items: [['/tasks', 'Việc cần làm', 'check']] },
-    { k: 'ag-exec', t: 'Điều hành', i: 'briefcase', items: [['/chairman', 'Phòng điều hành', 'gauge'], ['/exec', 'Bảng điều hành agency', 'briefcase'], ['/status', 'Kiểm tra kết nối', 'pulse'], ['/billing', 'Phí dịch vụ', 'cash'], ['/saas', 'Bán phần mềm', 'store'], ['/platform', 'Mọi dự án (toàn hệ thống)', 'pulse']] }
+    { k: 'ag-exec', t: 'Điều hành', i: 'briefcase', items: [['/chairman', 'Phòng điều hành', 'gauge'], ['/assets', 'Tài sản số', 'shield'], ['/exec', 'Bảng điều hành agency', 'briefcase'], ['/status', 'Kiểm tra kết nối', 'pulse'], ['/billing', 'Phí dịch vụ', 'cash'], ['/saas', 'Bán phần mềm', 'store'], ['/platform', 'Mọi dự án (toàn hệ thống)', 'pulse']] }
   ];
   // Mỗi trang 1 câu "để làm gì" — hiện dưới tiêu đề cho người mới, giúp phân biệt các trang gần giống nhau.
   var DESC = {
@@ -86,6 +86,7 @@
     '/settings': 'Tuỳ chỉnh sau khi đã kết nối: giám sát website, dữ liệu cá nhân, tài khoản, sao lưu.',
     '/clients': 'Tất cả khách hàng agency đang quản lý — thêm khách mới, mở nhanh từng khách.',
     '/chairman': 'Màn hình lãnh đạo: tổng chi marketing, doanh thu, kế hoạch tháng và rủi ro theo từng đơn vị — việc cần quyết ở đầu trang.',
+    '/assets': 'Kiểm kê tài sản số: tài khoản quảng cáo, Fanpage, GA4, tên miền có đứng tên tập đoàn không, ai đang có quyền quản trị, người đã nghỉ còn quyền không.',
     '/exec': 'Bảng của quản lý agency: khách nào sắp bỏ, lãi lỗ từng khách, hiệu suất nhân viên.',
     '/status': 'Kiểm tra từng khách đã kết nối đủ chưa: mã theo dõi, Google Ads, Telegram, email báo cáo.',
     '/platform': 'Dành cho superadmin: mọi dự án trên toàn hệ thống, kể cả khách thuê phần mềm.'
@@ -176,7 +177,7 @@
     // Trang agency: lọc theo quyền như trước
     var agOk = function (p) {
       if (p === '/tasks') return true;
-      if (p === '/chairman') return !!pages['/chairman'];
+      if (p === '/chairman' || p === '/assets') return !!pages['/chairman'];
       if (p === '/billing' || p === '/saas') return !!me.billing;
       if (p === '/exec' || p === '/mcc' || p === '/status' || p === '/audits') return !!pages['/clients'] && ok(p);
       return ok(p);

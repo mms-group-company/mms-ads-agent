@@ -109,6 +109,7 @@ export function rootPermFor(method, p) {
   if (p === '/tasks' || p === '/api/tasks' || p.startsWith('/api/tasks/')) return 'login'; // tự lọc theo người
   if (p === '/api/time' || p.startsWith('/api/time/')) return 'login'; // ghi giờ công của chính mình
   if (p === '/chairman' || p.startsWith('/api/chairman')) return 'group.view';
+  if (p === '/assets' || p.startsWith('/api/assets')) return 'group.view'; // sửa: server kiểm tra thêm chủ tài khoản / quản lý khách
   if (p === '/exec' || p.startsWith('/api/exec')) return 'clients.manage';
   if (p === '/mcc' || p.startsWith('/api/mcc')) return 'clients.manage'; // mcc.js kiểm tra thêm: chủ / quản lý toàn bộ khách
   if (p === '/saas' || p.startsWith('/api/saas')) return 'system';

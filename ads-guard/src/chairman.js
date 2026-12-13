@@ -16,6 +16,7 @@ const daysIn = (mk) => { const [y, m] = mk.split('-').map(Number); return new Da
 const div = (a, b) => (b ? a / b : null);
 const money = (v) => `${new Intl.NumberFormat('vi-VN').format(Math.round(v || 0))} ₫`;
 const short = (v) => { const a = Math.abs(v || 0); return a >= 1e9 ? `${(v / 1e9).toFixed(2).replace('.', ',')} tỷ` : a >= 1e6 ? `${(v / 1e6).toFixed(1).replace('.', ',')} tr` : money(v); };
+const CH_SHORT = { google_ads: 'Google', facebook_ads: 'Facebook', tiktok_ads: 'TikTok', zalo_ads: 'Zalo', coccoc_ads: 'Cốc Cốc', other_ads: 'Khác' };
 const LIGHT_RANK = { red: 3, amber: 2, grey: 1, green: 0 };
 
 // Ngưỡng rủi ro (giữ ở 1 chỗ để test và giải thích trên màn hình)
@@ -28,7 +29,7 @@ export const RISK = {
   fraud: 0.2,        // > 20% click quảng cáo về web nghi ảo
 };
 
-export function makeChairman({ rootDb, rootSettings, clients, exec, canSee = () => true, notify = null }) {
+export function makeChairman({ rootDb, rootSettings, clients, exec, assets = null, canSee = () => true, notify = null }) {
   const KEY = 'chairman.config';
   function cfg() {
     try { const c = JSON.parse(rootSettings.get(KEY) || '{}'); return { group: c.group || 'MMS GROUP', units: c.units || {}, plans: c.plans || {}, brief: { on: false, hour: 7, ...(c.brief || {}) } }; }
@@ -69,7 +70,15 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, canSee = () 
       const leads = ws.db.prepare("SELECT COUNT(*) n FROM leads WHERE created_at >= ? AND quality IN ('ok','suspect') AND status != 'junk'").get(now - RISK.noLeadDays * DAY).n;
       let pending = 0; try { pending = ws.db.prepare("SELECT COUNT(*) n FROM rule_actions WHERE status = 'pending'").get().n; } catch { /* bảng chưa có */ }
       let disapproved = 0; try { disapproved = ws.db.prepare("SELECT COUNT(*) n FROM ads_ad_issues WHERE approval = 'DISAPPROVED'").get().n; } catch { /* chưa đồng bộ kho quảng cáo */ }
-      return { spent3: spent, leads3: leads, pending, disapproved };
+      // Chi các kênh khác (Facebook / TikTok qua API, Zalo / Cốc Cốc / khác qua file CSV) — src/channels.js
+      const ch = { month: {}, last: 0, prev: 0 };
+      try {
+        const mk = monthKey(now);
+        for (const r of ws.db.prepare('SELECT channel, SUM(spend) s FROM channel_daily WHERE date >= ? AND date <= ? GROUP BY channel').all(mk + '-01', vnDate(now))) ch.month[r.channel] = r.s || 0;
+        ch.last = ws.db.prepare('SELECT COALESCE(SUM(spend),0) s FROM channel_daily WHERE date BETWEEN ? AND ?').get(vnDate(now - 30 * DAY), vnDate(now - DAY)).s;
+        ch.prev = ws.db.prepare('SELECT COALESCE(SUM(spend),0) s FROM channel_daily WHERE date BETWEEN ? AND ?').get(vnDate(now - 60 * DAY), vnDate(now - 31 * DAY)).s;
+      } catch { /* chưa có bảng kênh khác */ }
+      return { spent3: spent, leads3: leads, pending, disapproved, ch };
     });
     return { row, ws, nb, dh, extra };
   }
@@ -105,7 +114,11 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, canSee = () 
       x.trackedMonth += cur.trackedCost || 0; x.trackedLast += last.trackedCost || 0; x.trackedPrev += prev.trackedCost || 0;
       x.fcSpend += p.nb.forecast?.spend ?? (day ? (cur.cost / day) * dim : 0);
       x.pending += p.extra.pending;
-      x.projects.push({ id: p.row.id, name: p.row.name, dashboard: p.ws.prefix + '/', spend: cur.cost, leads: cur.valid, revenue: cur.revenue, cpl: cur.cpl, roas: cur.roas, data: p.dh.dataConfidence, risks: risksOf(p, null, mk, day, dim) });
+      const ch = p.extra.ch, other = Object.values(ch.month).reduce((a, b) => a + b, 0);
+      for (const [k, v] of Object.entries(ch.month)) x.channels[k] = (x.channels[k] || 0) + v;
+      x.otherMonth += other; x.otherLast += ch.last; x.otherPrev += ch.prev;
+      if (day) x.fcSpend += (other / day) * dim;
+      x.projects.push({ id: p.row.id, name: p.row.name, dashboard: p.ws.prefix + '/', spend: cur.cost + other, leads: cur.valid, revenue: cur.revenue, cpl: cur.cpl, roas: cur.roas, data: p.dh.dataConfidence, risks: risksOf(p, null, mk, day, dim) });
       units.set(u, x);
     }
     const list = [...units.values()].map((x) => finishUnit(x, c.plans[x.name] || null, day, dim));
@@ -113,6 +126,8 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, canSee = () 
     for (const x of list) {
       add(T.month, x.month); add(T.last30, x.last30); add(T.prev30, x.prev30);
       T.trackedMonth += x.trackedMonth; T.trackedLast += x.trackedLast; T.trackedPrev += x.trackedPrev; T.fcSpend += x.fcSpend; T.pending += x.pending; T.errors += x.errors;
+      T.otherMonth += x.otherMonth; T.otherLast += x.otherLast; T.otherPrev += x.otherPrev;
+      for (const [k, v] of Object.entries(x.kpi.channels)) if (k !== 'google_ads') T.channels[k] = (T.channels[k] || 0) + v;
     }
     const planT = list.reduce((a, x) => ({ spend: a.spend + (x.plan?.spend || 0), revenue: a.revenue + (x.plan?.revenue || 0) }), { spend: 0, revenue: 0 });
     const total = finishUnit(T, planT.spend || planT.revenue ? planT : null, day, dim);
@@ -120,22 +135,30 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, canSee = () 
     // Xếp hạng: đèn xấu trước, rồi doanh thu tháng
     list.sort((a, b) => LIGHT_RANK[b.light] - LIGHT_RANK[a.light] || b.month.revenue - a.month.revenue);
     const decisions = list.flatMap((x) => x.risks.filter((r) => r.level === 'red').map((r) => ({ unit: x.name, ...r }))).slice(0, 5);
+    // Tài sản số: không đứng tên tập đoàn, người đã nghỉ còn quyền, tên miền sắp hết hạn → cũng là việc cần quyết
+    let assetRisks = []; try { assetRisks = assets ? assets.redLines((id) => !req || canSee(req, id), now) : []; } catch { /* bảng chưa có */ }
+    for (const a of assetRisks) if (decisions.length < 6) decisions.push({ unit: 'Tài sản số', level: 'red', code: 'asset', text: `${a.asset} — ${a.text}`, href: '/assets' });
     return { group: c.group, month: mk, day, daysInMonth: dim, total, units: list, decisions, thresholds: RISK, generatedAt: now };
   }
 
-  function newUnit(name) { return { name, month: zero(), last30: zero(), prev30: zero(), trackedMonth: 0, trackedLast: 0, trackedPrev: 0, fcSpend: 0, pending: 0, errors: 0, projects: [] }; }
+  function newUnit(name) { return { name, month: zero(), last30: zero(), prev30: zero(), trackedMonth: 0, trackedLast: 0, trackedPrev: 0, fcSpend: 0, pending: 0, errors: 0, projects: [], channels: {}, otherMonth: 0, otherLast: 0, otherPrev: 0 }; }
   function zero() { return { cost: 0, valid: 0, won: 0, revenue: 0, clicks: 0, adSessions: 0, badSessions: 0 }; }
   function add(a, b) { for (const k of Object.keys(a)) a[k] += Number(b?.[k]) || 0; }
 
   function finishUnit(x, plan, day, dim) {
     const m = x.month, L = x.last30, P = x.prev30;
+    // spend = chi mọi kênh (Google + kênh khác). Chi phí / khách, ROAS tổng giữ định nghĩa chung (src/metrics.js: chi Google từ ngày ghi nhận khách);
+    // roasMix = doanh thu ÷ chi mọi kênh, dùng khi có chi Facebook / TikTok / khác
+    const spendAll = m.cost + (x.otherMonth || 0);
     const kpi = {
-      spend: m.cost, revenue: m.revenue, leads: m.valid, won: m.won,
+      spend: spendAll, spendGoogle: m.cost, spendOther: x.otherMonth || 0, channels: { google_ads: m.cost, ...x.channels },
+      roasMix: x.otherMonth ? div(m.revenue, spendAll) : null,
+      revenue: m.revenue, leads: m.valid, won: m.won,
       cpl: div(x.trackedMonth, m.valid), roas: div(m.revenue, x.trackedMonth),
       fcSpend: x.fcSpend, fcRevenue: day ? (m.revenue / day) * dim : null,
       cpl30: div(x.trackedLast, L.valid), cplPrev30: div(x.trackedPrev, P.valid),
       rev30: L.revenue, revPrev30: P.revenue, roas30: div(L.revenue, x.trackedLast),
-      spendPace: plan?.spend ? div(m.cost, plan.spend * (day / dim)) : null,
+      spendPace: plan?.spend ? div(spendAll, plan.spend * (day / dim)) : null,
       revPace: plan?.revenue ? div(m.revenue, plan.revenue * (day / dim)) : null,
     };
     // Rủi ro của đơn vị = rủi ro của từng dự án + so với kế hoạch của đơn vị
@@ -144,9 +167,9 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, canSee = () 
     if (plan?.spend && kpi.fcSpend > plan.spend * RISK.overPace) risks.push({ level: 'red', code: 'pace', text: `Dự báo chi cả tháng ${short(kpi.fcSpend)}, vượt kế hoạch ${short(plan.spend)}` });
     if (plan?.revenue && day >= 7 && kpi.fcRevenue < plan.revenue * RISK.underRev) risks.push({ level: 'amber', code: 'rev_plan', text: `Dự báo doanh thu ${short(kpi.fcRevenue)}, đạt ${Math.round((kpi.fcRevenue / plan.revenue) * 100)}% mục tiêu` });
     if (x.errors) risks.push({ level: 'amber', code: 'error', text: `${x.errors} dự án chưa đọc được số liệu` });
-    const light = risks.some((r) => r.level === 'red') ? 'red' : risks.some((r) => r.level === 'amber') ? 'amber' : !m.cost && !m.revenue ? 'grey' : 'green';
+    const light = risks.some((r) => r.level === 'red') ? 'red' : risks.some((r) => r.level === 'amber') ? 'amber' : !spendAll && !m.revenue ? 'grey' : 'green';
     return { name: x.name, light, plan, kpi, month: x.month, last30: x.last30, prev30: x.prev30, trackedMonth: x.trackedMonth, trackedLast: x.trackedLast, trackedPrev: x.trackedPrev, fcSpend: x.fcSpend,
-      pending: x.pending, errors: x.errors, risks: dedupe(risks), projects: x.projects };
+      otherMonth: x.otherMonth, otherLast: x.otherLast, otherPrev: x.otherPrev, pending: x.pending, errors: x.errors, risks: dedupe(risks), projects: x.projects };
   }
   const dedupe = (rs) => { const seen = new Set(); return rs.filter((r) => { const k = r.text; if (seen.has(k)) return false; seen.add(k); return true; }); };
 
@@ -156,7 +179,7 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, canSee = () 
     const reds = o.units.filter((u) => u.light === 'red').length;
     const lines = [
       `<b>${o.group} · Marketing ngày ${o.day}/${o.month.slice(5)}</b>`,
-      `Chi tháng: <b>${short(t.spend)}</b>${o.total.plan?.spend ? ` (${Math.round((t.spend / o.total.plan.spend) * 100)}% kế hoạch, đã qua ${Math.round((o.day / o.daysInMonth) * 100)}% tháng)` : ''} · Doanh thu: <b>${short(t.revenue)}</b>${t.roas ? ` · ROAS ${t.roas.toFixed(2).replace('.', ',')}` : ''}`,
+      `Chi tháng: <b>${short(t.spend)}</b>${t.spendOther ? ` (${Object.entries(t.channels).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${CH_SHORT[k] || k} ${short(v)}`).join(', ')})` : ''}${o.total.plan?.spend ? ` (${Math.round((t.spend / o.total.plan.spend) * 100)}% kế hoạch, đã qua ${Math.round((o.day / o.daysInMonth) * 100)}% tháng)` : ''} · Doanh thu: <b>${short(t.revenue)}</b>${t.roas ? ` · ROAS ${t.roas.toFixed(2).replace('.', ',')}` : ''}`,
       `Khách: ${t.leads}${t.cpl ? ` · ${short(t.cpl)}/khách` : ''} · Dự báo cuối tháng: chi ${short(t.fcSpend)}, doanh thu ${short(t.fcRevenue)}`,
       reds ? `Cần quyết: ${o.decisions.slice(0, 3).map((d) => `${d.unit} — ${d.text}`).join('; ')}` : 'Không đơn vị nào ở mức đỏ.',
       o.total.pending ? `${o.total.pending} đề xuất đang chờ duyệt.` : '',
