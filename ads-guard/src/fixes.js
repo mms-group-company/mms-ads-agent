@@ -13,7 +13,7 @@ const money = (v) => nf.format(Math.round(v || 0)) + ' ₫';
 const vnDate = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
 const NEED_API = 'Cần kết nối Google Ads API (Kết nối → Google Ads). Tài khoản chạy bằng Script: làm theo hướng dẫn ở nút bên cạnh.';
 
-export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks = null, adsplus = null, budget = null, setup = null, pmax = null, api = g, isApi = () => enabled.ads }) {
+export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks = null, adsplus = null, budget = null, setup = null, pmax = null, adtest = null, api = g, isApi = () => enabled.ads }) {
   db.exec(`CREATE TABLE IF NOT EXISTS fix_log (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, title TEXT, changes TEXT, result TEXT, undo TEXT,
       status TEXT, by TEXT, at INTEGER, undone_at INTEGER, undone_by TEXT, undo_result TEXT);
     CREATE INDEX IF NOT EXISTS idx_fix_log_at ON fix_log(at);`);
@@ -71,6 +71,30 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
       'Thêm các cụm tìm kiếm dưới đây làm từ khóa phủ định CHÍNH XÁC ở chiến dịch Performance Max — Google ngừng chạy PMax cho đúng những lượt tìm này (không ảnh hưởng chiến dịch Tìm kiếm). Bỏ chọn cụm nào là khách thật.'),
     aimax_terms: negFix(() => (pmax?.report().aiWaste || []).map((t) => ({ ...t, sub: `${t.campaign_name} · ${t.sourceLabel} · ${t.reason}` })),
       'Thêm các cụm AI Max tự mở rộng dưới đây làm phủ định CHÍNH XÁC ở đúng chiến dịch — AI Max ngừng chạy cho đúng những lượt tìm này, từ khóa của bạn vẫn chạy bình thường. Bỏ chọn cụm nào là khách thật.'),
+
+    // F3.3 Thử nghiệm mẫu quảng cáo đã có mẫu thắng → tạm dừng mẫu thua
+    ad_test: {
+      label: 'Tạm dừng mẫu thua',
+      needApi: true,
+      preview() {
+        const items = (adtest?.losers() || []).map((a) => ({ id: a.ad_id, text: `${a.group.campaign_name} › ${a.group.name}: "${adtest.label(a)}"`,
+          sub: `${nf.format(a.impressions)} lượt hiển thị · ${nf.format(a.clicks)} click · ${nf.format(Math.round(a.conversions * 10) / 10)} chuyển đổi${a.leads ? ` · ${a.leads} khách thật` : ''} — thua mẫu "${adtest.label(a.group.ads.find((x) => x.best))}" (chắc chắn ${Math.min(99, Math.round(a.sure * 100))}%)`,
+          data: { ad_group_id: a.ad_group_id, ad_id: a.ad_id, campaign_id: a.campaign_id, campaign_name: a.campaign_name } }));
+        return { intro: 'Tạm dừng các mẫu quảng cáo thua trong thử nghiệm — lượt hiển thị dồn sang mẫu thắng. Mỗi nhóm vẫn còn ít nhất mẫu thắng đang chạy. Nên thêm 1 mẫu thách đấu mới sau đó để tiếp tục thử.',
+          items, undo: 'yes', undoNote: 'Hoàn tác: bật lại các mẫu vừa tạm dừng.' };
+      },
+      async apply(sel) {
+        const items = sel.map((x) => x.data);
+        const r = await api.setAdsStatus(items, 'PAUSED');
+        if (r.ok) adtest?.markStatus(items, 'PAUSED');
+        return { ok: r.ok, message: r.message, undo: { items } };
+      },
+      async undo(u) {
+        const r = await api.setAdsStatus(u.items || [], 'ENABLED');
+        if (r.ok) adtest?.markStatus(u.items || [], 'ENABLED');
+        return { ok: r.ok, message: r.message };
+      },
+    },
 
     // IP nghi click ảo chờ duyệt → duyệt chặn tất cả
     ip_flags: {

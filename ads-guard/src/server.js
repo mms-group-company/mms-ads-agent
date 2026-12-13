@@ -732,6 +732,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === 'simulate') return json(res, 200, budget.simulate(Number(url.searchParams.get('extra')) || 0));
             if (p === 'health') return json(res, 200, { ...adHealth.status(), scriptVersion: adsScript.status().version, viaApi: rules.viaApi() });
             if (p === 'rsa') return json(res, 200, rsa.status());
+            if (p === 'adtest') return json(res, 200, { ...ws.adtest.report(), todo: ws.adtest.todo().map((x) => ws.fixes.decorate(x)), canEdit: !req.user || can(req.user, 'ads.edit') });
             if (p === 'exclusions') return json(res, 200, { placements: rules.placementCandidates().slice(0, 100), geo: rules.geoCandidates(), inventory: rules.list().inventory });
             if (p === 'watch') return json(res, 200, watchState(req, url.searchParams));
           }
@@ -753,6 +754,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
               const out = await rules.enqueue({ rule: 'revert', kind: r.kind, campaign_id: c.campaign_id, campaign_name: name, params: r.kind === 'budget' ? { amount: r.amount } : {},
                 reason: `Hoàn tác thay đổi ngày ${c.date.slice(8, 10)}/${c.date.slice(5, 7)}: ${c.text}`, dedupe: `revert|${c.id}|${Date.now()}` });
               return json(res, 200, { ...out, ...watchState(req, url.searchParams) });
+            }
+            if (p === 'adtest/refresh') {
+              if (!enabled.ads) throw new Error('Cần kết nối Google Ads API (Kết nối → Google Ads) để lấy số liệu từng mẫu quảng cáo');
+              return json(res, 200, { message: await ws.adtest.sync(Date.now(), { force: true }) });
             }
             if (p === 'rsa/generate') { const b = await body(); return json(res, 200, { draft: await rsa.generate(b), status: rsa.status() }); }
             const rm2 = /^rsa\/(\d+)\/(save|push|delete)$/.exec(p);
