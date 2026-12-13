@@ -247,7 +247,43 @@
     try { Object.defineProperty(window, 'Chart', { configurable: true, get: () => C, set: (v) => { C = v; Object.defineProperty(window, 'Chart', { value: v, writable: true, configurable: true }); hookChart(v); } }); } catch { /* bỏ qua */ }
   }
 
-  window.UI = { api, toast, busy, confirm: confirmBox, track, readOnly, empty, kpi, trend, num, money, pct, esc, nf };
+  // ---------- ⚡ Sửa bằng 1 nút (F3.1): xem trước có ô chọn → áp dụng; dùng ở Việc cần làm, Quản lý chiến dịch ----------
+  const UNDO_CHIP = { yes: '<span class="ui-chip is-ok">Hoàn tác được</span>', partial: '<span class="ui-chip">Hoàn tác được một phần</span>', no: '' };
+  function fixDialog(P) {
+    const wrap = document.createElement('div'); wrap.className = 'ui-dlg';
+    const rows = P.items.map((it, i) => `<label class="fx-row"><input type="checkbox" checked data-id="${esc(it.id)}"><span><span class="t">${esc(it.text)}</span>${it.sub ? `<span class="s"><br>${esc(it.sub)}</span>` : ''}</span></label>`).join('');
+    wrap.innerHTML = `<div class="ui-dlg-box fx" role="dialog" aria-modal="true" aria-labelledby="fxT"><h3 id="fxT">⚡ ${esc(P.label)}</h3>
+      <div class="ui-chips">${P.key === 'conv_upload' ? '' : '<span class="ui-chip is-ads">Thay đổi trên Google Ads</span>'}${UNDO_CHIP[P.undo] || ''}</div>
+      ${P.blocked ? `<p>${esc(P.blocked)}</p>` : `<p class="small">${esc(P.intro || '')}</p>
+      ${P.items.length ? `<div class="fx-all"><label><input type="checkbox" id="fxAll" checked> Chọn tất cả (${P.items.length})</label><span class="muted" id="fxN"></span></div><div class="fx-list">${rows}</div>` : '<p class="muted">Không còn gì cần sửa.</p>'}
+      ${P.undoNote ? `<p class="small muted">${esc(P.undoNote)}</p>` : ''}`}
+      <div class="ui-dlg-act"><button type="button" data-v="0">Huỷ</button>${!P.blocked && P.items.length ? '<button type="button" data-v="1" class="primary" id="fxGo">Áp dụng</button>' : ''}</div></div>`;
+    document.body.appendChild(wrap);
+    const boxes = () => [...wrap.querySelectorAll('.fx-list input')];
+    const count = () => { const n = boxes().filter((b) => b.checked).length; const go = wrap.querySelector('#fxGo'); if (go) { go.disabled = !n; go.textContent = `Áp dụng${P.items.length > 1 ? ` (${n})` : ''}`; } };
+    count();
+    return new Promise((resolve) => {
+      const done = (v) => { wrap.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
+      const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+      document.addEventListener('keydown', key, true);
+      wrap.addEventListener('change', (e) => { if (e.target.id === 'fxAll') boxes().forEach((b) => { b.checked = e.target.checked; }); count(); });
+      wrap.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-v]');
+        if (b) done(b.dataset.v === '1' ? boxes().filter((x) => x.checked).map((x) => x.dataset.id) : null);
+        else if (e.target === wrap) done(null);
+      });
+      (wrap.querySelector('#fxGo') || wrap.querySelector('[data-v="0"]')).focus();
+    });
+  }
+  async function runFix(key) {
+    const P = await api('/api/fix/preview?key=' + encodeURIComponent(key));
+    const ids = await fixDialog(P);
+    if (!ids) return false;
+    const r = await api('/api/fix/apply', { key, ids: ids.length === P.items.length ? null : ids });
+    toast(r.message || 'Đã áp dụng', { kind: r.ok ? 'ok' : 'bad' });
+    return true;
+  }
+  window.UI = { api, toast, busy, confirm: confirmBox, track, readOnly, empty, kpi, trend, num, money, pct, esc, nf, fixDialog, runFix };
   // Tên ngắn cho mã của từng trang (trang nào tự khai báo lại thì bản của trang được dùng)
   window.api = api; window.toast = toast; window.busy = busy;
 })();

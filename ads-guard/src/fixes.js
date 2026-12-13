@@ -13,7 +13,7 @@ const money = (v) => nf.format(Math.round(v || 0)) + ' ₫';
 const vnDate = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
 const NEED_API = 'Cần kết nối Google Ads API (Kết nối → Google Ads). Tài khoản chạy bằng Script: làm theo hướng dẫn ở nút bên cạnh.';
 
-export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks = null, adsplus = null, budget = null, setup = null, api = g, isApi = () => enabled.ads }) {
+export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks = null, adsplus = null, budget = null, setup = null, pmax = null, api = g, isApi = () => enabled.ads }) {
   db.exec(`CREATE TABLE IF NOT EXISTS fix_log (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, title TEXT, changes TEXT, result TEXT, undo TEXT,
       status TEXT, by TEXT, at INTEGER, undone_at INTEGER, undone_by TEXT, undo_result TEXT);
     CREATE INDEX IF NOT EXISTS idx_fix_log_at ON fix_log(at);`);
@@ -35,17 +35,14 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
     return { list, bar };
   }
 
-  // ---------- Danh sách cách sửa ----------
-  const FIX = {
-    // Cụm từ tìm kiếm lãng phí → thêm phủ định chính xác
-    waste: {
+  // Phủ định chính xác cho 1 danh sách cụm từ (dùng chung: cụm từ lãng phí, PMax, AI Max)
+  function negFix(list, intro) {
+    return {
       label: 'Thêm phủ định',
       preview() {
-        const w = wastedTerms(db, 30);
-        const items = (w.terms || []).slice(0, 50).map((t) => ({ id: `${t.campaign_id}|${t.term}`, text: t.term, sub: `${t.campaign_name} · ${t.reason}`,
+        const items = list().slice(0, 50).map((t) => ({ id: `${t.campaign_id}|${t.term}`, text: t.term, sub: t.sub,
           data: { campaign_id: t.campaign_id, campaign_name: t.campaign_name, text: t.term, match_type: 'EXACT' }, cost: t.cost }));
-        return { intro: 'Thêm các cụm tìm kiếm dưới đây làm từ khóa phủ định CHÍNH XÁC ở đúng chiến dịch — Google ngừng hiện quảng cáo cho đúng những lượt tìm này. Bỏ chọn cụm nào là khách thật.',
-          items, undo: isApi() ? 'yes' : 'partial', undoNote: isApi() ? 'Hoàn tác: gỡ các phủ định vừa thêm khỏi Google Ads.' : 'Hoàn tác được khi Google Ads Script chưa chạy (tối đa 1 giờ); sau đó cần gỡ tay trong Google Ads.' };
+        return { intro, items, undo: isApi() ? 'yes' : 'partial', undoNote: isApi() ? 'Hoàn tác: gỡ các phủ định vừa thêm khỏi Google Ads.' : 'Hoàn tác được khi Google Ads Script chưa chạy (tối đa 1 giờ); sau đó cần gỡ tay trong Google Ads.' };
       },
       async apply(sel) {
         const r = await actions.addNegatives(sel.map((x) => x.data));
@@ -61,7 +58,19 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
           .run(Date.now(), ...items.flatMap((it) => [String(it.campaign_id), it.text, it.match_type]));
         return { ok: true, message: r.message };
       },
-    },
+    };
+  }
+
+  // ---------- Danh sách cách sửa ----------
+  const FIX = {
+    // Cụm từ tìm kiếm lãng phí → thêm phủ định chính xác
+    waste: negFix(() => (wastedTerms(db, 30).terms || []).map((t) => ({ ...t, sub: `${t.campaign_name} · ${t.reason}` })),
+      'Thêm các cụm tìm kiếm dưới đây làm từ khóa phủ định CHÍNH XÁC ở đúng chiến dịch — Google ngừng hiện quảng cáo cho đúng những lượt tìm này. Bỏ chọn cụm nào là khách thật.'),
+    // F3.2 Cụm từ PMax / AI Max lãng phí → phủ định chính xác cấp chiến dịch
+    pmax_terms: negFix(() => (pmax?.report().terms.waste || []).map((t) => ({ ...t, sub: `${t.campaign_name} (PMax) · ${t.reason}` })),
+      'Thêm các cụm tìm kiếm dưới đây làm từ khóa phủ định CHÍNH XÁC ở chiến dịch Performance Max — Google ngừng chạy PMax cho đúng những lượt tìm này (không ảnh hưởng chiến dịch Tìm kiếm). Bỏ chọn cụm nào là khách thật.'),
+    aimax_terms: negFix(() => (pmax?.report().aiWaste || []).map((t) => ({ ...t, sub: `${t.campaign_name} · ${t.sourceLabel} · ${t.reason}` })),
+      'Thêm các cụm AI Max tự mở rộng dưới đây làm phủ định CHÍNH XÁC ở đúng chiến dịch — AI Max ngừng chạy cho đúng những lượt tìm này, từ khóa của bạn vẫn chạy bình thường. Bỏ chọn cụm nào là khách thật.'),
 
     // IP nghi click ảo chờ duyệt → duyệt chặn tất cả
     ip_flags: {

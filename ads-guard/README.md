@@ -87,7 +87,14 @@ Mọi trang làm việc dùng chung một bộ giao diện (`public/ui.css`) và
   - **Mới:** từ khóa tốn tiền 30 ngày mà không có chuyển đổi Google lẫn khách thật trên website → tạm dừng (cần API).
   - Link quảng cáo lỗi → tạm dừng các quảng cáo trỏ vào link đó, sửa trang xong thì Hoàn tác để bật lại (cần API).
   - Chuyển đổi đẩy về Google Ads bị lỗi → gửi lại ở lần đồng bộ tới.
+  - Cụm từ Performance Max / AI Max lãng phí → thêm phủ định chính xác ở đúng chiến dịch (hoàn tác như trên).
   Thay đổi trên Google Ads còn ghi ở nhật ký thay đổi (ai, vì sao). API: `GET /api/fix/preview?key=`, `POST /api/fix/apply {key, ids?}`, `POST /api/fix/undo {id}`, `GET /api/fix/history`.
+- **Soi Performance Max & AI Max** (F3.2, Quản lý chiến dịch → mục cuối trang, cần Google Ads API): số liệu 30 ngày, tự lấy mỗi 6 giờ (nút "Lấy số liệu mới" để lấy ngay).
+  - **Kênh:** tiền PMax vào Tìm kiếm, Hiển thị, YouTube, Gmail, Discover, Maps… bao nhiêu và ra bao nhiêu chuyển đổi.
+  - **Cụm từ tìm kiếm:** cụm PMax không ra chuyển đổi (⚡ phủ định), PMax có đang chạy lượt tìm tên thương hiệu không (nhập tên thương hiệu ở KPI → Mục tiêu).
+  - **Nhóm tài sản:** độ mạnh quảng cáo, thiếu tiêu đề / mô tả / ảnh / logo / video, tài sản bị từ chối, tốn tiền mà 0 chuyển đổi.
+  - **AI Max:** CPA của từ khóa của bạn so với phần AI Max tự mở rộng; cụm AI Max lãng phí (⚡ phủ định).
+  - Mỗi vấn đề thành 1 việc trong Việc cần làm.
 - **Chế độ Cơ bản / Chuyên gia** (nút ở cuối menu trái, nhớ theo trình duyệt): Cơ bản ẩn các trang chuyên sâu (Ads nâng cao, Số liệu chi tiết, Tích hợp nâng cao, MCC, Bán phần mềm, Mọi dự án). Mặc định Cơ bản cho tài khoản chỉ xem và khách thuê phần mềm.
 - **Đo lường chuyển đổi — 1 trang duy nhất** (`/measure`, trong Kết nối & cài đặt), gộp 3 chỗ cũ: *Dựng chiến dịch → 2. Đo lường*, *Ads nâng cao → Chẩn đoán chuyển đổi*, *Cơ hội → Đối chiếu số chuyển đổi*. Có 3 tab theo thứ tự làm: **① Cài đặt & chạy thử** (danh sách kiểm tra + nút sửa, chạy thử go-live, kiểm tra kỹ thuật website) · **② Số có khớp không** (Google Ads ↔ GA4 ↔ website ↔ khách thật, Google có nhận đủ không, sửa chuyển đổi chính/phụ bằng 1 nút, gắn từ khóa vào link) · **③ Chất lượng dữ liệu** (30 ngày). Bước 2 của Dựng chiến dịch chỉ còn tóm tắt + nút mở trang này; đường dẫn cũ (`/setup#tracking`, `/adsplus#diag`, `/growth#do-luong`) tự chuyển sang.
 - **Chọn khách hàng** ở đầu menu: đổi khách mà vẫn ở nguyên trang đang xem.

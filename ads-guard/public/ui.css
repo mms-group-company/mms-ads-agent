@@ -345,3 +345,9 @@ a { color: var(--accent); }
   button, .btn, a.btn, select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]) { min-height: 44px !important; }
   .ag-desc button, .ag-note > button, .ag-mtop button, button[data-pin], button.pin, button[data-tip] { min-width: 44px !important; min-height: 44px !important; }
 }
+
+/* ⚡ Sửa nhanh: hộp thoại xem trước (core.js UI.fixDialog) */
+.fx-list { max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
+.fx-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); align-items: start; cursor: pointer; }
+.fx-row:last-child { border-bottom: 0; } .fx-row input { margin: 3px 0 0; } .fx-row .t { font-weight: 600; overflow-wrap: anywhere; } .fx-row .s { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.fx-all { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; } .ui-dlg-box.fx { width: min(620px, 100%); }

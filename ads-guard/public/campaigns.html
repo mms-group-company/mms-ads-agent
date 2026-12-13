@@ -125,6 +125,17 @@ body.nolead .lc{display:none}
   .prop2 .t { font-weight: 650; } .chips { display: flex; flex-wrap: wrap; gap: 4px; } .chips span { background: var(--soft); border-radius: 6px; padding: 2px 8px; font-size: 12px; }
   .actbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .actbar input { width: 140px; }
   .sect { margin-top: 16px; } .mini td, .mini th { padding: 5px 6px; font-size: 13px; }
+  /* F3.2 PMax & AI Max */
+  .ui-empty .btn.primary { display: inline-flex; align-items: center; padding: 5px 12px; background: var(--accent); border: 1px solid var(--accent); color: #fff; font-weight: 600; }
+  .pm-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .pm-tabs { margin: 10px 0 12px; } .pm-todo { display: grid; gap: 8px; margin-bottom: 4px; }
+  .pm-it { border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; } .pm-it.info { border-left-color: var(--blue); }
+  .pm-it .t { font-weight: 650; } .pm-it .d { font-size: 13px; color: var(--muted); }
+  .stack { display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--soft); margin: 6px 0 8px; } .stack i { display: block; height: 100%; min-width: 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); } .legend span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; background: var(--c); }
+  .pm-camp + .pm-camp { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .iss { margin: 0; padding-left: 16px; font-size: 12px; } .iss li { margin: 1px 0; }
+  .cmp { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 8px 0; } .cmp > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 13px; } .cmp b.v { font-size: 18px; display: block; }
 </style>
 </head>
 <body>
@@ -139,6 +150,9 @@ body.nolead .lc{display:none}
     <th class="num lc">Lead thật</th><th class="num lc">Chi phí / lead</th><th class="num lc">Đơn chốt</th><th class="num">Tỷ lệ hiển thị</th></tr></thead><tbody id="rows"></tbody></table></div>
     <p class="hint" id="tgt"></p></section>
   <section class="card" id="det" hidden></section>
+  <section class="card" id="pmax"><div class="pm-head"><h2 style="margin:0">Performance Max &amp; AI Max</h2><div class="row"><span class="small muted" id="pmSync"></span><button class="sm" id="pmRefresh" hidden>↻ Lấy số liệu mới</button></div></div>
+    <p class="small muted" style="margin:0">Google tự quyết tiền PMax chạy ở đâu, AI Max tự mở rộng từ khóa. Phần này soi lại: tiền vào kênh nào, cụm tìm kiếm nào, có "ăn" tên thương hiệu không, nhóm tài sản nào yếu — 30 ngày gần nhất.</p>
+    <div id="pmBody"><p class="muted">Đang tải…</p></div></section>
 </main>
 <div id="toast"></div>
 <script>
@@ -240,6 +254,78 @@ document.addEventListener('click', async (e) => {
     busy(ap, async () => { const r = await api(`/api/campaigns/ai/${RUN.id}/apply`, { index: +ap.dataset.apply }); toast(r.message); renderAi(r.run); D.history[D.history.findIndex((h) => h.id === r.run.id)] = r.run; }); }
   const h = e.target.closest('[data-run]'); if (h) { e.preventDefault(); renderAi(D.history.find((x) => x.id === +h.dataset.run)); }
 });
+// ---------- F3.2 Soi Performance Max & AI Max ----------
+const PM_COL = { SEARCH: 'var(--accent)', SEARCH_PARTNERS: '#7aa7ff', CONTENT: 'var(--amber)', YOUTUBE: 'var(--red)', GMAIL: '#8a5cf6', DISCOVER: 'var(--blue)', MAPS: 'var(--green)', GOOGLE_TV: '#d9468f', GOOGLE_OWNED_CHANNELS: '#999', MIXED: 'var(--muted)' };
+const STR_B = { EXCELLENT: 'b-green', GOOD: 'b-green', AVERAGE: 'b-amber', POOR: 'b-red' };
+let PM = null, PM_TAB = 'kenh';
+async function loadPmax() {
+  try { PM = await api('/api/campaigns/pmax'); } catch (e) { $('#pmBody').innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+  renderPmax();
+}
+function pmTodo() {
+  if (!PM.todo?.length) return PM.hasData ? '<div class="lvl ok">✅ Chưa thấy vấn đề lớn ở PMax / AI Max trong 30 ngày qua.</div>' : '';
+  return `<div class="pm-todo">${PM.todo.map((x) => `<div class="pm-it ${x.level === 'info' ? 'info' : ''}"><span class="t">${esc(x.title)}</span><details><summary class="small muted">Vì sao &amp; cách sửa</summary><span class="d">${esc(x.detail)}</span></details>
+    ${x.fix && PM.canEdit ? `<div><button class="sm primary" data-pmfix="${esc(x.fix.key)}" ${x.fix.needApi ? 'disabled' : ''}>⚡ ${esc(x.fix.label)}</button></div>` : ''}</div>`).join('')}</div>`;
+}
+function renderPmax() {
+  const R = PM, s = R.sync;
+  $('#pmSync').textContent = s ? `Số liệu ${s.from.split('-').reverse().join('/')} – ${s.to.split('-').reverse().join('/')} · lấy lúc ${new Date(s.at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}` : '';
+  $('#pmRefresh').hidden = !(R.on && R.canEdit);
+  if (!R.hasData) {
+    $('#pmBody').innerHTML = !R.on ? UI.empty({ title: 'Cần Google Ads API', text: 'Soi PMax / AI Max cần kết nối Google Ads API (Script không lấy được kênh và nhóm tài sản PMax).', href: '/start#sec-ads', cta: 'Kết nối Google Ads →' })
+      : !s ? UI.empty({ title: 'Chưa lấy số liệu', text: 'Số liệu tự lấy mỗi 6 giờ. Bấm "Lấy số liệu mới" để lấy ngay.' })
+      : '<p class="muted">Tài khoản chưa có chiến dịch Performance Max nào đang chạy và chưa bật AI Max cho chiến dịch Tìm kiếm.</p>';
+    return;
+  }
+  const tabs = [['kenh', 'Kênh'], ['cum-tu', `Cụm từ tìm kiếm${R.terms.waste.length ? ` (${R.terms.waste.length})` : ''}`], ['tai-san', 'Nhóm tài sản'], ['ai-max', `AI Max${R.aimax.length ? ` (${R.aimax.length})` : ''}`]];
+  $('#pmBody').innerHTML = `<div class="sect">${pmTodo()}</div><div class="tabs pm-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-pmtab="${k}" class="${k === PM_TAB ? 'active' : ''}" aria-selected="${k === PM_TAB}">${l}</button>`).join('')}</div><div id="pmPane"></div>`;
+  renderPmPane();
+}
+function renderPmPane() {
+  const R = PM, el = $('#pmPane');
+  if (PM_TAB === 'kenh') {
+    el.innerHTML = R.campaigns.length ? R.campaigns.map((c) => `<div class="pm-camp"><div class="row" style="justify-content:space-between"><b>${esc(c.name)}</b><span class="small muted">${money(c.cost)} · ${nf.format(Math.round(c.conversions * 10) / 10)} chuyển đổi · CPA ${money(c.cpa)}${L?.useLeads ? ` · ${nf.format(c.leads)} lead thật` : ''}</span></div>
+      <div class="stack" role="img" aria-label="Tỉ lệ chi phí theo kênh">${c.channels.filter((n) => n.cost > 0).map((n) => `<i style="width:${(n.costShare * 100).toFixed(1)}%;background:${PM_COL[n.network] || 'var(--line)'}" title="${esc(n.label)}: ${pct(n.costShare)}"></i>`).join('')}</div>
+      <div class="legend">${c.channels.filter((n) => n.cost > 0).map((n) => `<span style="--c:${PM_COL[n.network] || 'var(--line)'}">${esc(n.label)} ${pct(n.costShare)}</span>`).join('')}</div>
+      <div class="tbl sect"><table class="mini"><thead><tr><th>Kênh</th><th class="num">Hiển thị</th><th class="num">Click</th><th class="num">Chi phí</th><th class="num">% chi phí</th><th class="num">Chuyển đổi</th><th class="num">% chuyển đổi</th><th class="num">CPA</th></tr></thead>
+      <tbody>${c.channels.map((n) => `<tr><td>${esc(n.label)}</td><td class="num">${nf.format(n.impressions)}</td><td class="num">${nf.format(n.clicks)}</td><td class="num">${money(n.cost)}</td><td class="num">${pct(n.costShare)}</td><td class="num">${nf.format(Math.round(n.conversions * 10) / 10)}</td><td class="num">${pct(n.convShare)}</td><td class="num">${n.conversions ? money(n.cost / n.conversions) : '–'}</td></tr>`).join('')}</tbody></table></div>
+      ${c.viewCostShare >= 0.4 && c.viewConvShare < c.viewCostShare * 0.5 ? `<div class="lvl warn">${pct(c.viewCostShare)} tiền vào Hiển thị / YouTube / Gmail / Discover nhưng chỉ ra ${pct(c.viewConvShare)} chuyển đổi.</div>` : ''}</div>`).join('')
+      : '<p class="muted">Không có chiến dịch Performance Max.</p>';
+    el.innerHTML += '<p class="hint">"Kết hợp" là phần Google không tách theo kênh. Kênh xem (Hiển thị, YouTube, Gmail, Discover) thường rẻ nhưng ít ra khách hơn Tìm kiếm.</p>';
+  } else if (PM_TAB === 'cum-tu') {
+    const b = R.brandInfo;
+    el.innerHTML = `${!R.brand.length ? `<div class="note">Nhập tên thương hiệu ở <a href="${B()}/kpi#muc-tieu">KPI → Mục tiêu</a> để biết PMax có đang "ăn" lượt tìm tên công ty bạn không.</div>`
+        : b && b.terms ? `<div class="note"><b>Thương hiệu trong PMax:</b> ${nf.format(b.terms)} cụm từ, ${nf.format(b.clicks)} click (${pct(b.clickShare)} click), ${nf.format(Math.round(b.conversions * 10) / 10)} chuyển đổi (${pct(b.convShare)} chuyển đổi PMax).
+          ${b.convShare >= 0.3 ? ' Nên bật <b>Loại trừ thương hiệu</b> cho PMax để thấy hiệu quả thật.' : ''}<div class="chips" style="margin-top:6px">${b.top.map((t) => `<span>${esc(t.term)} · ${t.clicks} click</span>`).join('')}</div></div>`
+        : '<div class="lvl ok">PMax không chạy lượt tìm tên thương hiệu của bạn.</div>'}
+      <div class="sect"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Cụm từ không ra chuyển đổi</h3>${R.terms.waste.length && PM.canEdit ? '<button class="sm primary" data-pmfix="pmax_terms">⚡ Thêm phủ định</button>' : ''}</div>
+      ${R.terms.waste.length ? pmTbl(R.terms.waste, [['term', 'Cụm từ'], ['campaign_name', 'Chiến dịch'], ['clicks', 'Click', 'n'], ...(R.terms.hasCost ? [['cost', 'Chi phí', 'm']] : []), ['reason', 'Lý do']]) : '<p class="muted small">Không có cụm từ lãng phí rõ ràng.</p>'}</div>
+      <div class="sect"><h3>Cụm từ nhiều click nhất</h3>${pmTbl(R.terms.top, [['term', 'Cụm từ'], ['campaign_name', 'Chiến dịch'], ['clicks', 'Click', 'n'], ...(R.terms.hasCost ? [['cost', 'Chi phí', 'm']] : []), ['conversions', 'Chuyển đổi', 'n']])}</div>
+      ${R.terms.hasCost ? '' : '<p class="hint">Phiên bản Google Ads API hiện tại chưa trả chi phí theo cụm từ PMax — đánh giá theo số click.</p>'}`;
+  } else if (PM_TAB === 'tai-san') {
+    el.innerHTML = R.groups.length ? `<div class="tbl"><table class="mini"><thead><tr><th>Nhóm tài sản</th><th>Độ mạnh</th><th class="num">Chi phí</th><th class="num">Chuyển đổi</th><th>Cần làm</th></tr></thead><tbody>
+      ${R.groups.map((x) => `<tr><td class="wrap"><b>${esc(x.name)}</b><div class="small muted">${esc(x.campaign_name)}</div></td><td><span class="badge ${STR_B[x.strength] || 'b-muted'}">${esc(x.strengthLabel)}</span></td>
+        <td class="num">${money(x.cost)}</td><td class="num">${nf.format(Math.round(x.conversions * 10) / 10)}</td>
+        <td class="small">${x.issues.length ? `<ul class="iss">${x.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>${x.bad.length ? `<div class="muted">Bị từ chối: ${x.bad.map(esc).join(', ')}</div>` : ''}` : '<span class="up">Đủ tài sản</span>'}</td></tr>`).join('')}</tbody></table></div>
+      <p class="hint">Mỗi nhóm nên có ít nhất 5 tiêu đề ngắn, 1 tiêu đề dài, 3 mô tả, 3 ảnh ngang, 3 ảnh vuông, logo và 1 video thật. Thiếu video thì Google tự ghép video từ ảnh — thường chất lượng kém. Sửa trong Google Ads → chiến dịch PMax → Nhóm thành phần.</p>`
+      : '<p class="muted">Không có nhóm tài sản đang chạy.</p>';
+  } else {
+    el.innerHTML = R.aimax.length ? R.aimax.map((a) => `<div class="pm-camp"><b>${esc(a.name)}</b> <span class="small muted">· AI chiếm ${pct(a.aiCostShare)} chi phí</span>
+      <div class="cmp">${[['Từ khóa của bạn', a.keyword], ['AI Max mở rộng từ khóa', a.broad], ['AI Max không cần từ khóa', a.keywordless]].map(([l, x]) => `<div><span class="muted">${l}</span><b class="v">${x.cpa == null ? (x.cost ? 'Chưa có chuyển đổi' : '–') : 'CPA ' + money(x.cpa)}</b>${nf.format(x.terms)} cụm từ · ${nf.format(x.clicks)} click · ${money(x.cost)} · ${nf.format(Math.round(x.conversions * 10) / 10)} chuyển đổi</div>`).join('')}</div></div>`).join('')
+      + `<div class="sect"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Cụm từ AI Max không ra chuyển đổi</h3>${R.aiWaste.length && PM.canEdit ? '<button class="sm primary" data-pmfix="aimax_terms">⚡ Thêm phủ định</button>' : ''}</div>
+        ${R.aiWaste.length ? pmTbl(R.aiWaste, [['term', 'Cụm từ'], ['campaign_name', 'Chiến dịch'], ['sourceLabel', 'Nguồn'], ['clicks', 'Click', 'n'], ['cost', 'Chi phí', 'm'], ['reason', 'Lý do']]) : '<p class="muted small">Không có cụm từ lãng phí rõ ràng.</p>'}</div>`
+      : '<p class="muted">Chưa có chiến dịch Tìm kiếm nào bật AI Max.</p>';
+  }
+}
+function pmTbl(rows, cols) {
+  return `<div class="tbl"><table class="mini"><thead><tr>${cols.map((c) => `<th class="${c[2] ? 'num' : ''}">${c[1]}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, 30).map((r) => `<tr>${cols.map((c) => `<td class="${c[2] ? 'num' : 'wrap'}">${c[2] === 'm' ? money(r[c[0]]) : c[2] === 'n' ? nf.format(Math.round((r[c[0]] ?? 0) * 10) / 10) : esc(r[c[0]])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-pmtab]'); if (t) { PM_TAB = t.dataset.pmtab; document.querySelectorAll('[data-pmtab]').forEach((b) => { b.classList.toggle('active', b === t); b.setAttribute('aria-selected', String(b === t)); }); return renderPmPane(); }
+  const f = e.target.closest('[data-pmfix]'); if (f) { try { if (await UI.runFix(f.dataset.pmfix)) await loadPmax(); } catch (er) { toast(er.message, { kind: 'bad' }); } return; }
+  if (e.target.id === 'pmRefresh') busy(e.target, async () => { const r = await api('/api/campaigns/pmax/refresh', {}); toast(r.message || 'Đã lấy số liệu', { kind: 'ok' }); await loadPmax(); });
+});
+loadPmax().then(() => { if (location.hash === '#pmax') $('#pmax').scrollIntoView({ block: 'start' }); });
 load().then(() => { const id = location.hash.slice(1); if (/^\d+$/.test(id)) open(id); }).catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>
 </body>

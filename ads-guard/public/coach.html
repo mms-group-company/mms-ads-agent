@@ -134,10 +134,6 @@
   .it + .it { margin-top: 8px; } .it.critical { border-left-color: var(--red); } .it.warning { border-left-color: var(--amber); } .it.info { border-left-color: var(--blue); }
   .it .t { font-weight: 650; overflow-wrap: anywhere; } .it .d { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; } .it .imp { font-size: 13px; color: var(--green); font-weight: 600; }
   .it .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; } .it .acts .ghost { background: none; border-color: transparent; color: var(--muted); }
-  .fx-list { max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
-  .fx-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); align-items: start; cursor: pointer; }
-  .fx-row:last-child { border-bottom: 0; } .fx-row input { margin: 3px 0 0; } .fx-row .t { font-weight: 600; overflow-wrap: anywhere; } .fx-row .s { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-  .fx-all { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; } .ui-dlg-box.fx { width: min(620px, 100%); }
   .fh { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); align-items: center; font-size: 13px; }
   .it .acts .ghost:hover { color: var(--text); border-color: var(--line); } .asg { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
   .pt.sel { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; } .pt[data-part] { cursor: pointer; }
@@ -222,42 +218,8 @@ function renderOpts() {
   $('#useLeads').checked = V.useLeads;
   $('#useLeadsNote').textContent = V.useLeads ? '' : '— đang tắt: chỉ bật khi trạng thái khách (chốt / không chốt) đã được cập nhật đầy đủ. Khi tắt, điểm, đánh giá chiến dịch, tính ngân sách và AI không dùng số lead.';
 }
-// ---------- ⚡ Sửa bằng 1 nút: xem trước → áp dụng → hoàn tác ----------
-const UNDO_CHIP = { yes: '<span class="ui-chip is-ok">Hoàn tác được</span>', partial: '<span class="ui-chip">Hoàn tác được một phần</span>', no: '' };
-function fixDialog(P) {
-  const wrap = document.createElement('div'); wrap.className = 'ui-dlg';
-  const rows = P.items.map((it, i) => `<label class="fx-row"><input type="checkbox" checked data-id="${esc(it.id)}"><span><span class="t">${esc(it.text)}</span>${it.sub ? `<span class="s"><br>${esc(it.sub)}</span>` : ''}</span></label>`).join('');
-  wrap.innerHTML = `<div class="ui-dlg-box fx" role="dialog" aria-modal="true" aria-labelledby="fxT"><h3 id="fxT">⚡ ${esc(P.label)}</h3>
-    <div class="ui-chips">${P.key === 'conv_upload' ? '' : '<span class="ui-chip is-ads">Thay đổi trên Google Ads</span>'}${UNDO_CHIP[P.undo] || ''}</div>
-    ${P.blocked ? `<p>${esc(P.blocked)}</p>` : `<p class="small">${esc(P.intro || '')}</p>
-    ${P.items.length ? `<div class="fx-all"><label><input type="checkbox" id="fxAll" checked> Chọn tất cả (${P.items.length})</label><span class="muted" id="fxN"></span></div><div class="fx-list">${rows}</div>` : '<p class="muted">Không còn gì cần sửa.</p>'}
-    ${P.undoNote ? `<p class="small muted">${esc(P.undoNote)}</p>` : ''}`}
-    <div class="ui-dlg-act"><button type="button" data-v="0">Huỷ</button>${!P.blocked && P.items.length ? '<button type="button" data-v="1" class="primary" id="fxGo">Áp dụng</button>' : ''}</div></div>`;
-  document.body.appendChild(wrap);
-  const boxes = () => [...wrap.querySelectorAll('.fx-list input')];
-  const count = () => { const n = boxes().filter((b) => b.checked).length; const go = wrap.querySelector('#fxGo'); if (go) { go.disabled = !n; go.textContent = `Áp dụng${P.items.length > 1 ? ` (${n})` : ''}`; } };
-  count();
-  return new Promise((resolve) => {
-    const done = (v) => { wrap.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
-    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
-    document.addEventListener('keydown', key, true);
-    wrap.addEventListener('change', (e) => { if (e.target.id === 'fxAll') boxes().forEach((b) => { b.checked = e.target.checked; }); count(); });
-    wrap.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-v]');
-      if (b) done(b.dataset.v === '1' ? boxes().filter((x) => x.checked).map((x) => x.dataset.id) : null);
-      else if (e.target === wrap) done(null);
-    });
-    (wrap.querySelector('#fxGo') || wrap.querySelector('[data-v="0"]')).focus();
-  });
-}
-async function runFix(key) {
-  const P = await api('/api/fix/preview?key=' + encodeURIComponent(key));
-  const ids = await fixDialog(P);
-  if (!ids) return false;
-  const r = await api('/api/fix/apply', { key, ids: ids.length === P.items.length ? null : ids });
-  toast(r.message || 'Đã áp dụng', { kind: r.ok ? 'ok' : 'bad' });
-  return true;
-}
+// ⚡ Sửa bằng 1 nút: hộp thoại xem trước dùng chung (core.js → UI.runFix)
+const runFix = (key) => UI.runFix(key);
 let FH_OPEN = false; // người dùng đã mở mục lịch sử → giữ mở sau khi tải lại
 async function loadFixHist() {
   const H = await api('/api/fix/history').catch(() => null);
