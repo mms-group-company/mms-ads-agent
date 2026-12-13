@@ -26,7 +26,7 @@ const clean = (s, n = 200) => String(s ?? '').normalize('NFC').replace(/\s+/g, '
 const num = (v, d = 0) => { const n = Number(String(v ?? '').replace(/[^\d.-]/g, '')); return Number.isFinite(n) && String(v ?? '').trim() !== '' ? n : d; };
 const r0 = (x) => Math.round(Number(x) || 0);
 const cap = (s) => (s ? s[0].toLocaleUpperCase('vi') + s.slice(1) : s);
-const round1k = (x) => Math.ceil((Number(x) || 0) / 1000) * 1000;
+const round1k = (x) => Math.ceil(Math.round((Number(x) || 0) * 100) / 100000) * 1000; // làm tròn 2 chữ số trước để sai số dấu phẩy động (275.000,00000006) không nhảy lên 276.000
 
 // Mặc định theo ngành (ước tính thị trường VN — người dùng sửa được; có số liệu thật của tài khoản thì dùng số thật)
 export const IND_DEF = {
@@ -455,7 +455,7 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     const au = getJ('setup.audit', null), manual = getJ('setup.manual', {}), C = calc();
     if (!au) return { mode: isApi() ? 'api' : 'manual', fresh: false, manual: MANUAL.map(([key, label, how]) => ({ key, label, how, done: !!manual[key] })), campaigns: [], issues: [] };
     const kwBroad = new Map(db.prepare("SELECT campaign_id, COUNT(*) n FROM ads_keywords WHERE match_type = 'BROAD' GROUP BY campaign_id").all().map((x) => [x.campaign_id, x.n]));
-    const conv30 = new Map(db.prepare('SELECT campaign_id, SUM(conversions) c FROM ads_daily WHERE date >= ? GROUP BY campaign_id').all(vnDate(now() - 30 * DAY)).map((x) => [x.campaign_id, x.c]));
+    const conv30 = new Map(db.prepare('SELECT campaign_id, SUM(conversions) c FROM ads_daily WHERE date >= ? GROUP BY campaign_id').all(vnDate(now() - 29 * DAY)).map((x) => [x.campaign_id, x.c]));
     const issues = [], push = (c, key, level, text, fix, how) => issues.push({ campaign_id: c?.id || '', campaign: c?.name || 'Toàn tài khoản', key, level, text, fix: fix || null, how: how || '' });
     for (const c of au.campaigns) {
       const search = c.type === 'SEARCH';
@@ -698,8 +698,8 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   function campaignStats() {
     const rows = db.prepare(`SELECT campaign_id id, MAX(campaign_name) name, MAX(channel) channel, MIN(date) first, SUM(CASE WHEN date >= ? THEN conversions END) conv30, SUM(CASE WHEN date >= ? THEN cost END) cost30,
       SUM(CASE WHEN date >= ? THEN conversions END) conv7, SUM(CASE WHEN date >= ? THEN cost END) cost7, SUM(CASE WHEN date >= ? AND date < ? THEN conversions END) convP, SUM(CASE WHEN date >= ? AND date < ? THEN cost END) costP
-      FROM ads_daily WHERE date >= ? GROUP BY campaign_id HAVING SUM(cost) > 0`).all(vnDate(now() - 30 * DAY), vnDate(now() - 30 * DAY), vnDate(now() - 7 * DAY), vnDate(now() - 7 * DAY),
-      vnDate(now() - 14 * DAY), vnDate(now() - 7 * DAY), vnDate(now() - 14 * DAY), vnDate(now() - 7 * DAY), vnDate(now() - 120 * DAY));
+      FROM ads_daily WHERE date >= ? GROUP BY campaign_id HAVING SUM(cost) > 0`).all(vnDate(now() - 29 * DAY), vnDate(now() - 29 * DAY), vnDate(now() - 6 * DAY), vnDate(now() - 6 * DAY),
+      vnDate(now() - 13 * DAY), vnDate(now() - 6 * DAY), vnDate(now() - 13 * DAY), vnDate(now() - 6 * DAY), vnDate(now() - 120 * DAY)); // "30 ngày" = hôm nay + 29 ngày trước (khớp mọi trang)
     const au = getJ('setup.audit', null), meta = new Map((au?.campaigns || []).map((c) => [c.id, c]));
     return rows.map((r) => ({ ...r, conv30: r.conv30 || 0, cost30: r.cost30 || 0, conv7: r.conv7 || 0, cost7: r.cost7 || 0, convP: r.convP || 0, costP: r.costP || 0, meta: meta.get(r.id) || null }));
   }
