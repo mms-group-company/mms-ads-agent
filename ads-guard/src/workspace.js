@@ -31,6 +31,7 @@ import { makeConvCheck } from './convcheck.js';
 import { makeZaloAds } from './zaloads.js';
 import { makeZaloRot } from './zalorot.js';
 import { makeRsa } from './rsa.js';
+import { makeInternal } from './internal.js';
 import { makeRevenue } from './revenue.js';
 import { makeChanges } from './changes.js';
 import { makeAnomaly } from './anomaly.js';
@@ -144,6 +145,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const fakeAds = adsApi ? { api: adsApi, isApi: () => true, ...(webFetch ? { fetchImpl: webFetch } : {}) } : {}; // Google Ads giả lập (test / demo)
     const setup = makeSetup({ db, settings, adsplus, convCheck, telegram: tgObj('optimize'), dashUrl: () => telegram.dashUrl() || '', ...fakeAds, aiFetch });
     // Luồng tạo chiến dịch Search có duyệt (nháp → duyệt → kiểm tra với Google → tạo TẠM DỪNG)
+    const internal = makeInternal({ settings });
     const searchDrafts = makeSearchDrafts({ db, setup, settings, api: adsApi || gapi, project: () => ({ id, name: name() || slug || '' }), isApi: () => !!adsApi || enabled.ads });
     // F2.3 Kiểm tra đo lường hằng ngày → mỗi lỗi 1 việc trong Việc cần làm
     const measureCheck = makeMeasureCheck({ db, settings, tjsPath: () => prefix + '/t.js', ...(webFetch ? { fetchImpl: webFetch } : {}),
@@ -208,7 +210,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const siteAudit = makeSiteAudit({ seo200, lpaudit, measureCheck }); // Audit Website: 1 điểm gộp 5 trụ
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, zaloAds, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, campaigns,
+      coach, convCheck, zaloRot, zaloAds, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, internal, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

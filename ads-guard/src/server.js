@@ -462,7 +462,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const pg = ws.protect.trackerConfig();
         const priv = ws.privacy.trackerConfig();
         const zr = ws.zaloRot.trackerConfig();
-        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), ...(priv ? { priv } : {}), ...(zr ? { zr } : {}), k: ingestOf(ws).current() }).replace(/</g, '\\u003c');
+        const intl = ws.internal?.trackerConfig();
+        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), ...(priv ? { priv } : {}), ...(zr ? { zr } : {}), ...(intl ? { int: intl } : {}), k: ingestOf(ws).current() }).replace(/</g, '\\u003c');
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
         return res.end(String(TRACKER).replace('/*__AG_CFG__*/null', () => cfg));
       }
@@ -581,6 +582,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         // Khóa nhận sự kiện của đúng khách hàng này (xem ingest.js)
         if (!ingestOf(ws).check(ev.k)) { bump(db, 'reject', 'ingest_key'); return json(res, 403, { error: 'ingest key' }); }
         delete ev.k;
+        // IP văn phòng / nhân viên nội bộ: không tính vào số liệu (trừ phiên chạy thử đo lường ?ag_test=)
+        if (ws.internal?.drop(ev, ip)) { bump(db, 'reject', 'internal'); res.writeHead(204); return res.end(); }
         collector.handle(ev, { ip, userAgent: req.headers['user-agent'] || '' });
         res.writeHead(204); return res.end();
       }
@@ -1184,6 +1187,12 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET') {
             if (p === '') return json(res, 200, su.overview());
             if (p === '/tracking') return json(res, 200, su.tracking());
+            if (p === '/internal') {
+              const from = new Date(Date.now() + 7 * 3600_000 - 6 * 86400_000).toISOString().slice(0, 10);
+              const dropped = db.prepare("SELECT COALESCE(SUM(n),0) n FROM ingest_stats WHERE kind = 'reject' AND key = 'internal' AND date >= ?").get(from)?.n || 0;
+              const myIp = clientIp(req);
+              return json(res, 200, { ...ws.internal.get(), myIp, myIpInternal: ws.internal.isInternalIp(myIp), dropped7d: dropped, website: su.profile().website || '' });
+            }
             if (p === '/check') return json(res, 200, ws.measureCheck.read() || { at: null, issues: [], site: null, google: null });
             if (p === '/quality') return json(res, 200, dataQuality(db, { days: Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30)), uploadOn: su.uploadOn() }));
             if (p === '/types') return json(res, 200, makeCampaignTypes(db, ws.settings).report(Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30))));
@@ -1212,6 +1221,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/policy') return json(res, 200, { issues: su.policyCheck((await b()).texts || []) });
             if (p === '/strength') return json(res, 200, su.strength(await b()));
             if (p === '/ai-ad') return json(res, 200, await su.aiAd(await b()));
+            if (p === '/internal') return json(res, 200, ws.internal.save(await b()));
             if (p === '/landing') return json(res, 200, await su.landing(await b()));
             if (p === '/launch') { const x = await b(); return json(res, 200, await su.launch(String(x.campaign || ''), { force: !!x.force, by: req.user?.name || req.user?.username || '' })); }
             if (p === '/plan/done') { const x = await b(); return json(res, 200, su.setDone(String(x.key || ''), !!x.done)); }
