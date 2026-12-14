@@ -142,7 +142,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const whyCpa = makeWhyCpa({ db });
     const nlRules = makeNlRules({ settings, rules, fetchImpl: aiFetch || undefined });
     const fakeAds = adsApi ? { api: adsApi, isApi: () => true, ...(webFetch ? { fetchImpl: webFetch } : {}) } : {}; // Google Ads giả lập (test / demo)
-    const setup = makeSetup({ db, settings, adsplus, convCheck, telegram: tgObj('optimize'), dashUrl: () => telegram.dashUrl() || '', ...fakeAds });
+    const setup = makeSetup({ db, settings, adsplus, convCheck, telegram: tgObj('optimize'), dashUrl: () => telegram.dashUrl() || '', ...fakeAds, aiFetch });
     // Luồng tạo chiến dịch Search có duyệt (nháp → duyệt → kiểm tra với Google → tạo TẠM DỪNG)
     const searchDrafts = makeSearchDrafts({ db, setup, settings, api: adsApi || gapi, project: () => ({ id, name: name() || slug || '' }), isApi: () => !!adsApi || enabled.ads });
     // F2.3 Kiểm tra đo lường hằng ngày → mỗi lỗi 1 việc trong Việc cần làm
