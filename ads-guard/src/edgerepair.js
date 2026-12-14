@@ -132,11 +132,24 @@ export function purgeBadData(db) {
 }
 
 // Tỉ lệ phiên 24 giờ qua mang IP máy chủ trung gian — > 0 là ứng dụng đang không thấy IP thật của khách
+// Lượt truy cập theo loại IP: real (IP khách hợp lệ), edge (đang mang IP máy chủ trung gian), cleared (IP trung gian đã bị dọn
+// thành trống — vẫn là lượt KHÔNG có IP thật), unknown (trống, không rõ vì sao). Sau khi dọn, IP trống KHÔNG được tính là IP thật.
 export function edgeShare(db, { now = Date.now(), hours = 24 } = {}) {
-  const rows = db.prepare('SELECT ip, COUNT(*) n FROM sessions WHERE started_at >= ? GROUP BY ip').all(now - hours * 3600_000);
-  let total = 0, edge = 0;
-  for (const r of rows) { total += r.n; if (isProxyIp(r.ip)) edge += r.n; }
-  return { total, edge, share: total ? edge / total : null };
+  const since = now - hours * 3600_000;
+  const hasBk = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edge_ip_backup'").get();
+  const rows = db.prepare(`SELECT s.ip, ${hasBk ? "EXISTS (SELECT 1 FROM edge_ip_backup b WHERE b.tbl = 'sessions' AND b.rid = s.rowid)" : '0'} cleared, COUNT(*) n
+    FROM sessions s WHERE s.started_at >= ? GROUP BY s.ip, cleared`).all(since);
+  let total = 0, real = 0, edge = 0, cleared = 0, unknown = 0;
+  for (const r of rows) {
+    total += r.n;
+    if (r.ip && isProxyIp(r.ip)) edge += r.n;
+    else if (r.ip) real += r.n;
+    else if (r.cleared) cleared += r.n;
+    else unknown += r.n;
+  }
+  const f = (x) => (total ? x / total : null);
+  // share: phần lượt đi qua máy chủ trung gian (đang mang hoặc đã dọn); missing: phần lượt không có IP thật (gồm cả không rõ)
+  return { total, real, edge, cleared, unknown, share: f(edge + cleared), missing: f(edge + cleared + unknown), realShare: f(real) };
 }
 
 export const CASCADE_NOTE = 'Chấm lại sau khi sửa lỗi IP máy chủ trung gian: không còn đủ điểm nghi — tự bỏ';

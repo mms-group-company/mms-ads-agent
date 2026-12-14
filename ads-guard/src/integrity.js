@@ -21,7 +21,10 @@ export function integrityIssues(db, now = Date.now()) {
   const sh = edgeShare(db, { now });
   if (sh.total >= 20 && sh.share > 0.2) {
     add('critical', 'proxy_ip', 'Không lấy được IP thật của khách',
-      `${pct(sh.share)} lượt truy cập 24 giờ qua mang IP máy chủ trung gian (hosting / Cloudflare), không phải IP khách. Chống click ảo theo IP đang mù và dễ chặn nhầm. Kiểm tra biến TRUST_PROXY / TRUSTED_PROXIES và header CF-Connecting-IP / X-Real-IP mà hosting gửi tới.`);
+      `${pct(sh.share)} lượt truy cập 24 giờ qua mang IP máy chủ trung gian (hosting / Cloudflare)${sh.cleared ? `, gồm ${sh.cleared} lượt đã dọn IP thành trống` : ''}, không phải IP khách. Chống click ảo theo IP đang mù và dễ chặn nhầm. Kiểm tra biến TRUST_PROXY / TRUSTED_PROXIES và header CF-Connecting-IP / X-Real-IP mà hosting gửi tới.`);
+  } else if (sh.total >= 20 && sh.missing > 0.2) {
+    add('warning', 'unknown_ip', 'Nhiều lượt truy cập không có IP khách',
+      `${pct(sh.missing)} lượt truy cập 24 giờ qua không có IP thật của khách (${sh.unknown} chưa biết IP${sh.cleared ? `, ${sh.cleared} đã dọn IP máy chủ trung gian` : ''}). Chống click ảo theo IP không dùng được cho các lượt này.`);
   }
   const crowd = db.prepare(`SELECT ip, COUNT(DISTINCT COALESCE(user_agent,'') || '|' || COALESCE(screen,'') || '|' || COALESCE(language,'')) dev
       FROM sessions WHERE started_at >= ? GROUP BY ip ORDER BY dev DESC LIMIT 5`).all(now - DAY).filter((r) => r.ip && !isProxyIp(r.ip) && r.dev >= 30);
