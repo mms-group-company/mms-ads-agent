@@ -578,7 +578,10 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
   function clickQuality(R) {
     const T = thr(), args = [R.since, R.until + DAY];
     const hourExpr = "CAST(strftime('%H', started_at / 1000 + 25200, 'unixepoch') AS INTEGER)";
-    const agg = (by) => db.prepare(`SELECT ${by} k, COUNT(*) n, SUM(fraud_score >= ${Number(T)}) f, AVG(duration_ms) dur, SUM(pageviews > 1 OR duration_ms >= 10000 OR clicks > 0) eng
+    // Đếm theo CLICK (mã gclid), không theo phiên: tải lại trang / mã theo dõi chạy 2 bản làm 1 click thành 2–3 phiên
+    // (dữ liệu thật 12/2026: 1.451 "click" trên web so với 948 click Google tính tiền)
+    const agg = (by) => db.prepare(`SELECT ${by} k, COUNT(DISTINCT gclid) n, COUNT(DISTINCT CASE WHEN fraud_score >= ${Number(T)} THEN gclid END) f, AVG(duration_ms) dur,
+      COUNT(DISTINCT CASE WHEN pageviews > 1 OR duration_ms >= 10000 OR clicks > 0 THEN gclid END) eng
       FROM sessions WHERE started_at >= ? AND started_at < ? AND gclid IS NOT NULL GROUP BY k`).all(...args);
     // Khách tiềm năng đến từ click quảng cáo (có gclid): theo giờ gửi, theo thiết bị của lượt vào (1 lead đếm 1 lần)
     const leadsBy = (by) => new Map(safe(() => db.prepare(`SELECT ${by} k, COUNT(*) n FROM leads l WHERE l.gclid IS NOT NULL AND l.created_at >= ? AND l.created_at < ? GROUP BY k`).all(...args), []).map((x) => [x.k, x.n]));

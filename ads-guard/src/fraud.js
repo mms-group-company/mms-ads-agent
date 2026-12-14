@@ -4,6 +4,7 @@ import net from 'node:net';
 import { config, loadDatacenterCidrs } from './config.js';
 import { parseFraudRules } from './fraudrules.js';
 import { ghostClicks } from './clicklog.js';
+import { isProxyIp } from './clientip.js';
 export { FRAUD_SIGNALS, parseFraudRules, validateFraudRules } from './fraudrules.js';
 
 const BOT_UA = /headless|phantomjs|selenium|puppeteer|playwright|webdriver|bot\b|crawler|spider|python-requests|curl\/|wget|httpclient|okhttp|go-http/i;
@@ -125,6 +126,11 @@ const rulesNow = () => config.fraudRules || parseFraudRules({});
 const fill = (t, r) => t.replace(/\{(\w+)\}/g, (_, k) => r[k]);
 const vnHour = (ms) => new Date(ms + 7 * 3600_000).getUTCHours();
 
+// Windows đặt múi giờ "(UTC+07:00) Bangkok, Hanoi, Jakarta" → trình duyệt báo Asia/Bangkok cho máy tính ở Việt Nam.
+// Dữ liệu thật 12/2026: phần lớn máy tính khách VN báo Asia/Bangkok → bị +15 điểm "múi giờ ngoài khu vực" oan.
+const TZ_SAME = { 'Asia/Ho_Chi_Minh': ['Asia/Saigon', 'Asia/Bangkok'], 'Asia/Saigon': ['Asia/Ho_Chi_Minh', 'Asia/Bangkok'] };
+export const tzOk = (tz, list) => list.includes(tz) || list.some((x) => (TZ_SAME[x] || []).includes(tz));
+
 // ---------- Điểm theo từng session ----------
 export function scoreSession(s, now = Date.now(), R = rulesNow()) {
   const reasons = [], hits = [];
@@ -137,11 +143,11 @@ export function scoreSession(s, now = Date.now(), R = rulesNow()) {
   if (s.webdriver) add('webdriver', 'Trình duyệt tự động (navigator.webdriver)');
   if (BOT_UA.test(s.user_agent || '')) add('bot_ua', 'User-Agent của bot/công cụ tự động');
   if (!s.user_agent) add('no_ua', 'Không có User-Agent');
-  if (s.timezone && config.expectedTimezones.length && !config.expectedTimezones.includes(s.timezone)) {
+  if (s.timezone && config.expectedTimezones.length && !tzOk(s.timezone, config.expectedTimezones)) {
     add('timezone', `Múi giờ thiết bị ngoài khu vực mục tiêu (${s.timezone})`);
   }
   if (s.screen === '0x0' || (s.user_agent && !s.language)) add('odd_screen', 'Thông số màn hình/ngôn ngữ bất thường');
-  if (s.ip && isDatacenter(s.ip)) add('datacenter', 'IP thuộc datacenter/VPN/proxy');
+  if (s.ip && isDatacenter(s.ip) && !isProxyIp(s.ip)) add('datacenter', 'IP thuộc datacenter/VPN/proxy');
 
   if (isAdClick && finished && interactions === 0) {
     const fast = R.bounce_fast, slow = R.bounce_slow, d = s.duration_ms || 0;
@@ -165,7 +171,8 @@ export function sharedDevices(db, ip, now = Date.now()) {
 // R: bộ điểm (mặc định theo cài đặt); truyền bộ khác để mô phỏng trước khi lưu.
 export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
   ip = normalizeIp(ip);
-  if (!ip || !validIp(ip) || config.whitelistIps.has(ip)) return null;
+  // IP máy chủ trung gian (edge hosting / Cloudflare) không phải khách: không chấm, không chặn
+  if (!ip || !validIp(ip) || config.whitelistIps.has(ip) || isProxyIp(ip)) return null;
   const since = now - DAY;
   const rows = db.prepare(
     `SELECT * FROM sessions WHERE ip = ? AND started_at >= ? AND started_at <= ? ORDER BY started_at`
@@ -221,10 +228,11 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
   const fps = deviceFps(db, adRows, now);
   const vids = [...new Set(adRows.map((r) => r.visitor_id).filter(Boolean))];
   if (on('ip_hop')) {
-    const byFp = db.prepare(`SELECT COUNT(DISTINCT ip) n FROM sessions WHERE fingerprint = ? AND started_at >= ? AND started_at <= ? AND ${PAID_SQL()}`);
-    const byVid = db.prepare(`SELECT COUNT(DISTINCT ip) n FROM sessions WHERE visitor_id = ? AND started_at >= ? AND started_at <= ? AND ${PAID_SQL()}`);
+    // Không đếm IP máy chủ trung gian: 1 lần bấm đi qua 2 máy edge khác nhau = "2 IP" giả
+    const byFp = db.prepare(`SELECT DISTINCT ip FROM sessions WHERE fingerprint = ? AND started_at >= ? AND started_at <= ? AND ${PAID_SQL()}`);
+    const byVid = db.prepare(`SELECT DISTINCT ip FROM sessions WHERE visitor_id = ? AND started_at >= ? AND started_at <= ? AND ${PAID_SQL()}`);
     for (const [q, k] of [...fps.map((x) => [byFp, x]), ...vids.map((x) => [byVid, x])]) {
-      const n = q.get(k, since, now).n;
+      const n = q.all(k, since, now).filter((r) => r.ip && !isProxyIp(r.ip)).length;
       if (n >= R.ip_hop.n) { add('ip_hop', `Cùng một thiết bị click quảng cáo từ ${n} IP khác nhau (đổi IP)`); break; }
     }
   }

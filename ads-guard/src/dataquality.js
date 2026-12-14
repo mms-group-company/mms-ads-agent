@@ -1,6 +1,7 @@
 // Chất lượng dữ liệu đo lường (P1): mất mã click, đẩy chuyển đổi về Google Ads, độ trễ đồng bộ, chuyển đổi trùng,
 // chênh lệch Google Ads ↔ GA4 ↔ website, sự kiện bị từ chối (và vì sao), phiên bản cấu trúc sự kiện t.js.
 import { vnDate } from './range.js';
+import { edgeShare } from './edgerepair.js';
 
 const DAY = 86400_000, H = 3600_000;
 export const SCHEMA_V = 2; // phiên bản cấu trúc sự kiện t.js hiện tại (t.js gửi `v`)
@@ -88,6 +89,11 @@ export function dataQuality(db, { days = 30, now = Date.now(), uploadOn = null }
   const old = sv.filter((x) => x.v < SCHEMA_V).reduce((a, x) => a + x.n, 0), all = sv.reduce((a, x) => a + x.n, 0);
   add('schema', 'Phiên bản mã theo dõi (t.js)', !all ? 'off' : old / all > 0.2 ? 'warn' : 'ok', pct(all - old, all),
     !all ? 'Chưa có lượt truy cập' : old ? `${old} / ${all} lượt từ t.js bản cũ (website / CDN đang lưu bản cũ — xóa cache hoặc gắn lại mã). Bản cũ vẫn được nhận bình thường.` : `Tất cả lượt dùng bản mới (v${SCHEMA_V})`);
+
+  // 8. IP khách thật (không phải IP máy chủ trung gian của hosting / Cloudflare)
+  const es = edgeShare(db, { now });
+  add('real_ip', 'Thấy đúng IP thật của khách', !es.total ? 'off' : es.share > 0.2 ? 'bad' : es.share > 0.02 ? 'warn' : 'ok', es.total ? 1 - es.share : null,
+    !es.total ? 'Chưa có lượt truy cập 24 giờ qua' : es.edge ? `${es.edge}/${es.total} lượt 24 giờ qua mang IP máy chủ trung gian — chống click ảo theo IP không dùng được cho các lượt này` : 'Mọi lượt 24 giờ qua đều có IP thật của khách');
 
   const order = { bad: 0, warn: 1, ok: 2, off: 3 };
   const level = items.some((i) => i.status === 'bad') ? 'bad' : items.some((i) => i.status === 'warn') ? 'warn' : 'ok';
