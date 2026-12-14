@@ -114,6 +114,19 @@
         <div class="row mt-2"><button class="small" id="testClean" hidden>Dọn dữ liệu thử (khách thử → rác, không đẩy Google Ads)</button></div>
       </div>
     </div>
+    <div class="part" id="intBox">
+      <h2>Loại trừ nhân viên nội bộ</h2>
+      <p class="hint">Nhân viên marketing, sale, người quản trị web vào website không được tính vào lượt xem, click, khách hay chuyển đổi, và không bị gắn cờ click ảo. Có 3 cách, cách nào khớp cũng loại. Phiên chạy thử đo lường (<code>?ag_test=…</code>) vẫn được ghi.</p>
+      <ol class="small" style="margin:0 0 8px 18px;padding:0">
+        <li><label><input type="checkbox" id="intWp"> <b>Tự loại trang quản trị</b>: /wp-admin, trang xem trước, trình dựng trang, và trình duyệt đang đăng nhập quản trị WordPress (có thanh quản trị). Gặp 1 lần là thiết bị đó được loại luôn.</label></li>
+        <li><b>Thiết bị nhân viên</b> (điện thoại 4G, laptop ở nhà): mở link dưới đây <b>1 lần trên mỗi trình duyệt</b>. Muốn bỏ đánh dấu: mở link có <code>ag_internal=0</code>.
+          <div class="row mt-1"><input id="intLink" readonly aria-label="Link đánh dấu thiết bị nhân viên" style="flex:1;min-width:240px"><button class="sm" id="intCopy" type="button">Sao chép</button></div></li>
+        <li><b>IP văn phòng</b> (mỗi dòng 1 IP hoặc dải, IPv4 tối thiểu /24): mọi lượt từ các IP này bị bỏ ngay ở máy chủ.
+          <textarea id="intIps" rows="2" aria-label="IP văn phòng" placeholder="vd 113.161.12.34" style="width:100%"></textarea>
+          <div class="row"><button class="sm" id="intMe" type="button">Thêm IP của tôi</button><span class="small muted" id="intMeTxt"></span></div></li>
+      </ol>
+      <div class="row"><button id="intSave" type="button">Lưu loại trừ</button><span class="small muted" id="intStat"></span></div>
+    </div>
     <div class="part">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kiểm tra kỹ thuật trên website & Google Ads <span id="trScore"></span></h2><button class="sm" id="trForce">↻ Quét lại website</button></div>
       <p class="hint">Tự động gắn thẻ, chuyển đổi nâng cao cho khách tiềm năng, thẻ Google, Consent Mode v2, gửi lead đã lọc về Google Ads. Thông tin trong Google Ads lấy qua API hoặc Google Ads Script bản mới nhất.</p>
@@ -172,7 +185,7 @@ let RP;
 const q = () => RP.query();
 const loaded = {};
 const GOALS = AGParts.mount('convGoals', $('#goalPart')); // mục tiêu Google dùng đặt giá thầu (parts/adsdeep.js)
-const LOAD = { 'cai-dat': () => Promise.all([loadSetup(), loadTech()]), 'doi-chieu': () => Promise.all([loadMeasure(), loadDiag(false), loadKw(), GOALS.load()]), 'chat-luong': loadQuality };
+const LOAD = { 'cai-dat': () => Promise.all([loadSetup(), loadTech(), loadInternal()]), 'doi-chieu': () => Promise.all([loadMeasure(), loadDiag(false), loadKw(), GOALS.load()]), 'chat-luong': loadQuality };
 function showTab(t) {
   if (!LOAD[t]) t = 'cai-dat';
   document.querySelectorAll('.tab').forEach((el) => el.hidden = el.id !== 'tab-' + t);
@@ -183,6 +196,22 @@ $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) retu
 
 // ---------- ① Cài đặt & chạy thử ----------
 async function loadSetup() { renderTracking(await api('/api/setup/tracking')); }
+// ---------- Loại trừ nhân viên nội bộ ----------
+let INTL = null;
+function renderInternal(x) {
+  INTL = x;
+  $('#intWp').checked = !!x.wp;
+  $('#intIps').value = (x.ips || []).join('\n');
+  const site = (x.website || '').replace(/\/+$/, '');
+  $('#intLink').value = site ? site + '/?ag_internal=1' : 'Nhập Website ở trang Dựng chiến dịch → Hồ sơ, rồi mở: https://website-cua-ban/?ag_internal=1';
+  $('#intMeTxt').textContent = x.myIp ? `IP bạn đang dùng: ${x.myIp}${x.myIpInternal ? ' (đã là IP nội bộ)' : ''}` : '';
+  $('#intStat').textContent = `7 ngày qua đã bỏ ${nf.format(x.dropped7d || 0)} lượt từ IP nội bộ (lượt bị bỏ ngay trên trình duyệt nhân viên không gửi về nên không đếm được).`;
+}
+async function loadInternal() { renderInternal(await api('/api/setup/internal')); }
+$('#intMe').onclick = () => { if (!INTL?.myIp) return; const cur = $('#intIps').value.split(/\s+/).filter(Boolean); if (!cur.includes(INTL.myIp)) $('#intIps').value = [...cur, INTL.myIp].join('\n'); };
+$('#intCopy').onclick = () => { const v = $('#intLink').value; if (!/^https?:/.test(v)) return; (navigator.clipboard?.writeText(v) || Promise.reject()).then(() => toast('Đã sao chép link — gửi cho nhân viên mở 1 lần trên mỗi máy')).catch(() => { $('#intLink').select(); }); };
+$('#intSave').onclick = (e) => busy(e.target, async () => { renderInternal({ ...INTL, ...(await api('/api/setup/internal', { wp: $('#intWp').checked, ips: $('#intIps').value })) }); toast('Đã lưu loại trừ nhân viên nội bộ'); });
+
 function renderGolive(G) {
   if (!G) { $('#golive').innerHTML = ''; $('#testClean').hidden = true; return; }
   $('#golive').innerHTML = `${G.code ? `<div class="small muted">Mã thử: <b>${esc(G.code)}</b></div>` : ''}` + G.steps.map((s) => `<div class="chk"><div class="ic">${ICON[s.status] || '•'}</div><div><div class="t">${esc(s.label)}</div><div class="d">${esc(s.detail)}</div></div></div>`).join('')

@@ -56,6 +56,35 @@
     if (wbraid) setCookie('_ag_wbraid', wbraid, 90); else clearCookie('_ag_wbraid');
   }
 
+  // ---- Nhân viên nội bộ (marketing, sale, quản trị web): không ghi gì vào số liệu ----
+  // · Trang quản trị / xem trước / trình dựng trang, hoặc có thanh quản trị WordPress (#wpadminbar, chỉ người đăng nhập quản trị thấy)
+  //   → bỏ, và đánh dấu luôn thiết bị này là nội bộ (kể cả khi sau đó xem trang ngoài như khách).
+  // · Thiết bị nhân viên: mở 1 lần link có ?ag_internal=1 (?ag_internal=0 để bỏ đánh dấu).
+  // · Phiên chạy thử đo lường (?ag_test=…) vẫn ghi để kiểm tra luồng.
+  // Không dùng class "logged-in" vì khách mua hàng đăng nhập WooCommerce cũng có class này.
+  var INT = CFG.int || {};
+  if (/[?&#]ag_test=/.test(location.href)) store('_ag_itest', '1');
+  (function () {
+    var m = /[?&]ag_internal=([01])\b/.exec(location.search);
+    if (!m) return;
+    if (m[1] === '1') { setCookie('_ag_internal', '1', 3650); try { localStorage.setItem('_ag_internal', '1'); } catch (e) { } }
+    else { clearCookie('_ag_internal'); try { localStorage.setItem('_ag_internal', '0'); } catch (e) { } }
+  })();
+  function adminPage() {
+    if (INT.wp === 0) return false;
+    if (/^\/(wp-admin|wp-login\.php)(\/|$|\?)/.test(location.pathname)) return true;
+    if (/[?&](preview=true|preview_id=|elementor-preview=|customize_changeset_uuid=|fl_builder|et_fb=1|ct_builder=)/.test(location.search)) return true;
+    try { return !!document.getElementById('wpadminbar'); } catch (e) { return false; }
+  }
+  function internal() {
+    if (store('_ag_itest') === '1') return false;
+    var ls = null; try { ls = localStorage.getItem('_ag_internal'); } catch (e) { }
+    if (getCookie('_ag_internal') === '1' || ls === '1') return true;
+    if (adminPage()) { setCookie('_ag_internal', '1', 3650); try { localStorage.setItem('_ag_internal', '1'); } catch (e) { } return true; }
+    return false;
+  }
+  window.adsGuardInternal = internal;
+
   var utm = {};
   ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term'].forEach(function (k) { if (params.get(k)) utm[k] = params.get(k); });
   // Từ khóa Google Ads gắn vào đuôi link (ag_kw={keyword}) — dùng khi link không có utm_term
@@ -135,6 +164,9 @@
   }
 
   function send(type, extra) {
+    // Thanh quản trị WordPress nằm cuối trang: chờ trang dựng xong mới biết có phải nhân viên không
+    if (INT.wp !== 0 && document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function () { send(type, extra); }); return; }
+    if (internal()) return;
     var data = { v: 2, type: type, sid: sid, pid: pid, vid: vid, url: location.href, t: Date.now(), duration_ms: Date.now() - start }; // v: phiên bản cấu trúc sự kiện
     if (CFG.k) data.k = CFG.k; // khóa nhận sự kiện riêng của khách hàng (máy chủ chèn sẵn)
     if (ME.dup) data.dt = ME.dup; // trang gắn mã theo dõi nhiều lần (đã tự bỏ bản thừa)
