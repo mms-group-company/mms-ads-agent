@@ -72,6 +72,12 @@
     <p class="small muted" id="rules"></p>
   </section>
 
+  <section class="card" aria-labelledby="raH" id="raCard" hidden>
+    <h2 id="raH">Gợi ý chia lại ngân sách giữa đơn vị</h2>
+    <p class="small muted" style="margin-top:-4px">So 30 ngày gần nhất. Chỉ là gợi ý để lãnh đạo cân nhắc — không tự đổi gì trên tài khoản quảng cáo.</p>
+    <div class="dec" id="ra"></div>
+  </section>
+
   <section class="card" id="cfgCard" hidden>
     <details class="cfg"><summary>Đơn vị, kế hoạch tháng và bản tin sáng</summary>
       <div class="grid2 mt-2" style="margin-top:12px">
@@ -141,6 +147,9 @@ function render() {
       <td class="num">${x2(q.roas)}</td><td class="num hide-m">${q.leads}</td><td class="num">${short(q.cpl)}</td>
       <td class="num hide-m small">CPL ${chg(q.cpl30, q.cplPrev30, true) || '–'}<br>Doanh thu ${chg(q.rev30, q.revPrev30, false) || '–'}</td></tr>${projs}`;
   }).join('') || `<tr><td colspan="8">${UI.empty({ title: 'Chưa có website nào', text: 'Thêm khách hàng / website ở Tất cả khách hàng, rồi gán vào đơn vị ở mục cuối trang.', href: '/clients', cta: 'Thêm website →' })}</td></tr>`;
+  const RA = D.realloc;
+  $('#raCard').hidden = !RA || D.units.length < 2;
+  if (RA) $('#ra').innerHTML = RA.moves.length ? RA.moves.map((m) => `<div><span class="dot amber"></span><span>${esc(m.text)}</span></div>`).join('') : `<div class="ok"><span class="dot green"></span><span>${esc(RA.note)}</span></div>`;
   const R = D.thresholds;
   $('#rules').textContent = `Đèn đỏ khi: chi phí / khách 30 ngày tăng quá ${R.cplUp * 100}%, doanh thu giảm quá ${R.revDown * 100}%, dự báo chi vượt kế hoạch quá ${Math.round((R.overPace - 1) * 100)}%, hoặc tiêu tiền ${R.noLeadDays} ngày không có khách. Vàng khi số liệu chưa đủ tin cậy, click nghi ảo quá ${R.fraud * 100}%, doanh thu dự báo dưới ${R.underRev * 100}% mục tiêu. Chi phí / khách và ROAS chỉ tính chi phí từ ngày bắt đầu ghi nhận khách.`;
 }

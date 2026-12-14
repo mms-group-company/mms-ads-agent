@@ -17,6 +17,8 @@ const div = (a, b) => (b ? a / b : null);
 const money = (v) => `${new Intl.NumberFormat('vi-VN').format(Math.round(v || 0))} ₫`;
 const short = (v) => { const a = Math.abs(v || 0); return a >= 1e9 ? `${(v / 1e9).toFixed(2).replace('.', ',')} tỷ` : a >= 1e6 ? `${(v / 1e6).toFixed(1).replace('.', ',')} tr` : money(v); };
 const CH_SHORT = { google_ads: 'Google', facebook_ads: 'Facebook', tiktok_ads: 'TikTok', zalo_ads: 'Zalo', coccoc_ads: 'Cốc Cốc', other_ads: 'Khác' };
+// Gợi ý chia lại ngân sách giữa đơn vị
+export const REALLOC = { minSpend: 1_000_000, minLeads: 5, gap: 1.5, share: 0.15, decay: 0.8 };
 const LIGHT_RANK = { red: 3, amber: 2, grey: 1, green: 0 };
 
 // Ngưỡng rủi ro (giữ ở 1 chỗ để test và giải thích trên màn hình)
@@ -28,6 +30,33 @@ export const RISK = {
   noLeadDays: 3,     // đang tiêu tiền nhưng 3 ngày không có khách
   fraud: 0.2,        // > 20% click quảng cáo về web nghi ảo
 };
+
+// Gợi ý chia lại ngân sách Google Ads giữa các đơn vị (30 ngày): CHỈ ĐỀ XUẤT, lãnh đạo quyết, không đổi gì trên tài khoản.
+// Đủ điều kiện: chi Google ≥ 1 triệu và ≥ 5 khách hợp lệ trong 30 ngày. So bằng ROAS khi ≥ 2 đơn vị có doanh thu, không thì chi phí / khách.
+// Chuyển 15% chi 30 ngày của đơn vị kém sang đơn vị tốt; đơn vị nhận giả định hiệu quả giảm 20% (thêm tiền thì khách thêm đắt hơn).
+export function realloc(units) {
+  const ok = units.filter((u) => u.trackedLast >= REALLOC.minSpend && u.last30.valid >= REALLOC.minLeads);
+  if (ok.length < 2) return { by: null, moves: [], note: `Cần ít nhất 2 đơn vị có chi Google ≥ ${short(REALLOC.minSpend)} và ≥ ${REALLOC.minLeads} khách trong 30 ngày để so sánh.` };
+  const withRev = ok.filter((u) => u.last30.revenue > 0);
+  const by = withRev.length >= 2 ? 'roas' : 'cpl';
+  const pool = by === 'roas' ? withRev : ok;
+  const score = (u) => (by === 'roas' ? u.last30.revenue / u.trackedLast : -(u.trackedLast / u.last30.valid));
+  const sorted = [...pool].sort((a, b) => score(b) - score(a));
+  const moves = [];
+  for (let i = 0; i < Math.floor(sorted.length / 2) && moves.length < 2; i++) {
+    const best = sorted[i], worst = sorted[sorted.length - 1 - i];
+    const bRoas = best.last30.revenue / best.trackedLast, wRoas = worst.last30.revenue / worst.trackedLast;
+    const bCpl = best.trackedLast / best.last30.valid, wCpl = worst.trackedLast / worst.last30.valid;
+    const gap = by === 'roas' ? (wRoas > 0 ? bRoas / wRoas : Infinity) : wCpl / bCpl;
+    if (gap < REALLOC.gap) break;
+    const amount = Math.max(100_000, Math.round((worst.trackedLast * REALLOC.share) / 100_000) * 100_000);
+    const leads = amount / (bCpl / REALLOC.decay) - amount / wCpl, revenue = by === 'roas' ? amount * (bRoas * REALLOC.decay - wRoas) : null;
+    const why = by === 'roas' ? `ROAS 30 ngày ${bRoas.toFixed(1).replace('.', ',')} so với ${wRoas.toFixed(1).replace('.', ',')}` : `chi phí / khách ${short(bCpl)} so với ${short(wCpl)}`;
+    moves.push({ from: worst.name, to: best.name, amount, by, gap: Number.isFinite(gap) ? Math.round(gap * 10) / 10 : null, leads: Math.round(leads * 10) / 10, revenue: revenue == null ? null : Math.round(revenue),
+      text: `Cân nhắc chuyển ≈ ${short(amount)}/tháng ngân sách Google Ads từ "${worst.name}" sang "${best.name}" (${why}). Ước tính ${revenue != null ? `${revenue >= 0 ? '+' : ''}${short(revenue)} doanh thu` : `${leads >= 0 ? '+' : ''}${Math.round(leads)} khách`}/tháng với cùng tổng tiền.` });
+  }
+  return { by, moves, note: moves.length ? '' : 'Hiệu quả các đơn vị chưa chênh lệch đủ lớn (cần gấp ≥ 1,5 lần) để chuyển ngân sách.' };
+}
 
 export function makeChairman({ rootDb, rootSettings, clients, exec, assets = null, canSee = () => true, notify = null }) {
   const KEY = 'chairman.config';
@@ -138,8 +167,9 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, assets = nul
     // Tài sản số: không đứng tên tập đoàn, người đã nghỉ còn quyền, tên miền sắp hết hạn → cũng là việc cần quyết
     let assetRisks = []; try { assetRisks = assets ? assets.redLines((id) => !req || canSee(req, id), now) : []; } catch { /* bảng chưa có */ }
     for (const a of assetRisks) if (decisions.length < 6) decisions.push({ unit: 'Tài sản số', level: 'red', code: 'asset', text: `${a.asset} — ${a.text}`, href: '/assets' });
-    return { group: c.group, month: mk, day, daysInMonth: dim, total, units: list, decisions, thresholds: RISK, generatedAt: now };
+    return { group: c.group, month: mk, day, daysInMonth: dim, total, units: list, decisions, realloc: realloc(list), thresholds: RISK, generatedAt: now };
   }
+
 
   function newUnit(name) { return { name, month: zero(), last30: zero(), prev30: zero(), trackedMonth: 0, trackedLast: 0, trackedPrev: 0, fcSpend: 0, pending: 0, errors: 0, projects: [], channels: {}, otherMonth: 0, otherLast: 0, otherPrev: 0 }; }
   function zero() { return { cost: 0, valid: 0, won: 0, revenue: 0, clicks: 0, adSessions: 0, badSessions: 0 }; }

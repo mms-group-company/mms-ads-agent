@@ -144,6 +144,22 @@ export function makeBusiness({ db, settings, budget = null, rules = null, telegr
   }
 
   // ---------- 76. Chia ngân sách theo chi phí biên ----------
+  // Giả lập ngân sách Google (settings _adsSims, lấy 6 giờ / lần): điểm có ngân sách và không có CPA mục tiêu = giả lập NGÂN SÁCH.
+  // Mốc = điểm có chi phí / ngày gần chi phí / ngày thật 7 ngày gần nhất; chi phí biên = Δ chi phí ÷ Δ chuyển đổi tới điểm kế bên.
+  function simMarginal(id, days) {
+    let S = null; try { S = JSON.parse(settings.get('_adsSims') || 'null'); } catch { /* chưa có */ }
+    const sims = (S?.list || []).filter((x) => String(x.campaign_id) === String(id) && x.points?.length >= 2 && x.points.every((p) => p.target_cpa == null && p.budget != null));
+    if (!sims.length) return null;
+    const sim = sims[0], len = sim.start && sim.end ? Math.max(1, Math.round((Date.parse(sim.end) - Date.parse(sim.start)) / DAY) + 1) : 7;
+    const pts = [...sim.points].sort((a, b) => a.budget - b.budget);
+    const last7 = days.slice(-7), real = last7.reduce((t, r) => t + r.cost, 0) / Math.max(1, last7.length);
+    if (!real) return null;
+    let bi = 0; pts.forEach((p, k) => { if (Math.abs(p.cost / len - real) < Math.abs(pts[bi].cost / len - real)) bi = k; });
+    const m = (a, b) => (!a || !b ? null : b.conversions - a.conversions > 0.05 ? (b.cost - a.cost) / (b.conversions - a.conversions) : Infinity);
+    const up = m(pts[bi], pts[bi + 1]), down = m(pts[bi - 1], pts[bi]);
+    if (up == null && down == null) return null;
+    return { up: up ?? down, down: down ?? up, at: S.at };
+  }
   function allocation(now = Date.now()) {
     const from = vnDate(now - 90 * DAY), to = vnDate(now - DAY);
     const rows = db.prepare(`SELECT campaign_id id, campaign_name name, date, cost, conversions conv, budget, status FROM ads_daily WHERE date BETWEEN ? AND ? AND cost > 0 ORDER BY campaign_id, date`).all(from, to);
@@ -162,20 +178,33 @@ export function makeBusiness({ db, settings, budget = null, rules = null, telegr
       }
       items.push(item);
     }
+    // Ưu tiên giả lập NGÂN SÁCH của chính Google (campaign_simulation) khi có: đo chi phí biên quanh mức tiêu hiện tại,
+    // cả chiều tăng (thêm tiền → thêm bao nhiêu) và chiều giảm (bớt tiền → mất bao nhiêu)
+    for (const i of items) {
+      const g = simMarginal(i.id, by.get(i.id)?.days || []);
+      if (!g) { i.source = i.marginal != null ? 'history' : null; continue; }
+      Object.assign(i, { marginal: g.up, marginalDown: g.down, saturated: !Number.isFinite(g.up), confidence: 'khá', source: 'google', simAt: g.at });
+    }
     const ok = items.filter((i) => i.marginal != null && i.status !== 'PAUSED');
     const moves = [];
-    if (ok.length >= 2) {
-      const sorted = [...ok].sort((a, b) => a.marginal - b.marginal);
-      const best = sorted[0], worst = sorted[sorted.length - 1];
-      if (worst.marginal > best.marginal * 1.3 && worst.dailyCost > 0) {
-        const shift = Math.round(Math.min(worst.dailyCost * 0.2, best.dailyCost * 0.5) / 1000) * 1000;
-        if (shift >= 10000) {
-          const lose = Number.isFinite(worst.marginal) ? shift / worst.marginal : 0, gain = shift / (best.marginal * 1.15); // chi phí biên tăng dần khi tăng tiền
-          moves.push({ from: { id: worst.id, name: worst.name, budget: worst.budget }, to: { id: best.id, name: best.name, budget: best.budget }, amount: shift,
-            gainPerDay: gain - lose, gainMonthly: Math.round((gain - lose) * 30 * 10) / 10,
-            text: `Chuyển ${money(shift)}/ngày từ "${worst.name}" (khách thêm tốn ${Number.isFinite(worst.marginal) ? money(worst.marginal) : 'gần như không ra thêm'}) sang "${best.name}" (khách thêm chỉ ≈ ${money(best.marginal)}): dự kiến +${Math.max(0, Math.round((gain - lose) * 30))} chuyển đổi/tháng với cùng tổng tiền.` });
-        }
-      }
+    // Tối đa 3 cặp: nhận tiền = chi phí biên (tăng) thấp nhất; cho tiền = chi phí biên (giảm) cao nhất; mỗi chiến dịch 1 lần
+    const recv = [...ok].filter((i) => Number.isFinite(i.marginal)).sort((a, b) => a.marginal - b.marginal);
+    const give = [...ok].sort((a, b) => (b.marginalDown ?? b.marginal) - (a.marginalDown ?? a.marginal));
+    const used = new Set();
+    for (const best of recv) {
+      if (moves.length >= 3) break;
+      if (used.has(best.id)) continue;
+      const worst = give.find((w) => !used.has(w.id) && w.id !== best.id && w.dailyCost > 0);
+      if (!worst) break;
+      const wm = worst.marginalDown ?? worst.marginal;
+      if (!(wm > best.marginal * 1.3)) break;
+      const shift = Math.round(Math.min(worst.dailyCost * 0.2, best.dailyCost * 0.5) / 1000) * 1000;
+      if (shift < 10000) continue;
+      used.add(best.id); used.add(worst.id);
+      const lose = Number.isFinite(wm) ? shift / wm : 0, gain = shift / (best.marginal * (best.source === 'google' ? 1 : 1.15)); // lịch sử: chi phí biên tăng dần khi tăng tiền
+      moves.push({ from: { id: worst.id, name: worst.name, budget: worst.budget }, to: { id: best.id, name: best.name, budget: best.budget }, amount: shift,
+        gainPerDay: gain - lose, gainMonthly: Math.round((gain - lose) * 30 * 10) / 10, source: best.source === 'google' || worst.source === 'google' ? 'google' : 'history',
+        text: `Chuyển ${money(shift)}/ngày từ "${worst.name}" (${Number.isFinite(wm) ? `bớt tiền chỉ mất 1 chuyển đổi mỗi ${money(wm)}` : 'bớt tiền gần như không mất chuyển đổi'}) sang "${best.name}" (thêm 1 chuyển đổi chỉ tốn ≈ ${money(best.marginal)}): dự kiến +${Math.max(0, Math.round((gain - lose) * 30))} chuyển đổi/tháng với cùng tổng tiền.` });
     }
     for (const i of items) {
       i.advice = i.saturated ? 'Đã bão hòa: ngày tiêu nhiều không ra thêm chuyển đổi → không nên tăng, cân nhắc giảm.'
@@ -183,7 +212,7 @@ export function makeBusiness({ db, settings, budget = null, rules = null, telegr
         : i.budgetLost != null && i.budgetLost > 0.1 && (!i.cpa || i.marginal <= i.cpa * 1.5) ? `Đang mất ${pct(i.budgetLost)} lượt hiển thị vì hết ngân sách và khách thêm vẫn rẻ → nên tăng.` : '';
     }
     items.sort((a, b) => (a.marginal ?? 1e15) - (b.marginal ?? 1e15));
-    return { from, to, items: items.map((i) => ({ ...i, marginal: Number.isFinite(i.marginal) ? i.marginal : null })), moves };
+    return { from, to, items: items.map((i) => ({ ...i, marginal: Number.isFinite(i.marginal) ? i.marginal : null, marginalDown: Number.isFinite(i.marginalDown) ? i.marginalDown : null })), moves };
   }
   function applyMove(m) {
     if (!rules?.suggest) throw new Error('Chưa sẵn sàng');
