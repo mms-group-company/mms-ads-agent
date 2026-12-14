@@ -464,7 +464,13 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
       input: { days: { type: 'integer', description: 'Số ngày gần nhất (1–365)' } },
       run(a) { const R = rangeOf(a), C = deep.calls(R); return C ? { from: R.from, to: R.to, ...C, rows: (C.rows || []).slice(0, 50) } : noDeep(R); } },
     { name: 'conversion_goals', description: 'Mục tiêu chuyển đổi Google Ads đang dùng để ĐẶT GIÁ THẦU (cấp tài khoản và từng chiến dịch): loại (gửi form, cuộc gọi, chỉ đường…), nguồn, có dùng đặt giá thầu không, và cảnh báo khi Google đang tối ưu theo tương tác nhẹ (xem trang, chỉ đường…) thay vì khách thật.',
-      input: {}, run: () => deep.goals() || { note: 'Chưa có dữ liệu. Ads Guard lấy mục tiêu chuyển đổi khi đồng bộ Google Ads (6 giờ / lần).' } },
+      input: {}, run() {
+        const G = deep.goals(); if (!G) return { note: 'Chưa có dữ liệu. Ads Guard lấy mục tiêu chuyển đổi khi đồng bộ Google Ads (6 giờ / lần).' };
+        // Gọn: chiến dịch theo đúng mục tiêu tài khoản chỉ liệt kê tên; chiến dịch tự đặt mục tiêu riêng liệt kê phần khác
+        const same = G.campaigns.filter((c) => !c.custom.length).map((c) => c.campaign);
+        return { at: G.at, account: G.account, campaignsFollowAccount: same,
+          campaignsCustom: G.campaigns.filter((c) => c.custom.length).map((c) => ({ campaign: c.campaign, differs: c.custom.map((x) => ({ label: x.label, origin: x.origin_label, biddable: x.biddable, weak: x.weak })) })), notes: G.notes };
+      } },
     { name: 'budget_simulations', description: 'Giả lập của Google Ads cho từng chiến dịch: nếu đổi NGÂN SÁCH ngày hoặc CPA MỤC TIÊU thì chi phí, click, chuyển đổi dự kiến bao nhiêu; so với mức hiện tại: thêm bao nhiêu tiền được thêm bao nhiêu chuyển đổi (CPA biên). Dùng để quyết định tăng / giảm ngân sách.',
       input: { campaign: { type: 'string', description: 'Lọc theo tên chiến dịch (chứa chuỗi này)' } },
       run(a) {
@@ -524,7 +530,7 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
   const deep = makeDeepAds(db);
   const web = () => makeWebDeep(db);
   // Làm tròn số cho gọn (tiền: đồng, còn lại 1 chữ số thập phân)
-  const rnd = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v !== 'number' ? v : /cost|cpa|value|budget|cpc/i.test(k) ? r0(v) : /share|ctr|rate|^of[A-Z]/.test(k) || /share|ctr|rate/i.test(k) ? Math.round(v * 1000) / 1000 : r1(v)]));
+  const rnd = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v !== 'number' ? v : /cost|cpa|value|budget|cpc/i.test(k) ? r0(v) : /^of[A-Z]/.test(k) || /share|ctr|rate|cvr/i.test(k) ? Math.round(v * 1000) / 1000 : r1(v)]));
   const noDeep = (R) => ({ from: R.from, to: R.to, note: 'Chưa có số liệu trong khoảng này. Ads Guard lấy dữ liệu này từ Google Ads mỗi 6 giờ khi đã kết nối Google Ads.' });
 
   // ---------- Báo cáo sâu cho MCP ----------

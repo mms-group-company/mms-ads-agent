@@ -100,6 +100,11 @@ export function makeDeepAds(db) {
     if (avgCpa) {
       const good = full.filter((h) => h.conv >= 3 && h.cpa && h.cpa < avgCpa * 0.7);
       if (good.length) notes.push({ level: 'ok', text: `Giờ có CPA tốt hơn trung bình ≥ 30%: ${good.map((h) => h.key + 'h').join(', ')} — có thể tăng giá thầu +10–20%.` });
+      // Thứ trong tuần: CPA cao hơn trung bình ≥ 30% và chiếm ≥ 5% chi phí
+      const badDays = weekdays.filter((d) => d.cost >= T.cost * 0.05 && (d.conv ? d.cpa >= avgCpa * 1.3 : d.cost >= avgCpa));
+      if (badDays.length) notes.push({ level: 'warn', text: `Ngày có CPA cao hơn trung bình (${Math.round(avgCpa).toLocaleString('vi-VN')} ₫) ≥ 30%: ${badDays.map((d) => `${d.label} (${d.conv ? Math.round(d.cpa).toLocaleString('vi-VN') + ' ₫' : 'chưa có chuyển đổi'})`).join(', ')}. Cân nhắc giảm giá thầu −15–25% các ngày này trong Lịch quảng cáo.` });
+      const goodDays = weekdays.filter((d) => d.conv >= 5 && d.cpa <= avgCpa * 0.75);
+      if (goodDays.length) notes.push({ level: 'ok', text: `Ngày có CPA tốt hơn trung bình ≥ 25%: ${goodDays.map((d) => `${d.label} (${Math.round(d.cpa).toLocaleString('vi-VN')} ₫)`).join(', ')} — ưu tiên ngân sách các ngày này.` });
     }
     return { hours: full, weekdays, grid, totals: derive(T), notes };
   }
@@ -143,7 +148,7 @@ export function makeDeepAds(db) {
   }
   const CAT = { SUBMIT_LEAD_FORM: 'Gửi form', PHONE_CALL_LEAD: 'Cuộc gọi', CONTACT: 'Liên hệ', PURCHASE: 'Mua hàng', SIGNUP: 'Đăng ký', BOOK_APPOINTMENT: 'Đặt lịch', REQUEST_QUOTE: 'Yêu cầu báo giá',
     GET_DIRECTIONS: 'Chỉ đường', OUTBOUND_CLICK: 'Bấm ra ngoài', PAGE_VIEW: 'Xem trang', ENGAGEMENT: 'Tương tác', STORE_VISIT: 'Ghé cửa hàng', QUALIFIED_LEAD: 'Khách đủ điều kiện',
-    CONVERTED_LEAD: 'Khách đã chốt', DEFAULT: 'Khác', ADD_TO_CART: 'Thêm giỏ hàng', BEGIN_CHECKOUT: 'Bắt đầu thanh toán', SUBSCRIBE_PAID: 'Đăng ký trả phí', IMPORTED_LEAD: 'Khách nhập', DOWNLOAD: 'Tải xuống', STORE_SALE: 'Bán tại cửa hàng' };
+    CONVERTED_LEAD: 'Khách đã chốt', MESSAGE_LEAD: 'Nhắn tin', DEFAULT: 'Khác', ADD_TO_CART: 'Thêm giỏ hàng', BEGIN_CHECKOUT: 'Bắt đầu thanh toán', SUBSCRIBE_PAID: 'Đăng ký trả phí', IMPORTED_LEAD: 'Khách nhập', DOWNLOAD: 'Tải xuống', STORE_SALE: 'Bán tại cửa hàng' };
   const WEAK = ['PAGE_VIEW', 'ENGAGEMENT', 'GET_DIRECTIONS', 'OUTBOUND_CLICK', 'DEFAULT', 'DOWNLOAD'];
   function goals() {
     const G = getJ(db, '_adsGoals');
@@ -152,7 +157,21 @@ export function makeDeepAds(db) {
     const account = (G.account || []).map(lab);
     const notes = account.filter((x) => x.biddable && x.weak).map((x) => ({ level: 'warn', text: `Google đang đặt giá thầu theo "${x.label}" (${x.origin_label}) — đây là tương tác nhẹ, không phải khách. Bỏ "dùng để đặt giá thầu" cho mục tiêu này trong Mục tiêu → Tóm tắt.` }));
     const camp = new Map();
-    for (const x of (G.campaigns || []).map(lab)) { const c = camp.get(x.campaign_id) || { campaign_id: x.campaign_id, campaign: x.campaign_name, goals: [] }; c.goals.push(x); camp.set(x.campaign_id, c); }
+    const key = (x) => `${x.category}|${x.origin}`;
+    const accBid = new Map(account.map((x) => [key(x), !!x.biddable]));
+    for (const x of (G.campaigns || []).map(lab)) {
+      const c = camp.get(x.campaign_id) || { campaign_id: x.campaign_id, campaign: x.campaign_name, goals: [], custom: [] };
+      c.goals.push(x);
+      // Khác với cấp tài khoản = chiến dịch tự đặt mục tiêu riêng
+      if (accBid.get(key(x)) !== !!x.biddable) c.custom.push(x);
+      camp.set(x.campaign_id, c);
+    }
+    // Mục tiêu yếu được bật đặt giá thầu riêng ở cấp chiến dịch (cấp tài khoản không bật)
+    const byGoal = new Map();
+    for (const c of camp.values()) for (const x of c.custom) if (x.biddable && x.weak) {
+      const g = byGoal.get(key(x)) || { x, names: [] }; g.names.push(c.campaign || c.campaign_id); byGoal.set(key(x), g);
+    }
+    for (const { x, names } of byGoal.values()) notes.push({ level: 'warn', text: `${names.length} chiến dịch tự đặt giá thầu theo "${x.label}" (${x.origin_label}) — tương tác nhẹ, không phải khách: ${names.slice(0, 5).join(', ')}${names.length > 5 ? '…' : ''}. Vào Cài đặt chiến dịch → Mục tiêu, dùng mục tiêu của tài khoản hoặc bỏ mục tiêu này.` });
     return { at: G.at, account, campaigns: [...camp.values()], notes };
   }
   function simulations() {
@@ -160,12 +179,18 @@ export function makeDeepAds(db) {
     if (!S?.list?.length) return null;
     const names = new Map(safe(() => db.prepare('SELECT campaign_id, MAX(campaign_name) n, MAX(date) d FROM ads_daily GROUP BY campaign_id').all(), []).map((x) => [x.campaign_id, x.n]));
     const budget = new Map(safe(() => db.prepare('SELECT a.campaign_id, a.budget FROM ads_daily a JOIN (SELECT campaign_id, MAX(date) d FROM ads_daily GROUP BY campaign_id) b ON a.campaign_id = b.campaign_id AND a.date = b.d').all(), []).map((x) => [x.campaign_id, x.budget]));
-    const list = S.list.map((s) => {
+    const spent = db.prepare('SELECT SUM(cost) c FROM ads_daily WHERE campaign_id = ? AND date BETWEEN ? AND ?');
+    const list = S.list.filter((s) => names.has(s.campaign_id) || !names.size).map((s) => {
+      // Loại theo danh sách điểm: điểm có CPA mục tiêu → giả lập CPA mục tiêu, không có → giả lập ngân sách
+      const type = s.points.some((p) => p.target_cpa != null) ? 'TARGET_CPA' : s.points.some((p) => p.budget != null) ? 'BUDGET' : s.type;
       const pts = [...s.points].sort((a, b) => (a.budget ?? a.target_cpa ?? 0) - (b.budget ?? b.target_cpa ?? 0)).map((p) => ({ ...p, cpa: p.conversions ? p.cost / p.conversions : null }));
-      const cur = s.type === 'BUDGET' ? budget.get(s.campaign_id) || null : null;
-      // Điểm gần ngân sách hiện tại làm mốc → mỗi điểm: thêm bao nhiêu tiền / ngày được thêm bao nhiêu chuyển đổi
-      const base = cur ? pts.reduce((b, p) => (Math.abs((p.budget || 0) - cur) < Math.abs((b?.budget || 0) - cur) ? p : b), null) : null;
-      return { campaign_id: s.campaign_id, campaign: names.get(s.campaign_id) || s.campaign_id, type: s.type, start: s.start, end: s.end, current_budget: cur,
+      const cur = type === 'BUDGET' ? budget.get(s.campaign_id) || null : null;
+      // Mốc = điểm gần ngân sách hiện tại; nếu không có thì điểm có chi phí gần chi phí THẬT trong cùng kỳ giả lập
+      // → mỗi điểm: thêm bao nhiêu tiền được thêm bao nhiêu chuyển đổi
+      const real = s.start && s.end ? safe(() => spent.get(s.campaign_id, s.start, s.end)?.c, null) : null;
+      const near = (f) => pts.reduce((b, p) => (!b || Math.abs(f(p)) < Math.abs(f(b)) ? p : b), null);
+      const base = cur ? near((p) => (p.budget || 0) - cur) : real ? near((p) => p.cost - real) : null;
+      return { campaign_id: s.campaign_id, campaign: names.get(s.campaign_id) || s.campaign_id, type, start: s.start, end: s.end, current_budget: cur, real_cost: real,
         points: pts.map((p) => ({ ...p, extra_cost: base ? p.cost - base.cost : null, extra_conv: base ? p.conversions - base.conversions : null,
           marginal_cpa: base && p.conversions - base.conversions > 0.05 ? (p.cost - base.cost) / (p.conversions - base.conversions) : null, base: p === base })) };
     });

@@ -27,7 +27,9 @@ function fakeG() {
       { id: 'c', started: '2026-12-03 12:30:00', ended: '', duration: 20, status: 'RECEIVED', type: 'MANUALLY_DIALED', area: '24', display: 'LANDING_PAGE', campaign_id: '1', campaign_name: 'Chiến dịch 1' },
     ],
     fetchConversionGoals: async () => ({ account: [{ category: 'SUBMIT_LEAD_FORM', origin: 'WEBSITE', biddable: true }, { category: 'GET_DIRECTIONS', origin: 'GOOGLE_HOSTED', biddable: true }, { category: 'PAGE_VIEW', origin: 'WEBSITE', biddable: false }],
-      campaigns: [{ campaign_id: '1', campaign_name: 'Chiến dịch 1', category: 'SUBMIT_LEAD_FORM', origin: 'WEBSITE', biddable: true }] }),
+      campaigns: [{ campaign_id: '1', campaign_name: 'Chiến dịch 1', category: 'SUBMIT_LEAD_FORM', origin: 'WEBSITE', biddable: true },
+        { campaign_id: '2', campaign_name: 'Chiến dịch 2', category: 'OUTBOUND_CLICK', origin: 'WEBSITE', biddable: true },
+        { campaign_id: '2', campaign_name: 'Chiến dịch 2', category: 'MESSAGE_LEAD', origin: 'WEBSITE', biddable: true }] }),
     fetchCampaignSimulations: async () => [{ campaign_id: '1', type: 'BUDGET', method: 'UNIFORM', start: '2026-11-30', end: '2026-12-06',
       points: [{ budget: 500000, cost: 3000000, clicks: 300, impressions: 3000, conversions: 30, conv_value: 0 }, { budget: 1000000, cost: 5000000, clicks: 450, impressions: 4500, conversions: 40, conv_value: 0 },
         { budget: 300000, cost: 2000000, clicks: 200, impressions: 2000, conversions: 22, conv_value: 0 }] }],
@@ -74,13 +76,50 @@ test('báo cáo: giờ tiêu tiền không ra chuyển đổi, nhóm tuổi kém
   assert.ok(C.notes.some((n) => /1\/3 cuộc gọi bị NHỠ/.test(n.text) && /12h/.test(n.text)));
   const Gl = D.goals();
   assert.equal(Gl.account.find((x) => x.category === 'GET_DIRECTIONS').weak, true);
-  assert.equal(Gl.notes.length, 1, 'chỉ cảnh báo mục tiêu nhẹ ĐANG dùng đặt giá thầu'); assert.match(Gl.notes[0].text, /Chỉ đường/);
+  assert.equal(Gl.notes.length, 2, 'chỉ cảnh báo mục tiêu nhẹ ĐANG dùng đặt giá thầu'); assert.match(Gl.notes[0].text, /Chỉ đường/);
+  assert.match(Gl.notes[1].text, /1 chiến dịch tự đặt giá thầu theo "Bấm ra ngoài".*Chiến dịch 2/, 'mục tiêu nhẹ ở cấp chiến dịch cũng bị cảnh báo');
   assert.equal(Gl.campaigns[0].goals[0].label, 'Gửi form');
+  assert.equal(Gl.campaigns[0].custom.length, 0, 'chiến dịch 1 theo đúng mục tiêu tài khoản');
+  assert.deepEqual(Gl.campaigns[1].custom.map((x) => x.label), ['Bấm ra ngoài', 'Nhắn tin']);
   const S = D.simulations().list[0];
   assert.equal(S.current_budget, 500000); assert.deepEqual(S.points.map((p) => p.budget), [300000, 500000, 1000000]);
   const up = S.points[2];
   assert.equal(up.extra_conv, 10); assert.equal(up.marginal_cpa, 200000, 'thêm 2 triệu được thêm 10 chuyển đổi');
   assert.equal(S.points[1].base, true);
+});
+
+test('thứ trong tuần: ngày CPA cao / thấp hơn trung bình được ghi chú', () => {
+  const db = openDb(':memory:'), D = makeDeepAds(db);
+  const rows = [];
+  // 2026-12-01 là thứ 3 … 2026-12-07 là thứ 2. Chủ nhật (06) CPA 200k, thứ 3 (01) CPA 50k, các ngày khác 100k
+  for (let d = 1; d <= 7; d++) {
+    const date = `2026-12-0${d}`, conv = d === 6 ? 5 : d === 1 ? 20 : 10;
+    rows.push(row(date, 'hour', '9', 1000000, conv));
+  }
+  saveSegments(db, rows, [['hour', R.from, R.to]]);
+  const H = D.hours(R);
+  assert.ok(H.notes.some((n) => n.level === 'warn' && /Chủ nhật \(200\.000 ₫\)/.test(n.text)), JSON.stringify(H.notes));
+  assert.ok(H.notes.some((n) => n.level === 'ok' && /Thứ 3 \(50\.000 ₫\)/.test(n.text)));
+  assert.ok(!H.notes.some((n) => /Thứ 4/.test(n.text)));
+});
+
+test('giả lập: loại theo điểm, mốc theo chi phí thật khi là CPA mục tiêu, bỏ chiến dịch không thuộc dự án', async () => {
+  const db = openDb(':memory:');
+  for (let d = 1; d <= 7; d++) db.prepare("INSERT INTO ads_daily (date, campaign_id, campaign_name, channel, status, impressions, clicks, cost, conversions, conv_value, invalid_clicks, budget) VALUES (?, '1', 'Chiến dịch 1', 'SEARCH', 'ENABLED', 100, 10, 400000, 5, 0, 0, 500000)").run(`2026-12-0${d}`);
+  const { saveSims } = await import('../src/deepads.js');
+  saveSims(db, [
+    { campaign_id: '1', type: 'TARGET_CPA', start: '2026-12-01', end: '2026-12-07', points: [
+      { budget: 300000, target_cpa: 50000, cost: 1500000, conversions: 30 }, { budget: 450000, target_cpa: 80000, cost: 2900000, conversions: 36 }, { budget: 700000, target_cpa: 150000, cost: 4500000, conversions: 40 }] },
+    { campaign_id: '1', type: 'TARGET_CPA', start: '2026-12-01', end: '2026-12-07', points: [{ budget: 400000, target_cpa: null, cost: 2500000, conversions: 33 }, { budget: 600000, target_cpa: null, cost: 3500000, conversions: 38 }] },
+    { campaign_id: '99', type: 'BUDGET', start: '2026-12-01', end: '2026-12-07', points: [{ budget: 1, target_cpa: null, cost: 1, conversions: 1 }] },
+  ]);
+  const L = makeDeepAds(db).simulations().list;
+  assert.equal(L.length, 2, 'chiến dịch 99 không có trong dự án → bỏ');
+  assert.equal(L[0].type, 'TARGET_CPA'); assert.equal(L[1].type, 'BUDGET', 'điểm không có CPA mục tiêu → giả lập ngân sách');
+  assert.equal(L[0].real_cost, 2800000);
+  assert.equal(L[0].points.find((p) => p.base).target_cpa, 80000, 'mốc = điểm có chi phí gần 2,8 triệu thật');
+  assert.equal(L[0].points[2].marginal_cpa, 400000, 'thêm 1,6 triệu được thêm 4 chuyển đổi');
+  assert.equal(L[1].current_budget, 500000); assert.equal(L[1].points.find((p) => p.base).budget, 400000);
 });
 
 test('không có dữ liệu → null (giao diện hiện hướng dẫn kết nối)', () => {

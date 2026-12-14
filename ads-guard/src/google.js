@@ -357,11 +357,13 @@ export async function fetchCampaignSimulations() {
   const num = (v) => Number(v || 0);
   return rows.map((r) => {
     const s = r.campaignSimulation || {}, pts = s.budgetPointList?.points || s.targetCpaPointList?.points || [];
-    return { campaign_id: String(s.campaignId || ''), type: s.type, method: s.modificationMethod, start: s.startDate, end: s.endDate,
+    // Loại theo danh sách điểm (số thật cho thấy type có thể lệch với danh sách điểm trả về)
+    const type = s.targetCpaPointList?.points?.length ? 'TARGET_CPA' : s.budgetPointList?.points?.length ? 'BUDGET' : s.type;
+    return { campaign_id: String(s.campaignId || ''), type, method: s.modificationMethod, start: s.startDate, end: s.endDate,
       points: pts.map((p) => ({ budget: p.budgetAmountMicros != null ? num(p.budgetAmountMicros) / 1e6 : p.requiredBudgetAmountMicros != null ? num(p.requiredBudgetAmountMicros) / 1e6 : null,
         target_cpa: p.targetCpaMicros != null ? num(p.targetCpaMicros) / 1e6 : null, cost: num(p.costMicros) / 1e6, clicks: num(p.clicks), impressions: num(p.impressions),
         conversions: num(p.biddableConversions), conv_value: num(p.biddableConversionsValue) })) };
-  }).filter((x) => x.campaign_id && x.points.length);
+  }).filter((x) => x.campaign_id && x.points.length && inScope(x.campaign_id));
 }
 
 // ---------- Google Ads bổ sung (adsmore.js): tệp đối tượng, trang đích, quảng cáo × tự nhiên, Display / YouTube, Lead Form ----------
