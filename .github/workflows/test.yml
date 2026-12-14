@@ -71,15 +71,17 @@ jobs:
           REQUIRE_UI: '1'   # thiếu Playwright / trình duyệt → lỗi, không bỏ qua
           UI_ARTIFACTS: ${{ github.workspace }}/ads-guard/ui-artifacts
         run: |
-          files=$(grep -l "test('\[UI\]" test/*.test.js)
+          # Quy ước nhãn chung 2 job: tên test BẮT ĐẦU bằng "[UI]" (kiểm tra ở test/ci-labels.test.js, chạy trong job "API & logic")
+          files=$(grep -lE "^test\('\[UI\]" test/*.test.js)
           echo "Các file có test giao diện: $files"
+          echo "Các test giao diện sẽ chạy:"; grep -hoE "^test\('\[UI\][^']*" $files | sed "s/^test('/  - /"
           node --no-warnings --test --test-name-pattern="\[UI\]" \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination=ui.tap \
             $files
       - name: Tổng kết
         if: always()
-        run: node scripts/ci-summary.js ui.tap "Giao diện (Playwright)" --min-tests=1 --no-skip >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/ci-summary.js ui.tap "Giao diện (Playwright)" --min-tests=10 --no-skip >> "$GITHUB_STEP_SUMMARY"
       - name: Lưu ảnh chụp + log khi lỗi
         if: failure()
         uses: actions/upload-artifact@v5

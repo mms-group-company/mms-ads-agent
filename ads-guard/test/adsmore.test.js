@@ -90,7 +90,7 @@ before(async () => {
 });
 after(() => server.close());
 
-test('[route + UI] Số liệu chi tiết: Đối tượng (tệp), Trang đích (Google), Từ khóa (QC × tự nhiên), Hiển thị & Video', async (t) => {
+test('[UI] [route] Số liệu chi tiết: Đối tượng (tệp), Trang đích (Google), Từ khóa (QC × tự nhiên), Hiển thị & Video', async (t) => {
   await syncMore(db, fakeG(), '2026-11-13', '2026-12-12');
   const j = await (await fetch(base + '/api/ads/more', { headers: { cookie } })).json();
   assert.equal(j.audiences.rows.length, 4); assert.equal(j.display.videos.length, 1); assert.equal(j.leadForms.total, 1);

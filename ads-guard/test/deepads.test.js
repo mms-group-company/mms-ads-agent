@@ -140,7 +140,7 @@ before(async () => {
 });
 after(() => server.close());
 
-test('[route + UI] Số liệu chi tiết: tab Giờ & thứ (Google), Tuổi & giới tính, Cuộc gọi, Khu vực ngoài vùng; Đo lường: mục tiêu; Ngân sách: giả lập', async (t) => {
+test('[UI] [route] Số liệu chi tiết: tab Giờ & thứ (Google), Tuổi & giới tính, Cuộc gọi, Khu vực ngoài vùng; Đo lường: mục tiêu; Ngân sách: giả lập', async (t) => {
   // Dữ liệu trong khoảng mặc định (30 ngày gần nhất tính cả hôm nay)
   const vn = (n) => new Date(Date.now() + 7 * 3600_000 - n * 86400_000).toISOString().slice(0, 10);
   const G = fakeG(), shift = (rows) => rows.map((r) => ({ ...r, date: vn(Number(r.date.slice(8)) + 1) }));

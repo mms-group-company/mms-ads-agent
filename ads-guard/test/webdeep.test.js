@@ -106,7 +106,7 @@ before(async () => {
 });
 after(() => server.close());
 
-test('[route + UI] Số liệu chi tiết › GA4 & Search Console: bảng chi tiết, form kiểm tra index', async (t) => {
+test('[UI] [route] Số liệu chi tiết › GA4 & Search Console: bảng chi tiết, form kiểm tra index', async (t) => {
   const H = { cookie, 'content-type': 'application/json' };
   assert.equal((await (await fetch(base + '/api/web/deep', { headers: H })).json()).deep, null);
   const bad = await fetch(base + '/api/web/inspect', { method: 'POST', headers: H, body: JSON.stringify({ url: 'dich-vu' }) });
