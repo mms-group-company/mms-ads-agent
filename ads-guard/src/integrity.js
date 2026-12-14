@@ -4,6 +4,7 @@
 //   • website gắn mã theo dõi 2 lần (2 tên miền) → 1 lần bấm = 2 chuyển đổi;
 //   • edge Railway ghi IP của nó làm IP khách → hàng trăm khách "cùng 1 IP" → chặn nhầm, không đẩy chuyển đổi thật.
 // Mỗi kiểm tra so dữ liệu với 1 bất biến phải luôn đúng, không phụ thuộc cách code tính.
+import { DUP_MS, ORDER_MATCH } from './convdup.js';
 import { vnDate } from './range.js';
 import { isProxyIp } from './clientip.js';
 import { edgeShare } from './edgerepair.js';
@@ -33,7 +34,7 @@ export function integrityIssues(db, now = Date.now()) {
   // 2. 1 lần bấm = 1 chuyển đổi; 1 click quảng cáo = 1 lượt vào
   const dupClick = db.prepare("SELECT COALESCE(SUM(n),0) n FROM ingest_stats WHERE kind IN ('reject','note') AND key IN ('dup_click','dup_tag','twin_session') AND date = ?").get(vnDate(now)).n;
   const twinConv = db.prepare(`SELECT COUNT(*) n FROM conversions a JOIN conversions b ON b.name = a.name AND b.id > a.id
-      AND b.created_at BETWEEN a.created_at AND a.created_at + 2000 AND (b.visitor_id = a.visitor_id OR b.session_id = a.session_id)
+      AND b.created_at BETWEEN a.created_at AND a.created_at + ${DUP_MS} AND (b.visitor_id = a.visitor_id OR b.session_id = a.session_id) AND ${ORDER_MATCH('a', 'b')}
     WHERE a.created_at >= ?`).get(now - DAY).n;
   if (dupClick >= 3 || twinConv >= 2) {
     add('warning', 'double_tag', 'Website đang chạy mã theo dõi 2 lần',

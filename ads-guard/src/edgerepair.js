@@ -10,9 +10,9 @@
 import { isProxyIp } from './clientip.js';
 import { evaluateIp, rulesNow } from './fraud.js';
 import { inIpScope } from './ipblocks.js';
+import { DUP_MS as TWIN_MS, ORDER_MATCH } from './convdup.js';
 
 const DAY = 86400_000;
-const TWIN_MS = 2000;
 export const EDGE_NOTE = 'IP máy chủ trung gian (hosting / Cloudflare), không phải IP khách — tự bỏ';
 const netOf = (ip) => String(ip || '').split('/')[0];
 export const EDGE_BY = 'IP máy chủ trung gian', CASCADE_BY = 'Chấm lại sau lỗi IP trung gian';
@@ -57,8 +57,8 @@ export async function repairEdgeData(db, { now = Date.now(), threshold = 60, ipB
     ORDER BY c.created_at, c.id`).all(now - days * DAY)
     .filter((c) => isProxyIp(c.ip) && c.score < threshold && !/Phiên \d+ điểm/.test(c.flag_reason || ''));
   // Bản sinh đôi: cùng loại, cùng thiết bị / phiên / mã click, cách ≤ 2 giây, đã có bản khác được tính
-  const twin = db.prepare(`SELECT id FROM conversions WHERE name = ? AND id != ? AND created_at BETWEEN ? AND ? AND suspicious = 0
-      AND (session_id = ? OR (? IS NOT NULL AND visitor_id = ?) OR (? IS NOT NULL AND gclid = ?)) LIMIT 1`);
+  const twin = db.prepare(`SELECT t.id FROM conversions t JOIN conversions c ON c.id = ? WHERE t.name = ? AND t.id != c.id AND t.created_at BETWEEN ? AND ? AND t.suspicious = 0 AND ${ORDER_MATCH('t', 'c')}
+      AND (t.session_id = ? OR (? IS NOT NULL AND t.visitor_id = ?) OR (? IS NOT NULL AND t.gclid = ?)) LIMIT 1`);
   const ok = db.prepare(`UPDATE conversions SET suspicious = 0, uploaded_to_ads = 0, upload_error = NULL,
       flag_reason = COALESCE(flag_reason || '; ', '') || ? WHERE id = ? AND suspicious = 1`);
   const dup = db.prepare(`UPDATE conversions SET suspicious = 0, uploaded_to_ads = 2, upload_error = ?,
@@ -66,7 +66,7 @@ export async function repairEdgeData(db, { now = Date.now(), threshold = 60, ipB
   db.exec('BEGIN');
   try {
     for (const c of cand) {
-      const t = twin.get(c.name, c.id, c.created_at - TWIN_MS, c.created_at + TWIN_MS, c.session_id, c.visitor_id, c.visitor_id, c.gclid, c.gclid);
+      const t = twin.get(c.id, c.name, c.created_at - TWIN_MS, c.created_at + TWIN_MS, c.session_id, c.visitor_id, c.visitor_id, c.gclid, c.gclid);
       if (t) { dup.run(`Trùng: 1 lần bấm gửi 2 lần (bản của chuyển đổi #${t.id}) — không đẩy`, 'Bỏ cờ IP trung gian', c.id); out.twins++; }
       else { ok.run('Bỏ cờ IP trung gian — đưa lại hàng chờ đẩy về Google Ads', c.id); out.convs++; }
     }
@@ -114,7 +114,7 @@ export function purgeBadData(db) {
   part('twins', () => {
     const pairs = db.prepare(`SELECT a.id a, b.id b, a.uploaded_to_ads ua, b.uploaded_to_ads ub,
         EXISTS (SELECT 1 FROM leads WHERE conv_id = a.id) la, EXISTS (SELECT 1 FROM leads WHERE conv_id = b.id) lb
-      FROM conversions a JOIN conversions b ON b.name = a.name AND b.id > a.id AND b.created_at BETWEEN a.created_at AND a.created_at + ${TWIN_MS}
+      FROM conversions a JOIN conversions b ON b.name = a.name AND b.id > a.id AND b.created_at BETWEEN a.created_at AND a.created_at + ${TWIN_MS} AND ${ORDER_MATCH('a', 'b')}
         AND (b.session_id = a.session_id OR (a.visitor_id IS NOT NULL AND b.visitor_id = a.visitor_id))`).all();
     const gone = new Set();
     // Cột của bảng lưu (tạo lúc đầu) — bảng chuyển đổi có thể thêm cột sau này

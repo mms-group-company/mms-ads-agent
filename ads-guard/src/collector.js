@@ -1,4 +1,5 @@
 // Nhận sự kiện từ t.js, cập nhật session, chấm điểm click ảo.
+import { DUP_MS, orderKey, NO_ORDER } from './convdup.js';
 import { config } from './config.js';
 import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, rescorePending, deviceOf, paidClick } from './fraud.js';
 import { bump } from './dataquality.js';
@@ -7,7 +8,7 @@ import { ghostIps } from './clicklog.js';
 import { makeTrail } from './trail.js';
 
 const str = (v, n = 500) => (v == null ? null : String(v).slice(0, n));
-export const DUP_MS = 2000;  // cùng 1 lần bấm gửi 2 lần: thực tế cách nhau 20–60 ms; khách thật không bấm cùng nút 2 lần trong 2 giây mà cần tính 2
+export { DUP_MS }; // cùng 1 lần bấm gửi 2 lần: thực tế cách nhau 20–60 ms (quy tắc chung: convdup.js)
 export const TWIN_MS = 3000; // 2 bản mã theo dõi trên cùng trang mở phiên cách nhau vài chục mili giây
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e12) : 0; };
 
@@ -70,7 +71,7 @@ export function makeCollector(db, hooks = {}) {
   const twinOf = db.prepare(`SELECT id FROM sessions WHERE visitor_id = ? AND started_at >= ? AND started_at <= ? AND landing_url = ? AND id != ?
     ORDER BY started_at, id LIMIT 1`);
   // Cùng loại chuyển đổi, cùng phiên hoặc cùng thiết bị, cách nhau ≤ DUP_MS → cùng 1 lần bấm bị gửi 2 lần
-  const recentConv = db.prepare(`SELECT id FROM conversions WHERE name = ? AND created_at >= ? AND created_at <= ?
+  const recentConv = db.prepare(`SELECT id FROM conversions WHERE name = ? AND created_at >= ? AND created_at <= ? AND ${NO_ORDER()}
     AND (session_id = ? OR (? IS NOT NULL AND visitor_id = ?)) LIMIT 1`);
 
   const eidDup = (ev) => { const id = str(ev.eid, 100); return !!id && !!db.prepare('SELECT 1 FROM conversions WHERE event_id = ?').get(id); };
@@ -79,7 +80,7 @@ export function makeCollector(db, hooks = {}) {
     if (ev.type !== 'conv') return null;
     if (eidDup(ev)) return 'duplicate';
     const eid = str(ev.eid, 100);
-    if (eid && eid.startsWith('o:')) return null; // mã đơn hàng khác nhau = 2 đơn thật
+    if (orderKey(eid)) return null; // có mã đơn hàng: chỉ trùng khi cùng mã (đã xét ở trên) — mã khác nhau = 2 đơn thật
     const vid = str(ev.vid, 64);
     return recentConv.get(str(ev.name, 64) || 'conversion', now - DUP_MS, now + DUP_MS, sid, vid, vid) ? 'dup_click' : null;
   }
