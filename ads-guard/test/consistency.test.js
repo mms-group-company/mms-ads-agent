@@ -48,9 +48,9 @@ test('Audit Website: lỗi đo lường đang mở được chấm chung, có ph
   const r = siteAudit({ measure: { issues: [], site: {} }, live: [{ level: 'critical', title: 'Google Ads đếm chuyển đổi giảm mạnh', href: '/coach' }],
     lp: [{ url: 'https://a.vn/', created_at: Date.now(), facts: { psi: { score: 30 } } }] });
   const m = r.pillars.find((p) => p.key === 'measure');
-  assert.equal(m.score, 65);
+  assert.equal(m.score, 60);
   assert.equal(m.issues[0].title, 'Google Ads đếm chuyển đổi giảm mạnh');
-  assert.ok(r.weakest && r.weakest.score <= 65);
+  assert.ok(r.weakest && r.weakest.score <= 60);
 });
 
 test('Nhật ký thao tác: đường dẫn chưa có tên không hiện nguyên API', () => {

@@ -209,7 +209,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     }
 
     const siteAudit = makeSiteAudit({ seo200, lpaudit, measureCheck, // Audit Website: 1 điểm gộp 5 trụ
-      liveMeasure: () => today.list().filter((x) => PART_OF[x.key] === 'measure' && (x.level === 'critical' || x.level === 'warning')) });
+      liveMeasure: () => today.list().filter((x) => PART_OF[x.key] === 'measure') });
     siteAuditRef = siteAudit;
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },

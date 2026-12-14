@@ -39,9 +39,14 @@ export function siteAudit({ seo = null, lp = [], measure = null, live = [], now 
   // 1. Đo lường: mỗi lỗi nghiêm trọng -35, cảnh báo -15
   if (measure || live.length) {
     const iss = (measure?.issues || []).map((x) => ({ level: x.level, title: x.title, detail: x.detail, fix: x.fix, href: x.href }));
-    for (const x of live) if (!iss.some((i) => i.title === x.title)) iss.push({ level: x.level === 'critical' ? 'critical' : 'warning', title: x.title, detail: x.detail || '', fix: x.cta ? `${x.cta} ở Việc cần làm.` : '', href: x.href || '/coach' });
+    let s = 100 - iss.filter((x) => x.level === 'critical').length * 35 - iss.filter((x) => x.level !== 'critical').length * 15;
+    // Việc đo lường đang mở: trừ điểm GIỐNG Việc cần làm (Gấp 40, Nên làm 20, Cơ hội 10) để 2 trang ra cùng một điểm
+    for (const x of live) {
+      if (iss.some((i) => i.title === x.title)) continue;
+      iss.push({ level: x.level === 'critical' ? 'critical' : 'warning', title: x.title, detail: x.detail || '', fix: x.cta ? `${x.cta} ở Việc cần làm.` : '', href: x.href || '/coach' });
+      s -= x.level === 'critical' ? 40 : x.level === 'warning' ? 20 : 10;
+    }
     measure = measure || {};
-    const s = 100 - iss.filter((x) => x.level === 'critical').length * 35 - iss.filter((x) => x.level !== 'critical').length * 15;
     const site = measure.site || {};
     const facts = site.url && !site.error ? [
       site.tjs === 'ok' ? 'Có mã theo dõi Ads Guard' : 'Thiếu mã theo dõi Ads Guard',
