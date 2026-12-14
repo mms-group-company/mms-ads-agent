@@ -19,7 +19,7 @@ export function slugify(name) {
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'khach-hang';
 }
 
-export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFetch = null, aiFetch = null, webFetch = null, background = true, onCreate = () => {} }) {
+export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFetch = null, aiFetch = null, webFetch = null, adsApi = null, background = true, onCreate = () => {} }) {
   rootDb.exec(`CREATE TABLE IF NOT EXISTS clients (
     id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE, name TEXT, website TEXT,
     report_token TEXT, report_emails TEXT DEFAULT '', report_weekly INTEGER DEFAULT 1, report_monthly INTEGER DEFAULT 1,
@@ -60,7 +60,7 @@ export function makeClients({ rootDb, rootDbPath, root, rootSettings, monitorFet
     if (dir) fs.mkdirSync(dir, { recursive: true });
     const db = openDb(dir ? path.join(dir, `${r.slug}.db`) : ':memory:');
     const settings = makeSettings(db, { parent: rootSettings, target: baseConfig() });
-    const ws = makeWorkspace({ id: r.id, slug: r.slug, name: () => row(r.id)?.name || r.name, db, settings, monitorFetch, aiFetch, webFetch, background });
+    const ws = makeWorkspace({ id: r.id, slug: r.slug, name: () => row(r.id)?.name || r.name, db, settings, monitorFetch, aiFetch, webFetch, adsApi, background });
     live.set(r.id, ws);
     onCreate(ws);
     return ws;
