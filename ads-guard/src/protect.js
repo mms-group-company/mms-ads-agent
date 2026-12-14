@@ -393,7 +393,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
 
   async function tick() {
     await repairEdgeData(db, { threshold: config.fraudThreshold, ipBlocks }).then((r) => {
-      if (r.flags || r.unblock || r.convs || r.marks) console.log(`[edge] bỏ ${r.flags} cờ IP, gỡ chặn ${r.unblock} IP, trả ${r.convs} chuyển đổi (${r.twins} bản trùng), xoá ${r.marks} dấu thiết bị`);
+      if (r.flags || r.unblock || r.convs || r.marks || r.ipCleared || r.flagsRemoved || r.twinsRemoved) console.log(`[edge] bỏ ${r.flags} cờ IP, gỡ chặn ${r.unblock} IP, trả ${r.convs} chuyển đổi (${r.twins} bản trùng), xoá ${r.marks} dấu thiết bị, xoá IP sai ở ${r.ipCleared} dòng, ${r.flagsRemoved} cờ IP, ${r.twinsRemoved} chuyển đổi sinh đôi`);
     }).catch((e) => console.error('[edge]', e.message));
     markRetractions();
     await retractApi().catch((e) => console.error('[retract]', e.message));

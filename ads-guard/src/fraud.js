@@ -12,6 +12,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 // ---------- IP / CIDR ----------
 function ipToBig(ip) {
+  if (!ip) return null; // IP trống (đã xoá IP máy chủ trung gian)
   if (ip.includes('.') && !ip.includes(':')) {
     const p = ip.split('.').map(Number);
     if (p.length !== 4 || p.some((n) => !(n >= 0 && n <= 255))) return null;

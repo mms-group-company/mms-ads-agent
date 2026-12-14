@@ -76,21 +76,28 @@ test('Dọn dữ liệu hỏng: bỏ cờ IP edge, trả chuyển đổi thật 
   const r = await repairEdgeData(db, { now, threshold: 60 });
   const get = (id) => db.prepare('SELECT suspicious, uploaded_to_ads, upload_error FROM conversions WHERE id = ?').get(id);
   assert.deepEqual({ ...get(a) }, { suspicious: 0, uploaded_to_ads: 0, upload_error: null });
-  assert.equal(get(twin).uploaded_to_ads, 2); assert.match(get(twin).upload_error, /^Trùng/);
+  assert.equal(get(twin), undefined, 'bản sinh đôi bị xoá khỏi danh sách');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM conversions_twin_backup WHERE id = ?').get(twin).n, 1, 'có bản lưu để khôi phục');
   assert.equal(get(b).suspicious, 0);
   assert.equal(get(real).suspicious, 1, 'phiên điểm cao thật vẫn đáng ngờ');
   assert.equal(get(vn).suspicious, 1, 'IP khách thật bị gắn cờ: không đụng');
   assert.equal(get(dupd).uploaded_to_ads, 2, 'bản trùng cũ giữ nguyên');
   const st = (ip) => db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(ip).status;
-  assert.equal(st(EDGE), 'rejected'); assert.equal(st('152.233.15.0/24'), 'rejected'); assert.equal(st(VN), 'pending');
+  assert.equal(st(VN), 'pending');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ip_flags WHERE ip IN (?, ?)').get(EDGE, '152.233.15.0/24').n, 0, 'cờ IP trung gian bị xoá khỏi danh sách');
+  // IP sai bị để trống ở mọi bảng, giá trị cũ còn trong bản lưu
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM sessions WHERE ip = ? OR ip = ?').get(EDGE, EDGE2).n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM conversions WHERE ip = ?').get(EDGE).n, 0);
+  assert.ok(db.prepare("SELECT COUNT(*) n FROM edge_ip_backup WHERE tbl = 'sessions'").get().n >= 7);
+  assert.equal(db.prepare('SELECT ip FROM conversions WHERE id = ?').get(vn).ip, VN, 'IP thật giữ nguyên');
   assert.ok(!db.prepare("SELECT 1 FROM fraud_marks WHERE vid = 'v3'").get());
   assert.ok(db.prepare("SELECT 1 FROM fraud_marks WHERE vid = 'vb'").get(), 'thiết bị có phiên click ảo thật giữ dấu');
   assert.equal(r.convs, 2); assert.equal(r.twins, 1);
   // Chạy lại không làm gì thêm
   const r2 = await repairEdgeData(db, { now, threshold: 60 });
   assert.equal(r2.convs + r2.twins + r2.flags + r2.marks, 0);
-  const sh = edgeShare(db, { now, hours: 2 });
-  assert.equal(sh.edge, sh.total);
+  assert.equal(edgeShare(db, { now, hours: 2 }).edge, 0);
+  assert.equal(r.twinsRemoved, 1);
 });
 
 function DAY() { return 86400_000; }
