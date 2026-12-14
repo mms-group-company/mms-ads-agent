@@ -140,7 +140,7 @@
 <body>
 <header>
   <h1>Dựng chiến dịch chuẩn chuyên gia</h1>
-  <div class="row"><span class="muted small" id="modeTag"></span></div>
+  <div class="row"><a href="#build" id="newCamp" style="text-decoration:none"><button class="primary" type="button" tabindex="-1">＋ Tạo chiến dịch Search</button></a><span class="muted small" id="modeTag"></span></div>
 </header>
 <main>
   <div class="note" id="intro">Làm lần lượt từng bước. Mỗi bước tránh 1 lỗi khiến người mới mất tiền nhiều nhất. Không có thay đổi nào được đẩy lên Google Ads nếu chưa bấm nút xác nhận.</div>
@@ -677,6 +677,7 @@ function tab(t) {
 }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (b) tab(b.dataset.t); });
 window.addEventListener('hashchange', () => tab(location.hash.slice(1)));
+$('#newCamp').addEventListener('click', (e) => { e.preventDefault(); tab('build'); $('#t-build').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 api('/api/setup').then((o) => { O = o; renderProfile(); tab(location.hash.slice(1) || (O.profile.profit ? 'plan' : 'budget')); }).catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>
 </body>
