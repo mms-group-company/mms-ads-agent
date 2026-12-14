@@ -17,7 +17,7 @@ function mock(seq) {
   };
 }
 beforeEach(() => {
-  calls.length = 0; g._setRetryDelays([0, 0]); g.resetTokenCache();
+  calls.length = 0; g._setRetryDelays([0, 0]); g.resetTokenCache(); g._resetAdsQuota();
   Object.assign(config.google, { clientId: 'c', clientSecret: 's', refreshToken: 'r' });
   Object.assign(config.ads, { customerId: '1234567890', loginCustomerId: '9999999999', developerToken: 'd', apiVersion: 'v21' });
 });

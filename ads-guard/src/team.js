@@ -1,5 +1,6 @@
 // Nhân viên & phân quyền: chặn đường dẫn theo vai trò + khách hàng được giao, trang /team, nhật ký thao tác.
 import { publicBaseUrl } from './auth.js';
+import { adsQuotaStatus } from './google.js';
 import { ROLES, PERMS, can, canWs, permFor, rootPermFor, homePage, actionLabel } from './roles.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -104,7 +105,7 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
     if (req.method === 'POST' && req.headers.origin && req.headers.origin !== publicBaseUrl(req)) return json(res, 403, { error: 'origin' }), true;
     try {
       if (p === '/team' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(pages.team()); return true; }
-      if (p === '/api/me' && req.method === 'GET') return json(res, 200, { ...meInfo(u, url.searchParams.get('ws') || ''), home: home(u) }), true;
+      if (p === '/api/me' && req.method === 'GET') { const q = adsQuotaStatus(); return json(res, 200, { ...meInfo(u, url.searchParams.get('ws') || ''), home: home(u), ...(q.blocked ? { adsQuota: { blocked: true, untilVn: q.untilVn } } : {}) }), true; }
       if (p === '/api/me/password' && req.method === 'POST') {
         const b = await readJson(req);
         const nu = auth.changeOwnPassword(u, b.current, b.password);

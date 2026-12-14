@@ -137,8 +137,63 @@ async function accessToken() {
   return tokenCache.token;
 }
 
+// ---------- Hạn mức Google Ads API (theo developer token, dùng chung mọi khách hàng trong app) ----------
+// Google trả 429 / RESOURCE_EXHAUSTED kèm "Retry in N seconds" khi token đã hết hạn mức trong ngày (reset 0h giờ Thái Bình Dương).
+// Trước đây app vẫn gọi tiếp mọi việc chạy nền (và thử lại 2 lần mỗi lệnh) → tốn thêm, lỗi rải khắp các trang.
+// Nay: chờ dài (> 30 giây) → ngắt mọi lệnh tới Google Ads tới đúng giờ Google cho phép, báo rõ giờ mở lại; đếm số lệnh mỗi ngày.
+const ADS_HOST = 'googleads.googleapis.com';
+const isAds = (url) => url.includes(ADS_HOST);
+let adsQuota = { until: 0, since: 0, reason: '', day: '', calls: 0, byKind: {}, blockedCalls: 0 };
+let quotaListener = () => {};
+export function onAdsQuota(fn) { quotaListener = fn; }
+export function _resetAdsQuota() { adsQuota = { until: 0, since: 0, reason: '', day: '', calls: 0, byKind: {}, blockedCalls: 0 }; }
+// Ngày tính hạn mức của Google = ngày theo giờ Thái Bình Dương (America/Los_Angeles: UTC−8 mùa đông, UTC−7 mùa hè)
+const PT_FMT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function ptOffsetMs(ms) {
+  const p = Object.fromEntries(PT_FMT.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+}
+const ptDay = (ms) => new Date(ms + ptOffsetMs(ms)).toISOString().slice(0, 10);
+export function nextPtMidnight(ms) {
+  const d = new Date(ms + ptOffsetMs(ms)); d.setUTCHours(24, 0, 0, 0);
+  const guess = d.getTime() - ptOffsetMs(ms);
+  return d.getTime() - ptOffsetMs(guess); // ngày đổi giờ mùa hè / đông: lấy độ lệch tại đúng nửa đêm
+}
+const vnClock = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(11, 16);
+function adsKind(url, body) {
+  const q = typeof body?.query === 'string' ? /\bFROM\s+([a-z_]+)/i.exec(body.query)?.[1] : null;
+  if (q) return q.toLowerCase();
+  return (/\/customers\/\d+\/?([A-Za-z]+(?::[A-Za-z]+)?)|\/([A-Za-z]+:[A-Za-z]+)/.exec(url) || []).slice(1).find(Boolean) || 'khác';
+}
+function countAds(url, body, now) {
+  const day = ptDay(now);
+  if (adsQuota.day !== day) { adsQuota.day = day; adsQuota.calls = 0; adsQuota.byKind = {}; adsQuota.blockedCalls = 0; }
+  adsQuota.calls++;
+  const k = adsKind(url, body); adsQuota.byKind[k] = (adsQuota.byKind[k] || 0) + 1;
+}
+// Số giây Google bảo chờ: "Retry in 2703 seconds" trong lời báo, quotaErrorDetails.retryDelay "2703s", hoặc header Retry-After
+export function quotaRetrySeconds(text, res) {
+  const m = /Retry in (\d+) seconds?/i.exec(text) || /"retryDelay"\s*:\s*"(\d+)(?:\.\d+)?s"/.exec(text);
+  if (m) return Number(m[1]);
+  const ra = Number(res?.headers?.get?.('retry-after'));
+  return Number.isFinite(ra) && ra > 0 ? ra : null;
+}
+const isQuota = (status, text) => status === 429 || /RESOURCE_EXHAUSTED/.test(text);
+function quotaError() {
+  return new GoogleError(`Google Ads API đã hết hạn mức gọi trong ngày của developer token. App tạm ngừng gọi Google Ads tới ${vnClock(adsQuota.until)} (giờ VN) rồi tự chạy lại; số liệu đã lưu vẫn xem được. Muốn tăng hạn mức: xin nâng mức truy cập (Basic / Standard) trong Trung tâm API của MCC.`,
+    { code: 'ADS_QUOTA', fixUrl: 'https://ads.google.com/aw/apicenter', raw: adsQuota.reason });
+}
+export function adsQuotaStatus(now = Date.now()) {
+  const blocked = now < adsQuota.until;
+  return { blocked, until: blocked ? adsQuota.until : null, untilVn: blocked ? vnClock(adsQuota.until) : null, since: adsQuota.since || null, reason: adsQuota.reason || null,
+    day: adsQuota.day || ptDay(now), calls: adsQuota.day === ptDay(now) ? adsQuota.calls : 0, blockedCalls: adsQuota.day === ptDay(now) ? adsQuota.blockedCalls : 0,
+    top: Object.entries(adsQuota.day === ptDay(now) ? adsQuota.byKind : {}).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([kind, n]) => ({ kind, n })) };
+}
+
 async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
   const m0 = method || (body === undefined ? 'GET' : 'POST'), readOnly = READ_ONLY(url, m0);
+  const ads = isAds(url);
+  if (ads && Date.now() < adsQuota.until) { adsQuota.blockedCalls++; throw quotaError(); }
   let res, text;
   for (let attempt = 0; ; attempt++) {
     const more = attempt < retryDelays.length;
@@ -149,9 +204,24 @@ async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       text = await res.text();
+      if (ads) countAds(url, body, Date.now());
     } catch (e) {
       if (more && readOnly && e?.code === 'NETWORK') { await sleep(retryWait(null, attempt)); continue; }
       throw e;
+    }
+    if (ads && isQuota(res.status, text)) {
+      const wait = quotaRetrySeconds(text, res);
+      const daily = /quota.*(day|daily)|DAILY/i.test(text);
+      // Chờ dài hoặc hết hạn mức ngày → không thử lại, ngắt mọi lệnh tới giờ Google cho phép
+      if (daily || (wait != null && wait * 1000 > 30_000)) {
+        const now = Date.now();
+        const was = now < adsQuota.until;
+        adsQuota.until = Math.max(adsQuota.until, wait != null ? now + wait * 1000 : nextPtMidnight(now));
+        if (!was) adsQuota.since = now;
+        adsQuota.reason = String(text).replace(/\s+/g, ' ').slice(0, 300);
+        if (!was) { console.error(`[google-ads] Hết hạn mức API — ngừng gọi tới ${vnClock(adsQuota.until)} giờ VN (${adsQuota.calls} lệnh hôm nay)`); try { quotaListener(adsQuotaStatus(now)); } catch {} }
+        throw quotaError();
+      }
     }
     const busy = res.status === 429 || (res.status === 400 && /RESOURCE_EXHAUSTED/.test(text) && !/quota.*(day|daily)|DAILY/i.test(text));
     const transient = [500, 502, 503, 504].includes(res.status);
