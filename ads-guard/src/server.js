@@ -1211,6 +1211,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/editor.csv') { const csv = su.csv(await b()); res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="chien-dich-google-ads-editor.csv"' }); return res.end(csv); }
             if (p === '/policy') return json(res, 200, { issues: su.policyCheck((await b()).texts || []) });
             if (p === '/strength') return json(res, 200, su.strength(await b()));
+            if (p === '/ai-ad') return json(res, 200, await su.aiAd(await b()));
             if (p === '/landing') return json(res, 200, await su.landing(await b()));
             if (p === '/launch') { const x = await b(); return json(res, 200, await su.launch(String(x.campaign || ''), { force: !!x.force, by: req.user?.name || req.user?.username || '' })); }
             if (p === '/plan/done') { const x = await b(); return json(res, 200, su.setDone(String(x.key || ''), !!x.done)); }

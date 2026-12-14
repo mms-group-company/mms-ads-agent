@@ -67,6 +67,46 @@ export function validateAd(b) {
   return { headlines: h, descriptions: d, final_url: url, path1: p1, path2: p2 };
 }
 
+// ---------- AI viết mẫu quảng cáo cho NHÓM MỚI (luồng Dựng chiến dịch, chưa có lịch sử tìm kiếm) ----------
+// Dựa trên: tên nhóm, từ khóa chủ doanh nghiệp chọn, nội dung công khai của trang đích, hồ sơ (ngành, dịch vụ, vùng).
+// Kết quả chỉ điền vào ô soạn — chủ doanh nghiệp sửa rồi tự Lưu bản nháp; vẫn qua duyệt + Google kiểm tra trước khi tạo (TẠM DỪNG).
+const NEW_SYSTEM = SYSTEM.replace('dựa trên các cụm từ khách hàng THỰC SỰ đã tìm và ra đơn, cùng nội dung trang đích.',
+  'cho một nhóm quảng cáo MỚI (chưa chạy): dựa trên các từ khóa chủ doanh nghiệp đã chọn, nội dung trang đích và hồ sơ doanh nghiệp.')
+  .replace('- Không hứa hẹn sai sự thật, không so sánh "số 1" nếu trang đích không chứng minh, không dùng tên thương hiệu của người khác.',
+    '- Không hứa hẹn sai sự thật, không so sánh "số 1" nếu trang đích không chứng minh. Chỉ dùng tên thương hiệu nằm trong "own_brands" (hãng doanh nghiệp này bán / phân phối); không dùng tên thương hiệu khác.')
+  + `
+- Nếu không đọc được trang đích (landing_page = null) thì chỉ viết điều chung, đúng với từ khóa và hồ sơ; KHÔNG nêu giá, số năm, ưu đãi, địa chỉ cụ thể.
+- Nếu khách tìm cả hàng cũ / thanh lý (có trong từ khóa) thì có tiêu đề nói rõ có hàng cũ / thanh lý, đừng chỉ nói hàng mới.
+- "note": 1-2 câu cho chủ doanh nghiệp: ý chính của bộ mẫu và thông tin nào nên tự bổ sung (giá, bảo hành…) vì trang đích chưa có.`;
+
+export async function writeNewAd({ group = {}, profile = {}, brands = [], note = '' } = {}, { key = config.ai?.apiKey || '', fetchImpl = (...a) => fetch(...a), aiFetch = null } = {}) {
+  if (!key) throw new Error('Chưa nhập API key của Claude — vào Kết nối / Trợ lý AI để nhập.');
+  const name = clean(group.name).slice(0, 80);
+  const keywords = (Array.isArray(group.keywords) ? group.keywords : []).map((k) => clean(typeof k === 'string' ? k : k?.text)).filter((t) => t && safeTerm(t)).slice(0, 40);
+  if (!name && !keywords.length) throw new Error('Nhóm chưa có tên và từ khóa để AI dựa vào.');
+  const url = clean(group.final_url);
+  let page = null, pageError = '';
+  if (url) {
+    if (!publicUrl(url)) throw new Error('Link trang đích không hợp lệ (cần dạng https://…)');
+    try {
+      const r = await fetchImpl(url, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardRsa' } });
+      if (!r.ok) throw new Error(`trang trả về lỗi ${r.status}`);
+      const f = analyzeHtml((await r.text()).slice(0, 3_000_000), url);
+      page = { title: f.title, description: f.description, h1: f.h1, h2: f.h2, buttons: f.buttons, text: f.text.slice(0, 2500) };
+    } catch (e) { pageError = String(e.message || e).slice(0, 160); }
+  }
+  // Thương hiệu được phép: chỉ hãng chủ doanh nghiệp khai báo là mình bán / phân phối
+  const own = [...new Set((Array.isArray(brands) ? brands : String(brands || '').split(/[,;\n]/)).map((b) => clean(b).slice(0, 30)).filter(Boolean))].slice(0, 12);
+  const input = { ad_group: name, keywords, own_brands: own, business: { industry: clean(profile.industry), services: (profile.services || []).map(clean).slice(0, 10), area: clean(profile.area) },
+    landing_page: page, owner_note: clean(note).slice(0, 500) };
+  const r = await claudeJson({ key, ...(aiFetch ? { fetchImpl: aiFetch } : {}), system: NEW_SYSTEM, schema: SCHEMA, maxTokens: 8000,
+    user: `Viết mẫu quảng cáo cho nhóm mới sau (JSON):\n${JSON.stringify(input)}` });
+  const ad = sanitize(r.out);
+  if (ad.headlines.length < LIMITS.minH || ad.descriptions.length < LIMITS.minD) throw new Error('AI viết chưa đạt (quá ít tiêu đề / mô tả hợp lệ). Bấm viết lại.');
+  return { ad, note: clean(r.out.note).slice(0, 500), page: page ? 'ok' : url ? 'error' : 'none', pageError, brands: own,
+    usage: r.usage, costUsd: estimateUsd(r.usage?.input_tokens || 0, r.usage?.output_tokens || 0) };
+}
+
 export function makeRsa({ db, rules, fetchImpl = (...a) => fetch(...a), aiFetch = null }) {
   const apiKey = () => config.ai?.apiKey || '';
 

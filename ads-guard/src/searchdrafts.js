@@ -19,10 +19,11 @@ const money = (v) => (typeof v === 'number' ? Math.round(v) : Number(String(v ??
 const isNet = (e) => e?.code === 'NETWORK' || (Number(e?.status) >= 500) || /timeout|abort/i.test(String(e?.name || ''));
 
 // Mẫu B2B: TMTC — thiết bị garage / tiệm rửa xe. Ngân sách, URL, địa bàn là DỮ LIỆU MẪU, sửa trước khi gửi duyệt.
+export const TMTC_BRANDS = ['Ritian', 'Peak', 'Guangli', 'Heshbon'];
 export function tmtcTemplate() {
   const g = (name, url, path1, kws, headlines, descriptions) => ({ name, final_url: url, keywords: kws.map(([text, match = 'PHRASE']) => ({ text, match, on: true })), ad: { headlines, descriptions, path1, path2: '' } });
   return {
-    name: 'Search – TMTC – Thiết bị garage (mẫu)', template: 'tmtc', sample: true, budget: 500000, currency: 'VND', maxCpc: 15000, area: 'Hà Nội, Hồ Chí Minh', nationwide: false,
+    name: 'Search – TMTC – Thiết bị garage (mẫu)', template: 'tmtc', sample: true, brands: TMTC_BRANDS, budget: 500000, currency: 'VND', maxCpc: 15000, area: 'Hà Nội, Hồ Chí Minh', nationwide: false,
     hours: { from: 7, to: 19, days: [0, 1, 2, 3, 4, 5] }, goals: [],
     groups: [
       g('Cầu nâng 1 trụ', 'https://tmtc.example/cau-nang-1-tru', 'cau-nang-1-tru', [
@@ -87,6 +88,7 @@ export function makeSearchDrafts({ db, setup, settings, api, now = () => Date.no
       budget: d.budget === '' || d.budget == null ? '' : typeof d.budget === 'number' ? d.budget : clean(d.budget, 30), maxCpc: d.maxCpc === '' || d.maxCpc == null ? '' : typeof d.maxCpc === 'number' ? d.maxCpc : clean(d.maxCpc, 30),
       area: clean(d.area, 200), nationwide: !!d.nationwide, hours, goals: [...new Set((Array.isArray(d.goals) ? d.goals : []).map((x) => String(x).replace(/[^\w-]/g, '')).filter(Boolean))].slice(0, 10),
       groups, negatives: [...new Set((Array.isArray(d.negatives) ? d.negatives : String(d.negatives || '').split(/[,\n]/)).map((w) => clean(w, 80).toLowerCase()).filter(Boolean))].slice(0, 200),
+      brands: [...new Set((Array.isArray(d.brands) ? d.brands : String(d.brands || '').split(/[,;\n]/)).map((b) => clean(b, 30)).filter(Boolean))].slice(0, 12),
       ...(d.template ? { template: clean(d.template, 20) } : {}), ...(d.sample ? { sample: true } : {}) };
   }
   // Các trường "quan trọng": sửa sau khi duyệt → phải duyệt lại

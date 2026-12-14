@@ -15,7 +15,7 @@ import { readValues, validateValues } from './values.js';
 import * as g from './google.js';
 import { INDUSTRIES } from './benchmark.js';
 import { NEG_PRESETS } from './adsplus.js';
-import { LIMITS } from './rsa.js';
+import { LIMITS, writeNewAd } from './rsa.js';
 import { analyzeHtml, heuristics } from './lpaudit.js';
 import { publicUrl, topicVi } from './adHealth.js';
 
@@ -237,7 +237,7 @@ export const PLAN = [
 ];
 
 // Mục giải thích thuật ngữ (dùng chung với nav.js qua API /api/setup/glossary nếu cần)
-export function makeSetup({ db, settings, adsplus = null, convCheck = null, telegram = null, dashUrl = () => '', api = g, now = () => Date.now(), isApi = () => enabled.ads, fetchImpl = (...a) => fetch(...a) }) {
+export function makeSetup({ db, settings, adsplus = null, convCheck = null, telegram = null, dashUrl = () => '', api = g, now = () => Date.now(), isApi = () => enabled.ads, fetchImpl = (...a) => fetch(...a), aiFetch = null }) {
   const getJ = (k, d) => { try { return JSON.parse(settings.get(k) || '') ?? d; } catch { return d; } };
   const setJ = (k, v) => settings.set({ [k]: JSON.stringify(v) });
 
@@ -668,6 +668,14 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     return { n, hist, ...best, outsideNow: outside(profile().hours) };
   }
   function strength(b = {}) { return adStrength(b.ad || {}, b.keywords || []); }
+  // AI viết mẫu RSA cho 1 nhóm trong bản nháp: chỉ trả về để điền vào ô soạn, không lưu, không gửi Google
+  async function aiAd(b = {}) {
+    const gp = b.group || {};
+    const keywords = (Array.isArray(gp.keywords) ? gp.keywords : []).filter((k) => typeof k === 'string' || k?.on !== false).map((k) => (typeof k === 'string' ? k : k.text));
+    const r = await writeNewAd({ group: { name: gp.name, keywords, final_url: gp.final_url }, profile: profile(), brands: b.brands, note: b.note }, { fetchImpl, ...(aiFetch ? { aiFetch } : {}) });
+    const issues = policyCheck([...r.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...r.ad.descriptions.map((text) => ({ text, kind: 'description' }))]);
+    return { ...r, strength: adStrength(r.ad, keywords.map((text) => ({ text, on: true }))), issues };
+  }
 
   // ---------- Kiểm tra trang đích trước khi chạy ----------
   const UA = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardSetup';
@@ -916,6 +924,6 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   function restart() { saveProfile({ start: vnDate(now()) }); const d = getJ('setup.done', {}); const keep = {}; for (const k of ['profile', 'tracking', 'settings', 'landing']) if (d[k]) keep[k] = d[k]; setJ('setup.done', keep); return plan(); }
   function setRemind(on) { settings.set({ 'setup.remind': on ? '1' : '0' }); return plan(); }
 
-  return { profile, saveProfile, calc, tracking, enable, startTest, cleanTest, uploadOn, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck,
+  return { aiAd, profile, saveProfile, calc, tracking, enable, startTest, cleanTest, uploadOn, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck,
     leadHours, strength, landing, lastLanding, launchList, launchCheck, launch, sanitizePlan, planErrors, resolveGeo, attachCreated, account };
 }

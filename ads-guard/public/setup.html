@@ -347,7 +347,7 @@ async function openDraft(id) {
   if (CUR.status === 'submitted' || CUR.status === 'approved' || !CUR.can.edit) await showReview();
 }
 function toStruct(d) {
-  return { name: d.name, budget: d.budget, maxCpc: d.maxCpc, area: d.area, nationwide: d.nationwide, currency: d.currency || 'VND', goals: d.goals || [], hours: d.hours, negatives: d.negatives || [], sample: d.sample,
+  return { name: d.name, budget: d.budget, maxCpc: d.maxCpc, area: d.area, nationwide: d.nationwide, currency: d.currency || 'VND', goals: d.goals || [], hours: d.hours, negatives: d.negatives || [], brands: d.brands || [], sample: d.sample, template: d.template,
     groups: d.groups.map((g) => ({ ...g, ad: g.ad || { headlines: [], descriptions: [], path1: '', path2: '' } })), api: DR?.api ?? true, issues: [] };
 }
 const STEPS = [['draft', 'Lưu bản nháp'], ['submitted', 'Gửi duyệt'], ['approved', 'Duyệt'], ['validated', 'Kiểm tra với Google'], ['created', 'Tạo (TẠM DỪNG)']];
@@ -372,10 +372,16 @@ function renderBuild() {
       <label>Vùng (cách nhau bằng dấu phẩy)<input id="bArea" value="${esc(S.area || '')}" placeholder="Hà Nội, Bắc Ninh"><span class="small"><input type="checkbox" id="bNation" ${S.nationwide ? 'checked' : ''}> Chạy toàn Việt Nam (chọn rõ, để trống ô vùng)</span></label>
       <label id="hB">Lịch chạy<span class="row small"><input id="bFrom" type="number" min="0" max="23" value="${h.from}" style="width:64px" aria-label="Giờ bắt đầu"> giờ đến <input id="bTo" type="number" min="1" max="24" value="${h.to}" style="width:64px" aria-label="Giờ kết thúc"> giờ</span>
         <span class="row small" id="bDays">${DAYS.map((d, i) => `<label class="kw"><input type="checkbox" value="${i}" ${h.days.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</span></label></fieldset>
+    <fieldset class="grp mt-3" id="aiBox"${dis}><b>AI viết quảng cáo</b>
+      <div class="hint">AI đọc tên nhóm, từ khóa đang tích, trang đích và hồ sơ doanh nghiệp để viết 15 tiêu đề + 4 mô tả cho từng nhóm. Kết quả chỉ điền vào ô soạn: sửa cho đúng thực tế rồi bấm "Lưu bản nháp"; vẫn qua duyệt và Google kiểm tra trước khi tạo (TẠM DỪNG).</div>
+      <div class="row mt-2"><label class="small" style="flex:1;min-width:200px">Thương hiệu được dùng trong quảng cáo (hãng mình bán, cách nhau dấu phẩy)<input id="bBrands" value="${esc((S.brands || []).join(', '))}" placeholder="vd Ritian, Peak"></label>
+        <label class="small" style="flex:2;min-width:240px">Ghi chú cho AI (ưu đãi, bảo hành, điểm mạnh — không bắt buộc)<input id="aiNote" maxlength="500" placeholder="vd Bảo hành 12 tháng, giao lắp miễn phí nội thành"></label></div>
+      <div class="row mt-2"><button type="button" class="primary" id="aiAll">AI viết cho tất cả nhóm</button><span class="hint" id="aiAllNote"></span></div></fieldset>
     ${S.groups.map((gp, gi) => `<fieldset class="grp mt-3" data-g="${gi}"${dis}><div class="row" style="justify-content:space-between"><b>Nhóm: <input data-f="name" value="${esc(gp.name)}" style="width:220px" aria-label="Tên nhóm ${gi + 1}"></b>
         <label class="small" style="flex:1;min-width:220px">Trang đích (URL) <input data-f="url" value="${esc(gp.final_url)}" placeholder="https://…" style="width:100%"></label></div>
       <div class="kwl">${gp.keywords.map((k, ki) => `<label class="kw"><input type="checkbox" data-k="${ki}" ${k.on !== false ? 'checked' : ''}> <span>${esc(k.text)}</span> <span class="m muted">${MATCH[k.match]}</span>${k.searches != null ? ` <span class="m muted">${nf.format(k.searches)}/th</span>` : ''}</label>`).join('')}</div>
       <label class="small">Thêm từ khóa (mỗi dòng 1 cụm, kiểu Cụm từ)<textarea data-addkw rows="1"></textarea></label>
+      <div class="row mt-2"><button type="button" data-ai="${gi}">AI viết quảng cáo cho nhóm này</button><span class="hint" data-ainote></span></div>
       <details><summary>Mẫu quảng cáo RSA (${gp.ad.headlines.filter(Boolean).length} tiêu đề, ${gp.ad.descriptions.filter(Boolean).length} mô tả) — sửa cho đúng thực tế</summary>
         <div class="ed mt-2">${Array.from({ length: Math.max(15, gp.ad.headlines.length) }, (_, i) => `<div class="line"><input data-h value="${esc(gp.ad.headlines[i] || '')}" maxlength="30" placeholder="Tiêu đề ${i + 1}" aria-label="Tiêu đề ${i + 1}"></div>`).join('')}
         ${Array.from({ length: 4 }, (_, i) => `<div class="line"><input data-d value="${esc(gp.ad.descriptions[i] || '')}" maxlength="90" placeholder="Mô tả ${i + 1}" aria-label="Mô tả ${i + 1}"></div>`).join('')}</div></details>
@@ -421,7 +427,7 @@ function collect() {
   const days = [...document.querySelectorAll('#bDays input:checked')].map((i) => +i.value);
   return { name: $('#bName').value, customerId: $('#bAcc').value, budget: $('#bBudget').value, currency: $('#bCur').value, maxCpc: $('#bCpc').value, area: $('#bArea').value, nationwide: $('#bNation').checked,
     goals: $('#bGoal').value ? [$('#bGoal').value] : [], hours: { from: +$('#bFrom').value, to: +$('#bTo').value, days },
-    negatives: $('#bNeg').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), groups, ...(STRUCT.sample ? { sample: true } : {}), ...(STRUCT.template ? { template: STRUCT.template } : {}) };
+    negatives: $('#bNeg').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), groups, brands: ($('#bBrands')?.value || '').split(',').map((x) => x.trim()).filter(Boolean), ...(STRUCT.sample ? { sample: true } : {}), ...(STRUCT.template ? { template: STRUCT.template } : {}) };
 }
 // Lỗi theo trường từ máy chủ (FieldError): tô đỏ đúng ô + ghi lý do ngay dưới ô
 const FSEL = { name: '#bName', budget: '#bBudget', maxCpc: '#bCpc', area: '#bArea', currency: '#bCur', goals: '#bGoal', customerId: '#bAcc', hours: '#hB', groups: '#build', note: '#rvNote' };
@@ -483,6 +489,35 @@ async function showReview() {
 async function afterChange(v, msg) { CUR = v; STRUCT = toStruct(v.data); DR = await api('/api/setup/drafts'); renderDrafts(); renderBuild(); renderFlow(); if (msg) toast(msg); }
 async function saveDraft() { const v = await api(CUR ? `/api/setup/drafts/${CUR.id}` : '/api/setup/drafts', CUR ? { version: CUR.version, data: collect() } : { data: collect() }); return v; }
 $('#buildBtn').onclick = (e) => busy(e.target, async () => { const P = await api('/api/setup/structure', { useIdeas: true }); CUR = null; STRUCT = { ...P, nationwide: false, currency: 'VND', goals: [] }; $('#buildNote').textContent = P.ideaNote || ''; renderDrafts(); renderBuild(); renderFlow(); $('#review').innerHTML = ''; });
+// ---------- AI viết quảng cáo: điền vào ô soạn của nhóm, chưa lưu ----------
+async function aiWrite(gi) {
+  const el = document.querySelector(`#build .grp[data-g="${gi}"]`), c = collect(), gp = c.groups[gi], out = el.querySelector('[data-ainote]');
+  out.textContent = 'AI đang viết… (khoảng 20–60 giây)';
+  const r = await api('/api/setup/ai-ad', { group: { name: gp.name, final_url: gp.final_url, keywords: gp.keywords.filter((k) => k.on).map((k) => k.text) }, brands: c.brands, note: $('#aiNote').value });
+  el.querySelectorAll('[data-h]').forEach((inp, i) => { inp.value = r.ad.headlines[i] || ''; });
+  el.querySelectorAll('[data-d]').forEach((inp, i) => { inp.value = r.ad.descriptions[i] || ''; });
+  STRUCT.groups[gi].ad = { ...STRUCT.groups[gi].ad, headlines: r.ad.headlines, descriptions: r.ad.descriptions, ...(r.ad.path1 ? { path1: r.ad.path1, path2: r.ad.path2 } : {}) };
+  const det = el.querySelector('details'); det.open = true;
+  det.querySelector('summary').textContent = `Mẫu quảng cáo RSA (${r.ad.headlines.length} tiêu đề, ${r.ad.descriptions.length} mô tả) — AI vừa viết, sửa cho đúng thực tế`;
+  const bad = (r.issues || []).filter((x) => x.level === 'bad');
+  const page = r.page === 'error' ? ` Không đọc được trang đích (${r.pageError}) nên AI chỉ viết ý chung — kiểm tra lại link.` : r.page === 'none' ? ' Chưa có link trang đích nên AI chỉ viết ý chung.' : '';
+  out.innerHTML = `<b>AI đã điền — chưa lưu.</b> ${esc(r.note || '')}${esc(page)}${bad.length ? ` <span style="color:var(--red)">Cần sửa: ${bad.map((x) => esc(x.msg)).join('; ')}</span>` : ''} <span class="muted">(≈ $${(r.costUsd || 0).toFixed(3)})</span>`;
+  if (r.strength) showStrength(gi, r.strength);
+  return r;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#build [data-ai]'); if (!b) return;
+  busy(b, async () => { try { await aiWrite(+b.dataset.ai); toast('AI đã viết xong — xem, sửa rồi bấm "Lưu bản nháp"'); } catch (x) { b.closest('.grp').querySelector('[data-ainote]').textContent = ''; throw x; } });
+});
+document.addEventListener('click', (e) => {
+  if (e.target.id !== 'aiAll') return;
+  busy(e.target, async () => {
+    const n = STRUCT.groups.length; let ok = 0; const fails = [];
+    for (let gi = 0; gi < n; gi++) { $('#aiAllNote').textContent = `Đang viết nhóm ${gi + 1}/${n}…`; try { await aiWrite(gi); ok++; } catch (x) { fails.push(`${STRUCT.groups[gi].name}: ${x.message}`); } }
+    $('#aiAllNote').textContent = `AI đã viết ${ok}/${n} nhóm — chưa lưu, bấm "Lưu bản nháp".${fails.length ? ' Lỗi: ' + fails.join(' · ') : ''}`;
+    if (ok) toast(`AI đã viết ${ok}/${n} nhóm — xem, sửa rồi bấm "Lưu bản nháp"`); else if (fails.length) throw new Error(fails[0]);
+  });
+});
 $('#tmtcBtn').onclick = (e) => busy(e.target, async () => { const v = await api('/api/setup/drafts', { template: 'tmtc' }); await afterChange(v, 'Đã tạo bản nháp từ mẫu B2B TMTC (dữ liệu mẫu) — sửa URL, ngân sách, địa bàn rồi gửi duyệt'); $('#review').innerHTML = ''; });
 document.addEventListener('click', async (e) => {
   const o = e.target.closest('[data-open]'); if (o) { busy(o, () => openDraft(+o.dataset.open)); return; }
