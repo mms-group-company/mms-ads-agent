@@ -8,7 +8,7 @@
 //      → trả về hợp lệ để đẩy về Google Ads (Google nhận chuyển đổi click trong 90 ngày). Bản sinh đôi (2 bản t.js) giữ 1.
 //   3. Thiết bị bị t.js đánh dấu click ảo chỉ vì IP trung gian → xoá dấu (t.js hỏi lại sẽ được gỡ, thẻ chuyển đổi chạy lại).
 import { isProxyIp } from './clientip.js';
-import { evaluateIp } from './fraud.js';
+import { evaluateIp, rulesNow } from './fraud.js';
 
 const DAY = 86400_000;
 const TWIN_MS = 2000;
@@ -139,6 +139,9 @@ export async function rescoreCascade(db, { now = Date.now(), threshold = 60, ipB
   const rej = db.prepare("UPDATE ip_flags SET status = 'rejected', decided_at = ?, push_result = ? WHERE ip = ?");
   const upd = db.prepare('UPDATE ip_flags SET score = ?, reasons = ? WHERE ip = ?');
   const live = ['api', 'script'].includes(ipBlocks?.mode?.());
+  // Bỏ luật "thiết bị từng bị chặn quay lại" khi chấm lại: căn cứ của nó (IP bị chặn trước đó) chính là IP edge hoặc IP bị kéo
+  // theo, và các IP của cùng 1 điện thoại (4G IPv4 + IPv6) giữ cờ cho nhau thành vòng tròn. Click ảo thật tái diễn sẽ bị chấm lại.
+  const base = rulesNow(), R = { ...base, returning: { ...(base.returning || {}), on: false } };
   for (let i = 0; i < rounds; i++) {
     const rows = db.prepare(`SELECT ip, status, reasons, last_seen FROM ip_flags
       WHERE status IN ('approved','pushed','push_failed') AND COALESCE(kind, 'ip') = 'ip'`).all()
@@ -146,7 +149,7 @@ export async function rescoreCascade(db, { now = Date.now(), threshold = 60, ipB
     const drop = [];
     for (const f of rows) {
       const at = Math.min(now, (f.last_seen || now) + 61_000);
-      const ev = evaluateIp(db, f.ip, at);
+      const ev = evaluateIp(db, f.ip, at, R);
       if (!ev) continue; // hết dữ liệu phiên → không đủ căn cứ để gỡ, giữ nguyên
       if (ev.score >= threshold) { upd.run(ev.score, JSON.stringify(ev.reasons), f.ip); continue; }
       drop.push(f);
