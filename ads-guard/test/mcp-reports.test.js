@@ -166,3 +166,15 @@ test('sitemaps / ga4_funnel / ga4_realtime', async () => {
   assert.deepEqual(F.steps.map((x) => x.event), ['session_start', 'generate_lead']); assert.equal(F.steps[1].ofPrev, 0.05);
   assert.ok(F.notes.some((n) => /Phễu GA4/.test(n.text)));
 });
+
+test('seo_rank_weekly: chưa có → ghi chú; có → tuần, lên / xuống hạng, từ khóa theo dõi (không kèm chuỗi 90 ngày)', async () => {
+  const { db, call } = setup();
+  assert.match((await call('seo_rank_weekly')).structuredContent.note, /Search Console/);
+  const ins = db.prepare('INSERT INTO gsc_query_daily VALUES (?,?,?,?,?)');
+  for (let i = 1; i <= 28; i++) { const d = vnDate(Date.now() - i * DAY); ins.run(d, 'dây curoa', 2, 30, i <= 7 ? 3 : 8); }
+  db.prepare("INSERT INTO seo_track (query, added_at, by_name) VALUES ('dây curoa', 1, 'Lan')").run();
+  const R = (await call('seo_rank_weekly', { weeks: 4 })).structuredContent;
+  assert.equal(R.weeks.length, 4); assert.equal(R.weeks.at(-1).top3, 1);
+  assert.equal(R.winners[0].query, 'dây curoa'); assert.equal(R.enteredTop10.length, 0);
+  assert.equal(R.tracked[0].pos, 3); assert.equal(R.tracked[0].series, undefined);
+});

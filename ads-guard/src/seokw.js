@@ -18,6 +18,49 @@ export function expectedCtr(pos) {
   return 0.003;
 }
 
+// Thứ hạng theo TUẦN (toàn bộ từ khóa Search Console): mỗi tuần = 7 ngày kết thúc ở ngày có số liệu mới nhất,
+// đếm từ khóa ở top 3 / top 10 / top 20, click, hiển thị, vị trí TB; so tuần gần nhất với tuần trước: lên / xuống hạng, vào / rời top 10.
+export function rankWeekly(db, { weeks = 12, minImpr = 5 } = {}) {
+  const last = db.prepare('SELECT MAX(date) d FROM gsc_query_daily').get()?.d;
+  if (!last) return null;
+  const n = Math.min(52, Math.max(2, Number(weeks) || 12));
+  const q = db.prepare(`SELECT lower(query) q, SUM(clicks) clicks, SUM(impressions) impr, SUM(position * impressions) / MAX(1, SUM(impressions)) pos
+    FROM gsc_query_daily WHERE date BETWEEN ? AND ? GROUP BY lower(query)`);
+  const maps = [];
+  const list = [];
+  for (let w = 0; w < n; w++) {
+    const to = addDays(last, -7 * w), from = addDays(to, -6);
+    const rows = q.all(from, to).filter((r) => r.impr > 0);
+    maps.push(new Map(rows.map((r) => [r.q, r])));
+    if (!rows.length && w > 0) { list.push({ from, to, empty: true }); continue; }
+    let c = 0, i = 0, pw = 0; const b = { top3: 0, top10: 0, top20: 0 };
+    for (const r of rows) { c += r.clicks; i += r.impr; pw += r.pos * r.impr; if (r.pos <= 3) b.top3++; if (r.pos <= 10) b.top10++; if (r.pos <= 20) b.top20++; }
+    list.push({ from, to, count: rows.length, ...b, clicks: c, impr: i, ctr: i ? c / i : null, pos: i ? r1(pw / i) : null });
+  }
+  const weeksOut = list.filter((x) => !x.empty).reverse();
+  const [cur, prev] = maps;
+  const winners = [], losers = [], enteredTop10 = [], leftTop10 = [];
+  for (const [k, c] of cur) {
+    const p = prev.get(k);
+    if (!p) continue;
+    const x = { query: k, pos: r1(c.pos), prevPos: r1(p.pos), change: r1(p.pos - c.pos), clicks: c.clicks, prevClicks: p.clicks, impr: c.impr };
+    if (c.pos <= 10 && p.pos > 10) enteredTop10.push(x);
+    if (c.pos > 10 && p.pos <= 10) leftTop10.push(x);
+    if (c.impr < minImpr || p.impr < minImpr) continue;
+    if (x.change >= 2) winners.push(x); else if (x.change <= -2) losers.push(x);
+  }
+  const by = (a) => a.sort((x, y) => Math.abs(y.change) * Math.sqrt(y.impr) - Math.abs(x.change) * Math.sqrt(x.impr)).slice(0, 30);
+  const W = weeksOut[weeksOut.length - 1], P = weeksOut[weeksOut.length - 2];
+  const notes = [];
+  if (W && P) {
+    const d10 = W.top10 - P.top10;
+    if (Math.abs(d10) >= Math.max(3, P.top10 * 0.1)) notes.push({ level: d10 > 0 ? 'ok' : 'warn', text: `Số từ khóa ở top 10 ${d10 > 0 ? 'tăng' : 'giảm'} ${Math.abs(d10)} (${P.top10} → ${W.top10}) so với tuần trước.` });
+    if (P.clicks >= 20 && W.clicks < P.clicks * 0.7) notes.push({ level: 'warn', text: `Click tự nhiên tuần này giảm ${Math.round((1 - W.clicks / P.clicks) * 100)}% (${P.clicks} → ${W.clicks}). Xem danh sách từ khóa tụt hạng bên dưới.` });
+  }
+  if (leftTop10.length >= 3) notes.push({ level: 'warn', text: `${leftTop10.length} từ khóa rơi khỏi top 10 tuần này: ${leftTop10.slice(0, 5).map((x) => `"${x.query}"`).join(', ')}.` });
+  return { last, weeks: weeksOut, winners: by(winners), losers: by(losers), enteredTop10: by(enteredTop10), leftTop10: by(leftTop10), notes };
+}
+
 export function makeSeoKw({ db, settings, seo200 = null, send = null, dashUrl = () => '' }) {
   const hasGsc = () => !!db.prepare('SELECT 1 FROM gsc_query_daily LIMIT 1').get();
   const agg = (from, to) => new Map(db.prepare(`SELECT query q, SUM(clicks) clicks, SUM(impressions) impr, SUM(position * impressions) / MAX(1, SUM(impressions)) pos
@@ -81,9 +124,16 @@ export function makeSeoKw({ db, settings, seo200 = null, send = null, dashUrl = 
   }
 
   // ---------- Báo cáo SEO hằng tuần: thứ Năm 9h giờ VN ----------
-  function telegramText({ audits = [], moves = [], opp = null }) {
+  function telegramText({ audits = [], moves = [], opp = null, rank = null }) {
     const icon = (s) => (s >= 80 ? '🟢' : s >= 50 ? '🟡' : '🔴');
     const L = ['📈 <b>Báo cáo SEO tuần này</b>'];
+    const W = rank?.weeks?.at(-1), Pw = rank?.weeks?.at(-2);
+    if (W && Pw) {
+      const d = (a, b) => (a - b > 0 ? `+${a - b}` : `${a - b}`);
+      L.push('', `<b>Thứ hạng cả website</b> (${W.from.slice(5)} → ${W.to.slice(5)}): top 3: ${W.top3} (${d(W.top3, Pw.top3)}), top 10: ${W.top10} (${d(W.top10, Pw.top10)}), click: ${W.clicks} (${d(W.clicks, Pw.clicks)})`);
+      for (const x of rank.enteredTop10.slice(0, 3)) L.push(`   🆕 Vào top 10: "${esc(x.query)}" vị trí ${x.pos}`);
+      for (const x of rank.leftTop10.slice(0, 3)) L.push(`   ⚠️ Rơi khỏi top 10: "${esc(x.query)}" vị trí ${x.pos}`);
+    }
     if (audits.length) {
       L.push('', '<b>Điểm 200 yếu tố</b>');
       for (const a of audits) {
@@ -124,14 +174,15 @@ export function makeSeoKw({ db, settings, seo200 = null, send = null, dashUrl = 
     }
     let opp = null;
     if (hasGsc()) { const last = db.prepare('SELECT MAX(date) d FROM gsc_query_daily').get().d; opp = opportunities({ from: addDays(last, -27), to: last, days: 28 }); }
-    const text = telegramText({ audits, moves, opp });
+    const rank = rankWeekly(db);
+    const text = telegramText({ audits, moves, opp, rank });
     if (send) await Promise.resolve().then(() => send(text)).catch(() => {});
-    return { audits, moves, opp, text };
+    return { audits, moves, opp, rank, text };
   }
 
   function status(R) {
     const K = keywords(R);
-    return { ready: { gsc: hasGsc() }, totals: K.totals, prev: K.prev, keywords: K.items.slice(0, 500), opportunities: opportunities(R, K), tracked: trackList(),
+    return { ready: { gsc: hasGsc() }, totals: K.totals, prev: K.prev, keywords: K.items.slice(0, 500), opportunities: opportunities(R, K), tracked: trackList(), rankWeekly: rankWeekly(db),
       weekly: settings.get('seoWeekly') !== '0', monitored: db.prepare('SELECT url, keyword, added_at FROM seo_monitor ORDER BY added_at').all() };
   }
 
