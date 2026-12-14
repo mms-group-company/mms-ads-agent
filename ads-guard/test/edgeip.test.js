@@ -101,3 +101,25 @@ test('Dọn dữ liệu hỏng: bỏ cờ IP edge, trả chuyển đổi thật 
 });
 
 function DAY() { return 86400_000; }
+
+test('Cờ IP khách thật bị kéo theo (đổi IP đếm cả IP edge, "thiết bị từng bị chặn") → chấm lại, không đủ điểm thì bỏ', async () => {
+  const db = openDb(':memory:'), now = Date.now();
+  const ins = db.prepare(`INSERT INTO sessions (id, visitor_id, ip, user_agent, language, screen, timezone, gclid, started_at, last_seen_at, duration_ms, fraud_score, mouse_moves)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  // 1 khách thật: 1 click từ IP VN (ở lại lâu), 2 lần đi qua edge (trước khi sửa: "3 IP khác nhau")
+  ins.run('k1', 'vk', VN, 'UAk', 'vi', '390x844', 'Asia/Ho_Chi_Minh', 'GK1', now - 7200_000, now - 7000_000, 90_000, 0, 10);
+  ins.run('k2', 'vk', EDGE, 'UAk', 'vi', '390x844', 'Asia/Ho_Chi_Minh', 'GK2', now - 7100_000, now - 7000_000, 90_000, 0, 10);
+  ins.run('k3', 'vk', EDGE2, 'UAk', 'vi', '390x844', 'Asia/Ho_Chi_Minh', 'GK3', now - 7050_000, now - 7000_000, 90_000, 0, 10);
+  db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)")
+    .run(VN, 70, JSON.stringify(['+30 Cùng một thiết bị click quảng cáo từ 3 IP khác nhau (đổi IP)', '+40 Thiết bị từng bị chặn quay lại bằng IP mới']), 'pushed', now - 7200_000, now - 7000_000);
+  db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)").run(EDGE, 100, '[]', 'pushed', now - 7200_000, now - 7000_000);
+  // IP click ảo thật (lý do khác) không bị đụng
+  db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)").run(VN2, 85, JSON.stringify(['+25 3 click quảng cáo trong 24h từ cùng IP']), 'pushed', now - 7200_000, now - 7000_000);
+  const r = await repairEdgeData(db, { now, threshold: 60 });
+  const f = db.prepare('SELECT status, push_result FROM ip_flags WHERE ip = ?').get(VN);
+  assert.equal(f.status, 'rejected');
+  assert.match(f.push_result, /Chấm lại/);
+  assert.equal(db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(VN2).status, 'pushed');
+  assert.ok(r.cascade >= 1);
+  assert.equal(isProxyIp('89.222.103.77'), true, 'edge Railway (CDNEXT / Datacamp) mới thấy trên dữ liệu thật');
+});
