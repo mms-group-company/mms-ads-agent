@@ -111,8 +111,11 @@ test('Google Ads Script bản cũ → nhắc dán bản mới; bản mới: nh�
   ({ j } = await req('/api/ip-blocks'));
   assert.ok(!j.ips.some((x) => x.ip === '5.5.5.5'));
   assert.equal(db.prepare('SELECT push_result FROM ip_flags WHERE ip = ?').get('5.5.5.5').push_result, 'Đã bỏ chặn trên Google Ads (admin)');
-  assert.deepEqual(j.queue.slice(0, 2).map((x) => x.status), ['failed', 'done']);
-  assert.equal(j.ips.find((x) => x.ip === '6.6.6.6').pending, null);
+  // Lỗi lần đầu → giữ lệnh, chờ thử lại (không mất việc); chưa tới giờ thử lại thì Script không nhận lại ngay
+  assert.deepEqual(j.queue.slice(0, 2).map((x) => x.status), ['queued', 'done']);
+  assert.match(j.queue[0].result, /Lỗi lần 1, sẽ thử lại/);
+  assert.equal(j.ips.find((x) => x.ip === '6.6.6.6').pending, '11');
+  assert.equal((await req(`/api/ads-script/ip-unblocks?key=${key}`)).j.items.length, 0);
   // Khóa sai → bị chặn
   assert.equal((await req('/api/ads-script/ip-unblocks?key=sai')).r.status, 403);
 });

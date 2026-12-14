@@ -9,11 +9,17 @@
 //   3. Thiết bị bị t.js đánh dấu click ảo chỉ vì IP trung gian → xoá dấu (t.js hỏi lại sẽ được gỡ, thẻ chuyển đổi chạy lại).
 import { isProxyIp } from './clientip.js';
 import { evaluateIp, rulesNow } from './fraud.js';
+import { inIpScope } from './ipblocks.js';
 
 const DAY = 86400_000;
 const TWIN_MS = 2000;
 export const EDGE_NOTE = 'IP máy chủ trung gian (hosting / Cloudflare), không phải IP khách — tự bỏ';
 const netOf = (ip) => String(ip || '').split('/')[0];
+export const EDGE_BY = 'IP máy chủ trung gian', CASCADE_BY = 'Chấm lại sau lỗi IP trung gian';
+// IP còn bị chặn ở chiến dịch nào trong phạm vi dự án (theo ảnh chụp danh sách IP mới nhất)
+const blockedInScope = (db, ip) => db.prepare('SELECT campaign_id FROM ads_ip_blocks WHERE ip = ?').all(ip).some((r) => inIpScope(r.campaign_id));
+// Lệnh bỏ chặn tự động đã lỗi hết số lần thử → không tự xếp lại (tránh lặp vô hạn); người dùng xem lỗi và gỡ tay
+const gaveUp = (db, ip, by) => !!db.prepare("SELECT 1 FROM ip_unblock_queue WHERE ip = ? AND by = ? AND status = 'failed' LIMIT 1").get(ip, by);
 
 export function edgeFlags(db) {
   return db.prepare("SELECT ip, status FROM ip_flags WHERE status IN ('pending','approved','pushed','push_failed')").all()
@@ -25,15 +31,16 @@ export async function repairEdgeData(db, { now = Date.now(), threshold = 60, ipB
   // 1. Cờ IP
   const flags = edgeFlags(db);
   const rej = db.prepare("UPDATE ip_flags SET status = 'rejected', decided_at = ?, push_result = ? WHERE ip = ?");
-  const pushed = [];
+  const pushed = [], live = ['api', 'script'].includes(ipBlocks?.mode?.());
   for (const f of flags) {
-    if (f.status === 'pushed' && db.prepare('SELECT 1 FROM ads_ip_blocks WHERE ip = ? LIMIT 1').get(f.ip)) pushed.push(f.ip);
+    // Đang bị chặn trên Google Ads + gỡ được → lệnh bỏ chặn bền (cờ chỉ đổi khi Google Ads xác nhận; lỗi thì thử lại)
+    if (['pushed', 'push_failed'].includes(f.status) && live && blockedInScope(db, f.ip)) { if (!gaveUp(db, f.ip, EDGE_BY)) pushed.push(f.ip); }
     else { rej.run(now, EDGE_NOTE, f.ip); out.flags++; }
   }
-  if (pushed.length && ipBlocks && ['api', 'script'].includes(ipBlocks.mode?.())) {
-    try { const r = await ipBlocks.unblock({ ips: pushed, by: 'IP máy chủ trung gian' }); out.unblock = r.done || r.queued || 0; }
+  if (pushed.length) {
+    try { const r = await ipBlocks.unblock({ ips: pushed, by: EDGE_BY, durable: true }); out.unblock = r.queued || 0; }
     catch (e) { console.error('[edge] unblock', e.message); }
-  } else for (const ip of pushed) { rej.run(now, EDGE_NOTE, ip); out.flags++; }
+  }
 
   // 1b. Cờ IP khách thật bị kéo theo dây chuyền: "đổi IP" (đếm cả IP edge), "thiết bị từng bị chặn quay lại" (thiết bị từng
   //     đi qua IP edge bị chặn), "múi giờ Asia/Bangkok" (Windows ở VN). Chấm lại đúng khung 24 giờ lúc bị nghi bằng luật đã sửa;
@@ -134,34 +141,39 @@ export function edgeShare(db, { now = Date.now(), hours = 24 } = {}) {
 
 export const CASCADE_NOTE = 'Chấm lại sau khi sửa lỗi IP máy chủ trung gian: không còn đủ điểm nghi — tự bỏ';
 const CASCADE_RE = /đổi IP|từng bị chặn quay lại|Asia\/(Bangkok|Saigon)/;
-export async function rescoreCascade(db, { now = Date.now(), threshold = 60, ipBlocks = null, rounds = 4 } = {}) {
-  const out = { cascade: 0, cascadeUnblock: 0 };
+export async function rescoreCascade(db, { now = Date.now(), threshold = 60, ipBlocks = null } = {}) {
+  const out = { cascade: 0, cascadeUnblock: 0, cascadeWait: 0 };
   const rej = db.prepare("UPDATE ip_flags SET status = 'rejected', decided_at = ?, push_result = ? WHERE ip = ?");
-  const upd = db.prepare('UPDATE ip_flags SET score = ?, reasons = ? WHERE ip = ?');
-  const live = ['api', 'script'].includes(ipBlocks?.mode?.());
+  // Kết quả chấm lại lưu riêng (rescore_*): điểm / lý do gốc và trạng thái chặn trên Google Ads không bị ghi đè
+  const mark = db.prepare('UPDATE ip_flags SET rescore_score = ?, rescore_at = ?, rescore_note = ? WHERE ip = ?');
+  const live = ['api', 'script'].includes(ipBlocks?.mode?.()), snap = ipBlocks?.snapshotAt?.() || 0;
   // Bỏ luật "thiết bị từng bị chặn quay lại" khi chấm lại: căn cứ của nó (IP bị chặn trước đó) chính là IP edge hoặc IP bị kéo
   // theo, và các IP của cùng 1 điện thoại (4G IPv4 + IPv6) giữ cờ cho nhau thành vòng tròn. Click ảo thật tái diễn sẽ bị chấm lại.
   const base = rulesNow(), R = { ...base, returning: { ...(base.returning || {}), on: false } };
-  for (let i = 0; i < rounds; i++) {
-    const rows = db.prepare(`SELECT ip, status, reasons, last_seen FROM ip_flags
-      WHERE status IN ('approved','pushed','push_failed') AND COALESCE(kind, 'ip') = 'ip'`).all()
-      .filter((f) => CASCADE_RE.test(f.reasons || '') && !isProxyIp(f.ip));
-    const drop = [];
-    for (const f of rows) {
-      const at = Math.min(now, (f.last_seen || now) + 61_000);
-      const ev = evaluateIp(db, f.ip, at, R);
-      if (!ev) continue; // hết dữ liệu phiên → không đủ căn cứ để gỡ, giữ nguyên
-      if (ev.score >= threshold) { upd.run(ev.score, JSON.stringify(ev.reasons), f.ip); continue; }
-      drop.push(f);
-    }
-    if (!drop.length) break;
-    const unb = [];
-    for (const f of drop) if (f.status === 'pushed' && live && db.prepare('SELECT 1 FROM ads_ip_blocks WHERE ip = ? LIMIT 1').get(f.ip)) unb.push(f.ip);
-    if (unb.length) {
-      try { const r = await ipBlocks.unblock({ ips: unb, by: 'Chấm lại sau lỗi IP trung gian' }); out.cascadeUnblock += r.done || r.queued || 0; }
-      catch (e) { console.error('[edge] cascade unblock', e.message); }
-    }
-    for (const f of drop) { rej.run(now, CASCADE_NOTE, f.ip); out.cascade++; }
+  const rows = db.prepare(`SELECT ip, status, reasons, last_seen, rescore_score, rescore_at FROM ip_flags
+    WHERE status IN ('approved','pushed','push_failed') AND COALESCE(kind, 'ip') = 'ip'`).all()
+    .filter((f) => CASCADE_RE.test(f.reasons || '') && !isProxyIp(f.ip));
+  const low = [];
+  for (const f of rows) {
+    if (f.rescore_at && f.rescore_score != null && f.rescore_score < threshold) { low.push(f); continue; } // đã chấm, đang chờ gỡ
+    const at = Math.min(now, (f.last_seen || now) + 61_000);
+    const ev = evaluateIp(db, f.ip, at, R);
+    if (!ev) continue; // hết dữ liệu phiên → không đủ căn cứ để gỡ, giữ nguyên
+    mark.run(ev.score, now, `${ev.score < threshold ? 'Không còn đủ điểm' : 'Vẫn đủ điểm'} khi chấm lại bằng luật đã sửa (${ev.score}/${threshold}): ${ev.reasons.join('; ')}`.slice(0, 500), f.ip);
+    if (ev.score < threshold) low.push(f);
+  }
+  const unb = [];
+  for (const f of low) {
+    if (f.status === 'approved') { rej.run(now, CASCADE_NOTE, f.ip); out.cascade++; continue; } // chưa đẩy lên Google Ads
+    const blocked = blockedInScope(db, f.ip);
+    if (blocked && live) { if (!gaveUp(db, f.ip, CASCADE_BY)) unb.push(f.ip); continue; }
+    if (!blocked && snap) { rej.run(now, `${CASCADE_NOTE} (không còn bị chặn trên Google Ads theo danh sách mới nhất)`, f.ip); out.cascade++; continue; }
+    // Chưa gỡ được (chưa kết nối / chưa có danh sách IP đang chặn) → giữ "đã chặn", ghi rõ cần gỡ
+    db.prepare('UPDATE ip_flags SET push_result = ? WHERE ip = ?').run('Chấm lại: không còn đủ điểm — cần bỏ chặn trên Google Ads', f.ip); out.cascadeWait++;
+  }
+  if (unb.length) {
+    try { const r = await ipBlocks.unblock({ ips: unb, by: CASCADE_BY, durable: true }); out.cascadeUnblock += r.queued || 0; }
+    catch (e) { console.error('[edge] cascade unblock', e.message); }
   }
   return out;
 }

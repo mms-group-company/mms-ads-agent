@@ -154,3 +154,19 @@ test('giao diện có công tắc tự xoay vòng; chỉ người sửa Ads đư
   const src = readFileSync(new URL('../src/actions.js', import.meta.url), 'utf8');
   assert.match(src, /rotateFor\(\[ip\]\)[\s\S]*excludeIpInAds\(ip\)/);
 });
+
+test('Phạm vi own (Script chạy thật): lệnh gỡ "mọi chiến dịch" còn trong hàng chờ chỉ gỡ ở chiến dịch của dự án', async () => {
+  db.prepare("UPDATE ip_unblock_queue SET status = 'cancelled' WHERE status = 'queued'").run();
+  db.prepare("UPDATE ip_flags SET status = 'rejected' WHERE status = 'approved'").run();
+  settings.set({ 'ads.campaigns': '1', 'ads.ipScope': 'own' });
+  try {
+    const ip = ipOf(20);
+    assert.equal(inAds(ip), 3);
+    db.prepare("INSERT INTO ip_unblock_queue (ip, campaign_id, status, by, created_at) VALUES (?, NULL, 'queued', 'admin', ?)").run(ip, Date.now());
+    const st = await runScript(RUN);
+    assert.equal(st.removes, 1, 'chỉ gỡ ở chiến dịch 1');
+    assert.deepEqual(store.rows.filter((r) => r[2] === ip).map((r) => r[0]).sort(), ['2', '3']);
+    const key = encodeURIComponent(/var KEY = '([^']+)'/.exec(code)[1]);
+    assert.deepEqual((await req('/api/ads-script/ip-unblocks?key=' + key)).j.scope, ['1'], 'Script nhận phạm vi để tự lọc');
+  } finally { settings.set({ 'ads.campaigns': '', 'ads.ipScope': 'own' }); }
+});

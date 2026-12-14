@@ -115,7 +115,8 @@ test('Cờ IP khách thật bị kéo theo (đổi IP đếm cả IP edge, "thi�
   db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)").run(EDGE, 100, '[]', 'pushed', now - 7200_000, now - 7000_000);
   // IP click ảo thật (lý do khác) không bị đụng
   db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)").run(VN2, 85, JSON.stringify(['+25 3 click quảng cáo trong 24h từ cùng IP']), 'pushed', now - 7200_000, now - 7000_000);
-  const r = await repairEdgeData(db, { now, threshold: 60 });
+  const noAds = { mode: () => 'none', snapshotAt: () => now - 1000 }; // đã có danh sách IP đang chặn, VN không còn trong đó
+  const r = await repairEdgeData(db, { now, threshold: 60, ipBlocks: noAds });
   const f = db.prepare('SELECT status, push_result FROM ip_flags WHERE ip = ?').get(VN);
   assert.equal(f.status, 'rejected');
   assert.match(f.push_result, /Chấm lại/);
@@ -133,6 +134,6 @@ test('Chấm lại dây chuyền: các IP của cùng 1 điện thoại không g
   ins.run('p2', 'vp', B, 'UAp', 'vi', '390x844', 'Asia/Ho_Chi_Minh', 'GP2', now - 7000_000, now - 6900_000, 60_000, 0, 10);
   const why = JSON.stringify(['+40 Thiết bị từng bị chặn quay lại bằng IP mới', '+30 Cùng một thiết bị click quảng cáo từ 3 IP khác nhau (đổi IP)']);
   for (const ip of [A, B]) db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)").run(ip, 70, why, 'pushed', now - 7200_000, now - 6900_000);
-  await repairEdgeData(db, { now, threshold: 40 });
+  await repairEdgeData(db, { now, threshold: 40, ipBlocks: { mode: () => 'none', snapshotAt: () => now } });
   for (const ip of [A, B]) assert.equal(db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(ip).status, 'rejected', ip);
 });

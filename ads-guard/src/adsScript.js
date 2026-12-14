@@ -12,7 +12,7 @@ import { saveInventory } from './inventory.js';
 import { SCRIPT7_KINDS } from './rules.js';
 import { saveIpBlocks, applyUnblockResults, queuedUnblocks, queueRotation } from './ipblocks.js';
 
-export const SCRIPT_VERSION = 17;
+export const SCRIPT_VERSION = 18;
 
 const ONLINE_MS = 3 * 86400_000; // coi là "đang kết nối" nếu script gửi dữ liệu trong 3 ngày
 
@@ -133,7 +133,7 @@ export function makeAdsScript({ db, settings }) {
     }
     if (url.pathname === '/api/ads-script/audience-result' && req.method === 'POST') { json(res, 200, protect ? protect.audienceReport(b) : { ok: true }); return true; }
     // Bản 11: danh sách IP đang chặn + lệnh bỏ chặn
-    if (url.pathname === '/api/ads-script/ip-unblocks' && req.method === 'GET') { try { queueRotation(db, settings); } catch (e) { console.error('[rotate]', e.message); } json(res, 200, { items: queuedUnblocks(db, Number(settings.get('_scriptVersion') || 1)), sig: settings.get('_ipBlocksSig') || '' }); return true; }
+    if (url.pathname === '/api/ads-script/ip-unblocks' && req.method === 'GET') { try { queueRotation(db, settings); } catch (e) { console.error('[rotate]', e.message); } json(res, 200, { items: queuedUnblocks(db, Number(settings.get('_scriptVersion') || 1)), sig: settings.get('_ipBlocksSig') || '', scope: ipScoped() ? (config.ads.campaigns || []) : null }); return true; } // bản 18: phạm vi gỡ
     if (url.pathname === '/api/ads-script/ip-unblock-result' && req.method === 'POST') { json(res, 200, { ok: true, n: applyUnblockResults(db, b.results) }); return true; }
     if (url.pathname === '/api/ads-script/ip-blocks' && req.method === 'POST') {
       // Script chỉ gửi "same" khi dấu vân tay trùng với bản server đang giữ → chỉ cập nhật giờ
@@ -633,6 +633,10 @@ function unblockIps() {
   for (var i = 0; i < blocks.length; i++) (byIp[blocks[i].ip] = byIp[blocks[i].ip] || []).push(blocks[i]);
   var got = call('/api/ads-script/ip-unblocks', 'get'), items = got.items || [];
   IPB_SIG = got.sig || '';
+  // Bản 18: dự án chỉ chặn IP trên chiến dịch của mình → không bao giờ gỡ IP ở chiến dịch ngoài phạm vi (kể cả lệnh "mọi chiến dịch")
+  var inScope = {}, scoped = !!(got.scope && got.scope.length);
+  if (scoped) for (var s0 = 0; s0 < got.scope.length; s0++) inScope[String(got.scope[s0])] = true;
+  var okCamp = function (id) { return !scoped || inScope[String(id)] === true; };
   if (items.length) {
     var results = [], gone = {}, pend = [], nOps = 0;
     var flush = function () {
@@ -656,7 +660,7 @@ function unblockIps() {
       if (q.ip === '*') { // bỏ chặn TẤT CẢ (mọi chiến dịch / 1 chiến dịch): gỡ theo lô 2.000, hết giờ thì để lần sau
         if (pend.length) flush();
         var allList = [];
-        for (var a2 = 0; a2 < blocks.length; a2++) if (!q.campaign_id || blocks[a2].campaign_id === String(q.campaign_id)) allList.push(blocks[a2]);
+        for (var a2 = 0; a2 < blocks.length; a2++) if ((!q.campaign_id || blocks[a2].campaign_id === String(q.campaign_id)) && okCamp(blocks[a2].campaign_id)) allList.push(blocks[a2]);
         var removedBy = {}, nDone = 0, errs = [], at = 0;
         while (at < allList.length && timeOk()) {
           var part = allList.slice(at, at + 2000), ops2 = [];
@@ -676,7 +680,7 @@ function unblockIps() {
         continue;
       }
       var all = byIp[q.ip] || [], list = [];
-      for (var n = 0; n < all.length; n++) if (!q.campaign_id || all[n].campaign_id === String(q.campaign_id)) list.push(all[n]);
+      for (var n = 0; n < all.length; n++) if ((!q.campaign_id || all[n].campaign_id === String(q.campaign_id)) && okCamp(all[n].campaign_id)) list.push(all[n]);
       if (!list.length) { results.push({ id: q.id, ok: true, removed: [], message: 'IP không còn bị chặn trên Google Ads' }); continue; }
       if (pend.length && nOps + list.length > 2000) flush();
       pend.push({ id: q.id, list: list }); nOps += list.length;

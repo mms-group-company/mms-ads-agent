@@ -242,7 +242,8 @@ export function evaluateIp(db, ip, now = Date.now(), R = rulesNow()) {
   if ((fps.length || vids.length) && on('returning')) {
     const ph = (a) => a.map(() => '?').join(',') || 'NULL';
     const bad = db.prepare(`SELECT COUNT(*) n FROM sessions s JOIN ip_flags f ON f.ip = s.ip
-      WHERE (s.fingerprint IN (${ph(fps)}) OR s.visitor_id IN (${ph(vids)})) AND s.ip != ? AND f.status IN ('approved','pushed') AND COALESCE(f.shared, 0) = 0 AND s.started_at >= ?`).get(...fps, ...vids, ip, now - 30 * DAY).n;
+      WHERE (s.fingerprint IN (${ph(fps)}) OR s.visitor_id IN (${ph(vids)})) AND s.ip != ? AND f.status IN ('approved','pushed') AND COALESCE(f.shared, 0) = 0
+        AND (f.rescore_at IS NULL OR COALESCE(f.rescore_score, 0) >= ?) AND s.started_at >= ?`).get(...fps, ...vids, ip, config.fraudThreshold, now - 30 * DAY).n; // IP chấm lại đã hết nghi (đang chờ gỡ) không tính
     if (bad > 0) add('returning', 'Thiết bị từng bị chặn quay lại bằng IP mới');
   }
 
