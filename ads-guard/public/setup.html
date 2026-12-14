@@ -113,16 +113,6 @@
   .chk .ic { font-size: 18px; line-height: 1.2; } .chk .t { font-weight: 600; } .chk .d { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   .grp { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; } .grp + .grp { margin-top: 10px; }
   .kw { display: flex; gap: 6px; align-items: center; padding: 2px 0; font-size: 13px; } .kw input[type=checkbox] { margin: 0; } .kw .m { font-size: 11px; }
-  .steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 0; list-style: none; counter-reset: st; }
-  .steps li { counter-increment: st; padding: 6px 10px; border-radius: 999px; background: var(--bg, #f3f4f6); font-size: 13px; color: var(--muted); border: 1px solid var(--line); }
-  .steps li::before { content: counter(st) ". "; } .steps li.done { background: var(--green-bg); color: var(--green); border-color: transparent; } .steps li.cur { background: var(--blue-bg); color: var(--blue); font-weight: 600; border-color: var(--blue); }
-  .dl { display: grid; gap: 6px; } .dl .it { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: none; text-align: left; width: 100%; font: inherit; color: inherit; }
-  .dl .it.on { border-color: var(--blue); background: var(--blue-bg); } .dl .it .n { flex: 1; font-weight: 600; }
-  .rv { width: 100%; border-collapse: collapse; font-size: 13px; } .rv th { text-align: left; width: 190px; vertical-align: top; padding: 6px 8px 6px 0; color: var(--muted); font-weight: 600; } .rv td { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-  .rvg { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 8px; } .rvg ol { margin: 4px 0 0 18px; padding: 0; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--line); }
-  .b-red { background: var(--red-bg); color: var(--red); } .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); } .b-blue { background: var(--blue-bg); color: var(--blue); }
-  .sample { background: var(--amber-bg); color: var(--amber); padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
   .kwl { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 14px; }
   .pol { font-size: 12px; margin-top: 2px; } .pol.bad { color: var(--red); } .pol.warn { color: var(--amber); }
   .plan { display: grid; gap: 0; } .pi { display: grid; grid-template-columns: 70px 26px minmax(0, 1fr) auto; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: start; }
@@ -200,12 +190,8 @@
   <section class="tab card" id="t-build" hidden>
     <h2>Từ khóa, cấu trúc nhóm &amp; phủ định ban đầu</h2>
     <p class="hint">Mỗi dịch vụ 1 nhóm quảng cáo, từ khóa theo ý định mua (giá, báo giá, địa chỉ, uy tín) với kiểu khớp Cụm từ / Chính xác. Bỏ tích từ không muốn, sửa tiêu đề cho đúng thực tế rồi tạo.</p>
-    <p class="small"><b>Quy trình tạo chiến dịch:</b> Lưu bản nháp → Gửi duyệt → Duyệt → Kiểm tra với Google → Tạo ở trạng thái TẠM DỪNG. Chiến dịch chỉ bật ở bước "Kiểm tra &amp; bật".</p>
-    <div id="drafts" class="mt-2"></div>
-    <div class="row mt-2"><button class="primary" id="buildBtn">Dựng cấu trúc từ hồ sơ</button><button id="tmtcBtn">Mẫu B2B: TMTC</button><span class="hint" id="buildNote"></span></div>
-    <div class="mt-3" id="dflow"></div>
+    <div class="row"><button class="primary" id="buildBtn">Dựng cấu trúc từ hồ sơ</button><span class="hint" id="buildNote"></span></div>
     <div class="mt-3" id="build"></div>
-    <div class="mt-3" id="review"></div>
   </section>
 
   <section class="tab card" id="t-assets" hidden>
@@ -324,81 +310,30 @@ async function loadTracking() {
     + todo.map((x) => `<div class="chk"><div class="ic">${ICON[x.status] || '•'}</div><div><div class="t">${esc(x.label)}</div><div class="d">${esc(x.detail)}</div></div></div>`).join('');
 }
 
-// ---------- 3. Dựng chiến dịch: bản nháp → gửi duyệt → duyệt → kiểm tra với Google → tạo TẠM DỪNG ----------
+// ---------- 3. Dựng chiến dịch ----------
 const MATCH = { EXACT: '[Chính xác]', PHRASE: '"Cụm từ"', BROAD: 'Rộng' };
-const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-let DR = null, CUR = null; // DR: danh sách nháp; CUR: bản nháp đang mở (null = chưa lưu)
 function polHtml(list) { return list.map((x) => `<div class="pol ${x.level}">${x.level === 'bad' ? '❌' : '⚠️'} ${esc(x.msg)}</div>`).join(''); }
-async function loadDrafts(openId) {
-  DR = await api('/api/setup/drafts');
-  renderDrafts();
-  if (openId) await openDraft(openId);
-}
-function renderDrafts() {
-  if (!DR) return;
-  $('#drafts').innerHTML = DR.items.length ? `<b class="small">Bản nháp của tài khoản Ads ${esc(DR.account || '(chưa kết nối)')}</b><div class="dl mt-2">${DR.items.map((d) => `<button class="it ${CUR?.id === d.id ? 'on' : ''}" data-open="${d.id}">
-      <span class="n">${esc(d.name || '(chưa đặt tên)')}</span>${d.sample ? '<span class="sample">dữ liệu mẫu</span>' : ''}<span class="badge ${d.status === 'created' ? 'b-green' : d.status === 'approved' ? 'b-blue' : d.status === 'submitted' ? 'b-amber' : d.status === 'unknown' ? 'b-red' : ''}">${esc(d.statusLabel)}</span>${d.campaignId ? `<span class="small muted">#${esc(d.campaignId)}</span>` : ''}</button>`).join('')}</div>`
-    : '<p class="hint">Chưa có bản nháp nào. Dựng từ hồ sơ hoặc mở mẫu B2B, sửa cho đúng rồi Lưu bản nháp.</p>';
-}
-async function openDraft(id) {
-  CUR = await api('/api/setup/drafts/' + id);
-  STRUCT = toStruct(CUR.data);
-  renderDrafts(); renderBuild(); renderFlow(); $('#review').innerHTML = '';
-  if (CUR.status === 'submitted' || CUR.status === 'approved' || !CUR.can.edit) await showReview();
-}
-function toStruct(d) {
-  return { name: d.name, budget: d.budget, maxCpc: d.maxCpc, area: d.area, nationwide: d.nationwide, currency: d.currency || 'VND', goals: d.goals || [], hours: d.hours, negatives: d.negatives || [], sample: d.sample,
-    groups: d.groups.map((g) => ({ ...g, ad: g.ad || { headlines: [], descriptions: [], path1: '', path2: '' } })), api: DR?.api ?? true, issues: [] };
-}
-const STEPS = [['draft', 'Lưu bản nháp'], ['submitted', 'Gửi duyệt'], ['approved', 'Duyệt'], ['validated', 'Kiểm tra với Google'], ['created', 'Tạo (TẠM DỪNG)']];
-function stepIdx(c) { if (!c) return 0; if (c.status === 'created') return 5; if (c.status === 'approved') return c.validated ? 4 : 3; if (c.status === 'submitted') return 2; if (c.status === 'unknown' || c.status === 'creating') return 4; return 1; }
-function renderFlow() {
-  const c = CUR, i = stepIdx(c);
-  $('#dflow').innerHTML = `<ol class="steps" aria-label="Các bước tạo chiến dịch">${STEPS.map(([, l], k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}"${k === i ? ' aria-current="step"' : ''}>${l}</li>`).join('')}</ol>
-    ${c ? `<div class="small">Bản nháp #${c.id} · <b>${esc(c.statusLabel)}</b>${c.approvedBy ? ` · duyệt bởi ${esc(c.approvedBy)}` : ''}${c.validated ? ' · Google kiểm tra: hợp lệ' : ''}${c.campaignId ? ` · chiến dịch <a href="${esc(c.adsUrl)}" target="_blank" rel="noopener">#${esc(c.campaignId)} trên Google Ads</a> · dự án ${esc(c.ownerName || '')}` : ''}</div>` : '<div class="small muted">Chưa lưu — bấm "Lưu bản nháp" để giữ lại và gửi duyệt.</div>'}
-    ${c?.reviewNote ? `<div class="lvl warn mt-2">${esc(c.reviewNote)}</div>` : ''}${c?.lastError && c.status !== 'created' ? `<div class="lvl bad mt-2" role="alert">${esc(c.lastError)}</div>` : ''}
-    ${c?.otherAccount ? `<div class="lvl bad mt-2">Bản nháp gắn với tài khoản ${esc(c.customerId)}, khác tài khoản đang dùng của dự án.</div>` : ''}<div id="gErr"></div>`;
-}
 function renderBuild() {
-  const S = STRUCT, c = CUR, edit = !c || c.can.edit, dis = edit ? '' : ' disabled';
-  const goals = DR?.goals || [], h = S.hours || { from: 0, to: 24, days: [0, 1, 2, 3, 4, 5, 6] };
-  $('#build').innerHTML = `${S.sample ? '<div class="lvl warn"><span class="sample">Dữ liệu mẫu</span> Ngân sách, URL và địa bàn trong mẫu là ví dụ — sửa cho đúng trước khi gửi duyệt.</div>' : ''}<fieldset class="form" style="border:0;padding:0;margin:0"${dis}>
-      <label>Tài khoản Google Ads<input id="bAcc" value="${esc(c?.customerId || DR?.account || '')}" readonly></label>
-      <label>Tên chiến dịch<input id="bName" value="${esc(S.name || '')}"></label>
-      <label>Ngân sách / ngày<input id="bBudget" inputmode="numeric" value="${esc(S.budget ?? '')}" placeholder="vd 500000"></label>
-      <label>Tiền tệ<select id="bCur">${['VND', 'USD'].map((x) => `<option ${S.currency === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-      <label>Giới hạn giá click<input id="bCpc" inputmode="numeric" value="${esc(S.maxCpc ?? '')}"></label>
-      <label>Mục tiêu chuyển đổi<select id="bGoal"><option value="">Mặc định của tài khoản</option>${goals.map((g) => `<option value="${esc(g.id)}" ${S.goals?.includes(g.id) ? 'selected' : ''}>${esc(g.name)}${g.primary ? ' (chính)' : ''}</option>`).join('')}</select></label>
-      <label>Vùng (cách nhau bằng dấu phẩy)<input id="bArea" value="${esc(S.area || '')}" placeholder="Hà Nội, Bắc Ninh"><span class="small"><input type="checkbox" id="bNation" ${S.nationwide ? 'checked' : ''}> Chạy toàn Việt Nam (chọn rõ, để trống ô vùng)</span></label>
-      <label id="hB">Lịch chạy<span class="row small"><input id="bFrom" type="number" min="0" max="23" value="${h.from}" style="width:64px" aria-label="Giờ bắt đầu"> giờ đến <input id="bTo" type="number" min="1" max="24" value="${h.to}" style="width:64px" aria-label="Giờ kết thúc"> giờ</span>
-        <span class="row small" id="bDays">${DAYS.map((d, i) => `<label class="kw"><input type="checkbox" value="${i}" ${h.days.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</span></label></fieldset>
-    ${S.groups.map((gp, gi) => `<fieldset class="grp mt-3" data-g="${gi}"${dis}><div class="row" style="justify-content:space-between"><b>Nhóm: <input data-f="name" value="${esc(gp.name)}" style="width:220px" aria-label="Tên nhóm ${gi + 1}"></b>
-        <label class="small" style="flex:1;min-width:220px">Trang đích (URL) <input data-f="url" value="${esc(gp.final_url)}" placeholder="https://…" style="width:100%"></label></div>
-      <div class="kwl">${gp.keywords.map((k, ki) => `<label class="kw"><input type="checkbox" data-k="${ki}" ${k.on !== false ? 'checked' : ''}> <span>${esc(k.text)}</span> <span class="m muted">${MATCH[k.match]}</span>${k.searches != null ? ` <span class="m muted">${nf.format(k.searches)}/th</span>` : ''}</label>`).join('')}</div>
-      <label class="small">Thêm từ khóa (mỗi dòng 1 cụm, kiểu Cụm từ)<textarea data-addkw rows="1"></textarea></label>
-      <details><summary>Mẫu quảng cáo RSA (${gp.ad.headlines.filter(Boolean).length} tiêu đề, ${gp.ad.descriptions.filter(Boolean).length} mô tả) — sửa cho đúng thực tế</summary>
-        <div class="ed mt-2">${Array.from({ length: Math.max(15, gp.ad.headlines.length) }, (_, i) => `<div class="line"><input data-h value="${esc(gp.ad.headlines[i] || '')}" maxlength="30" placeholder="Tiêu đề ${i + 1}" aria-label="Tiêu đề ${i + 1}"></div>`).join('')}
-        ${Array.from({ length: 4 }, (_, i) => `<div class="line"><input data-d value="${esc(gp.ad.descriptions[i] || '')}" maxlength="90" placeholder="Mô tả ${i + 1}" aria-label="Mô tả ${i + 1}"></div>`).join('')}</div></details>
-      <div class="str" data-str></div><div data-pol></div></fieldset>`).join('')}
-    <fieldset class="grp mt-3"${dis}><b>Từ phủ định (${S.negatives.length})</b><textarea id="bNeg" rows="4" aria-label="Từ phủ định">${esc(S.negatives.join(', '))}</textarea>
-      <div class="hint">Người tìm các cụm này hầu như không phải khách mua${S.sample ? ' (mẫu TMTC: người tìm dịch vụ rửa / sửa / sơn xe, không phải chủ xưởng mua thiết bị)' : ''}.</div></fieldset>
-    <div class="row mt-3" id="dActs">${actButtons()}</div>
-    <p class="hint">${S.api ? 'Chiến dịch được tạo ở trạng thái TẠM DỪNG với cài đặt chuẩn: chỉ Tìm kiếm, tắt Hiển thị &amp; đối tác, vùng "Hiện diện", tiếng Việt, Tối đa hoá lượt click có giới hạn CPC. Bật ở bước "Kiểm tra &amp; bật".' : 'Tài khoản chạy Script: tải file → Google Ads Editor: Tài khoản → Nhập → Từ tệp… → Xem lại → Đăng.'}</p>`;
-  showPol(S.issues || []);
-  S.groups.forEach((gp, gi) => gp.strength && showStrength(gi, gp.strength));
-}
-function actButtons() {
-  const c = CUR, can = c?.can || { edit: true }, b = [];
-  if (can.edit) b.push('<button class="primary" id="dSave">Lưu bản nháp</button>');
-  if (!c || c.status === 'draft') b.push('<button id="dSubmit">Gửi duyệt</button>');
-  if (c) b.push('<button id="dReview">Xem màn duyệt</button>');
-  if (can.validate) b.push('<button id="dValidate">Kiểm tra với Google</button>');
-  if (can.create) b.push('<button class="ok" id="dCreate">Tạo trên Google Ads (TẠM DỪNG)</button>');
-  if (can.reconcile) b.push('<button id="dRecon">Đối soát với Google</button>');
-  if (c?.status === 'created') b.push('<a href="#" data-tab="launch">Sang Kiểm tra &amp; bật →</a>');
-  b.push('<button id="csvBtn">Tải file Google Ads Editor</button><button id="polAllBtn">Soát chính sách</button>');
-  if (c?.status === 'draft' && can.edit) b.push('<button id="dDel">Xoá nháp</button>');
-  return b.join('');
+  const S = STRUCT;
+  $('#build').innerHTML = `<div class="form">
+      <label>Tên chiến dịch<input id="bName" value="${esc(S.name)}"></label>
+      <label>Ngân sách / ngày (₫) <span class="hint">mức "Đủ để Google học"</span><input id="bBudget" inputmode="numeric" value="${S.budget}"></label>
+      <label>Giới hạn giá click (₫)<input id="bCpc" inputmode="numeric" value="${S.maxCpc}"></label>
+      <label>Vùng (cách nhau bằng dấu phẩy)<input id="bArea" value="${esc(S.area || '')}" placeholder="Hà Nội, Bắc Ninh"></label></div>
+    ${S.groups.map((gp, gi) => `<div class="grp mt-3" data-g="${gi}"><div class="row" style="justify-content:space-between"><b>Nhóm: <input data-f="name" value="${esc(gp.name)}" style="width:220px"></b>
+        <label class="small" style="flex:1;min-width:220px">Trang đích <input data-f="url" value="${esc(gp.final_url)}" placeholder="https://…" style="width:100%"></label></div>
+      <div class="kwl">${gp.keywords.map((k, ki) => `<label class="kw"><input type="checkbox" data-k="${ki}" ${k.on ? 'checked' : ''}> <span>${esc(k.text)}</span> <span class="m muted">${MATCH[k.match]}</span>${k.searches != null ? ` <span class="m muted">${nf.format(k.searches)}/th</span>` : ''}</label>`).join('')}</div>
+      <details><summary>Mẫu quảng cáo (${gp.ad.headlines.length} tiêu đề, ${gp.ad.descriptions.length} mô tả) — bản nháp, sửa cho đúng thực tế</summary>
+        <div class="ed mt-2">${gp.ad.headlines.map((h) => `<div class="line"><input data-h value="${esc(h)}" maxlength="30"></div>`).join('')}
+        ${gp.ad.descriptions.map((d) => `<div class="line"><input data-d value="${esc(d)}" maxlength="90"></div>`).join('')}</div></details>
+      <div class="str" data-str></div><div data-pol></div></div>`).join('')}
+    <div class="grp mt-3"><b>Từ phủ định ban đầu (${S.negatives.length})</b><textarea id="bNeg" rows="4">${esc(S.negatives.join(', '))}</textarea>
+      <div class="hint">Người tìm các cụm này hầu như không phải khách mua (tìm việc, đồ miễn phí, tự học, chỉ tìm thông tin + riêng theo ngành).</div></div>
+    <p class="small">Lịch chạy: <b>${esc(S.schedule)}</b> <a href="#" data-tab="budget">đổi ở bước 1</a></p>
+    <div class="row mt-3">${S.api ? '<button class="primary" id="createBtn">Tạo chiến dịch trên Google Ads (TẠM DỪNG)</button>' : ''}<button id="csvBtn">Tải file Google Ads Editor</button><button id="polAllBtn">Soát chính sách</button></div>
+    <p class="hint">${S.api ? 'Chiến dịch được tạo ở trạng thái TẠM DỪNG với cài đặt chuẩn: chỉ Tìm kiếm, tắt Hiển thị & đối tác, vùng "Hiện diện", tiếng Việt, Tối đa hoá lượt click có giới hạn CPC. Xem lại trong Google Ads rồi bật.' : 'Google Ads Editor: Tài khoản → Nhập → Từ tệp… → chọn file vừa tải → Xem lại → Đăng.'}</p>`;
+  showPol(S.issues);
+  S.groups.forEach((gp, gi) => showStrength(gi, gp.strength));
 }
 const STRC = { ok: 'var(--green)', warn: 'var(--amber)', bad: 'var(--red)' };
 function showStrength(gi, r) {
@@ -414,40 +349,11 @@ document.addEventListener('input', (e) => {
 });
 function collect() {
   const groups = [...document.querySelectorAll('#build .grp[data-g]')].map((el) => { const gp = STRUCT.groups[+el.dataset.g];
-    const extra = el.querySelector('[data-addkw]').value.split('\n').map((x) => x.trim().toLowerCase()).filter(Boolean).filter((t) => !gp.keywords.some((k) => k.text === t)).map((text) => ({ text, match: 'PHRASE', on: true }));
     return { name: el.querySelector('[data-f=name]').value, final_url: el.querySelector('[data-f=url]').value,
-      keywords: [...gp.keywords.map((k, ki) => ({ ...k, on: el.querySelector(`[data-k="${ki}"]`).checked })), ...extra],
+      keywords: gp.keywords.map((k, ki) => ({ ...k, on: el.querySelector(`[data-k="${ki}"]`).checked })),
       ad: { headlines: [...el.querySelectorAll('[data-h]')].map((i) => i.value).filter((x) => x.trim()), descriptions: [...el.querySelectorAll('[data-d]')].map((i) => i.value).filter((x) => x.trim()), path1: gp.ad.path1, path2: gp.ad.path2 } }; });
-  const days = [...document.querySelectorAll('#bDays input:checked')].map((i) => +i.value);
-  return { name: $('#bName').value, customerId: $('#bAcc').value, budget: $('#bBudget').value, currency: $('#bCur').value, maxCpc: $('#bCpc').value, area: $('#bArea').value, nationwide: $('#bNation').checked,
-    goals: $('#bGoal').value ? [$('#bGoal').value] : [], hours: { from: +$('#bFrom').value, to: +$('#bTo').value, days },
-    negatives: $('#bNeg').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), groups, ...(STRUCT.sample ? { sample: true } : {}), ...(STRUCT.template ? { template: STRUCT.template } : {}) };
+  return { name: $('#bName').value, budget: $('#bBudget').value, maxCpc: $('#bCpc').value, area: $('#bArea').value, negatives: $('#bNeg').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), groups };
 }
-// Lỗi theo trường từ máy chủ (FieldError): tô đỏ đúng ô + ghi lý do ngay dưới ô
-const FSEL = { name: '#bName', budget: '#bBudget', maxCpc: '#bCpc', area: '#bArea', currency: '#bCur', goals: '#bGoal', customerId: '#bAcc', hours: '#hB', groups: '#build', note: '#rvNote' };
-function fieldEl(f) {
-  if (FSEL[f]) return document.querySelector(FSEL[f]);
-  if (/^negatives(\.\d+)?$/.test(f)) return document.querySelector('#bNeg');
-  const m = /^groups\.(\d+)\.(name|final_url|keywords|ad)(?:\.(headlines|descriptions|\d+))?(?:\.(\d+))?$/.exec(f); if (!m) return null;
-  const g = document.querySelector(`#build .grp[data-g="${m[1]}"]`); if (!g) return null;
-  if (m[3] === 'headlines' || m[3] === 'descriptions') { const list = [...g.querySelectorAll(m[3] === 'headlines' ? '[data-h]' : '[data-d]')].filter((i) => i.value.trim()); g.querySelector('details')?.setAttribute('open', ''); return list[+m[4]] || g.querySelector('details'); }
-  if (m[2] === 'keywords' && m[3] != null) return g.querySelector(`[data-k="${m[3]}"]`)?.closest('.kw') || g.querySelector('.kwl');
-  return g.querySelector({ name: '[data-f=name]', final_url: '[data-f=url]', keywords: '.kwl', ad: 'details' }[m[2]]);
-}
-function clearFields() { document.querySelectorAll('#t-build .ferr').forEach((x) => x.remove()); document.querySelectorAll('#t-build [aria-invalid]').forEach((x) => { x.removeAttribute('aria-invalid'); x.style.outline = ''; }); }
-function showFields(fields) {
-  clearFields();
-  let first = null; const loose = [];
-  for (const x of fields || []) {
-    const el = fieldEl(x.field); if (!el) { loose.push(x); continue; }
-    el.setAttribute('aria-invalid', 'true'); el.style.outline = '2px solid var(--red)';
-    const d = document.createElement('div'); d.className = 'ferr small'; d.setAttribute('role', 'alert'); d.style.color = 'var(--red)'; d.dataset.field = x.field; d.textContent = x.message;
-    el.insertAdjacentElement('afterend', d); first ||= el;
-  }
-  if (loose.length && $('#gErr')) $('#gErr').innerHTML = `<div class="lvl bad mt-2 ferr" role="alert">${loose.map((x) => esc(x.message)).join('<br>')}</div>`;
-  first?.scrollIntoView?.({ block: 'center' });
-}
-async function withFields(fn) { clearFields(); try { return await fn(); } catch (e) { if (e.fields) showFields(e.fields); throw e; } }
 function showPol(issues) {
   document.querySelectorAll('#build [data-pol]').forEach((el) => { el.innerHTML = ''; });
   const by = new Map(); for (const x of issues) { const k = x.text; by.set(k, [...(by.get(k) || []), x]); }
@@ -455,56 +361,14 @@ function showPol(issues) {
     el.querySelectorAll('[data-h],[data-d]').forEach((i) => { const l = by.get(i.value); i.style.borderColor = l?.some((x) => x.level === 'bad') ? 'var(--red)' : l ? 'var(--amber)' : ''; if (l) out.push(`<div class="small"><b>"${esc(i.value)}"</b>${polHtml(l)}</div>`); });
     el.querySelector('[data-pol]').innerHTML = out.join(''); });
 }
-// Màn duyệt: tài khoản, ngân sách + tiền tệ, địa bàn, lịch, mục tiêu chuyển đổi, nhóm, từ khóa, phủ định, RSA, URL
-async function showReview() {
-  if (!CUR) return;
-  const R = await api(`/api/setup/drafts/${CUR.id}/review`), S = R.summary;
-  const cur = (v) => (v == null ? '—' : S.currency === 'VND' ? money(v) : `${nf.format(v)} ${esc(S.currency)}`);
-  $('#review').innerHTML = `<div class="card" style="box-shadow:none;border:1px solid var(--line)"><h3>Màn duyệt — ${esc(R.name)} ${S.sample ? '<span class="sample">dữ liệu mẫu</span>' : ''}</h3>
-    <table class="rv"><tbody>
-      <tr><th>Tài khoản Google Ads</th><td>${esc(S.account)}${S.accountName ? ` · ${esc(S.accountName)}` : ''}</td></tr>
-      <tr><th>Ngân sách / ngày · tiền tệ</th><td>${cur(S.budget)} · ${esc(S.currency)}${S.maxCpc ? ` · giới hạn giá click ${cur(S.maxCpc)}` : ''}</td></tr>
-      <tr><th>Địa bàn</th><td>${esc(S.area)}</td></tr>
-      <tr><th>Lịch chạy</th><td>${esc(S.schedule)}</td></tr>
-      <tr><th>Mục tiêu chuyển đổi</th><td>${S.goals.map(esc).join(', ')}</td></tr>
-      <tr><th>Nhóm quảng cáo</th><td>${S.groups.length} nhóm, ${S.groups.reduce((a, g) => a + g.keywords.length, 0)} từ khóa</td></tr>
-      <tr><th>Từ phủ định (${S.negatives.length})</th><td>${esc(S.negatives.join(', ') || '—')}${S.negConflicts.length ? `<div class="pol bad">❌ Phủ định chặn nhầm từ khóa: ${S.negConflicts.map((x) => `"${esc(x.negative)}" chặn "${esc(x.keyword)}"`).join('; ')}</div>` : ''}</td></tr>
-    </tbody></table>
-    ${S.groups.map((g) => `<div class="rvg"><b>${esc(g.name)}</b> · <a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.url)}</a>${g.path ? ` <span class="small muted">/${esc(g.path)}</span>` : ''}
-      <div class="small mt-2"><b>Từ khóa:</b> ${g.keywords.map((k) => esc(k.match === 'EXACT' ? `[${k.text}]` : k.match === 'PHRASE' ? `"${k.text}"` : k.text)).join(', ')}</div>
-      <div class="small mt-2"><b>RSA — ${g.headlines.length} tiêu đề:</b> ${g.headlines.map(esc).join(' · ')}</div>
-      <div class="small"><b>${g.descriptions.length} mô tả:</b><ol>${g.descriptions.map((d) => `<li>${esc(d)}</li>`).join('')}</ol></div></div>`).join('')}
-    ${S.errors.length ? `<div class="lvl bad mt-2">Còn ${S.errors.length} lỗi phải sửa trước khi duyệt: ${S.errors.map((x) => esc(x.message)).join(' · ')}</div>` : ''}
-    ${S.policy.length ? `<div class="lvl warn mt-2">${S.policy.length} lưu ý chính sách (không chặn): ${S.policy.slice(0, 5).map((x) => esc(`"${x.text}": ${x.msg}`)).join(' · ')}</div>` : ''}
-    ${R.can.approve ? `<div class="row mt-3"><input id="rvNote" placeholder="Ghi chú duyệt / lý do trả lại" style="flex:1;min-width:220px" aria-label="Ghi chú duyệt"><button class="ok" id="dApprove">Duyệt</button><button id="dReject">Trả lại</button></div>`
-      : R.status === 'submitted' ? '<p class="hint">Đang chờ người có quyền duyệt (Quản lý / Chủ agency / Ban lãnh đạo).</p>' : ''}
-    ${R.history.length ? `<details class="mt-2"><summary class="small">Lịch sử (${R.history.length})</summary><ul class="small">${R.history.slice().reverse().map((h) => `<li>${new Date(h.at).toLocaleString('vi')} · ${esc(h.by || '')} · ${esc(h.what)}</li>`).join('')}</ul></details>` : ''}</div>`;
-}
-async function afterChange(v, msg) { CUR = v; STRUCT = toStruct(v.data); DR = await api('/api/setup/drafts'); renderDrafts(); renderBuild(); renderFlow(); if (msg) toast(msg); }
-async function saveDraft() { const v = await api(CUR ? `/api/setup/drafts/${CUR.id}` : '/api/setup/drafts', CUR ? { version: CUR.version, data: collect() } : { data: collect() }); return v; }
-$('#buildBtn').onclick = (e) => busy(e.target, async () => { const P = await api('/api/setup/structure', { useIdeas: true }); CUR = null; STRUCT = { ...P, nationwide: false, currency: 'VND', goals: [] }; $('#buildNote').textContent = P.ideaNote || ''; renderDrafts(); renderBuild(); renderFlow(); $('#review').innerHTML = ''; });
-$('#tmtcBtn').onclick = (e) => busy(e.target, async () => { const v = await api('/api/setup/drafts', { template: 'tmtc' }); await afterChange(v, 'Đã tạo bản nháp từ mẫu B2B TMTC (dữ liệu mẫu) — sửa URL, ngân sách, địa bàn rồi gửi duyệt'); $('#review').innerHTML = ''; });
+$('#buildBtn').onclick = (e) => busy(e.target, async () => { STRUCT = await api('/api/setup/structure', { useIdeas: true }); $('#buildNote').textContent = STRUCT.ideaNote || ''; renderBuild(); });
 document.addEventListener('click', async (e) => {
-  const o = e.target.closest('[data-open]'); if (o) { busy(o, () => openDraft(+o.dataset.open)); return; }
-  const id = e.target.id;
-  if (id === 'dSave') busy(e.target, () => withFields(async () => { await afterChange(await saveDraft(), 'Đã lưu bản nháp'); }));
-  if (id === 'dSubmit') busy(e.target, () => withFields(async () => { const v = await saveDraft(); CUR = v; try { await afterChange(await api(`/api/setup/drafts/${v.id}/submit`, {}), 'Đã gửi duyệt'); await showReview(); } catch (x) { await afterChange(await api('/api/setup/drafts/' + v.id)); throw x; } }));
-  if (id === 'dReview') busy(e.target, showReview);
-  if (id === 'dApprove') busy(e.target, () => withFields(async () => { await afterChange(await api(`/api/setup/drafts/${CUR.id}/approve`, { note: $('#rvNote').value }), 'Đã duyệt — bước tiếp: Kiểm tra với Google'); await showReview(); }));
-  if (id === 'dReject') busy(e.target, () => withFields(async () => { await afterChange(await api(`/api/setup/drafts/${CUR.id}/reject`, { note: $('#rvNote').value }), 'Đã trả lại cho người soạn'); await showReview(); }));
-  if (id === 'dValidate') busy(e.target, () => withFields(async () => { if (CUR.can.edit) { const v = await saveDraft(); CUR = v; }
-    try { await afterChange(await api(`/api/setup/drafts/${CUR.id}/validate`, {}), 'Google kiểm tra: hợp lệ — có thể tạo ở trạng thái TẠM DỪNG'); } catch (x) { const f = x.fields; await afterChange(await api('/api/setup/drafts/' + CUR.id)); if (f) showFields(f); throw x; } }));
-  if (id === 'dCreate') { if (!await UI.confirm('Tạo chiến dịch trên Google Ads ở trạng thái TẠM DỪNG? Chiến dịch chưa chạy cho tới khi bật ở bước "Kiểm tra & bật".')) return;
-    busy(e.target, async () => { try { const v = await api(`/api/setup/drafts/${CUR.id}/create`, {}); await afterChange(v, v.message || 'Đã tạo'); loaded.plan = false; loaded.launch = false; }
-      catch (x) { await afterChange(await api('/api/setup/drafts/' + CUR.id)); if (x.fields) showFields(x.fields); throw x; } }); }
-  if (id === 'dRecon') busy(e.target, async () => { await afterChange(await api(`/api/setup/drafts/${CUR.id}/reconcile`, {}), 'Đã đối soát với Google'); loaded.launch = false; });
-  if (id === 'dDel') { if (!await UI.confirm('Xoá bản nháp này?')) return; busy(e.target, async () => { await api(`/api/setup/drafts/${CUR.id}/delete`, {}); CUR = null; STRUCT = null; $('#build').innerHTML = ''; $('#review').innerHTML = ''; await loadDrafts(); renderFlow(); }); }
-  if (id === 'polAllBtn') busy(e.target, async () => { const b = collect(); const r = await api('/api/setup/policy', { texts: b.groups.flatMap((g) => [...g.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...g.ad.descriptions.map((text) => ({ text, kind: 'description' }))]) });
+  if (e.target.id === 'polAllBtn') busy(e.target, async () => { const b = collect(); const r = await api('/api/setup/policy', { texts: b.groups.flatMap((g) => [...g.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...g.ad.descriptions.map((text) => ({ text, kind: 'description' }))]) });
     showPol(r.issues); toast(r.issues.length ? `${r.issues.filter((x) => x.level === 'bad').length} lỗi, ${r.issues.filter((x) => x.level === 'warn').length} cảnh báo` : 'Không thấy lỗi chính sách'); });
-  if (id === 'csvBtn') busy(e.target, async () => {
-    clearFields();
+  if (e.target.id === 'createBtn') { if (!await UI.confirm('Tạo chiến dịch mới trên Google Ads ở trạng thái TẠM DỪNG?')) return; busy(e.target, async () => { const r = await api('/api/setup/create', collect()); toast(r.message); loaded.plan = false; loaded.launch = false; }); }
+  if (e.target.id === 'csvBtn') busy(e.target, async () => {
     const r = await fetch('/api/setup/editor.csv', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(collect()) });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); if (j.fields) showFields(j.fields); throw new Error(j.error || 'Lỗi ' + r.status); }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Lỗi ' + r.status);
     const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'chien-dich-google-ads-editor.csv'; a.click(); });
 });
 
@@ -587,13 +451,12 @@ function renderLaunch() {
   $('#lcOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Ngân sách / ngày</div><div class="v">${money(c.budget)}</div></div><div class="kpi"><div class="l">Nhóm · từ khóa · quảng cáo</div><div class="v">${c.groups} · ${c.keywords} · ${c.ads}</div></div>
       <div class="kpi"><div class="l">Kết quả</div><div class="v" style="color:${R.ready ? 'var(--green)' : 'var(--red)'}">${R.ready ? 'Sẵn sàng bật' : `${R.bad} lỗi cần sửa`}</div></div></div>
     ${R.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.level] || LVL[x.level] || '•'}</div><div><div class="t">${esc(x.title)}</div>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
-      <div>${x.fix?.startsWith('fix:') ? `<button class="sm" data-lfix="${x.fix.slice(4)}">${FIXN[x.fix.slice(4)]}</button>` : x.key === 'landing' && x.urls?.length ? `<button class="sm" id="lcLp">Kiểm tra ${x.urls.length} trang này</button>` : x.fix ? `<a href="#" data-tab="${x.fix}">${LFIX[x.fix] || 'Sửa →'}</a>` : ''}</div></div>`).join('')}
+      <div>${x.fix?.startsWith('fix:') ? `<button class="sm" data-lfix="${x.fix.slice(4)}">${FIXN[x.fix.slice(4)]}</button>` : x.fix ? `<a href="#" data-tab="${x.fix}">${LFIX[x.fix] || 'Sửa →'}</a>` : ''}</div></div>`).join('')}
     ${R.warnings?.length ? `<p class="hint">Không đọc được: ${esc(R.warnings.join(' · '))}</p>` : ''}
     <div class="row mt-3">${c.status === 'ENABLED' ? '<span class="badge b-green">Đang chạy</span>' : `<button class="ok" id="lcGo" ${R.ready ? '' : 'disabled'}>Bật chiến dịch</button>`}<button id="lcRe">Kiểm tra lại</button></div>`;
 }
 document.addEventListener('click', async (e) => {
   if (e.target.id === 'lcBtn' || e.target.id === 'lcRe') busy(e.target, async () => { LCH = await api('/api/setup/launch/check?campaign=' + encodeURIComponent($('#lcSel').value)); renderLaunch(); });
-  if (e.target.id === 'lcLp') { const it = LCH.items.find((x) => x.key === 'landing'); busy(e.target, async () => { await api('/api/setup/landing', { urls: it.urls }); loaded.landing = false; $('#lcRe').click(); }); }
   if (e.target.id === 'lcGo') { if (!await UI.confirm(`Bật chiến dịch "${LCH.campaign.name}" trên Google Ads? Quảng cáo sẽ bắt đầu tiêu tiền.`)) return;
     busy(e.target, async () => { const r = await api('/api/setup/launch', { campaign: LCH.campaign.id }); LCH = r.check; renderLaunch(); toast(r.message); loaded.plan = false; O = await api('/api/setup'); renderProfile(); }); }
   const f = e.target.closest('[data-lfix]'); if (f) { if (!await UI.confirm(`${FIXN[f.dataset.lfix]} cho chiến dịch này trên Google Ads?`)) return;
@@ -670,7 +533,7 @@ function tab(t) {
   if (!document.getElementById('t-' + t)) t = 'budget';
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.id !== 't-' + t; });
-  const L = { build: () => loadDrafts().then(() => renderFlow()), tracking: loadTracking, landing: loadLanding, assets: loadAssets, audit: loadAudit, launch: loadLaunch, learning: loadLearning, plan: loadPlan, types: loadTypes };
+  const L = { tracking: loadTracking, landing: loadLanding, assets: loadAssets, audit: loadAudit, launch: loadLaunch, learning: loadLearning, plan: loadPlan, types: loadTypes };
   if (!loaded[t] && L[t]) { loaded[t] = true; L[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
   history.replaceState(null, '', '#' + t);
   const ab = document.querySelector('#tabs button.active'); if (ab && innerWidth < 700) ab.scrollIntoView({ block: 'nearest', inline: 'center' });

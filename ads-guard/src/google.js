@@ -167,9 +167,7 @@ async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
       if (v && v !== m[1]) return gfetch(url.replace(`/${m[1]}/`, `/${v}/`), body, extraHeaders, method, true);
       if (res.status === 404) throw new GoogleError(`Phiên bản Google Ads API ${m[1]} không còn hoạt động và không dò được bản mới. Báo kỹ thuật cập nhật.`, { code: 'ADS_VERSION', raw: text.slice(0, 300) });
     }
-    // Giữ chi tiết lỗi của Google (vị trí từng lỗi trong lệnh) để ánh xạ về đúng mục trên biểu mẫu
-    const ge = friendly(res.status, j, text, url), er = Array.isArray(j) ? j[0]?.error : j?.error;
-    throw Object.assign(ge, { details: Array.isArray(er?.details) ? er.details : null, status: res.status });
+    throw friendly(res.status, j, text, url);
   }
   return j;
 }
@@ -1597,65 +1595,29 @@ export async function suggestGeo(names) {
 
 // Tạo 1 chiến dịch Tìm kiếm hoàn chỉnh ở trạng thái TẠM DỪNG: ngân sách, cài đặt chuẩn, vùng, tiếng Việt, phủ định, nhóm + từ khóa + mẫu quảng cáo.
 // Gửi 1 lần (nguyên khối): lỗi bất kỳ chỗ nào → không tạo gì cả.
-// where[i] = mục trên biểu mẫu ứng với lệnh thứ i (để ánh xạ lỗi của Google về đúng ô).
-export function buildSearchOps(p, cid = config.ads.customerId) {
-  const R = (k, id) => `customers/${cid}/${k}/${id}`, ops = [], where = [];
-  const push = (op, field) => { ops.push(op); where.push(field); };
-  push({ campaignBudgetOperation: { create: { resourceName: R('campaignBudgets', -1), name: p.budgetName || `${p.name} – ngân sách #${Date.now().toString(36)}`, amountMicros: String(Math.round(p.budget) * 1e6), deliveryMethod: 'STANDARD', explicitlyShared: false } } }, 'budget');
+export async function createSearchCampaign(p) {
+  const cid = config.ads.customerId, R = (k, id) => `customers/${cid}/${k}/${id}`, ops = [];
+  ops.push({ campaignBudgetOperation: { create: { resourceName: R('campaignBudgets', -1), name: `${p.name} – ngân sách #${Date.now().toString(36)}`, amountMicros: String(Math.round(p.budget) * 1e6), deliveryMethod: 'STANDARD', explicitlyShared: false } } });
   const bid = p.maxCpc ? { targetSpend: { cpcBidCeilingMicros: String(Math.round(p.maxCpc) * 1e6) } } : { targetSpend: {} };
-  push({ campaignOperation: { create: { resourceName: R('campaigns', -2), name: p.name, status: 'PAUSED', advertisingChannelType: 'SEARCH', campaignBudget: R('campaignBudgets', -1),
+  ops.push({ campaignOperation: { create: { resourceName: R('campaigns', -2), name: p.name, status: 'PAUSED', advertisingChannelType: 'SEARCH', campaignBudget: R('campaignBudgets', -1),
     networkSettings: { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false, targetPartnerSearchNetwork: false },
-    geoTargetTypeSetting: { positiveGeoTargetType: 'PRESENCE', negativeGeoTargetType: 'PRESENCE' }, containsEuPoliticalAdvertising: 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING', ...bid } } }, 'name');
+    geoTargetTypeSetting: { positiveGeoTargetType: 'PRESENCE', negativeGeoTargetType: 'PRESENCE' }, containsEuPoliticalAdvertising: 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING', ...bid } } });
   const camp = R('campaigns', -2);
-  // Toàn Việt Nam (2704) CHỈ khi người dùng chọn rõ — thiếu vùng mà không chọn rõ thì từ chối, không tự rơi về toàn quốc
-  if (!p.geo?.length && !p.nationwide) throw new GoogleError('Chưa có địa bàn khớp — chưa tạo gì', { code: 'NO_GEO' });
-  for (const g of (p.geo?.length ? p.geo : ['geoTargetConstants/2704'])) push({ campaignCriterionOperation: { create: { campaign: camp, location: { geoTargetConstant: g } } } }, 'area');
-  push({ campaignCriterionOperation: { create: { campaign: camp, language: { languageConstant: 'languageConstants/1040' } } } }, 'name');
+  for (const g of (p.geo?.length ? p.geo : ['geoTargetConstants/2704'])) ops.push({ campaignCriterionOperation: { create: { campaign: camp, location: { geoTargetConstant: g } } } });
+  ops.push({ campaignCriterionOperation: { create: { campaign: camp, language: { languageConstant: 'languageConstants/1040' } } } });
   // Lịch chạy (giờ có người nghe máy) — không có thì chạy cả ngày
-  for (const x of p.schedule || []) push({ campaignCriterionOperation: { create: { campaign: camp, adSchedule: { dayOfWeek: x.day, startHour: x.from, startMinute: 'ZERO', endHour: x.to, endMinute: 'ZERO' } } } }, 'hours');
-  (p.negatives || []).forEach((w, i) => push({ campaignCriterionOperation: { create: { campaign: camp, negative: true, keyword: { text: w, matchType: 'PHRASE' } } } }, `negatives.${i}`));
+  for (const x of p.schedule || []) ops.push({ campaignCriterionOperation: { create: { campaign: camp, adSchedule: { dayOfWeek: x.day, startHour: x.from, startMinute: 'ZERO', endHour: x.to, endMinute: 'ZERO' } } } });
+  for (const w of p.negatives || []) ops.push({ campaignCriterionOperation: { create: { campaign: camp, negative: true, keyword: { text: w, matchType: 'PHRASE' } } } });
   p.groups.forEach((g, i) => {
     const ag = R('adGroups', -10 - i);
-    push({ adGroupOperation: { create: { resourceName: ag, campaign: camp, name: g.name, status: 'ENABLED', type: 'SEARCH_STANDARD' } } }, `groups.${i}.name`);
-    g.keywords.forEach((k, j) => push({ adGroupCriterionOperation: { create: { adGroup: ag, status: 'ENABLED', keyword: { text: k.text, matchType: k.match } } } }, `groups.${i}.keywords.${j}`));
-    if (g.ad) push({ adGroupAdOperation: { create: { adGroup: ag, status: 'ENABLED', ad: { finalUrls: [g.final_url], responsiveSearchAd: {
-      headlines: g.ad.headlines.map((text) => ({ text })), descriptions: g.ad.descriptions.map((text) => ({ text })), ...(g.ad.path1 ? { path1: g.ad.path1 } : {}), ...(g.ad.path1 && g.ad.path2 ? { path2: g.ad.path2 } : {}) } } } } }, `groups.${i}.ad`);
+    ops.push({ adGroupOperation: { create: { resourceName: ag, campaign: camp, name: g.name, status: 'ENABLED', type: 'SEARCH_STANDARD' } } });
+    for (const k of g.keywords) ops.push({ adGroupCriterionOperation: { create: { adGroup: ag, status: 'ENABLED', keyword: { text: k.text, matchType: k.match } } } });
+    if (g.ad) ops.push({ adGroupAdOperation: { create: { adGroup: ag, status: 'ENABLED', ad: { finalUrls: [g.final_url], responsiveSearchAd: {
+      headlines: g.ad.headlines.map((text) => ({ text })), descriptions: g.ad.descriptions.map((text) => ({ text })), ...(g.ad.path1 ? { path1: g.ad.path1 } : {}), ...(g.ad.path1 && g.ad.path2 ? { path2: g.ad.path2 } : {}) } } } } });
   });
-  return { ops, where };
-}
-// Lỗi của Google (GoogleAdsFailure) → [{ field, message, code }] theo vị trí lệnh + đường dẫn trường (vd tiêu đề thứ 3 của nhóm 2)
-export function mapAdsErrors(details, where = []) {
-  const out = [];
-  for (const d of Array.isArray(details) ? details : []) for (const e of d?.errors || []) {
-    const path = e.location?.fieldPathElements || [];
-    const i = path.find((x) => x.fieldName === 'mutate_operations')?.index;
-    let field = Number.isInteger(i) ? where[i] || 'google' : 'google';
-    const sub = path.find((x) => (x.fieldName === 'headlines' || x.fieldName === 'descriptions') && Number.isInteger(x.index));
-    if (sub && /^groups\.\d+\.ad$/.test(field)) field += `.${sub.fieldName}.${sub.index}`;
-    if (path.some((x) => x.fieldName === 'final_urls') && /^groups\.\d+\.ad$/.test(field)) field = field.replace(/\.ad$/, '.final_url');
-    const code = Object.entries(e.errorCode || {}).map(([k, v]) => `${k}.${v}`)[0] || '';
-    out.push({ field, code, message: `${e.message || 'Google từ chối'}${e.trigger?.stringValue ? ` ("${String(e.trigger.stringValue).slice(0, 60)}")` : ''}` });
-  }
-  return out;
-}
-export async function createSearchCampaign(p) {
-  const cid = config.ads.customerId, { ops, where } = buildSearchOps(p, cid);
-  try {
-    const j = await gfetch(`${adsBase()}/googleAds:mutate`, { mutateOperations: ops, ...(p.validateOnly ? { validateOnly: true } : {}) }, adsHeaders());
-    if (p.validateOnly) return { ok: true, validateOnly: true, operations: ops.length };
-    const rn = (j.mutateOperationResponses || []).map((x) => x.campaignResult?.resourceName).find(Boolean) || '';
-    return { ok: true, campaignId: rn.split('/').pop(), operations: ops.length };
-  } catch (e) { if (e.details) e.fields = mapAdsErrors(e.details, where); throw e; }
-}
-// Đối soát sau khi gửi lệnh tạo mà chưa rõ kết quả (hết giờ chờ): tìm chiến dịch theo tên ngân sách duy nhất đã gửi kèm
-export async function findCampaignByBudgetName(budgetName) {
-  const rows = await adsQuery(`SELECT campaign.id, campaign.name, campaign.status FROM campaign WHERE campaign_budget.name = ${quoteGaql(budgetName)} AND campaign.status != 'REMOVED' LIMIT 5`);
-  return rows.map((r) => ({ id: String(r.campaign.id), name: r.campaign.name, status: r.campaign.status }));
-}
-// Tiền tệ của tài khoản Google Ads (đối chiếu với tiền tệ trong bản nháp trước khi tạo)
-export async function fetchAccountCurrency() {
-  const [r] = await adsQuery('SELECT customer.currency_code, customer.descriptive_name FROM customer LIMIT 1');
-  return { currency: r?.customer?.currencyCode || '', name: r?.customer?.descriptiveName || '' };
+  const j = await gfetch(`${adsBase()}/googleAds:mutate`, { mutateOperations: ops }, adsHeaders());
+  const rn = (j.mutateOperationResponses || []).map((x) => x.campaignResult?.resourceName).find(Boolean) || '';
+  return { ok: true, campaignId: rn.split('/').pop(), operations: ops.length };
 }
 
 // Thêm tiện ích (chú thích, đường liên kết, đoạn nội dung có cấu trúc, số điện thoại) cho các chiến dịch

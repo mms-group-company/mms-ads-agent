@@ -93,44 +93,27 @@ export function failUnblock(db, row, message, now = Date.now()) {
   return 'failed';
 }
 
-// Kết quả Script gửi về: [{ id, ok, message, removed: [campaign_id], failed, none }]
-// Chỉ đánh dấu "done" khi MỌI lượt gỡ đã được Google xác nhận hoặc đối soát (Script đọc danh sách thật: IP không còn bị chặn).
-// Gỡ được 1 phần → ghi phần đã gỡ, phần lỗi giữ lệnh "queued" để thử lại (có giãn cách), không báo hoàn tất.
-const NONE_RE = /không còn bị chặn/i;
-export function applyUnblockResults(db, results, now = Date.now()) {
+// Kết quả Script gửi về: [{ id, ok, message, removed: [campaign_id] }]
+export function applyUnblockResults(db, results) {
   const q = db.prepare('SELECT * FROM ip_unblock_queue WHERE id = ?');
   const up = db.prepare("UPDATE ip_unblock_queue SET status = ?, result = ?, done_at = ? WHERE id = ? AND status = 'queued'");
   let n = 0;
   for (const r of Array.isArray(results) ? results.slice(0, 1000) : []) {
     const row = q.get(Number(r?.id)); if (!row || row.status !== 'queued') continue;
-    // Script cũ (≤ 18) không gửi "failed": nhận ra lượt lỗi qua chữ "Lỗi:" trong thông báo
-    const failed = Number.isFinite(Number(r.failed)) && r.failed !== undefined ? Math.max(0, Number(r.failed)) : /Lỗi:/.test(String(r.message || '')) ? 1 : 0;
     if (row.ip === '*') { // bỏ chặn TẤT CẢ: removedBy = { campaign_id: [ip] }; partial = còn IP để lần chạy sau
       const touched = new Set(), del = db.prepare('DELETE FROM ads_ip_blocks WHERE ip = ? AND campaign_id = ?');
-      let gone = 0;
       for (const [c, list] of Object.entries(r.removedBy && typeof r.removedBy === 'object' ? r.removedBy : {}))
-        for (const ip of Array.isArray(list) ? list.slice(0, 100_000) : []) { del.run(String(ip), String(c).replace(/\D/g, '')); touched.add(String(ip)); gone++; }
+        for (const ip of Array.isArray(list) ? list.slice(0, 100_000) : []) { del.run(String(ip), String(c).replace(/\D/g, '')); touched.add(String(ip)); }
       for (const ip of touched) afterRemoved(db, ip, [], row.by);
       if (r.partial) db.prepare('UPDATE ip_unblock_queue SET result = ? WHERE id = ?').run(short(r.message), row.id);
-      else if (failed || !r.ok) failUnblock(db, row, `Gỡ được ${gone} lượt, còn ${failed || 'một số'} lượt lỗi: ${r.message || ''}`, now);
-      else { up.run('done', short(r.message), now, row.id); n++; }
+      else { up.run(r.ok ? 'done' : 'failed', short(r.message), Date.now(), row.id); n++; }
       continue;
     }
     const removed = (Array.isArray(r.removed) ? r.removed : []).map((x) => String(x).replace(/\D/g, '')).filter(Boolean);
-    const none = !!r.none || (r.ok && !removed.length && NONE_RE.test(String(r.message || '')));
-    // Phạm vi của lệnh: 1 chiến dịch hoặc mọi chiến dịch trong phạm vi dự án
-    const target = () => scoped(db.prepare('SELECT campaign_id FROM ads_ip_blocks WHERE ip = ?').all(row.ip)).filter((x) => !row.campaign_id || x.campaign_id === String(row.campaign_id));
-    if (none) { // đối soát: Script đọc danh sách thật trên Google Ads và không thấy IP → bản chụp cũ trong Ads Guard là cũ, xoá đi
-      const del = db.prepare('DELETE FROM ads_ip_blocks WHERE ip = ? AND campaign_id = ?');
-      for (const x of target()) del.run(row.ip, x.campaign_id);
-    }
+    // Script xác nhận từng chiến dịch đã gỡ (gỡ 1 phần → ghi phần đã gỡ, phần lỗi thử lại lần sau)
     if (removed.length || r.ok) afterRemoved(db, row.ip, removed, row.by);
-    if (r.ok && !failed) {
-      const left = none ? 0 : target().length;
-      if (!left) up.run('done', short(r.message), now, row.id);
-      else db.prepare("UPDATE ip_unblock_queue SET next_at = ?, result = ? WHERE id = ? AND status = 'queued'")
-        .run(now + 60_000, `Đã gỡ ${removed.length} chiến dịch, còn ${left} chiến dịch chờ đối soát với Google Ads`.slice(0, 300), row.id);
-    } else failUnblock(db, row, removed.length ? `Gỡ được ${removed.length} chiến dịch, còn ${failed || 'một số'} lỗi: ${r.message || ''}` : r.message, now);
+    if (r.ok) up.run('done', short(r.message), Date.now(), row.id);
+    else failUnblock(db, row, r.message);
     n++;
   }
   return n;

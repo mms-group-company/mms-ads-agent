@@ -97,11 +97,11 @@ function shell(html, ag) {
 }
 
 const RT_CACHE = new WeakMap();
-export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, adsApi, drive, autoSync = false, background = true } = {}) {
+export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
   const auth = makeAuth(rootSettings, db);
   onAdsVersionDetected((v) => rootSettings.set({ 'ads.apiVersion': v }));
-  const opts = { monitorFetch: monitorFetch || null, aiFetch: aiFetch || null, webFetch: webFetch || null, adsApi: adsApi || null, background: background && !monitorFetch }; // adsApi: Google Ads giả lập (chỉ cho test / bản demo)
+  const opts = { monitorFetch: monitorFetch || null, aiFetch: aiFetch || null, webFetch: webFetch || null, background: background && !monitorFetch };
   // Tách Telegram của Agency khỏi dự án gốc (1 lần): nhóm dự án gốc đang dùng → thành nhóm chung của Agency; dự án gốc vẫn gửi vào nhóm đó
   if (!rootSettings.get('_tgAgencySplit')) {
     const c = rootSettings.get('telegram.chatId') || process.env.TELEGRAM_CHAT_ID || '';
@@ -1156,30 +1156,6 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (url.pathname.startsWith('/api/setup')) {
         const su = ws.setup, p = url.pathname.slice('/api/setup'.length);
         const b = async () => JSON.parse(await readBody(req, 262_144) || '{}');
-        // 📝 Bản nháp chiến dịch Search: nháp → gửi duyệt → duyệt → kiểm tra với Google → tạo TẠM DỪNG (quyền kiểm cả ở route lẫn trong module)
-        const dm = /^\/drafts(?:\/(\d+))?(?:\/(submit|approve|reject|validate|create|reconcile|review|delete))?$/.exec(p);
-        if (dm) {
-          const sd = ws.searchDrafts, actor = { name: req.user?.name || req.user?.username || '', can: req.user ? (perm) => can(req.user, perm) : () => true };
-          try {
-            const id = dm[1] ? Number(dm[1]) : null, act = dm[2] || '';
-            if (req.method === 'GET') {
-              if (!id) return json(res, 200, sd.list(actor, { all: url.searchParams.get('all') === '1' }));
-              if (act === 'review') return json(res, 200, sd.review(id, actor));
-              if (!act) return json(res, 200, sd.get(id, actor));
-            } else if (req.method === 'POST') {
-              const x = await b();
-              if (!act) return json(res, 200, sd.save({ ...x, id: id || x.id || null }, actor));
-              if (act === 'submit') return json(res, 200, sd.submit(id, actor));
-              if (act === 'approve') return json(res, 200, sd.approve(id, actor, { note: x.note || '' }));
-              if (act === 'reject') return json(res, 200, sd.reject(id, actor, { note: x.note || '' }));
-              if (act === 'validate') return json(res, 200, await sd.validate(id, actor));
-              if (act === 'create') return json(res, 200, await sd.create(id, actor));
-              if (act === 'reconcile') return json(res, 200, await sd.reconcile(id, actor));
-              if (act === 'delete') return json(res, 200, sd.remove(id, actor));
-            }
-          } catch (e) { return json(res, [403, 404, 409, 202, 503].includes(e.status) ? e.status : 400, { error: e.message, ...(e.fields ? { fields: e.fields } : {}), ...(e.code ? { code: e.code } : {}) }); }
-          return json(res, 404, { error: 'Không có' });
-        }
         try {
           if (req.method === 'GET') {
             if (p === '') return json(res, 200, su.overview());
@@ -1206,8 +1182,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/audit/fix') { const x = await b(); return json(res, 200, await su.fix(String(x.campaign || ''), String(x.kind || ''))); }
             if (p === '/assets') return json(res, 200, await su.pushAssets(await b()));
             if (p === '/structure') return json(res, 200, await su.structure(await b()));
-            // Tạo thẳng không qua duyệt đã bỏ: tài khoản API phải đi luồng bản nháp (lưu nháp → gửi duyệt → duyệt → kiểm tra với Google → tạo)
-            if (p === '/create') { throw new Error(ws.searchDrafts && enabled.ads ? 'Tạo chiến dịch cần qua luồng duyệt: Lưu bản nháp → Gửi duyệt → Duyệt → Kiểm tra với Google → Tạo (TẠM DỪNG).' : 'Cần Google Ads API để tạo chiến dịch. Tài khoản chạy Script: bấm "Tải file Google Ads Editor".'); }
+            if (p === '/create') return json(res, 200, await su.createCampaign(await b()));
             if (p === '/editor.csv') { const csv = su.csv(await b()); res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="chien-dich-google-ads-editor.csv"' }); return res.end(csv); }
             if (p === '/policy') return json(res, 200, { issues: su.policyCheck((await b()).texts || []) });
             if (p === '/strength') return json(res, 200, su.strength(await b()));
@@ -1217,7 +1192,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/plan/restart') return json(res, 200, su.restart());
             if (p === '/plan/remind') { const x = await b(); return json(res, 200, x.test ? await su.remind({ force: true }) : su.setRemind(!!x.on)); }
           }
-        } catch (e) { return json(res, 400, { error: e.message, ...(e.fields ? { fields: e.fields } : {}) }); }
+        } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
       }
       // 🚀 Google Ads nâng cao (Điểm chất lượng, tiêu đề yếu, phủ định chung, Keyword Planner, chẩn đoán chuyển đổi, EC for Leads, Customer Match)
