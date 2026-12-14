@@ -9,9 +9,19 @@ const daysIn = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice
 export const DEFAULT_PLAN = { monthly: 0, tolerance: 10, alert: true };
 
 export function makeBudget({ db, settings, send = null, dashUrl = () => '' }) {
-  function plan() {
+  // MỘT nguồn ngân sách tháng: budgetPlan.monthly. Chưa đặt thì lấy "Chi phí quảng cáo" ở mục tiêu tháng (💼 Kinh doanh)
+  // để mọi trang (Việc cần làm, Kinh doanh, Chỉ số chính, Khách hàng) cùng một con số.
+  function plan(now = Date.now()) {
     let p = {}; try { p = JSON.parse(settings.get('budgetPlan') || '{}'); } catch { /* mặc định */ }
-    return { ...DEFAULT_PLAN, ...p };
+    const out = { ...DEFAULT_PLAN, ...p, source: p.monthly ? 'budget' : 'unset' };
+    if (!out.monthly) {
+      try {
+        const goals = JSON.parse(settings.get('biz') || '{}').goals || {}, ym = vnDate(now).slice(0, 7);
+        const key = goals[ym]?.spend ? ym : Object.keys(goals).filter((k) => k <= ym && goals[k]?.spend).sort().pop();
+        if (key) { out.monthly = Math.round(Number(goals[key].spend) || 0); out.source = 'goal'; }
+      } catch { /* chưa có mục tiêu */ }
+    }
+    return out;
   }
   function saveConfig(b) {
     const monthly = Math.round(Number(String(b.monthly ?? '').replace(/\D/g, '')) || 0);
@@ -19,12 +29,20 @@ export function makeBudget({ db, settings, send = null, dashUrl = () => '' }) {
     const tolerance = Number(b.tolerance ?? 10);
     if (!Number.isFinite(tolerance) || tolerance < 3 || tolerance > 50) throw new Error('Mức lệch cho phép phải từ 3 đến 50%');
     settings.set({ budgetPlan: JSON.stringify({ monthly, tolerance, alert: b.alert !== false }) });
+    // Đồng bộ sang mục tiêu tháng hiện tại để trang 💼 Kinh doanh không giữ con số cũ
+    try {
+      const biz = JSON.parse(settings.get('biz') || '{}'), ym = vnDate().slice(0, 7);
+      biz.goals = biz.goals || {};
+      if (monthly) biz.goals[ym] = { ...(biz.goals[ym] || {}), spend: monthly };
+      else if (biz.goals[ym]) delete biz.goals[ym].spend;
+      settings.set({ biz: JSON.stringify(biz) });
+    } catch { /* bỏ qua */ }
     return plan();
   }
 
   // ---------- 29. Tiến độ chi tiêu trong tháng ----------
   function pacing(now = Date.now()) {
-    const p = plan();
+    const p = plan(now);
     const today = vnDate(now), ym = today.slice(0, 7), dim = daysIn(ym), d = Number(today.slice(8, 10));
     const hour = new Date(now + 7 * 3600_000).getUTCHours() + new Date(now).getUTCMinutes() / 60;
     const rows = db.prepare('SELECT date, SUM(cost) cost FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY date').all(`${ym}-01`, today);

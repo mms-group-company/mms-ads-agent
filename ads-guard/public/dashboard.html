@@ -293,10 +293,10 @@ function render() {
     kpi(ml('conv_google', 'Chuyển đổi (theo Google)'), n(k.adsConversions, 1), k.adsConversions ? ml('cpa_google', 'CPA (theo Google)') + ' ' + money(k.cost / k.adsConversions) : '', delta(k.adsConversions, P.adsConversions, 1)),
     kpi('Chuyển đổi website', n(k.siteConversions), 'đã loại chuyển đổi nghi ảo', delta(k.siteConversions, P.siteConversions, 1)),
     kpi('Click QC nghi ảo', n(k.suspiciousAdSessions), `${pct(k.suspiciousRate)} số click về web`, delta(k.suspiciousAdSessions, P.suspiciousAdSessions, -1)),
-    kpi('Ước tính tiền mất', money(k.estWasted), 'click nghi ảo Google chưa tự loại × giá click chiến dịch', delta(k.estWasted, P.estWasted, -1)),
-    kpi('IP chờ duyệt', n(k.pendingFlags), `${n(k.blockedIps)} IP đã chặn`),
+    kpi('Ước tính tiền mất (click lẻ)', money(k.estWasted), 'click nghi ảo Google chưa tự loại × giá click chiến dịch · nhóm nghi cùng người: xem <a href="/protect">Chống click ảo</a>', delta(k.estWasted, P.estWasted, -1)),
+    kpi('IP chờ duyệt', n(k.pendingFlags), `${n(k.blockedIps)} IP do Ads Guard chặn<span id="kIpbAll"></span>`),
     kpi('Google báo click lỗi', n(k.invalidClicks), `Google không tính tiền${k.invalidValue ? ' (~' + money(k.invalidValue) + ')' : ''}`, delta(k.invalidClicks, P.invalidClicks, -1)),
-    kpi('Search Console', n(k.gscClicks) + ' click', n(k.gscImpressions) + ' lượt hiển thị', delta(k.gscClicks, P.gscClicks, 1)),
+    (gscLag(data) ? kpi('Search Console', '–', 'Google trả số trễ 2–3 ngày: chọn kỳ dài hơn để xem') : kpi('Search Console', n(k.gscClicks) + ' click', n(k.gscImpressions) + ' lượt hiển thị', delta(k.gscClicks, P.gscClicks, 1))),
     kpi('GA4 phiên', n(k.ga4Sessions), '', delta(k.ga4Sessions, P.ga4Sessions, 1)),
   ].join('');
   const hIss = (data.health?.issues || []).length + (data.health?.sites || []).filter((x) => !x.up).length;
@@ -337,7 +337,11 @@ function render() {
   for (const k of ['google_ads', 'click_view', 'offline_conversions', 'won_leads']) if (!en[k] && data.enabled.adsScript) delete src[k]; // dùng Script thì ẩn dòng của API
   $('#sync').innerHTML = '<div class="tbl"><table><tbody>' + Object.keys(src).map((s) => {
     const l = data.sync.find((x) => x.source === s);
-    const st = !en[s] ? '<span class="badge b-muted">Chưa cấu hình</span>' : !l ? '<span class="badge b-amber">Chưa chạy</span>' : l.ok ? '<span class="badge b-green">OK</span>' : '<span class="badge b-red">Lỗi</span>';
+    // Lần chạy cuối quá cũ thì không báo "OK": nguồn có thể đã ngừng (Script bị xoá / tắt lịch, token hết hạn)
+    const maxAge = (s === 'google_ads_script' || s === 'search_console' ? 26 : 6) * 3600_000, stale = l && l.ok && Date.now() - l.at > maxAge;
+    const st = !en[s] ? '<span class="badge b-muted">Chưa cấu hình</span>' : !l ? '<span class="badge b-amber">Chưa chạy</span>'
+      : stale ? `<span class="badge b-amber" title="Lần nhận số cuối cách đây ${Math.round((Date.now() - l.at) / 3600_000)} giờ">Quá hạn${s === 'google_ads_script' && en.google_ads ? ' (API đang chạy thay)' : ''}</span>`
+      : l.ok ? '<span class="badge b-green">OK</span>' : '<span class="badge b-red">Lỗi</span>';
     return `<tr><td>${src[s]}</td><td>${st}</td><td>${l ? dt(l.at) : ''}</td><td class="wrap muted">${esc(l?.message || '')}</td></tr>`;
   }).join('') + '</tbody></table></div>';
   // Khối 1: 1 dòng trạng thái dữ liệu (chi tiết ở "Xem thêm số liệu" và trang Đo lường)
@@ -443,6 +447,12 @@ function drawCharts() {
 
 }
 
+// Search Console trả số trễ 2–3 ngày: kỳ chỉ gồm 1–3 ngày gần nhất mà 0 click / 0 hiển thị là "chưa có số", không phải 0
+function gscLag(data) {
+  const k = data.kpi || {}, r = data.range || {}; if (k.gscClicks || k.gscImpressions || !r.from) return false;
+  const vnToday = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  return (Date.parse(vnToday) - Date.parse(r.from)) / 86400_000 <= 3;
+}
 // ===== 🚫 IP đang chặn trên Google Ads =====
 let ipb = null, ipbSel = new Set(), ipbShow = 30;
 async function loadIpb(refresh) {
@@ -462,6 +472,7 @@ const ipbPicked = () => ipbRows().filter((x) => !x.pending && ipbSel.has(x.ip)).
 function renderIpb() {
   const d = ipb, src = d.source === 'api' ? 'Google Ads API' : d.source === 'script' ? 'Google Ads Script' : '';
   if ($('#mIpb')) $('#mIpb').textContent = d.ips.length ? n(d.ips.length) : '';
+  if ($('#kIpbAll')) $('#kIpbAll').textContent = d.ips.length ? ` · ${n(d.ips.length)} IP đang chặn trên Google Ads (gồm chặn tay)` : '';
   $('#ipbSum').textContent = d.total ? `· ${n(d.ips.length)} IP trên ${n(d.campaigns.length)} chiến dịch${d.at ? ` · cập nhật ${dt(d.at)}${src ? ` (${src})` : ''}` : ''}` : '';
   const notes = [];
   if (d.mode === 'none') notes.push(['warning', 'Chưa kết nối Google Ads — vào <a href="/start" style="color:inherit;font-weight:600">Kết nối → Google Ads</a> để xem và bỏ chặn IP.']);
@@ -616,14 +627,14 @@ let todayItems = null;
 function renderToday() {
   if (!todayItems) return;
   const all = todayItems, urgent = all.filter((x) => x.level === 'critical').length;
-  $('#todayCount').textContent = all.length ? `${all.length} việc${urgent ? ` · ${urgent} gấp` : ''}` : '';
+  $('#todayCount').textContent = all.length ? `${urgent ? `${urgent} gấp · ` : ''}${all.length} việc hôm nay` : '';
   $('#todayF').innerHTML = '';
   if (!all.length) { $('#today').innerHTML = '<div class="all-ok">✓ Mọi thứ đang ổn. Hôm nay không có việc gấp.</div>'; return; }
   const max = innerWidth < 600 ? 3 : 5, base = window.BASE || '';
   $('#today').innerHTML = '<ul class="todo">' + all.slice(0, max).map((x, i) => `<li class="${x.level}">
       <div><span class="tag">${SRC[x.src] || LV[x.level]}</span><b>${esc(x.title)}</b>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
       <div class="acts">${x.src === 'week' ? `<button type="button" class="dn" data-wk="${esc(x.wk)}">✓ Đã làm</button>` : x.src === 'task' && x.canDone ? `<button type="button" class="dn" data-task="${x.id}">✓ Xong</button>` : ''}<a class="go${i ? '' : ' top'}" href="${esc(x.href)}">${esc(x.cta)} →</a></div></li>`).join('') + '</ul>'
-    + `<div class="todo-more"><a href="${base}/coach" id="todayAll">${all.length > max ? `Xem tất cả ${all.length} việc` : 'Mở Việc cần làm'} (lọc, hoãn, giao việc) →</a></div>`;
+    + `<div class="todo-more"><a href="${base}/coach" id="todayAll">${all.length > max ? `Xem ${all.length} việc hôm nay` : 'Mở Việc cần làm'} và các việc định kỳ, cơ hội (lọc, hoãn, giao việc) →</a></div>`;
 }
 $('#today').onclick = async (e) => {
   const b = e.target.closest('[data-wk],[data-task]'); if (!b) return;

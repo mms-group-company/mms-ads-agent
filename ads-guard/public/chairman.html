@@ -134,7 +134,7 @@ function render() {
     k('Khách hợp lệ', nf.format(t.leads), `${short(t.cpl)} / khách · ${t.won} đơn`),
   ].join('');
   const dec = D.decisions.map((d) => `<div><span class="dot red"></span><span><b>${esc(d.unit)}</b> — ${esc(d.text)}${d.href ? ` <a href="${esc(d.href)}">Xem →</a>` : ''}</span></div>`);
-  if (D.total.pending) dec.push(`<div style="background:var(--soft)"><span class="dot amber"></span><span>${D.total.pending} đề xuất thay đổi Google Ads đang chờ duyệt</span></div>`);
+  if (D.total.pending) { const pu = D.units.filter((u) => u.pending).map((u) => `${esc(u.name)} ${u.pending}`).join(', '); dec.push(`<div style="background:var(--soft)"><span class="dot amber"></span><span>${D.total.pending} đề xuất thay đổi Google Ads chờ <b>nhân viên quảng cáo</b> duyệt (trong hạn mức, không cần lãnh đạo)${pu ? `: ${pu}` : ''}</span></div>`); }
   $('#dec').innerHTML = dec.join('') || '<div class="ok"><span class="dot green"></span><span>Không đơn vị nào cần quyết gấp. Các chỉ số trong ngưỡng.</span></div>';
   $('#units').innerHTML = D.units.map((u, i) => {
     const q = u.kpi;

@@ -235,7 +235,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       window.fetch=function(u,o){return f.call(this,fix(u),o)};
       document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a||a.closest('#agShell'))return;var h=a.getAttribute('href');
         if(h.indexOf(B+'/')===0||/^\\/(login|clients|oauth|team|tasks|billing|status|portal|audits?|exec|mcc|saas|r\\/)/.test(h))return;a.setAttribute('href',B+(h==='/'?'/':h))},true);})();</script>`;
-    const out = shell(html, { wsName: ws.id ? ws.name : (rootSettings.get('agency.name') || (clients.mainId() === clients.rootRow().id ? 'Website chính' : 'Dự án gốc')), app: ab.appName || '' });
+    // Dự án gốc: hiện đúng tên dự án (giống ô chọn khách hàng) — không lấy tên agency, để không tưởng nhầm đang xem khách khác
+    const out = shell(html, { wsName: ws.id ? ws.name : (clients.rootRow()?.name || rootSettings.get('agency.name') || (clients.mainId() === clients.rootRow().id ? 'Website chính' : 'Dự án gốc')), app: ab.appName || '' });
     return out.replace('<head>', () => '<head>' + script);
   }
 

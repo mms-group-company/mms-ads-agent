@@ -142,8 +142,10 @@ export function makeCollector(db, hooks = {}) {
       // IP dùng chung (4G / wifi công ty): cờ của IP không làm chuyển đổi của khách khác trên IP thành đáng ngờ — chỉ xét điểm phiên
       // IP máy chủ trung gian (edge hosting / Cloudflare): không phải IP khách → cờ của nó không nói gì về khách
       const flag = isProxyIp(ip) ? null : db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed') AND COALESCE(shared, 0) = 0").get(ip);
-      const suspicious = (s.fraud_score >= config.fraudThreshold || flag) ? 1 : 0;
+      const adminPage = /^\/(wp-admin|wp-login\.php|xmlrpc\.php|administrator|admin)(\/|$|\?|\.)/i.test(String(ev.url || '').replace(/^https?:\/\/[^/]+/, ''));
+      const suspicious = (s.fraud_score >= config.fraudThreshold || flag || adminPage) ? 1 : 0;
       const why = [];
+      if (adminPage) why.push('Gửi từ trang quản trị website (không phải khách)');
       if (s.fraud_score >= config.fraudThreshold) { why.push(`Phiên ${s.fraud_score} điểm click ảo (ngưỡng ${config.fraudThreshold})`); bump(db, 'note', 'susp_score', now); }
       if (flag) { why.push(`IP đang bị gắn cờ (${flag.status})`); bump(db, 'note', 'susp_ip', now); }
       // Mã click: từ cookie của t.js; trình duyệt chặn cookie thì lấy theo phiên (phiên mở từ quảng cáo)

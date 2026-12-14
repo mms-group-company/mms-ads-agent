@@ -21,7 +21,7 @@ export const PARTS = [
   { key: 'sales', label: 'Chăm sóc khách', weight: 10, why: 'Khách không được gọi lại, không biết chiến dịch nào ra đơn' },
 ];
 const ADS_AREAS = { waste: 20, bidding: 15, ads: 15 };
-const AREA_OF = { conv_upload: 'measure', conv_inflated: 'measure', tracking: 'measure', sync: 'measure', setup: 'measure',
+const AREA_OF = { conv_upload: 'measure', conv_inflated: 'measure', conv_vs_leads: 'measure', tracking: 'measure', sync: 'measure', setup: 'measure',
   waste: 'waste', ip_flags: 'waste', rules: 'waste',
   bid_ceiling: 'bidding', budget: 'bidding', profit_check: 'bidding', anomaly: 'bidding',
   disapproved: 'ads', broken_url: 'ads', qs_drop: 'ads',
@@ -31,7 +31,7 @@ const AREA_OF = { conv_upload: 'measure', conv_inflated: 'measure', tracking: 'm
 export const PART_OF = Object.fromEntries(Object.entries(AREA_OF).map(([k, a]) => [k, a in ADS_AREAS ? 'ads' : a]));
 const PENALTY = { critical: 40, warning: 20, info: 10 };
 
-export function makeCoach({ db, settings, today, telegram = null, dashUrl = () => '', now = () => Date.now() }) {
+export function makeCoach({ db, settings, today, siteAudit = () => null, telegram = null, dashUrl = () => '', now = () => Date.now() }) {
   const safe = (f, d) => { try { return f(); } catch { return d; } };
   db.exec('CREATE TABLE IF NOT EXISTS health_weekly (week TEXT PRIMARY KEY, score INTEGER, parts TEXT, at INTEGER)');
   const getJ = (k, d) => { try { return JSON.parse(settings.get(k) || '') ?? d; } catch { return d; } };
@@ -54,6 +54,14 @@ export function makeCoach({ db, settings, today, telegram = null, dashUrl = () =
     const w = safe(() => db.prepare('SELECT COALESCE(SUM(cost),0) c FROM search_terms WHERE conversions = 0 AND clicks >= 2').get().c, 0);
     const share = cost ? w / cost : 0;
     if (share >= 0.05) { const m = Math.min(40, Math.round(share * 200)); minus('waste', m, { title: `${Math.round(share * 100)}% chi phí (${money(w)}) vào cụm từ không ra chuyển đổi`, points: m, href: '/#wasteCard', cta: 'Phủ định' }); }
+    // Website & Đo lường: lấy cùng điểm với trang Audit Website (lấy số thấp hơn) để 2 trang không lệch nhau
+    const sa = safe(() => siteAudit()?.read(), null);
+    if (sa?.pillars) {
+      const pm = sa.pillars.find((p) => p.key === 'measure');
+      const web = sa.pillars.filter((p) => p.key !== 'measure' && p.score != null), ws = web.length ? Math.round(web.reduce((a, p) => a + p.score, 0) / web.length) : null;
+      if (pm?.score != null && by.measure && pm.score < by.measure.score) { by.measure.minus.push({ title: `Audit Website chấm Đo lường ${pm.score}/100`, points: by.measure.score - pm.score, href: '/web-audit', cta: 'Xem Audit' }); by.measure.score = pm.score; }
+      if (ws != null && by.landing && ws < by.landing.score) { by.landing.minus.push({ title: `Audit Website chấm website ${ws}/100`, points: by.landing.score - ws, href: '/web-audit', cta: 'Xem Audit' }); by.landing.score = ws; }
+    }
     for (const p of parts) p.score = Math.max(0, p.score);
     const aw = Object.values(ADS_AREAS).reduce((x, y) => x + y, 0);
     by.ads.score = Math.round(Object.entries(ADS_AREAS).reduce((x, [k, wt]) => x + Math.max(0, area[k]) * wt, 0) / aw);

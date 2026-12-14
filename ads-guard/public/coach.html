@@ -196,7 +196,7 @@ function renderList() {
     + (all.some((x) => x.mine) ? chip('mine', 'Của tôi', all.filter((x) => x.mine).length) : '') + chip('money', 'Tiền nhiều nhất', null)
     + (P ? `<button type="button" data-part-clear aria-pressed="true">Phần: ${esc(P.label)} ×</button>` : '');
   const L = view();
-  $('#cnt').textContent = `${all.length} việc · ${all.filter((x) => x.level === 'critical').length} gấp`;
+  { const c = (lv) => all.filter((x) => x.level === lv).length; $('#cnt').textContent = `${c('critical')} gấp · ${c('warning')} nên làm · ${c('info')} cơ hội (tổng ${all.length})`; }
   $('#list').innerHTML = L.length ? L.map((x, i) => {
     const [lv, cls] = LV[x.level] || LV.info;
     return `<div class="it ${x.level}" data-i="${A.items.indexOf(x)}"><div><span class="badge ${cls}">${lv}</span> <span class="badge b-muted">${esc(x.srcLabel)}</span></div>

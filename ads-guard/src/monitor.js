@@ -184,7 +184,7 @@ export function reconcile(db, days = 14, now = Date.now()) {
   const full = rows.filter((r) => r.date !== today).slice(0, 7);
   const sum = (k) => full.reduce((a, r) => a + (r[k] || 0), 0);
   const t = { ads_clicks: sum('ads_clicks'), ad_sessions: sum('ad_sessions'), ads_conv: sum('ads_conv'), site_conv: sum('site_conv'), site_ads_conv: sum('site_ads_conv'),
-    ga4_conv: full.some((r) => r.ga4_conv !== null) ? sum('ga4_conv') : null, spam_leads: sum('spam_leads') };
+    ga4_conv: full.some((r) => r.ga4_conv !== null) ? sum('ga4_conv') : null, spam_leads: sum('spam_leads'), leads: sum('leads') };
   const verdicts = [];
   const pct = (x) => `${Math.round(x * 100)}%`;
   const hasSite = db.prepare('SELECT 1 FROM sessions LIMIT 1').get();
@@ -192,7 +192,10 @@ export function reconcile(db, days = 14, now = Date.now()) {
     const r = t.site_ads_conv ? t.ads_conv / t.site_ads_conv : Infinity;
     if (r > 1.6) verdicts.push({ level: 'warning', msg: `Google Ads đếm ${Math.round(t.ads_conv)} chuyển đổi, web chỉ ghi nhận ${t.site_ads_conv} từ quảng cáo (gấp ${r === Infinity ? 'nhiều' : r.toFixed(1)} lần). Có thể đang ĐẾM TRÙNG: nhiều hành động chuyển đổi cùng đặt "Chính", thẻ bắn lại khi tải lại trang cảm ơn, hoặc đếm cả chuyển đổi xem (view-through). Vào Google Ads → Mục tiêu → Chuyển đổi để rà soát.` });
     else if (r < 0.6) verdicts.push({ level: 'warning', msg: `Web ghi nhận ${t.site_ads_conv} chuyển đổi từ quảng cáo nhưng Google Ads chỉ đếm ${Math.round(t.ads_conv)} (${pct(r)}). Google Ads đang ĐẾM THIẾU → thuật toán tối ưu sai. Kiểm tra thẻ chuyển đổi Google Ads, hoặc bật "Đẩy chuyển đổi website về Google Ads" trong Cài đặt.` });
-    else verdicts.push({ level: 'ok', msg: `Google Ads (${Math.round(t.ads_conv)}) và website (${t.site_ads_conv}) khớp nhau (chênh ${pct(Math.abs(r - 1))}) — tracking chuyển đổi ổn.` });
+    else verdicts.push({ level: 'ok', msg: `7 ngày qua Google Ads (${Math.round(t.ads_conv)}) và website (${t.site_ads_conv}) khớp nhau (chênh ${pct(Math.abs(r - 1))}) — thẻ chuyển đổi bắn đúng.` });
+    // Khớp lượt bấm chưa đủ: Google có thể đang học từ lượt bấm Zalo / gọi thay vì khách thật
+    const L = t.leads || 0, rl = L ? t.ads_conv / L : Infinity;
+    if (t.ads_conv >= 10 && rl > 3) verdicts.push({ level: 'warning', msg: `Nhưng Google Ads đếm ${Math.round(t.ads_conv)} chuyển đổi trong khi chỉ có ${L} khách tiềm năng hợp lệ (gấp ${L ? rl.toFixed(1) : 'nhiều'} lần). Smart Bidding đang tối ưu theo lượt bấm Zalo / gọi chứ không theo khách thật. Đặt lượt bấm làm chuyển đổi PHỤ, chỉ để lead đã xác nhận / đơn chốt làm chuyển đổi CHÍNH.` });
   }
   if (t.ga4_conv !== null && t.site_conv >= 5) {
     const r = t.ga4_conv / t.site_conv;

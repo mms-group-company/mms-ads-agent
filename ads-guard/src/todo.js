@@ -22,7 +22,7 @@ const WEEK_PART = { cpa: 'ads', leads: 'sales', month: 'ads', newad: 'ads' };
 // Cùng một vấn đề nhưng do 2 nguồn khác nhau tìm ra → chỉ giữ việc đầu tiên (nguồn cảnh báo đứng trước)
 function topic(x) {
   const t = x.title || '';
-  if (x.key === 'conv_inflated' || (x.src === 'opp' && /đếm nhiều gấp/.test(t))) return 'conv-inflated';
+  if (x.key === 'conv_inflated' || x.key === 'conv_vs_leads' || (x.src === 'opp' && /đếm nhiều gấp/.test(t))) return 'conv-inflated';
   if (x.key === 'waste' || (x.src === 'idea' && /cụm từ .*không ra chuyển đổi/i.test(t))) return 'waste-terms';
   if ((x.key === 'tracking' && /mất dấu|gclid/i.test(t)) || (x.src === 'idea' && /lượt click ghi nhận/.test(t))) return 'click-lost';
   if ((x.key === 'anomaly' && /CPA/.test(t)) || (x.src === 'idea' && /^CPA tăng/.test(t))) return 'cpa-up';

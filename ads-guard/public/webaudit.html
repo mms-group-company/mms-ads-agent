@@ -53,6 +53,7 @@ const verdict = (s) => s == null ? 'Chưa có số' : s >= 80 ? 'Tốt' : s >= 5
 function render(D) {
   $('#top').innerHTML = `<div class="ring" style="background:conic-gradient(${color(D.score)} ${(D.score || 0) * 3.6}deg,var(--soft,#eef1f5) 0)"><div><div><b style="color:${color(D.score)}">${D.score ?? '–'}</b><div class="small muted">/100</div></div></div></div>
     <div><div style="font-size:16px"><b>${verdict(D.score)}</b>${D.url ? ` · ${esc(D.url)}` : ''}</div>
+    ${D.weakest && D.weakest.score < 70 ? `<div class="small" style="color:${color(D.weakest.score)}">Phần yếu nhất: <b>${esc(D.weakest.label)} ${D.weakest.score}/100</b> — điểm tổng là trung bình, nên sửa phần này trước</div>` : ''}
     <div class="small muted">Đã chấm ${D.checked}/${D.total} phần${D.checked < D.total ? ' — phần chưa chấm không tính vào điểm' : ''}</div>
     ${D.errors?.length ? `<div class="small" style="color:var(--red)">${D.errors.map((e) => esc(e.error)).join(' · ')}</div>` : ''}</div>`;
   $('#todo').innerHTML = D.todo.map((t) => `<div class="${t.level === 'critical' ? 'critical' : ''}"><div><span class="tag">${esc(t.pillar)}</span> <b>${esc(t.title)}</b></div>

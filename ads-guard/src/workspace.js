@@ -49,7 +49,7 @@ import { makeSetup } from './setup.js';
 import { makeSearchDrafts } from './searchdrafts.js';
 import * as gapi from './google.js';
 import { makeCampaigns } from './campaigns.js';
-import { makeCoach } from './coach.js';
+import { makeCoach, PART_OF } from './coach.js';
 import { fetchKeywordHistory, fetchOfflineUploadDiagnostics } from './google.js';
 import { makeMeasureCheck } from './measurecheck.js';
 import { makeSiteAudit } from './siteaudit.js';
@@ -161,7 +161,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     today.addSource(() => adtest.todo());
     const fixes = makeFixes({ db, settings, rules, actions, ipBlocks, adsplus, budget, setup, pmax, adtest });
     today.addSource((now) => fixes.todo(now));
-    const coach = makeCoach({ db, settings, today, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '' });
+    let siteAuditRef = null; // tạo sau (cần seo200, lpaudit) — Việc cần làm lấy điểm Audit Website để 2 trang cùng một điểm
+    const coach = makeCoach({ db, settings, today, siteAudit: () => siteAuditRef, telegram: tgObj('reports'), dashUrl: () => telegram.dashUrl() || '' });
     const campaigns = makeCampaigns({ db, settings, rules, actions, setup, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
     const open = makeOpen({ db, settings, whyCpa, convList, convCheck, setup, coach, fixes, isRoot: !id }); // dự án gốc: thêm công cụ cấp tập đoàn
     const ai = makeAi({ db, settings, leads, competitors, rules, send: tgAs('reports'), dashUrl: telegram.dashUrl, ...(aiFetch ? { fetchImpl: aiFetch } : {}) });
@@ -207,7 +208,9 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       if (!monitorFetch) timers.push(...monitor.start());
     }
 
-    const siteAudit = makeSiteAudit({ seo200, lpaudit, measureCheck }); // Audit Website: 1 điểm gộp 5 trụ
+    const siteAudit = makeSiteAudit({ seo200, lpaudit, measureCheck, // Audit Website: 1 điểm gộp 5 trụ
+      liveMeasure: () => today.list().filter((x) => PART_OF[x.key] === 'measure' && (x.level === 'critical' || x.level === 'warning')) });
+    siteAuditRef = siteAudit;
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
       coach, convCheck, zaloRot, zaloAds, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, internal, campaigns,

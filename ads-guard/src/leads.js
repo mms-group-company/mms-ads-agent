@@ -27,6 +27,8 @@ const DISPOSABLE = /@(mailinator|yopmail|tempmail|temp-mail|10minutemail|guerril
 const JUNK_NAME = /^(test|testing|thu|thử|asdf\w*|qwe\w*|abc|aaa+|xxx+|zzz+|admin|no ?name|null|undefined|\.+|-+)$/i;
 
 // Chấm điểm 1 lead (0–100). Trả { score, quality, reasons }
+export const ADMIN_PAGE = /^\/(wp-admin|wp-login\.php|xmlrpc\.php|administrator|admin)(\/|$|\?|\.)/i;
+
 export function scoreLead(db, lead, session, now = Date.now()) {
   let score = 0; const reasons = [];
   const add = (pts, msg) => { score += pts; reasons.push(msg); };
@@ -117,6 +119,8 @@ export function makeLeads(db, hooks = {}) {
   function fromConversion(convId, ev, s, ip, now) {
     const l = leadFromEvent(ev);
     if (!l) return null;
+    // Form ở trang quản trị (WordPress / admin) là thao tác của chủ web hoặc bot dò — không phải khách
+    if (ADMIN_PAGE.test(String(ev.url || '').replace(/^https?:\/\/[^/]+/, ''))) return null;
     const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
     return insert({
       ...l, conv_id: convId, session_id: s?.id, visitor_id: s?.visitor_id || str(ev.vid, 64), ip, fingerprint: s?.fingerprint,
@@ -220,7 +224,10 @@ export function makeLeads(db, hooks = {}) {
       FROM leads WHERE created_at BETWEEN ? AND ?${saleWhere(onlySale)}`).get(since, until, ...(onlySale ? [onlySale] : []));
     // adsCost: chi phí cả khoảng; các tỉ lệ chia theo chi phí từ ngày bắt đầu ghi nhận khách (trước đó chưa đo được khách)
     const tc = trackedCost(db, fromDate, toDate), cost = tc.cost;
-    return { ...s, adsCost: tc.costAll, trackedCost: cost, tracking: trackingNote(tc),
+    // Khách chưa liên hệ: luôn tính 30 ngày gần nhất (không theo kỳ đang xem) — cùng cách đếm với việc "N khách chưa được liên hệ"
+    const f30 = db.prepare(`SELECT COUNT(*) n, MIN(created_at) oldest FROM leads WHERE status = 'new' AND quality != 'spam' AND created_at > ?${saleWhere(onlySale)}`)
+      .get(Date.now() - 30 * 86_400_000, ...(onlySale ? [onlySale] : []));
+    return { ...s, fresh30: f30.n, fresh30Oldest: f30.oldest, adsCost: tc.costAll, trackedCost: cost, tracking: trackingNote(tc),
       costPerLead: s.ads_valid && cost ? cost / s.ads_valid : null, costPerWon: s.ads_won && cost ? cost / s.ads_won : null,
       roas: cost ? s.ads_revenue / cost : null, closeRate: s.valid ? s.won / s.valid : null };
   }

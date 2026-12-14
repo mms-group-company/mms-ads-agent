@@ -2,6 +2,8 @@
 import { publicBaseUrl } from './auth.js';
 import { adsQuotaStatus } from './google.js';
 import { ROLES, PERMS, can, canWs, permFor, rootPermFor, homePage, actionLabel } from './roles.js';
+// POST không thay đổi gì (sự kiện dùng app ẩn danh, xem trước, kiểm tra thử) → không ghi vào Nhật ký thao tác
+const NO_AUDIT = /^(\/c\/[a-z0-9-]+)?\/api\/(ui\/ev$|.*\/preview$|auth\/)/;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -66,7 +68,7 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
     if (only && !only.some((x) => path === x || path.startsWith(x + '/'))) return deny(req, res, u, path);
     if (wsId != null && !canWs(u, wsId)) return deny(req, res, u, path, 'Tài khoản của bạn không được giao khách hàng này');
     if (!can(u, perm)) return deny(req, res, u, path);
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') audit(u, wsId ?? null, req, path);
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && !NO_AUDIT.test(path)) audit(u, wsId ?? null, req, path);
     return false;
   }
   const gateWs = (req, res, ws, path) => check(req, res, path, permFor(req.method, path, ws.id), ws.id);
@@ -86,8 +88,9 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
 
   function auditList({ user = '', limit = 300 } = {}) {
     const names = new Map(clients.all({ archived: false }).concat(clients.all({ archived: true })).map((e) => [e.row.slug ? e.row.id : 0, e.row.name]));
-    const rows = user ? rootDb.prepare('SELECT * FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(Number(user), limit)
-      : rootDb.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?').all(limit);
+    // Bỏ dòng cũ đã ghi nhầm (sự kiện dùng app, xem trước) — nhật ký chỉ gồm thao tác thay đổi
+    const rows = (user ? rootDb.prepare('SELECT * FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(Number(user), limit * 3)
+      : rootDb.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?').all(limit * 3)).filter((r) => !NO_AUDIT.test(r.path)).slice(0, limit);
     return rows.map((r) => ({ at: r.at, user: r.user_name, userId: r.user_id, role: ROLES[r.role]?.label || r.role, client: r.ws_id == null ? '' : names.get(r.ws_id) || '', action: actionLabel(r.path) }));
   }
 

@@ -120,6 +120,8 @@
   var wsBase = B;
   try {
     if (B) localStorage.setItem('agLastWs', B);
+    // Trang của dự án gốc (không có tiền tố /c/…) cũng là "khách đang xem" → nhớ lại, nếu không trang agency sẽ hiện khách mở trước đó
+    else if (!AG.agency && (WS_PATHS[cur] || MOVED[cur])) localStorage.setItem('agLastWs', '');
     else if (AG.agency) wsBase = localStorage.getItem('agLastWs') || '';
   } catch (x) { /* chế độ riêng tư */ }
   if (!/^(\/c\/[a-z0-9-]+)?$/.test(wsBase)) wsBase = '';
@@ -287,11 +289,11 @@
     // --- Số trên huy hiệu ---
     function setBadge(k, v) { doc.querySelectorAll('[data-badge="' + k + '"]').forEach(function (b) { b.textContent = v && v !== '0' ? v : ''; }); }
     setBadge('tasks', me.tasksOpen ? String(me.tasksOpen) : '');
-    // Việc gấp về tài khoản quảng cáo (không tính khách chờ gọi — đã có số ở Khách liên hệ)
+    // Số việc gấp: cùng cách đếm với Tổng quan và Việc cần làm (mọi việc mức Gấp)
     if (wsGroups.some(function (x) { return x.k === 'ads'; })) {
       fetch(wsBase + '/api/today').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
         if (!d || !d.items) return;
-        var n = d.items.filter(function (x) { return x.level === 'critical' && x.src !== 'task' && !/^leads\./.test(x.perm || '') && x.key !== 'fresh_leads' && x.key !== 'inbox'; }).length;
+        var n = d.items.filter(function (x) { return x.level === 'critical'; }).length;
         setBadge('urgent', n ? String(n) : '');
         doc.querySelectorAll('[data-badge="urgent"]').forEach(function (b) { b.title = n ? n + ' việc gấp' : ''; });
       }).catch(function () { /* không chặn trang */ });

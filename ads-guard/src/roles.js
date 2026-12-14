@@ -165,4 +165,5 @@ const ACTIONS = [
   [/^\/api\/users\/\d+\/delete$/, 'Xoá nhân viên'], [/^\/api\/users/, 'Thêm / sửa nhân viên'], [/^\/api\/me\/password$/, 'Đổi mật khẩu'],
   [/^\/api\/ai\/settings$/, 'Cài đặt AI'], [/^\/api\/google\/disconnect$/, 'Ngắt kết nối Google'], [/^\/api\/account$/, 'Đổi tài khoản chủ'],
 ];
-export const actionLabel = (p) => (ACTIONS.find(([re]) => re.test(p)) || [null, p])[1];
+// Đường dẫn chưa có tên → "Thao tác khác" kèm nhóm trang, không hiện nguyên đường dẫn API
+export const actionLabel = (p) => { const f = ACTIONS.find(([re]) => re.test(p)); if (f) return f[1]; const g = String(p).replace(/^\/c\/[a-z0-9-]+/, '').split('/')[2] || ''; return `Thao tác khác${g ? ` (${g})` : ''}`; };

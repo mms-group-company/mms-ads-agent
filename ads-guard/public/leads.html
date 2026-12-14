@@ -179,7 +179,7 @@ function render() {
   const s = data.stats;
   $('#kpis').innerHTML = [
     kpi('Tổng lead', n(s.total), `${n(s.valid)} hợp lệ`),
-    kpi('Chưa liên hệ', n(s.fresh), s.fresh ? '<b>Gọi ngay khi khách còn nóng</b>' : 'Đã xử lý hết', s.fresh ? 'warn' : ''),
+    kpi('Chưa liên hệ (30 ngày)', n(s.fresh30 ?? s.fresh), (s.fresh30 ?? s.fresh) ? `<b>Gọi ngay khi khách còn nóng</b>${s.fresh30 && s.fresh30 !== s.fresh ? ` · ${n(s.fresh)} trong kỳ đang xem` : ''} · lọc "Mới" để xem` : 'Đã xử lý hết', (s.fresh30 ?? s.fresh) ? 'warn' : ''),
     kpi('Rác / ảo', n(s.spam), `${n(s.dup)} trùng SĐT`),
     kpi('Chốt đơn', n(s.won), `Tỷ lệ chốt ${pct(s.closeRate)}`),
     kpi('Doanh thu', money(s.revenue), s.roas ? `ROAS Google Ads ${n(s.roas, 2)} <span class="ui-help" title="Chỉ tính doanh thu từ khách đến qua quảng cáo Google (có GCLID) ÷ chi phí quảng cáo">?</span>` : ''),

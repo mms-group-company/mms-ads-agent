@@ -446,12 +446,13 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     if (c.targets[m.id]) return { ...c.targets[m.id], source: 'user' };
     if (m.goal && business) {
       try {
-        const goals = business.cfg().goals || {}, ym = R.to.slice(0, 7), key = goals[ym] ? ym : Object.keys(goals).filter((k) => k <= ym).sort().pop();
-        const t = key ? goals[key]?.[m.goal] : null;
+        const ym = R.to.slice(0, 7), g = business.goalOf ? business.goalOf(ym) : null;
+        const t = g?.[m.goal];
         if (t) {
           const dim = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0)).getUTCDate();
           const scaled = m.goal === 'cpl' ? t : (t * R.days) / dim;
-          return m.lower || m.goal === 'cpl' ? { max: scaled, source: 'goal' } : m.goal === 'spend' ? { max: scaled * 1.1, source: 'goal' } : { min: scaled, source: 'goal' };
+          // Ngân sách: theo kế hoạch tháng (quy theo số ngày), không cộng thêm biên — cùng con số với Việc cần làm & Kinh doanh
+          return m.lower || m.goal === 'cpl' ? { max: scaled, source: 'goal' } : m.goal === 'spend' ? { max: scaled, source: 'goal' } : { min: scaled, source: 'goal' };
         }
       } catch { /* chưa có mục tiêu */ }
     }

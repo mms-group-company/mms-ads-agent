@@ -115,7 +115,11 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, assets = nul
   function risksOf(p, plan, mk, day, dim) {
     const out = [], { nb, dh, extra } = p, L = nb.last, P = nb.prev;
     const fcSpend = nb.forecast?.spend ?? (day ? (nb.cur.cost / day) * dim : null);
-    if (dh.dataConfidence && dh.dataConfidence !== 'good') out.push({ level: 'amber', code: 'data', text: 'Số liệu chưa đủ tin cậy (thiếu hoặc lỗi kết nối)' });
+    if (dh.dataConfidence && dh.dataConfidence !== 'good') {
+      // Ghi rõ lý do (nguồn nào thiếu / lỗi) thay vì 1 nhãn chung cho mọi đơn vị
+      const why = (dh.issues || []).filter((i) => i.required || i.status === 'error').map((i) => i.text).slice(0, 2);
+      out.push({ level: 'amber', code: 'data', text: why.length ? `Số liệu chưa đủ: ${why.join(' · ')}` : 'Số liệu chưa đủ tin cậy (thiếu hoặc lỗi kết nối)' });
+    }
     if (L.cpl && P.cpl && L.cpl / P.cpl - 1 > RISK.cplUp) out.push({ level: 'red', code: 'cpl', text: `Chi phí / khách tăng ${Math.round((L.cpl / P.cpl - 1) * 100)}% (${short(P.cpl)} → ${short(L.cpl)})` });
     if (L.revenue != null && P.revenue > 0 && 1 - L.revenue / P.revenue > RISK.revDown) out.push({ level: 'red', code: 'rev', text: `Doanh thu 30 ngày giảm ${Math.round((1 - L.revenue / P.revenue) * 100)}%` });
     if (plan?.spend && fcSpend != null && fcSpend > plan.spend * RISK.overPace) out.push({ level: 'red', code: 'pace', text: `Dự báo chi ${short(fcSpend)}, vượt kế hoạch ${short(plan.spend)}` });
@@ -143,6 +147,8 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, assets = nul
       x.trackedMonth += cur.trackedCost || 0; x.trackedLast += last.trackedCost || 0; x.trackedPrev += prev.trackedCost || 0;
       x.fcSpend += p.nb.forecast?.spend ?? (day ? (cur.cost / day) * dim : 0);
       x.pending += p.extra.pending;
+      // Đơn vị chưa có kế hoạch riêng: cộng kế hoạch ngân sách tháng của từng website (cùng nguồn với trang Khách hàng)
+      try { x.projPlan = (x.projPlan || 0) + (p.ws.run ? p.ws.run(() => p.ws.budget?.plan?.().monthly || 0) : p.ws.budget?.plan?.().monthly || 0); } catch { /* chưa đặt */ }
       const ch = p.extra.ch, other = Object.values(ch.month).reduce((a, b) => a + b, 0);
       for (const [k, v] of Object.entries(ch.month)) x.channels[k] = (x.channels[k] || 0) + v;
       x.otherMonth += other; x.otherLast += ch.last; x.otherPrev += ch.prev;
@@ -150,7 +156,7 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, assets = nul
       x.projects.push({ id: p.row.id, name: p.row.name, dashboard: p.ws.prefix + '/', spend: cur.cost + other, leads: cur.valid, revenue: cur.revenue, cpl: cur.cpl, roas: cur.roas, data: p.dh.dataConfidence, risks: risksOf(p, null, mk, day, dim) });
       units.set(u, x);
     }
-    const list = [...units.values()].map((x) => finishUnit(x, c.plans[x.name] || null, day, dim));
+    const list = [...units.values()].map((x) => finishUnit(x, c.plans[x.name] || (x.projPlan ? { spend: x.projPlan, revenue: 0, source: 'projects' } : null), day, dim));
     const T = newUnit(c.group);
     for (const x of list) {
       add(T.month, x.month); add(T.last30, x.last30); add(T.prev30, x.prev30);

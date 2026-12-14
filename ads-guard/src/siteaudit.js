@@ -29,15 +29,18 @@ const factorIssues = (items) => items.filter((i) => i.s === 'fail' || i.s === 'w
   .map((i) => ({ level: i.s === 'fail' ? 'critical' : 'warning', title: i.name, detail: i.v, fix: i.fix }));
 
 // seo: seo200.status().latest · lp: lpaudit.status().latest (mới nhất mỗi trang) · measure: measureCheck.read()
-export function siteAudit({ seo = null, lp = [], measure = null, now = Date.now() } = {}) {
+// live: việc đo lường đang mở ở Việc cần làm (chuyển đổi giảm mạnh, lỗi gửi chuyển đổi…) — chấm chung để 2 trang cùng một điểm
+export function siteAudit({ seo = null, lp = [], measure = null, live = [], now = Date.now() } = {}) {
   const items = seo?.items?.filter((i) => i.auto) || [];
   const byId = new Map(items.map((i) => [i.id, i]));
   const pick = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
   const out = {};
 
   // 1. Đo lường: mỗi lỗi nghiêm trọng -35, cảnh báo -15
-  if (measure) {
-    const iss = (measure.issues || []).map((x) => ({ level: x.level, title: x.title, detail: x.detail, fix: x.fix, href: x.href }));
+  if (measure || live.length) {
+    const iss = (measure?.issues || []).map((x) => ({ level: x.level, title: x.title, detail: x.detail, fix: x.fix, href: x.href }));
+    for (const x of live) if (!iss.some((i) => i.title === x.title)) iss.push({ level: x.level === 'critical' ? 'critical' : 'warning', title: x.title, detail: x.detail || '', fix: x.cta ? `${x.cta} ở Việc cần làm.` : '', href: x.href || '/coach' });
+    measure = measure || {};
     const s = 100 - iss.filter((x) => x.level === 'critical').length * 35 - iss.filter((x) => x.level !== 'critical').length * 15;
     const site = measure.site || {};
     const facts = site.url && !site.error ? [
@@ -86,15 +89,18 @@ export function siteAudit({ seo = null, lp = [], measure = null, now = Date.now(
   const pillars = PILLARS.map((p) => ({ ...p, ...(out[p.key] || { score: null, issues: [], facts: [] }), issues: (out[p.key]?.issues || []).slice(0, 5) }));
   const have = pillars.filter((p) => p.score != null);
   const score = have.length ? Math.round(have.reduce((s, p) => s + p.score, 0) / have.length) : null;
+  // Phần yếu nhất: hiện cạnh điểm tổng để điểm trung bình không che phần đang kém (ví dụ trang đích 30/100)
+  const weakest = have.length ? [...have].sort((a, b) => a.score - b.score)[0] : null;
   // Việc nên sửa trước: lỗi nghiêm trọng ở trụ điểm thấp nhất lên đầu
   const todo = pillars.flatMap((p) => p.issues.map((i) => ({ ...i, pillar: p.label, href: i.href || p.href, rank: (i.level === 'critical' ? 0 : 100) + (p.score ?? 100) })))
     .sort((a, b) => a.rank - b.rank).slice(0, 8).map(({ rank, ...x }) => x);
   const url = seo?.url || lp[0]?.url || measure?.site?.url || null;
-  return { url, score, checked: have.length, total: PILLARS.length, pillars, todo, generatedAt: now };
+  return { url, score, weakest: weakest ? { key: weakest.key, label: weakest.label, score: weakest.score } : null, checked: have.length, total: PILLARS.length, pillars, todo, generatedAt: now };
 }
 
-export function makeSiteAudit({ seo200, lpaudit, measureCheck }) {
-  const read = () => siteAudit({ seo: seo200.status().latest, lp: lpaudit.status().latest, measure: measureCheck.read() });
+export function makeSiteAudit({ seo200, lpaudit, measureCheck, liveMeasure = () => [] }) {
+  const live = () => { try { return liveMeasure() || []; } catch { return []; } };
+  const read = () => siteAudit({ seo: seo200.status().latest, lp: lpaudit.status().latest, measure: measureCheck.read(), live: live() });
   // Chấm lại cả 3 công cụ gốc (song song). Lỗi của từng công cụ trả về riêng, không làm hỏng cả lần chấm.
   async function run({ url = null } = {}) {
     const st = seo200.status(), target = url || st.latest?.url || st.candidates?.[0] || null;

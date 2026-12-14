@@ -39,6 +39,10 @@ export function makeBusiness({ db, settings, budget = null, rules = null, telegr
       const g = {};
       for (const k of ['leads', 'cpl', 'won', 'revenue', 'spend']) if (b.goal[k] !== undefined && b.goal[k] !== '' && b.goal[k] !== null) g[k] = num(b.goal[k], 0, 1e12);
       c.goals = { ...c.goals, [ym]: g };
+      // Ngân sách tháng chỉ có MỘT nguồn: sửa ở đây thì kế hoạch ngân sách (cảnh báo, Việc cần làm, Khách hàng) đổi theo
+      if (budget && ym >= monthKey(Date.now())) {
+        try { const p = budget.plan(); if (g.spend !== undefined) budget.saveConfig({ monthly: g.spend || 0, tolerance: p.tolerance, alert: p.alert }); } catch { /* bỏ qua */ }
+      }
       // chỉ giữ 24 tháng gần nhất
       c.goals = Object.fromEntries(Object.entries(c.goals).sort().slice(-24));
     }
@@ -48,9 +52,14 @@ export function makeBusiness({ db, settings, budget = null, rules = null, telegr
   // Mục tiêu tháng: chưa đặt thì dùng mục tiêu tháng gần nhất trước đó
   function goalOf(ym) {
     const g = cfg().goals;
-    if (g[ym]) return { ...g[ym], inherited: false };
-    const prev = Object.keys(g).filter((k) => k < ym).sort().pop();
-    return prev ? { ...g[prev], inherited: prev } : null;
+    let out = null;
+    if (g[ym]) out = { ...g[ym], inherited: false };
+    else { const prev = Object.keys(g).filter((k) => k < ym).sort().pop(); out = prev ? { ...g[prev], inherited: prev } : null; }
+    // Tháng hiện tại / tương lai: ngân sách lấy từ kế hoạch ngân sách (một nguồn duy nhất)
+    if (budget && ym >= monthKey(Date.now())) {
+      try { const p = budget.plan(); if (p.monthly) out = { ...(out || { inherited: false }), spend: p.monthly }; } catch { /* bỏ qua */ }
+    }
+    return out;
   }
 
   function monthActual(ym, now = Date.now()) {
@@ -425,5 +434,5 @@ export function makeBusiness({ db, settings, budget = null, rules = null, telegr
     return { margin: c.margin, fee: c.fee, months: out };
   }
 
-  return { cfg, saveCfg, goals, tick, profit, funnel, cohorts, allocation, applyMove, experiments, addExperiment, closeExperiment, deleteExperiment, seasonality, context, makePlan, latestPlan, measureExp };
+  return { cfg, saveCfg, goalOf, goals, tick, profit, funnel, cohorts, allocation, applyMove, experiments, addExperiment, closeExperiment, deleteExperiment, seasonality, context, makePlan, latestPlan, measureExp };
 }
