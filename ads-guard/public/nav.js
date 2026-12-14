@@ -310,6 +310,8 @@
         ' <a href="' + e(B) + '/subscribe">' + (k === 'paid' ? 'Gia hạn' : 'Chọn gói & thanh toán') + ' →</a>']);
     }
     var perms = me.perms || [];
+    // Google Ads API hết hạn mức trong ngày → app đang tạm ngừng gọi Google Ads, nói rõ giờ tự chạy lại
+    if (me.adsQuota && me.adsQuota.blocked) notes.push(['warn', 'Google Ads API đã hết hạn mức gọi hôm nay. App tạm ngừng lấy số liệu / đẩy lệnh Google Ads tới <b>' + e(me.adsQuota.untilVn) + '</b> rồi tự chạy lại; số liệu đã lưu vẫn xem được.']);
     if (inWs && perms.indexOf('ads.edit') < 0 && perms.indexOf('convert.edit') < 0 && perms.indexOf('leads.edit') < 0) notes.push(['ro', 'Chế độ chỉ xem: bạn xem được mọi số liệu; các nút thay đổi đã được ẩn.']);
     notes.reverse().forEach(function (n) { var d = doc.createElement('div'); d.className = 'ag-note ' + n[0]; d.setAttribute('role', 'status'); d.innerHTML = n[1]; doc.body.insertBefore(d, shell.nextSibling); });
 

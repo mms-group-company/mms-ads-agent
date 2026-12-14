@@ -20,7 +20,7 @@ import { makeAdsMore } from './adsmore.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
-import { onAdsVersionDetected, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime } from './google.js';
+import { onAdsVersionDetected, adsQuotaStatus, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime } from './google.js';
 import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
@@ -1485,6 +1485,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         if (!Array.isArray(b.items) || !b.items.length) return json(res, 400, { message: 'Không có từ nào' });
         return json(res, 200, await actions.addNegatives(b.items.slice(0, 200)));
       }
+      // Hạn mức Google Ads API: đang bị ngừng tới mấy giờ, hôm nay đã gọi bao nhiêu lệnh, loại nào tốn nhất
+      if (req.method === 'GET' && url.pathname === '/api/ads-quota') return json(res, 200, adsQuotaStatus());
       if (req.method === 'POST' && url.pathname === '/api/sync') {
         if (!enabled.oauth) return json(res, 400, { message: 'Chưa đăng nhập Google — vào Cài đặt để kết nối' });
         await sync(db);
