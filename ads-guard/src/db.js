@@ -366,6 +366,8 @@ export function openDb(file = config.dbPath) {
     CREATE INDEX IF NOT EXISTS idx_ads_change_log ON ads_change_log(created_at);
   `);
   ensureClickLog(db); // click ghi qua mẫu theo dõi Google Ads (clicklog.js)
+  // Phiên "sinh đôi" do trang gắn mã theo dõi 2 lần → gộp về phiên chính (collector.js)
+  db.exec('CREATE TABLE IF NOT EXISTS session_alias (sid TEXT PRIMARY KEY, to_sid TEXT, at INTEGER)');
   add('seo_audits', 'kind', "TEXT DEFAULT 'own'");       // own | competitor (trang đối thủ để so sánh)
   add('seo_audits', 'trigger', "TEXT DEFAULT 'manual'");  // manual | weekly | compare
   return db;

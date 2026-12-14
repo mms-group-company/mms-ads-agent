@@ -11,12 +11,17 @@
   var script = document.currentScript || document.querySelector('script[src*="/t.js"]');
   if (!script) return;
   var BASE = script.src.replace(/\/t\.js.*$/, ''), ENDPOINT = BASE + '/collect';
-  // Gắn trùng (thẻ trong theme + GTM, 2 plugin…) → mỗi bản tự bắt click/form riêng → 1 lần bấm thành 2 chuyển đổi
-  // "cùng phiên, cách 0 giây", lượt xem trang đếm gấp đôi. Chỉ chạy bản đầu tiên cho mỗi địa chỉ hệ thống.
-  var LOADED = window.__agLoaded = window.__agLoaded || {};
-  if (LOADED[BASE]) return;
-  LOADED[BASE] = 1;
   var CFG = /*__AG_CFG__*/null || {}; // cấu hình do máy chủ chèn: A/B, tiêu đề theo từ khóa, nút liên hệ, số điện thoại
+  // Gắn trùng (thẻ trong theme + GTM, 2 plugin…) → mỗi bản tự bắt click/form riêng → 1 lần bấm thành 2 chuyển đổi
+  // "cùng phiên, cách 0 giây", lượt xem trang đếm gấp đôi. Chỉ chạy bản đầu tiên cho mỗi dự án Ads Guard.
+  // Nhận theo khóa nhận sự kiện (CFG.k) chứ không theo địa chỉ: cùng 1 dự án gắn bằng 2 tên miền (tên miền riêng + tên miền
+  // Railway, http + https, www + không www) trước đây có BASE khác nhau → 2 bản cùng chạy, gửi qua 2 kết nối khác nhau
+  // → 2 chuyển đổi cách nhau 20–60 ms, có khi khác IP (nhà mạng cấp IP khác cho từng kết nối).
+  var LOADED = window.__agLoaded = window.__agLoaded || {};
+  var TAG = CFG.k ? 'k:' + CFG.k : BASE;
+  var ME = LOADED[TAG] || LOADED[BASE];
+  if (ME) { if (typeof ME === 'object') ME.dup++; return; } // bản thừa: chỉ báo cho bản đang chạy biết để hiện cảnh báo "gắn mã 2 lần"
+  ME = LOADED[TAG] = LOADED[BASE] = { dup: 0 };
   var AUTO = script.getAttribute('data-auto') !== '0';
   var IDLE = 30 * 60 * 1000;
 
@@ -132,6 +137,7 @@
   function send(type, extra) {
     var data = { v: 2, type: type, sid: sid, pid: pid, vid: vid, url: location.href, t: Date.now(), duration_ms: Date.now() - start }; // v: phiên bản cấu trúc sự kiện
     if (CFG.k) data.k = CFG.k; // khóa nhận sự kiện riêng của khách hàng (máy chủ chèn sẵn)
+    if (ME.dup) data.dt = ME.dup; // trang gắn mã theo dõi nhiều lần (đã tự bỏ bản thừa)
     if (!FP && type !== 'pv' && consentOk()) { FP = fingerprint(); data.fingerprint = FP; } // vừa đồng ý → gửi bổ sung
     var lm = loadMs(); if (lm) data.load_ms = lm;
     for (var k in b) data[k] = b[k];
@@ -228,14 +234,17 @@
 
   // ---- Chuyển đổi ----
   var sent = {};
-  function conversion(name, opts) {
+  // ev: sự kiện bấm / gửi form gây ra chuyển đổi. Mã sự kiện gắn lên chính đối tượng sự kiện → mọi bản mã theo dõi khác trên trang
+  // (nếu còn) nhận cùng 1 sự kiện sẽ gửi CÙNG mã → máy chủ chỉ ghi 1 lần.
+  function conversion(name, opts, ev) {
     opts = opts || {};
     var key = name + '|' + location.pathname;
     if (sent[key] && Date.now() - sent[key] < 5000) return; // chống bắn trùng
     sent[key] = Date.now();
     var u = {}; try { u = JSON.parse(getCookie('_ag_utm') || '{}'); } catch (e) { }
     // Mã sự kiện: website truyền mã đơn hàng (eventId) thì tải lại trang cảm ơn cũng không tính 2 lần; không có thì tạo ngẫu nhiên
-    var eid = opts.eventId ? 'o:' + String(opts.eventId).slice(0, 80) : rnd() + rnd();
+    var eid = opts.eventId ? 'o:' + String(opts.eventId).slice(0, 80) : (ev && ev.__agEid) || rnd() + rnd();
+    if (ev && !opts.eventId) { try { ev.__agEid = eid; } catch (x) { } }
     send('conv', { eid: eid, name: name, value: opts.value || 0, currency: opts.currency || 'VND', gclid: getCookie('_ag_gclid') || null,
       gbraid: getCookie('_ag_gbraid') || null, wbraid: getCookie('_ag_wbraid') || null, utm: u, meta: opts.meta || null, lead: opts.lead || null });
   }
@@ -290,18 +299,18 @@
       var f = e.target; if (!f || f.getAttribute('data-ag-ignore') !== null) return;
       var lead = f.getAttribute('data-ag-nolead') !== null ? null : readForm(f);
       if ((lead && (lead.phone || lead.email)) || f.querySelector('input[type=email],input[type=tel],input[name*=phone],input[name*=sdt],input[name*=email]')) {
-        conversion(f.getAttribute('data-ag-name') || 'form_submit', { meta: { form: f.id || f.getAttribute('name') || f.action }, lead: lead });
+        conversion(f.getAttribute('data-ag-name') || 'form_submit', { meta: { form: f.id || f.getAttribute('name') || f.action }, lead: lead }, e);
       }
     }, true);
     var MAPS = /^geo:|^(https?:)?\/\/([a-z0-9-]+\.)*(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|goo\.gl\/maps|maps\.app\.goo\.gl|g\.page\/|maps\.apple\.com|waze\.com\/(ul|live-map))/i;
     document.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.closest('[data-ag-w]')) return;
       var h = a.getAttribute('href');
-      if (/^tel:/i.test(h)) { conversion('call_click', { meta: { tel: h.slice(4), ck: 1 } }); watchCall(); }
-      else if (/zalo\.me|zalo:\/\//i.test(a.getAttribute('data-ag-zh') || h)) { if (!ZT) conversion('zalo_click'); } // chế độ thử: không tính
-      else if (/m\.me\/|messenger\.com/i.test(h)) conversion('messenger_click');
+      if (/^tel:/i.test(h)) { conversion('call_click', { meta: { tel: h.slice(4), ck: 1 } }, e); watchCall(); }
+      else if (/zalo\.me|zalo:\/\//i.test(a.getAttribute('data-ag-zh') || h)) { if (!ZT) conversion('zalo_click', null, e); } // chế độ thử: không tính
+      else if (/m\.me\/|messenger\.com/i.test(h)) conversion('messenger_click', null, e);
       // Bấm "Chỉ đường" / mở bản đồ (Google Maps, Apple Maps, Waze) — khách sắp tới cửa hàng
-      else if (MAPS.test(h)) conversion('directions_click', { meta: { map: (h.match(/^[a-z]+:\/\/([^/?#]+)/i) || [0, h.split(':')[0]])[1] } });
+      else if (MAPS.test(h)) conversion('directions_click', { meta: { map: (h.match(/^[a-z]+:\/\/([^/?#]+)/i) || [0, h.split(':')[0]])[1] } }, e);
     }, true);
   }
 

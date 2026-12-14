@@ -6,6 +6,8 @@ import { ghostIps } from './clicklog.js';
 import { makeTrail } from './trail.js';
 
 const str = (v, n = 500) => (v == null ? null : String(v).slice(0, n));
+export const DUP_MS = 2000;  // cùng 1 lần bấm gửi 2 lần: thực tế cách nhau 20–60 ms; khách thật không bấm cùng nút 2 lần trong 2 giây mà cần tính 2
+export const TWIN_MS = 3000; // 2 bản mã theo dõi trên cùng trang mở phiên cách nhau vài chục mili giây
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e12) : 0; };
 
 // hooks.onFlag(ip, kind) — gọi khi có IP/dải mới cần duyệt ('new') hoặc được tự duyệt ('auto')
@@ -56,11 +58,44 @@ export function makeCollector(db, hooks = {}) {
     }
   }
 
+  // ---- Mã theo dõi chạy 2 bản trên 1 trang (gắn bằng 2 tên miền, theme + GTM, t.js cũ trong bộ nhớ đệm…) ----
+  // Mỗi bản gửi sự kiện riêng qua kết nối riêng → 1 lần bấm thành 2 chuyển đổi cách nhau vài chục mili giây, có khi khác IP
+  // (nhà mạng / iCloud Private Relay cấp IP khác cho từng kết nối). Bản thứ 2 lại có mã phiên riêng khi trình duyệt chặn
+  // sessionStorage → thêm 1 phiên "ma" cùng thiết bị, khác IP → bị chấm "đổi IP" / "nhiều phiên" như click ảo.
+  // Máy chủ chặn ở đây để cả t.js cũ (chưa có bản sửa) cũng không ghi trùng.
+  const aliasOf = db.prepare('SELECT to_sid FROM session_alias WHERE sid = ?');
+  const addAlias = db.prepare('INSERT OR IGNORE INTO session_alias (sid, to_sid, at) VALUES (?,?,?)');
+  // Phiên sinh đôi: cùng thiết bị (cookie mã người xem), cùng trang vào, mở cách nhau ≤ TWIN_MS
+  const twinOf = db.prepare(`SELECT id FROM sessions WHERE visitor_id = ? AND started_at >= ? AND started_at <= ? AND landing_url = ? AND id != ?
+    ORDER BY started_at, id LIMIT 1`);
+  // Cùng loại chuyển đổi, cùng phiên hoặc cùng thiết bị, cách nhau ≤ DUP_MS → cùng 1 lần bấm bị gửi 2 lần
+  const recentConv = db.prepare(`SELECT id FROM conversions WHERE name = ? AND created_at >= ? AND created_at <= ?
+    AND (session_id = ? OR (? IS NOT NULL AND visitor_id = ?)) LIMIT 1`);
+
   const eidDup = (ev) => { const id = str(ev.eid, 100); return !!id && !!db.prepare('SELECT 1 FROM conversions WHERE event_id = ?').get(id); };
+  // Chuyển đổi trùng: cùng mã sự kiện, hoặc (không có mã đơn hàng) cùng loại + cùng phiên / thiết bị trong DUP_MS
+  function convDup(ev, sid, now) {
+    if (ev.type !== 'conv') return null;
+    if (eidDup(ev)) return 'duplicate';
+    const eid = str(ev.eid, 100);
+    if (eid && eid.startsWith('o:')) return null; // mã đơn hàng khác nhau = 2 đơn thật
+    const vid = str(ev.vid, 64);
+    return recentConv.get(str(ev.name, 64) || 'conversion', now - DUP_MS, now + DUP_MS, sid, vid, vid) ? 'dup_click' : null;
+  }
+
   function handle(ev, { ip, userAgent }, now = Date.now()) {
-    const sid = str(ev.sid, 64);
+    let sid = str(ev.sid, 64);
     if (!sid || !ev.type) { bump(db, 'reject', 'no_sid', now); return { ok: false }; }
+    const alias = aliasOf.get(sid);
+    if (alias) sid = alias.to_sid;
     let s = getSession.get(sid);
+
+    if (!s && ev.type === 'pv' && ev.vid) {
+      const twin = twinOf.get(str(ev.vid, 64), now - TWIN_MS, now + TWIN_MS, str(ev.url, 1000), sid);
+      if (twin) { addAlias.run(sid, twin.id, now); bump(db, 'note', 'twin_session', now); sid = twin.id; s = getSession.get(sid); }
+    }
+    const twinEv = !!alias || (s && sid !== str(ev.sid, 64));
+    if (ev.type === 'end' && Number(ev.dt) > 0) bump(db, 'note', 'dup_tag', now);
 
     if (!s) {
       const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
@@ -80,7 +115,7 @@ export function makeCollector(db, hooks = {}) {
 
     // Khách vừa đồng ý thu thập → t.js gửi bổ sung dấu vân tay thiết bị
     if (ev.fingerprint && !s.fingerprint) { db.prepare('UPDATE sessions SET fingerprint = ? WHERE id = ?').run(str(ev.fingerprint, 64), sid); s = getSession.get(sid); }
-    if (ev.pid) {
+    if (ev.pid && !twinEv) { // bản sinh đôi: trang này đã được bản chính ghi, không thêm lượt xem trang
       upsertPage.run({
         sid, pid: str(ev.pid, 64), url: str(ev.url, 1000), duration_ms: num(ev.duration_ms), mouse_moves: num(ev.mouse_moves),
         key_presses: num(ev.key_presses), clicks: num(ev.clicks), touches: num(ev.touches), max_scroll: Math.min(100, num(ev.max_scroll)),
@@ -88,14 +123,13 @@ export function makeCollector(db, hooks = {}) {
       aggregate.run({ sid, now, ended: ev.type === 'end' ? 1 : 0 });
       if (ev.load_ms) { const lm = num(ev.load_ms); if (lm > 0 && lm <= 60000) setLoad.run(Math.round(lm), sid); }
     }
-    if (hooks.cro) { try { hooks.cro.ingest(ev, s, now); } catch (e) { console.error('[cro]', e.message); } }
+    // Chống ghi trùng: cùng mã sự kiện (t.js gửi lại, tải lại trang cảm ơn có mã đơn), hoặc cùng 1 lần bấm bị gửi 2 lần → bỏ qua
+    const dupConv = convDup(ev, sid, now);
+    if (dupConv) bump(db, 'reject', dupConv, now);
+    const eid = ev.type === 'conv' && !dupConv ? str(ev.eid, 100) : null;
+    if (hooks.cro && !dupConv && !(twinEv && ev.type !== 'conv')) { try { hooks.cro.ingest(ev, s, now); } catch (e) { console.error('[cro]', e.message); } }
     // Dòng thời gian phiên click quảng cáo (xem lại phiên đáng ngờ)
-    if (!(ev.type === 'conv' && eidDup(ev))) { try { trail.record(ev, s, now); } catch (e) { console.error('[trail]', e.message); } }
-
-    // Chống ghi trùng: cùng mã sự kiện (t.js gửi lại, tải lại trang cảm ơn có mã đơn) → bỏ qua
-    const eid = ev.type === 'conv' ? str(ev.eid, 100) : null;
-    const dupConv = eid && db.prepare('SELECT 1 FROM conversions WHERE event_id = ?').get(eid);
-    if (dupConv) bump(db, 'reject', 'duplicate', now);
+    if (!dupConv && !(twinEv && ev.type !== 'conv')) { try { trail.record(ev, s, now); } catch (e) { console.error('[trail]', e.message); } }
     if (ev.type === 'conv' && !dupConv) {
       // Chấm điểm phiên + IP với dữ liệu MỚI NHẤT (thời gian ở lại, tương tác của sự kiện này) TRƯỚC khi quyết định
       // chuyển đổi có đáng ngờ không. Trước đây chấm sau khi đã ghi → chuyển đổi dùng điểm cũ (thường = 0) nên bot
@@ -130,7 +164,7 @@ export function makeCollector(db, hooks = {}) {
     // Bấm gọi: trang có bị ẩn ngay sau khi bấm (đã mở trình gọi) không — xem convcheck.js
     if (ev.type === 'cchk' && hooks.convCheck) { try { hooks.convCheck.callSignal(sid, ev, now); } catch (e) { console.error('[cchk]', e.message); } }
 
-    rescore(sid, now, ev.type === 'end');
+    if (!twinEv || ev.type === 'conv') rescore(sid, now, ev.type === 'end' && !twinEv);
     return dupConv ? { ok: true, duplicate: true } : { ok: true };
   }
 

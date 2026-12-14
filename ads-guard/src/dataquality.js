@@ -8,8 +8,10 @@ export const SCHEMA_V = 2; // phiên bản cấu trúc sự kiện t.js hiện t
 export const REJECT = {
   origin: 'Gửi từ tên miền không được phép', rate_limit: 'Quá nhiều sự kiện từ 1 IP / khách hàng', bad_event: 'Dữ liệu hỏng / sai định dạng',
   ingest_key: 'Sai khóa nhận sự kiện (t.js bị chép sang máy chủ khác / khóa cũ)', no_sid: 'Thiếu mã phiên', duplicate: 'Chuyển đổi gửi trùng (cùng mã sự kiện)',
+  dup_click: '1 lần bấm bị gửi 2 lần (cách nhau dưới 2 giây)',
 };
-export const NOTE = { gclid_unknown: 'Mã click lạ bị bỏ (không khớp lượt vào từ quảng cáo nào)', susp_score: 'Chuyển đổi đáng ngờ: phiên điểm click ảo cao', susp_ip: 'Chuyển đổi đáng ngờ: IP đang bị gắn cờ' };
+export const NOTE = { gclid_unknown: 'Mã click lạ bị bỏ (không khớp lượt vào từ quảng cáo nào)', susp_score: 'Chuyển đổi đáng ngờ: phiên điểm click ảo cao', susp_ip: 'Chuyển đổi đáng ngờ: IP đang bị gắn cờ',
+  dup_tag: 'Trang gắn mã theo dõi nhiều lần (đã tự bỏ bản thừa)', twin_session: 'Phiên sinh đôi do mã theo dõi chạy 2 bản (đã gộp)' };
 
 // Đếm theo ngày (giờ VN). Lỗi ghi thống kê không bao giờ làm hỏng việc nhận sự kiện.
 export function bump(db, kind, key, now = Date.now(), n = 1) {
@@ -58,10 +60,12 @@ export function dataQuality(db, { days = 30, now = Date.now(), uploadOn = null }
   // 4. Chuyển đổi trùng
   const rej = db.prepare("SELECT key, SUM(n) n FROM ingest_stats WHERE kind = 'reject' AND date BETWEEN ? AND ? GROUP BY key").all(from, to);
   const rejMap = Object.fromEntries(rej.map((r) => [r.key, r.n]));
-  const dupTotal = (rejMap.duplicate || 0) + u.dup;
-  const dupRate = pct(dupTotal, u.n + (rejMap.duplicate || 0));
-  add('dup', 'Chuyển đổi trùng đã chặn', dupTotal ? (dupRate > 0.2 ? 'warn' : 'ok') : 'ok', dupTotal,
-    dupTotal ? `${rejMap.duplicate || 0} gửi trùng mã sự kiện (không ghi) · ${u.dup} trùng trong cùng phiên (ghi nhưng không đẩy)${dupRate > 0.2 ? ' — tỉ lệ trùng cao: website có thể đang bắn chuyển đổi nhiều lần' : ''}` : 'Không có');
+  const rejDup = (rejMap.duplicate || 0) + (rejMap.dup_click || 0);
+  const dupTotal = rejDup + u.dup;
+  const dupRate = pct(dupTotal, u.n + rejDup);
+  const tagNotes = db.prepare("SELECT COALESCE(SUM(n),0) n FROM ingest_stats WHERE kind = 'note' AND key IN ('dup_tag','twin_session') AND date BETWEEN ? AND ?").get(from, to).n;
+  add('dup', 'Chuyển đổi trùng đã chặn', dupTotal || tagNotes ? (dupRate > 0.2 || tagNotes ? 'warn' : 'ok') : 'ok', dupTotal,
+    dupTotal || tagNotes ? `${rejMap.duplicate || 0} gửi trùng mã sự kiện · ${rejMap.dup_click || 0} lần bấm bị gửi 2 lần (không ghi) · ${u.dup} trùng trong cùng phiên (ghi nhưng không đẩy)${tagNotes ? ` — website đang gắn mã theo dõi Ads Guard 2 lần (${tagNotes} lượt thấy): gỡ bớt 1 thẻ (thường là thẻ trong theme + thẻ GTM/plugin, hoặc 2 tên miền khác nhau của Ads Guard)` : dupRate > 0.2 ? ' — tỉ lệ trùng cao: website có thể đang bắn chuyển đổi nhiều lần' : ''}` : 'Không có');
 
   // 5. Chênh lệch Google Ads ↔ GA4 ↔ website (chuyển đổi có mã click, không đáng ngờ)
   const adsConv = db.prepare('SELECT COALESCE(SUM(conversions),0) c FROM ads_daily WHERE date BETWEEN ? AND ?').get(from, to).c;
