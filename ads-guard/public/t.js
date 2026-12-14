@@ -224,10 +224,16 @@
     BAD = Date.now() - (+lsGet('_ag_bad') || 0) < 7 * 86400000;
     if (PG.g) { guard(); document.addEventListener('DOMContentLoaded', guard); setTimeout(guard, 1500); setTimeout(guard, 5000); }
     if (BAD) mark();
-    else if (!(+lsGet('_ag_ok') > Date.now() - 6 * 3600000) || gclid || gbraid || wbraid) {
+    // Thiết bị đã bị đánh dấu: hỏi lại máy chủ mỗi giờ → đánh dấu nhầm (vd. IP máy chủ trung gian) được gỡ, thẻ chuyển đổi chạy lại
+    var ask = BAD ? !(+lsGet('_ag_badchk') > Date.now() - 3600000) : (!(+lsGet('_ag_ok') > Date.now() - 6 * 3600000) || gclid || gbraid || wbraid);
+    if (ask) {
       try {
         fetch(BASE + '/v?vid=' + encodeURIComponent(vid) + '&fp=' + encodeURIComponent(FP), { mode: 'cors' }).then(function (r) { return r.json(); })
-          .then(function (j) { if (j && j.b) { BAD = true; lsSet('_ag_bad', String(Date.now())); mark(); } else lsSet('_ag_ok', String(Date.now())); }).catch(function () { });
+          .then(function (j) {
+            var t = String(Date.now());
+            if (j && j.b) { lsSet('_ag_badchk', t); if (!BAD) { BAD = true; lsSet('_ag_bad', t); mark(); } }
+            else if (j) { lsSet('_ag_ok', t); if (BAD) { BAD = false; lsSet('_ag_bad', '0'); window.adsGuardBad = false; (window.dataLayer = window.dataLayer || []).push({ event: 'ag_ok', ag_bad: false }); } }
+          }).catch(function () { });
       } catch (x) { }
     }
   }

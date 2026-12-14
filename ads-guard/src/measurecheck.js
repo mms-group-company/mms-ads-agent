@@ -107,6 +107,7 @@ export function makeMeasureCheck({ db, settings, tjsPath = () => '/t.js', fetchI
       sync: ['Vào Kết nối kiểm tra đăng nhập Google còn hạn.', '/connect'],
       gap: ['Đặt đúng 1 hành động chuyển đổi chính, đếm "Một lần"; không để thẻ Google và Ads Guard cùng đẩy 1 hành động.', '/measure#doi-chieu'],
       schema: ['Xoá cache website / CDN để tải mã theo dõi bản mới.', '/measure#chat-luong'],
+      real_ip: ['Ứng dụng đang thấy IP máy chủ trung gian thay vì IP khách: kiểm tra TRUST_PROXY, thêm dải proxy vào TRUSTED_PROXIES.', '/measure#chat-luong'],
     };
     for (const i of dq.items) {
       if (i.status !== 'bad' && !(i.status === 'warn' && ['gclid_land', 'upload', 'sync', 'gap'].includes(i.key))) continue;

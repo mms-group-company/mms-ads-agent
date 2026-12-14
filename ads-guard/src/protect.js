@@ -10,6 +10,8 @@ import { ROTATE_BY, EXPIRE_BY } from './ipblocks.js';
 import * as g from './google.js';
 import { OTHER_AD_SQL, PAID_SQL, evaluateIp, FRAUD_SIGNALS, parseFraudRules, validateFraudRules, validIp, paidClick, fpReliable, CLICK_KEY, FLAG_JOIN, BAD_SQL } from './fraud.js';
 import { ipScoped } from './scope.js';
+import { isProxyIp } from './clientip.js';
+import { repairEdgeData } from './edgerepair.js';
 import { clickMoney } from './wasted.js';
 import { channelOf, CHANNEL } from './channels.js';
 
@@ -69,7 +71,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
     if (vid && db.prepare("SELECT 1 FROM leads WHERE visitor_id = ? AND (status IN ('won','contacted') OR quality = 'ok') LIMIT 1").get(String(vid))) return { b: 0 };
     let why = null;
     // IP dùng chung (4G / wifi công ty): IP bị chặn không có nghĩa mọi thiết bị trên đó là click ảo
-    if (ip && db.prepare("SELECT 1 FROM ip_flags WHERE ip = ? AND status IN ('approved','pushed','push_failed') AND COALESCE(shared, 0) = 0 LIMIT 1").get(ip)) why = 'IP bị chặn';
+    if (ip && !isProxyIp(ip) && db.prepare("SELECT 1 FROM ip_flags WHERE ip = ? AND status IN ('approved','pushed','push_failed') AND COALESCE(shared, 0) = 0 LIMIT 1").get(ip)) why = 'IP bị chặn';
     else if (vid && db.prepare(`SELECT 1 FROM sessions s WHERE s.visitor_id = ? AND s.started_at >= ? AND s.fraud_score >= ? AND (${AD} OR ${OTHER_AD_SQL('s.')}) LIMIT 1`).get(String(vid), now - 30 * DAY, thr())) why = 'Thiết bị có click ảo';
     // dấu vân tay chỉ tính khi đủ riêng (iPhone cùng đời / máy phổ biến trùng dấu vân tay → đánh dấu oan cả loạt khách thật)
     else if (fp && fpReliable(db, String(fp), String(ua || ''), now) && db.prepare(`SELECT 1 FROM sessions s JOIN ip_flags f ON f.ip = s.ip WHERE s.fingerprint = ? AND s.started_at >= ? AND f.status IN ('approved','pushed') AND COALESCE(f.shared, 0) = 0 LIMIT 1`).get(String(fp), now - 30 * DAY)) why = 'Thiết bị từng dùng IP bị chặn';
@@ -390,6 +392,9 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
   }
 
   async function tick() {
+    await repairEdgeData(db, { threshold: config.fraudThreshold, ipBlocks }).then((r) => {
+      if (r.flags || r.unblock || r.convs || r.marks) console.log(`[edge] bỏ ${r.flags} cờ IP, gỡ chặn ${r.unblock} IP, trả ${r.convs} chuyển đổi (${r.twins} bản trùng), xoá ${r.marks} dấu thiết bị`);
+    }).catch((e) => console.error('[edge]', e.message));
     markRetractions();
     await retractApi().catch((e) => console.error('[retract]', e.message));
     await expireTick().catch((e) => console.error('[expire]', e.message));

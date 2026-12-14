@@ -41,7 +41,8 @@ test('2 bản mã theo dõi, 2 mã phiên (trình duyệt chặn sessionStorage)
   assert.equal(count(db), 1);
   // IP thứ 2 không có phiên nào → không bị tính "cùng thiết bị nhiều IP"
   assert.equal(db.prepare('SELECT COUNT(*) n FROM sessions WHERE ip = ?').get(B.ip).n, 0);
-  assert.equal(evaluateIp(db, A.ip, t0 + 60_000).hits.includes('ip_hop'), false);
+  // (A, B là IP edge Railway thật → nay không bao giờ bị chấm theo IP; IP khách thật đi qua CF-Connecting-IP)
+  assert.equal(evaluateIp(db, A.ip, t0 + 60_000)?.hits.includes('ip_hop') ?? false, false);
 });
 
 test('Mã đơn hàng khác nhau trong 2 giây vẫn là 2 đơn; 2 tab cách xa nhau không bị gộp', () => {

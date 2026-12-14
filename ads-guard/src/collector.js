@@ -2,6 +2,7 @@
 import { config } from './config.js';
 import { scoreSession, evaluateIp, upsertIpFlag, evaluateRanges, rescorePending, deviceOf, paidClick } from './fraud.js';
 import { bump } from './dataquality.js';
+import { isProxyIp } from './clientip.js';
 import { ghostIps } from './clicklog.js';
 import { makeTrail } from './trail.js';
 
@@ -138,7 +139,8 @@ export function makeCollector(db, hooks = {}) {
       s = getSession.get(sid);
       const utm = ev.utm && typeof ev.utm === 'object' ? ev.utm : {};
       // IP dùng chung (4G / wifi công ty): cờ của IP không làm chuyển đổi của khách khác trên IP thành đáng ngờ — chỉ xét điểm phiên
-      const flag = db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed') AND COALESCE(shared, 0) = 0").get(ip);
+      // IP máy chủ trung gian (edge hosting / Cloudflare): không phải IP khách → cờ của nó không nói gì về khách
+      const flag = isProxyIp(ip) ? null : db.prepare("SELECT status FROM ip_flags WHERE ip = ? AND status IN ('pending','approved','pushed') AND COALESCE(shared, 0) = 0").get(ip);
       const suspicious = (s.fraud_score >= config.fraudThreshold || flag) ? 1 : 0;
       const why = [];
       if (s.fraud_score >= config.fraudThreshold) { why.push(`Phiên ${s.fraud_score} điểm click ảo (ngưỡng ${config.fraudThreshold})`); bump(db, 'note', 'susp_score', now); }

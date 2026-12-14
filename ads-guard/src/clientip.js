@@ -4,6 +4,7 @@
 // → kẻ xấu đổi IP tùy ý: né giới hạn 120 sự kiện/phút, và "đổ tội" click ảo cho IP của khách thật (bị chặn trong Google Ads).
 import net from 'node:net';
 import { normalizeIp, makeCidrMatcher } from './fraud.js';
+import { RAILWAY_EDGE } from './edgecidrs.js';
 
 // Dải IP Cloudflare (https://www.cloudflare.com/ips/) — chỉ tin CF-Connecting-IP khi yêu cầu thật sự đi qua Cloudflare
 const CLOUDFLARE = [
@@ -15,6 +16,12 @@ const CLOUDFLARE = [
 const PRIVATE = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '100.64.0.0/10', '169.254.0.0/16', 'fc00::/7', 'fe80::/10', '::1/128'];
 const isCloudflare = makeCidrMatcher(CLOUDFLARE);
 const isPrivate = makeCidrMatcher(PRIVATE);
+// Máy chủ biên của nhà cung cấp hosting (Railway edge trên DataPacket…) + dải thêm bằng biến TRUSTED_PROXIES.
+// Các IP này là "proxy của mình", không bao giờ là khách.
+const EXTRA = String(process.env.TRUSTED_PROXIES || '').split(/[\s,]+/).filter(Boolean);
+let isEdge = makeCidrMatcher([...RAILWAY_EDGE, ...EXTRA]);
+export const isProxyIp = (ip) => { const x = clean(ip) || normalizeIp(ip); return !!x && (isEdge(x) || isCloudflare(x)); };
+export function _setTrustedProxies(cidrs) { isEdge = makeCidrMatcher([...RAILWAY_EDGE, ...cidrs]); }
 
 const clean = (v) => {
   let ip = normalizeIp(String(v || '').trim().replace(/^"|"$/g, ''));
@@ -32,15 +39,21 @@ export function pickClientIp(headers, remoteAddress, { trustProxy = false, hops 
   let ip = '';
   if (xff.length && xff.some(Boolean)) {
     // Lấy từ PHẢI sang: bỏ qua (hops - 1) proxy của mình, rồi bỏ qua các IP nội bộ (proxy nội bộ của nhà cung cấp)
+    // Bỏ qua cả máy chủ biên của nhà cung cấp hosting: từ ~11/12/2026 edge Railway ghi IP CỦA NÓ (DataPacket) vào đây
     let i = xff.length - Math.max(1, hops);
-    while (i > 0 && (!xff[i] || isPrivate(xff[i]))) i--;
+    while (i > 0 && (!xff[i] || isPrivate(xff[i]) || isEdge(xff[i]))) i--;
     ip = xff[Math.max(0, i)] || '';
   } else {
     ip = clean(headers['x-real-ip']);
   }
   ip = ip || remote;
-  // Đi qua Cloudflare: IP mình thấy là máy chủ Cloudflare → IP khách thật nằm trong CF-Connecting-IP
+  // Đi qua Cloudflare: IP mình thấy là máy chủ Cloudflare → IP khách thật nằm trong CF-Connecting-IP.
+  // IP mình thấy là máy chủ biên của hosting (Railway edge ghi đè X-Forwarded-For bằng IP của nó, che mất IP Cloudflare)
+  // → cũng tin CF-Connecting-IP: Cloudflare luôn ghi đè header này, khách gửi kèm qua Cloudflare không giả được.
   const cf = clean(headers['cf-connecting-ip']);
-  if (cf && (isCloudflare(ip) || isCloudflare(remote))) return cf;
+  if (cf && !isEdge(cf) && (isCloudflare(ip) || isCloudflare(remote) || isEdge(ip))) return cf;
+  // Không có CF-Connecting-IP mà X-Real-IP (Railway ghi đè, khách không giả được) là IP khác máy chủ biên → dùng nó
+  const real = clean(headers['x-real-ip']);
+  if (isEdge(ip) && real && !isEdge(real) && !isPrivate(real)) return isCloudflare(real) && cf ? cf : real;
   return ip;
 }

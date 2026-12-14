@@ -1,6 +1,7 @@
 // Giám sát website & tracking: website sập / chậm, mã theo dõi ngừng gửi dữ liệu,
 // mất GCLID, form hỏng (0 chuyển đổi), và đối chiếu số chuyển đổi Ads ↔ GA4 ↔ website.
 import { config } from './config.js';
+import { integrityIssues } from './integrity.js';
 
 const DAY = 86400_000, HOUR = 3600_000;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * HOUR).toISOString().slice(0, 10);
@@ -156,6 +157,8 @@ export function trackingIssues(db, now = Date.now()) {
         msg: `Hôm qua Google Ads tính ${clicks} click nhưng web chỉ ghi nhận ${adSess} lượt có mã GCLID (${Math.round(rate * 100)}%). Nguyên nhân thường gặp: tắt "Tự động gắn thẻ" trong Google Ads, trang đích chuyển hướng làm mất tham số ?gclid=, trang tải quá chậm, hoặc quảng cáo trỏ tới trang chưa gắn mã theo dõi.` });
     }
   }
+  // 4) Bất biến dữ liệu thật: IP khách là IP khách, 1 lần bấm = 1 chuyển đổi, chuyển đổi thật tới được Google Ads
+  try { issues.push(...integrityIssues(db, now)); } catch (e) { console.error('[integrity]', e.message); }
   return issues;
 }
 
