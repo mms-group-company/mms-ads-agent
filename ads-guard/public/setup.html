@@ -354,6 +354,28 @@ function collect() {
       ad: { headlines: [...el.querySelectorAll('[data-h]')].map((i) => i.value).filter((x) => x.trim()), descriptions: [...el.querySelectorAll('[data-d]')].map((i) => i.value).filter((x) => x.trim()), path1: gp.ad.path1, path2: gp.ad.path2 } }; });
   return { name: $('#bName').value, budget: $('#bBudget').value, maxCpc: $('#bCpc').value, area: $('#bArea').value, nationwide: $('#bNation').checked, negatives: $('#bNeg').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), groups };
 }
+// Lỗi theo trường từ máy chủ (FieldError): tô đỏ đúng ô + ghi lý do ngay dưới ô
+const FSEL = { name: '#bName', budget: '#bBudget', maxCpc: '#bCpc', area: '#bArea', currency: '#bCur', goal: '#bGoal', customerId: '#bAcc', groups: '#build' };
+function fieldEl(f) {
+  if (FSEL[f]) return document.querySelector(FSEL[f]);
+  const m = /^groups\.(\d+)\.(name|final_url|keywords|ad)(?:\.(headlines|descriptions)\.(\d+))?$/.exec(f); if (!m) return null;
+  const g = document.querySelector(`#build .grp[data-g="${m[1]}"]`); if (!g) return null;
+  if (m[3]) { const list = [...g.querySelectorAll(m[3] === 'headlines' ? '[data-h]' : '[data-d]')].filter((i) => i.value.trim()); g.querySelector('details')?.setAttribute('open', ''); return list[+m[4]] || g.querySelector('details'); }
+  return g.querySelector({ name: '[data-f=name]', final_url: '[data-f=url]', keywords: '.kwl', ad: 'details' }[m[2]]);
+}
+function clearFields() { document.querySelectorAll('#build .ferr').forEach((x) => x.remove()); document.querySelectorAll('#build [aria-invalid]').forEach((x) => { x.removeAttribute('aria-invalid'); x.style.outline = ''; }); }
+function showFields(fields) {
+  clearFields();
+  let first = null;
+  for (const x of fields || []) {
+    const el = fieldEl(x.field); if (!el) continue;
+    el.setAttribute('aria-invalid', 'true'); el.style.outline = '2px solid var(--red)';
+    const d = document.createElement('div'); d.className = 'ferr small'; d.setAttribute('role', 'alert'); d.style.color = 'var(--red)'; d.dataset.field = x.field; d.textContent = x.message;
+    el.insertAdjacentElement('afterend', d); first ||= el;
+  }
+  first?.scrollIntoView?.({ block: 'center' });
+}
+async function withFields(fn) { clearFields(); try { return await fn(); } catch (e) { if (e.fields) showFields(e.fields); throw e; } }
 function showPol(issues) {
   document.querySelectorAll('#build [data-pol]').forEach((el) => { el.innerHTML = ''; });
   const by = new Map(); for (const x of issues) { const k = x.text; by.set(k, [...(by.get(k) || []), x]); }
@@ -365,10 +387,11 @@ $('#buildBtn').onclick = (e) => busy(e.target, async () => { STRUCT = await api(
 document.addEventListener('click', async (e) => {
   if (e.target.id === 'polAllBtn') busy(e.target, async () => { const b = collect(); const r = await api('/api/setup/policy', { texts: b.groups.flatMap((g) => [...g.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...g.ad.descriptions.map((text) => ({ text, kind: 'description' }))]) });
     showPol(r.issues); toast(r.issues.length ? `${r.issues.filter((x) => x.level === 'bad').length} lỗi, ${r.issues.filter((x) => x.level === 'warn').length} cảnh báo` : 'Không thấy lỗi chính sách'); });
-  if (e.target.id === 'createBtn') { if (!await UI.confirm('Tạo chiến dịch mới trên Google Ads ở trạng thái TẠM DỪNG?')) return; busy(e.target, async () => { const r = await api('/api/setup/create', collect()); toast(r.message); loaded.plan = false; loaded.launch = false; }); }
+  if (e.target.id === 'createBtn') { if (!await UI.confirm('Tạo chiến dịch mới trên Google Ads ở trạng thái TẠM DỪNG?')) return; busy(e.target, () => withFields(async () => { const r = await api('/api/setup/create', collect()); toast(r.message); loaded.plan = false; loaded.launch = false; })); }
   if (e.target.id === 'csvBtn') busy(e.target, async () => {
+    clearFields();
     const r = await fetch('/api/setup/editor.csv', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(collect()) });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Lỗi ' + r.status);
+    if (!r.ok) { const j = await r.json().catch(() => ({})); if (j.fields) showFields(j.fields); throw new Error(j.error || 'Lỗi ' + r.status); }
     const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'chien-dich-google-ads-editor.csv'; a.click(); });
 });
 

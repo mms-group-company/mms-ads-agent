@@ -557,20 +557,50 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
       schedule: scheduleText(p.hours), hours: p.hours, leadHours: leadHours(),
       issues: policyCheck(s.groups.flatMap((gp) => [...gp.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...gp.ad.descriptions.map((text) => ({ text, kind: 'description' }))])) };
   }
+  // Soát kế hoạch trước khi gửi sang Google: gom MỌI lỗi, mỗi lỗi gắn với đúng trường để giao diện tô đỏ đúng ô
+  // (ngân sách thiếu / không hợp lệ, nhóm thiếu mẫu quảng cáo, thiếu URL, tiêu đề quá dài / sai chính sách…).
+  // Lưu nháp KHÔNG đi qua bước này (nháp được phép dở dang).
+  function planErrors(b = {}) {
+    const errs = [], E = (field, message) => errs.push({ field, message });
+    const rawB = String(b.budget ?? '').trim();
+    let budget = null;
+    const money = (v) => typeof v === 'number' ? Math.round(v) : Number(String(v).replace(/(₫|đ|vnd)\s*$/i, '').replace(/[.,\s]/g, '')) || 0; // 500.000 ₫ = 500,000 = 500000
+    if (!rawB) E('budget', 'Chưa nhập ngân sách / ngày.');
+    else if (!/^[\d.,\s]+\s*(₫|đ|vnd)?$/i.test(rawB) || !money(rawB)) E('budget', `Ngân sách "${rawB.slice(0, 30)}" không hợp lệ — nhập số tiền mỗi ngày, vd 500000.`);
+    else if (money(rawB) < 10000) E('budget', 'Ngân sách tối thiểu 10.000 ₫ / ngày.');
+    else if (money(rawB) > 1e9) E('budget', 'Ngân sách quá lớn (tối đa 1.000.000.000 ₫ / ngày) — kiểm tra lại số 0.');
+    else budget = money(rawB);
+    const rawC = String(b.maxCpc ?? '').trim();
+    if (rawC && (!/^[\d.,\s]+\s*(₫|đ|vnd)?$/i.test(rawC))) E('maxCpc', 'Giới hạn giá click không hợp lệ — để trống hoặc nhập số tiền.');
+    else if (rawC && budget && money(rawC) > budget) E('maxCpc', 'Giới hạn giá click lớn hơn ngân sách cả ngày.');
+    const src = Array.isArray(b.groups) ? b.groups.slice(0, 20) : [];
+    if (!src.length) E('groups', 'Chưa có nhóm quảng cáo nào.');
+    const groups = [];
+    src.forEach((gp, i) => {
+      const f = (k) => `groups.${i}.${k}`, name = clean(gp?.name, 80), url = clean(gp?.final_url, 1000);
+      const keywords = (gp?.keywords || []).filter((k) => k && k.on !== false && clean(k.text)).slice(0, 50).map((k) => ({ text: clean(k.text, 80).toLowerCase(), match: ['EXACT', 'PHRASE', 'BROAD'].includes(k.match) ? k.match : 'PHRASE' }));
+      if (!name) E(f('name'), `Nhóm ${i + 1}: chưa có tên nhóm.`);
+      const label = name || `Nhóm ${i + 1}`;
+      if (!keywords.length) E(f('keywords'), `Nhóm "${label}": chưa có từ khóa nào được chọn.`);
+      if (!/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(url)) E(f('final_url'), `Nhóm "${label}": thiếu hoặc sai link trang đích (https://…).`);
+      const H = (gp?.ad?.headlines || []).map((x) => clean(x)).filter(Boolean), D = (gp?.ad?.descriptions || []).map((x) => clean(x)).filter(Boolean);
+      if (!gp?.ad || !H.length && !D.length) E(f('ad'), `Nhóm "${label}": thiếu mẫu quảng cáo (RSA) — cần ít nhất ${LIMITS.minH} tiêu đề và ${LIMITS.minD} mô tả.`);
+      else {
+        // Từng dòng: quá dài / lỗi chính sách đỏ → báo đúng dòng (không âm thầm bỏ đi như trước)
+        H.forEach((h, j) => { const bad = policyCheck([{ text: h, kind: 'headline' }]).find((x) => x.level === 'bad'); if (bad) E(f(`ad.headlines.${j}`), `Nhóm "${label}", tiêu đề ${j + 1} "${h}" lỗi chính sách / giới hạn: ${bad.msg}`); });
+        D.forEach((d, j) => { const bad = policyCheck([{ text: d, kind: 'description' }]).find((x) => x.level === 'bad'); if (bad) E(f(`ad.descriptions.${j}`), `Nhóm "${label}", mô tả ${j + 1} lỗi chính sách / giới hạn: ${bad.msg}`); });
+        const okH = fit(H, LIMITS.headline, 15), okD = fit(D, LIMITS.description, 4);
+        if (okH.length < LIMITS.minH || okD.length < LIMITS.minD) E(f('ad'), `Nhóm "${label}": cần ít nhất ${LIMITS.minH} tiêu đề và ${LIMITS.minD} mô tả hợp lệ (đang có ${okH.length} tiêu đề, ${okD.length} mô tả).`);
+      }
+      groups.push({ name, final_url: url, keywords, ad: gp?.ad ? { headlines: fit(H, LIMITS.headline, 15), descriptions: fit(D, LIMITS.description, 4), path1: slug(gp.ad.path1 || ''), path2: slug(gp.ad.path2 || '') } : null });
+    });
+    return { errs, budget, groups };
+  }
   function sanitizePlan(b = {}) {
-    const groups = (b.groups || []).slice(0, 20).map((gp) => ({ name: clean(gp.name, 80), final_url: clean(gp.final_url, 1000),
-      keywords: (gp.keywords || []).filter((k) => k && k.on !== false && clean(k.text)).slice(0, 50).map((k) => ({ text: clean(k.text, 80).toLowerCase(), match: ['EXACT', 'PHRASE', 'BROAD'].includes(k.match) ? k.match : 'PHRASE' })),
-      ad: gp.ad ? { headlines: fit(gp.ad.headlines || [], LIMITS.headline, 15), descriptions: fit(gp.ad.descriptions || [], LIMITS.description, 4), path1: slug(gp.ad.path1 || ''), path2: slug(gp.ad.path2 || '') } : null }))
-      .filter((gp) => gp.name && gp.keywords.length);
-    if (!groups.length) throw new Error('Chưa có nhóm quảng cáo nào có từ khóa');
-    for (const gp of groups) {
-      if (!/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(gp.final_url)) throw new Error(`Nhóm "${gp.name}": thiếu link trang đích (https://…)`);
-      if (gp.ad && (gp.ad.headlines.length < LIMITS.minH || gp.ad.descriptions.length < LIMITS.minD)) throw new Error(`Nhóm "${gp.name}": cần ít nhất ${LIMITS.minH} tiêu đề và ${LIMITS.minD} mô tả hợp lệ`);
-    }
-    const budget = Math.max(10000, Math.min(1e9, num(b.budget, 0)));
-    const bad = policyCheck(groups.flatMap((gp) => gp.ad ? [...gp.ad.headlines.map((text) => ({ text, kind: 'headline' })), ...gp.ad.descriptions.map((text) => ({ text, kind: 'description' }))] : [])).filter((x) => x.level === 'bad');
-    if (bad.length) throw new Error(`Có ${bad.length} lỗi chính sách: "${bad[0].text}" — ${bad[0].msg}`);
-    return { name: clean(b.name, 120) || 'Tìm kiếm – Ads Guard', budget, maxCpc: Math.max(0, num(b.maxCpc, 0)), negatives: [...new Set((b.negatives || []).map((w) => clean(w, 80).toLowerCase()).filter(Boolean))].slice(0, 200),
+    const { errs, budget, groups } = planErrors(b);
+    if (errs.length) throw new FieldError(errs);
+    const maxCpc = typeof b.maxCpc === 'number' ? Math.max(0, Math.round(b.maxCpc)) : Number(String(b.maxCpc ?? '').replace(/(₫|đ|vnd)\s*$/i, '').replace(/[.,\s]/g, '')) || 0;
+    return { name: clean(b.name, 120) || 'Tìm kiếm – Ads Guard', budget, maxCpc, negatives: [...new Set((b.negatives || []).map((w) => clean(w, 80).toLowerCase()).filter(Boolean))].slice(0, 200),
       groups, area: clean(b.area, 120), hours: profile().hours };
   }
   // Địa bàn: mọi tên tỉnh / thành phải khớp đúng 1 vùng của Google; không khớp → báo lỗi TRƯỚC khi tạo.
