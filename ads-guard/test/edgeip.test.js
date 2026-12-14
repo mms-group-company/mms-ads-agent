@@ -156,6 +156,24 @@ test('Sau khi dọn IP trung gian thành trống: báo cáo vẫn thấy thiếu
   assert.ok(iss.some((x) => x.key === 'proxy_ip'), 'vẫn cảnh báo không lấy được IP thật');
   {
     const it = dataQuality(db, { now }).items.find((x) => x.key === 'real_ip');
-    assert.equal(it.status, 'bad'); assert.doesNotMatch(it.detail, /Mọi lượt/); assert.match(it.detail, /20 đã dọn/);
+    assert.equal(it.status, 'bad'); assert.doesNotMatch(it.detail, /Mọi lượt/); assert.match(it.detail, /\d+ đã dọn/);
   }
+});
+
+test('Sự cố đã sửa: 223 lượt cũ đã dọn IP, các lượt mới có IP thật → không còn cảnh báo "không lấy được IP thật"', async () => {
+  const { dataQuality } = await import('../src/dataquality.js');
+  const { integrityIssues } = await import('../src/integrity.js');
+  const { purgeBadData } = await import('../src/edgerepair.js');
+  const db = openDb(':memory:'), now = Date.now();
+  const ins = db.prepare('INSERT INTO sessions (id, visitor_id, ip, user_agent, started_at, last_seen_at) VALUES (?,?,?,?,?,?)');
+  for (let i = 0; i < 223; i++) ins.run('e' + i, 've' + i, EDGE, 'UA' + i, now - 20 * 3600_000 + i * 60_000, now - 20 * 3600_000 + i * 60_000); // trước khi sửa
+  for (let i = 0; i < 33; i++) ins.run('r' + i, 'vr' + i, VN, 'UAr' + i, now - 6 * 3600_000 + i * 600_000, now - 6 * 3600_000 + i * 600_000); // sau khi sửa
+  purgeBadData(db);
+  assert.ok(edgeShare(db, { now }).share > 0.8, '24 giờ vẫn có 87% lượt cũ');
+  assert.ok(!integrityIssues(db, now).some((x) => ['proxy_ip', 'unknown_ip'].includes(x.key)));
+  const it = dataQuality(db, { now }).items.find((x) => x.key === 'real_ip');
+  assert.notEqual(it.status, 'bad'); assert.match(it.detail, /lượt cũ/);
+  // Lượt mới lại mang IP trung gian → cảnh báo ngay
+  for (let i = 0; i < 40; i++) ins.run('n' + i, 'vn' + i, EDGE2, 'UAn' + i, now - 30 * 60_000 + i * 1000, now);
+  assert.ok(integrityIssues(db, now).some((x) => x.key === 'proxy_ip'));
 });

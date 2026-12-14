@@ -91,14 +91,16 @@ export function dataQuality(db, { days = 30, now = Date.now(), uploadOn = null }
     !all ? 'Chưa có lượt truy cập' : old ? `${old} / ${all} lượt từ t.js bản cũ (website / CDN đang lưu bản cũ — xóa cache hoặc gắn lại mã). Bản cũ vẫn được nhận bình thường.` : `Tất cả lượt dùng bản mới (v${SCHEMA_V})`);
 
   // 8. IP khách thật (không phải IP máy chủ trung gian của hosting / Cloudflare)
-  const es = edgeShare(db, { now });
+  // Trạng thái theo 20 lượt gần nhất (đang lấy được IP thật chưa); 24 giờ chỉ để ghi chú lượt cũ của sự cố đã xử lý
+  const es = edgeShare(db, { now, last: 20 }), day = edgeShare(db, { now });
+  const histNote = day.cleared + day.edge > es.cleared + es.edge ? ` (24 giờ qua còn ${day.cleared + day.edge - es.cleared - es.edge} lượt cũ mang IP máy chủ trung gian, đã dọn — không ảnh hưởng lượt mới)` : '';
   // Phân biệt: IP khách hợp lệ / IP máy chủ trung gian (đang mang hoặc đã dọn thành trống) / chưa biết IP. Chỉ "ok" khi gần như
   // mọi lượt có IP khách hợp lệ — lượt bị dọn IP trung gian thành trống vẫn là thiếu dữ liệu, không phải "đã thấy IP thật".
   const ipParts = [es.edge && `${es.edge} mang IP máy chủ trung gian`, es.cleared && `${es.cleared} đã dọn IP máy chủ trung gian (để trống)`, es.unknown && `${es.unknown} chưa biết IP`].filter(Boolean);
   add('real_ip', 'Thấy đúng IP thật của khách', !es.total ? 'off' : es.missing > 0.2 ? 'bad' : es.missing > 0.02 ? 'warn' : 'ok', es.total ? es.realShare : null,
     !es.total ? 'Chưa có lượt truy cập 24 giờ qua'
-      : ipParts.length ? `${es.real}/${es.total} lượt 24 giờ qua có IP thật của khách; ${ipParts.join(', ')} — chống click ảo theo IP không dùng được cho các lượt này`
-      : 'Mọi lượt 24 giờ qua đều có IP thật của khách');
+      : ipParts.length ? `${es.real}/${es.total} lượt gần nhất có IP thật của khách; ${ipParts.join(', ')} — chống click ảo theo IP không dùng được cho các lượt này${histNote}`
+      : `${es.total} lượt gần nhất đều có IP thật của khách${histNote}`);
 
   const order = { bad: 0, warn: 1, ok: 2, off: 3 };
   const level = items.some((i) => i.status === 'bad') ? 'bad' : items.some((i) => i.status === 'warn') ? 'warn' : 'ok';

@@ -18,13 +18,15 @@ export function integrityIssues(db, now = Date.now()) {
   const add = (level, key, title, msg) => out.push({ level, key, title, msg, notify: true });
 
   // 1. IP khách phải là IP của khách: không phải máy chủ trung gian; 1 IP không thể có hàng chục thiết bị khác nhau trong 1 ngày
-  const sh = edgeShare(db, { now });
-  if (sh.total >= 20 && sh.share > 0.2) {
+  // Đánh giá trên 20 lượt GẦN NHẤT (trong 24 giờ): sau khi sửa, lượt mới có IP thật thì hết cảnh báo ngay, không phải chờ
+  // dữ liệu thời gian sự cố (đã dọn IP thành trống) trôi khỏi 24 giờ — site ít khách có thể mất cả ngày.
+  const sh = edgeShare(db, { now, last: 20 });
+  if (sh.total >= 10 && sh.share > 0.2) {
     add('critical', 'proxy_ip', 'Không lấy được IP thật của khách',
-      `${pct(sh.share)} lượt truy cập 24 giờ qua mang IP máy chủ trung gian (hosting / Cloudflare)${sh.cleared ? `, gồm ${sh.cleared} lượt đã dọn IP thành trống` : ''}, không phải IP khách. Chống click ảo theo IP đang mù và dễ chặn nhầm. Kiểm tra biến TRUST_PROXY / TRUSTED_PROXIES và header CF-Connecting-IP / X-Real-IP mà hosting gửi tới.`);
-  } else if (sh.total >= 20 && sh.missing > 0.2) {
+      `${sh.edge + sh.cleared}/${sh.total} lượt truy cập gần nhất mang IP máy chủ trung gian (hosting / Cloudflare)${sh.cleared ? `, gồm ${sh.cleared} lượt đã dọn IP thành trống` : ''}, không phải IP khách. Chống click ảo theo IP đang mù và dễ chặn nhầm. Kiểm tra biến TRUST_PROXY / TRUSTED_PROXIES và header CF-Connecting-IP / X-Real-IP mà hosting gửi tới.`);
+  } else if (sh.total >= 10 && sh.missing > 0.2) {
     add('warning', 'unknown_ip', 'Nhiều lượt truy cập không có IP khách',
-      `${pct(sh.missing)} lượt truy cập 24 giờ qua không có IP thật của khách (${sh.unknown} chưa biết IP${sh.cleared ? `, ${sh.cleared} đã dọn IP máy chủ trung gian` : ''}). Chống click ảo theo IP không dùng được cho các lượt này.`);
+      `${pct(sh.missing)} lượt truy cập gần nhất không có IP thật của khách (${sh.unknown} chưa biết IP${sh.cleared ? `, ${sh.cleared} đã dọn IP máy chủ trung gian` : ''}). Chống click ảo theo IP không dùng được cho các lượt này.`);
   }
   const crowd = db.prepare(`SELECT ip, COUNT(DISTINCT COALESCE(user_agent,'') || '|' || COALESCE(screen,'') || '|' || COALESCE(language,'')) dev
       FROM sessions WHERE started_at >= ? GROUP BY ip ORDER BY dev DESC LIMIT 5`).all(now - DAY).filter((r) => r.ip && !isProxyIp(r.ip) && r.dev >= 30);

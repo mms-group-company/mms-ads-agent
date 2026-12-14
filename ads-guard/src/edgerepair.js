@@ -134,11 +134,13 @@ export function purgeBadData(db) {
 // Tỉ lệ phiên 24 giờ qua mang IP máy chủ trung gian — > 0 là ứng dụng đang không thấy IP thật của khách
 // Lượt truy cập theo loại IP: real (IP khách hợp lệ), edge (đang mang IP máy chủ trung gian), cleared (IP trung gian đã bị dọn
 // thành trống — vẫn là lượt KHÔNG có IP thật), unknown (trống, không rõ vì sao). Sau khi dọn, IP trống KHÔNG được tính là IP thật.
-export function edgeShare(db, { now = Date.now(), hours = 24 } = {}) {
+// last: chỉ xét N lượt gần nhất trong khoảng (đánh giá TÌNH TRẠNG HIỆN TẠI, không bị dữ liệu sự cố cũ kéo theo 24 giờ)
+export function edgeShare(db, { now = Date.now(), hours = 24, last = 0 } = {}) {
   const since = now - hours * 3600_000;
   const hasBk = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edge_ip_backup'").get();
   const rows = db.prepare(`SELECT s.ip, ${hasBk ? "EXISTS (SELECT 1 FROM edge_ip_backup b WHERE b.tbl = 'sessions' AND b.rid = s.rowid)" : '0'} cleared, COUNT(*) n
-    FROM sessions s WHERE s.started_at >= ? GROUP BY s.ip, cleared`).all(since);
+    FROM ${last ? `(SELECT rowid, ip FROM sessions WHERE started_at >= ? AND started_at <= ? ORDER BY started_at DESC LIMIT ${Math.max(1, Math.floor(last))})` : 'sessions'} s
+    ${last ? '' : 'WHERE s.started_at >= ? AND s.started_at <= ?'} GROUP BY s.ip, cleared`).all(since, now);
   let total = 0, real = 0, edge = 0, cleared = 0, unknown = 0;
   for (const r of rows) {
     total += r.n;
