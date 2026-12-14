@@ -6,6 +6,7 @@ export const PERMS = {
   'leads.export': 'Tải danh sách khách (file CSV, danh sách remarketing)',
   'optimize.view': 'Xem trang Tối ưu: đề xuất, ngân sách, đối thủ, báo cáo AI',
   'ads.edit': 'Thao tác Google Ads: duyệt đề xuất, chặn IP, từ khóa phủ định, quy tắc, ngân sách',
+  'ads.approve': 'Duyệt chiến dịch mới (bản nháp Search) trước khi tạo trên Google Ads',
   'convert.view': 'Xem trang Chuyển đổi: sale, phễu, bản đồ click, A/B…',
   'convert.edit': 'Cài đặt Chuyển đổi: chia lead, A/B, nút liên hệ, cuộc gọi, nhập doanh thu',
   settings: 'Cài đặt của khách hàng: mã theo dõi, tài khoản Ads, Telegram, giám sát website, sao lưu',
@@ -31,7 +32,7 @@ export const ROLES = {
   subscriber: { label: 'Khách tự đăng ký (thuê phần mềm)', desc: 'Doanh nghiệp tự đăng ký dùng thử / trả phí: toàn quyền với website của mình, không thấy khách hàng khác, không quản lý agency.',
     perms: ALL.filter((p) => !['system', 'clients.manage', 'tasks.manage', 'group.view'].includes(p)) },
   chairman: { label: 'Chủ tịch / Ban lãnh đạo', desc: 'Xem Phòng điều hành tập đoàn và số liệu mọi đơn vị, duyệt đề xuất lớn. Không vào Cài đặt, không thấy thông tin liên hệ của khách.',
-    perms: ['group.view', 'dashboard.view', 'optimize.view', 'convert.view'], allClients: true },
+    perms: ['group.view', 'dashboard.view', 'optimize.view', 'convert.view', 'ads.approve'], allClients: true },
   client: { label: 'Khách hàng (cổng riêng)', desc: 'Chủ doanh nghiệp đăng nhập cổng riêng: xem kết quả, báo cáo, phí dịch vụ, duyệt đề xuất tăng ngân sách / tạm dừng, gửi yêu cầu. Không thấy số điện thoại khách, không vào trang làm việc.',
     perms: ['portal'], only: ['/portal', '/api/portal', '/team', '/api/me'] },
 };
@@ -85,6 +86,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/protect' || p.startsWith('/api/protect/')) return GET ? (p === '/api/protect/refund.csv' || p === '/api/protect/retract.csv' || p === '/api/protect/channel-ips.csv' ? 'ads.edit' : 'dashboard.view') : 'ads.edit';
   if (p === '/api/kpi' || p === '/api/kpi.csv' || p.startsWith('/api/kpi/')) return GET ? 'dashboard.view' : 'ads.edit';
   if (p === '/api/setup/policy' || p === '/api/setup/editor.csv' || p === '/api/setup/structure' || p === '/api/setup/strength' || p === '/api/setup/landing') return 'optimize.view';
+  if (/^\/api\/setup\/drafts\/\d+\/(approve|reject)$/.test(p)) return 'ads.approve'; // duyệt / trả lại bản nháp chiến dịch: quyền riêng, kiểm ở máy chủ
   if (p === '/api/setup' || p.startsWith('/api/setup/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/coach' || p.startsWith('/api/coach/')) return GET ? 'optimize.view' : (p === '/api/coach/remind' || p === '/api/coach/leads') ? 'settings' : 'ads.edit';
   if (p === '/api/campaigns' || p.startsWith('/api/campaigns/')) return GET ? 'optimize.view' : 'ads.edit';
@@ -137,7 +139,7 @@ const ACTIONS = [
   [/^\/api\/leads\/\d+$/, 'Cập nhật lead'], [/^\/api\/leads$/, 'Thêm lead'],
   [/^\/api\/rules\/\d+\/approve$/, 'Duyệt đề xuất Google Ads'], [/^\/api\/rules\/\d+\/reject$/, 'Bỏ qua đề xuất'],
   [/^\/api\/coach\/done$/, 'Đánh dấu việc trong tuần'], [/^\/api\/coach\/remind$/, 'Nhắc trợ lý tuần qua Telegram'], [/^\/api\/coach\/leads$/, 'Bật / tắt dùng số liệu lead'], [/^\/api\/campaigns\/\d+\/act$/, 'Tạm dừng / bật / đổi ngân sách chiến dịch'], [/^\/api\/campaigns\/\d+\/ai$/, 'AI phân tích chiến dịch'], [/^\/api\/campaigns\/ai\/\d+\/apply$/, 'Áp dụng đề xuất AI cho chiến dịch'],
-  [/^\/api\/setup\/create$/, 'Tạo chiến dịch mới (tạm dừng)'], [/^\/api\/setup\/launch$/, 'Bật chiến dịch mới'], [/^\/api\/setup\/assets$/, 'Thêm tiện ích quảng cáo'], [/^\/api\/setup\/audit\/fix$/, 'Sửa cài đặt chiến dịch'], [/^\/api\/setup\/profile$/, 'Sửa hồ sơ dựng chiến dịch'],
+  [/^\/api\/setup\/create$/, 'Tạo chiến dịch mới (tạm dừng)'], [/^\/api\/setup\/drafts\/\d+\/approve$/, 'Duyệt bản nháp chiến dịch Search'], [/^\/api\/setup\/drafts\/\d+\/reject$/, 'Trả lại bản nháp chiến dịch Search'], [/^\/api\/setup\/drafts\/\d+\/create$/, 'Tạo chiến dịch Search (TẠM DỪNG) từ bản nháp đã duyệt'], [/^\/api\/setup\/drafts\/\d+\/validate$/, 'Kiểm tra bản nháp với Google Ads'], [/^\/api\/setup\/drafts(\/\d+)?(\/submit)?$/, 'Lưu / gửi duyệt bản nháp chiến dịch Search'], [/^\/api\/setup\/launch$/, 'Bật chiến dịch mới'], [/^\/api\/setup\/assets$/, 'Thêm tiện ích quảng cáo'], [/^\/api\/setup\/audit\/fix$/, 'Sửa cài đặt chiến dịch'], [/^\/api\/setup\/profile$/, 'Sửa hồ sơ dựng chiến dịch'],
   [/^\/api\/adsplus\/conv-fix$/, 'Đổi hành động chuyển đổi (Phụ / đếm Một lần) trên Google Ads'], [/^\/api\/adsplus\/settings$/, 'Cài đặt Ads nâng cao (EC for Leads, Customer Match)'], [/^\/api\/adsplus\/negatives/, 'Sửa danh sách phủ định chung'], [/^\/api\/adsplus\/ideas\/add$/, 'Thêm từ khóa từ Keyword Planner'],
   [/^\/api\/adsplus\/assets\/\d+\/rewrite$/, 'AI viết lại tiêu đề / mô tả yếu'], [/^\/api\/adsplus\/cm$/, 'Gửi danh sách khách đã mua (Customer Match)'], [/^\/api\/adsplus\/kw-tracking$/, 'Gắn / gỡ từ khóa trong link quảng cáo'], [/^\/api\/adsplus\/recs\/apply$/, 'Áp dụng gợi ý của Google'], [/^\/api\/adsplus\/recs\/dismiss$/, 'Bỏ qua gợi ý của Google'], [/^\/api\/adsplus\/experiments\/\d+\/promote$/, 'Áp dụng bản thử nghiệm vào chiến dịch'], [/^\/api\/adsplus\/experiments\/\d+\/end$/, 'Kết thúc thử nghiệm chiến dịch'], [/^\/api\/adsplus\/experiments$/, 'Tạo thử nghiệm chiến dịch'], [/^\/api\/adsplus\//, 'Ads nâng cao'],
   [/^\/api\/settings\/campaigns$/, 'Chọn chiến dịch thuộc dự án'], [/^\/api\/rules\/config$/, 'Sửa quy tắc tự động'], [/^\/api\/rules\/check$/, 'Kiểm tra quy tắc'],
