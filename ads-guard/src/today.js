@@ -69,6 +69,15 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
     if (pace && (pace.status === 'over' || pace.status === 'under')) add({ key: 'budget', level: pace.status === 'over' ? 'warning' : 'info', perm: 'optimize.view',
       title: pace.status === 'over' ? `Dự kiến chi ${money(pace.forecast)} tháng này, vượt kế hoạch ${money(pace.plan?.monthly)} khoảng ${money(pace.diff)}` : `Dự kiến chi ${money(pace.forecast)} tháng này, thấp hơn kế hoạch ${money(pace.plan?.monthly)} khoảng ${money(-pace.diff)}`, detail: pace.advice, href: '/optimize#ngan-sach', cta: 'Chỉnh ngân sách' });
 
+    // 6b. Ngân sách ngày cộng lại vượt xa kế hoạch tháng: không có "trần" — chỉ một ngày tăng đột biến là vượt kế hoạch
+    if (pace?.plan?.monthly && pace.dailyBudgets) {
+      const perDay = pace.plan.monthly / pace.daysInMonth;
+      if (pace.dailyBudgets > perDay * 3) add({ key: 'budget_cap', level: 'warning', perm: 'optimize.view',
+        title: `Ngân sách ngày các chiến dịch cộng lại ${money(pace.dailyBudgets)} — gấp ${Math.round(pace.dailyBudgets / perDay)} lần mức kế hoạch (${money(perDay)}/ngày)`,
+        detail: `Google được phép tiêu tới ${money(pace.dailyBudgets)} mỗi ngày (và có ngày gấp đôi). Đặt "Trần chi tiêu cả tài khoản/ngày" ở quy tắc Tiêu vượt ngân sách ngày, hoặc hạ ngân sách ngày các chiến dịch cho sát kế hoạch.`,
+        href: '/optimize#quy-tac', cta: 'Đặt trần chi tiêu' });
+    }
+
     // 7. IP nghi click ảo chờ duyệt
     const flags = safe(() => db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n, 0);
     if (flags) add({ key: 'ip_flags', level: 'warning', perm: 'dashboard.view', n: flags, title: `${flags} IP nghi click ảo chờ duyệt`, detail: 'Duyệt để chặn trên Google Ads, hoặc bỏ qua nếu là khách thật.', href: '/#flagsCard', cta: 'Duyệt IP' });
@@ -131,8 +140,8 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
     const leads30 = safe(() => db.prepare("SELECT COUNT(*) n FROM leads WHERE created_at >= ? AND quality IN ('ok','suspect') AND status != 'junk'").get(t30).n, 0);
     if (ads && ads.cost > 0 && leads30 >= 1 && ads.conv >= 20 && ads.conv >= leads30 * 5 && !out.some((x) => x.key === 'conv_inflated')) {
       out.push({ key: 'conv_vs_leads', level: 'critical', perm: 'dashboard.view', title: `Google đếm ${nf.format(Math.round(ads.conv))} chuyển đổi nhưng chỉ có ${leads30} khách thật trong 30 ngày (gấp ${Math.round(ads.conv / leads30)} lần)`,
-        detail: `CPA Google báo ${money(ads.cost / ads.conv)}, chi phí thật mỗi khách ≈ ${money(ads.cost / leads30)}. Lượt bấm Zalo / gọi đang được tính là chuyển đổi CHÍNH nên Smart Bidding tìm người hay bấm, không tìm người mua. Cách sửa: đặt các lượt bấm làm chuyển đổi PHỤ; chỉ đẩy lead đã xác nhận (sale đánh dấu Tốt / Chốt đơn) làm chuyển đổi CHÍNH — bật ở Cài đặt → Đẩy chuyển đổi về Ads.`,
-        href: '/measure#doi-chieu', cta: 'Xem đối chiếu' });
+        detail: `CPA Google báo ${money(ads.cost / ads.conv)}, chi phí thật mỗi khách ≈ ${money(ads.cost / leads30)}. Lượt bấm Zalo / gọi đang được tính là chuyển đổi CHÍNH nên Smart Bidding tìm người hay bấm, không tìm người mua. Cách sửa: đặt các lượt bấm làm chuyển đổi PHỤ; bật Giá trị chuyển đổi theo chất lượng lead (Chuyển đổi → Giá trị) và gửi Đơn chốt về Google Ads (Cài đặt) để Google học theo khách thật.`,
+        href: '/convert#gia-tri', cta: 'Bật giá trị theo chất lượng' });
     }
     // 13. Lợi nhuận nhập vào có vẻ sai → mọi đánh giá CPA tối đa đều lệch
     const C = safe(() => setup?.calc(), null);

@@ -48,7 +48,7 @@
   var GROUPS = [
     // Menu 7 mục (Giai đoạn 4): Tổng quan · Khách hàng · Quảng cáo · Website & SEO · Chống click ảo · Lợi nhuận & mục tiêu · Thiết lập
     { k: 'home', t: 'Tổng quan', i: 'home', m: 1, items: [['/', 'Tổng quan', 'home']] },
-    { k: 'lead', t: 'Khách hàng', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead'], ['/zalo', 'Zalo sale', 'chat'], ['/conversions', 'Danh sách chuyển đổi', 'list']] },
+    { k: 'lead', t: 'Khách liên hệ', mt: 'Liên hệ', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead'], ['/zalo', 'Zalo sale', 'chat'], ['/conversions', 'Danh sách chuyển đổi', 'list']] },
     { k: 'ads', t: 'Quảng cáo', mt: 'Việc cần làm', i: 'target', m: 1, badge: 'urgent', items: [['/coach', 'Việc cần làm', 'target'], ['/kpi', 'Chỉ số chính', 'gauge'], ['/analytics', 'Số liệu chi tiết', 'chart'], ['/optimize', 'Tối ưu tự động', 'target'], ['/campaigns', 'Chiến dịch', 'list'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/setup', 'Dựng chiến dịch mới', 'wand']] },
     { k: 'web', t: 'Website & SEO', i: 'funnel', items: [['/web-audit', 'Audit Website', 'check'], ['/convert', 'Website', 'funnel'], ['/seo', 'SEO', 'trend']] },
     { k: 'prot', t: 'Chống click ảo', mt: 'Click ảo', i: 'shield', m: 1, items: [['/protect', 'Chống click ảo', 'shield']] },
@@ -289,13 +289,15 @@
     // --- Số trên huy hiệu ---
     function setBadge(k, v) { doc.querySelectorAll('[data-badge="' + k + '"]').forEach(function (b) { b.textContent = v && v !== '0' ? v : ''; }); }
     setBadge('tasks', me.tasksOpen ? String(me.tasksOpen) : '');
-    // Số việc gấp: cùng cách đếm với Tổng quan và Việc cần làm (mọi việc mức Gấp)
+    // Việc gấp về tài khoản quảng cáo (không tính khách chờ gọi — đã có số riêng ở Khách liên hệ; ghi rõ trong chú thích để không lệch với Tổng quan)
     if (wsGroups.some(function (x) { return x.k === 'ads'; })) {
       fetch(wsBase + '/api/today').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
         if (!d || !d.items) return;
-        var n = d.items.filter(function (x) { return x.level === 'critical'; }).length;
+        var lead = function (x) { return /^leads\./.test(x.perm || '') || x.key === 'fresh_leads' || x.key === 'inbox'; };
+        var crit = d.items.filter(function (x) { return x.level === 'critical' && x.src !== 'task'; });
+        var n = crit.filter(function (x) { return !lead(x); }).length, nl = crit.length - n;
         setBadge('urgent', n ? String(n) : '');
-        doc.querySelectorAll('[data-badge="urgent"]').forEach(function (b) { b.title = n ? n + ' việc gấp' : ''; });
+        doc.querySelectorAll('[data-badge="urgent"]').forEach(function (b) { b.title = n ? n + ' việc gấp về quảng cáo' + (nl ? ' (+' + nl + ' việc gấp về khách chờ gọi, xem ở Khách liên hệ)' : '') : ''; });
       }).catch(function () { /* không chặn trang */ });
     }
     if (badgeSrc) {

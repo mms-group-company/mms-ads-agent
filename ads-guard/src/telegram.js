@@ -387,13 +387,14 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     const [act, ip, arg] = data.split('|');
     const who = q.from?.first_name || q.from?.username || '';
     if (act === 'ld' && leads) {
+      if (!['contacted', 'junk', 'won', 'lost'].includes(arg)) return ok();
       let text;
       try { const l = leads.update(Number(ip), { status: arg }); text = `Đã chuyển lead #${l.id} sang "${STATUSES[l.status]}"`; }
       catch (e) { text = e.message; }
       await call('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});
       await call('editMessageText', {
         chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
-        text: `${q.message.text ? esc(q.message.text) : ''}\n\n${arg === 'junk' ? '🚫' : '📞'} <b>${esc(text)}</b>${who ? ` — ${esc(who)}` : ''}`,
+        text: `${q.message.text ? esc(q.message.text) : ''}\n\n${{ junk: '🚫', won: '🤝', lost: '➖' }[arg] || '📞'} <b>${esc(text)}</b>${who ? ` — ${esc(who)}` : ''}${arg === 'won' && dashUrl() ? `\n💰 <a href="${esc(dashUrl())}/leads">Nhập giá trị đơn</a> để tính doanh thu / ROAS` : ''}`,
       }).catch(() => {});
       return ok();
     }
@@ -501,7 +502,9 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
         dashUrl() ? `<a href="${esc(dashUrl())}/leads">Mở danh sách lead</a>` : null,
       ].filter(Boolean).join('\n');
       const markup = settings.get('_tgWebhook') ? { reply_markup: { inline_keyboard: [[
-        { text: '📞 Đã liên hệ', callback_data: `${tag}ld|${l.id}|contacted` }, { text: '🚫 Rác', callback_data: `${tag}ld|${l.id}|junk` }]] } } : {};
+        { text: '📞 Đã liên hệ', callback_data: `${tag}ld|${l.id}|contacted` }, { text: '🚫 Rác', callback_data: `${tag}ld|${l.id}|junk` }],
+        // Sale cập nhật kết quả ngay trên Telegram → có đơn chốt để tính ROAS và đẩy về Google Ads
+        [{ text: '🤝 Chốt đơn', callback_data: `${tag}ld|${l.id}|won` }, { text: '➖ Không mua', callback_data: `${tag}ld|${l.id}|lost` }]] } } : {};
       await send(lines, markup);
     }
   }

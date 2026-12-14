@@ -67,6 +67,14 @@ export function summary(db, days = 30) {
   const byHour = Array.from({ length: 24 }, (_, h) => { const r = byHourRows.find((x) => x.h === h); return { h, n: r?.n || 0, bad: r?.bad || 0 }; });
   const byDevice = db.prepare(`SELECT COALESCE(s.device, 'không rõ') device, COUNT(DISTINCT ${CLICK_KEY()}) n, COUNT(DISTINCT CASE WHEN ${badExpr} THEN ${CLICK_KEY()} END) bad,
       AVG(s.duration_ms) avg_ms ${join} WHERE ${adWhere} GROUP BY 1 ORDER BY n DESC`).all(since, until);
+  // Thời gian ở lại: dùng TRUNG VỊ — vài tab để quên hàng giờ làm số trung bình vô nghĩa (ví dụ "28 phút")
+  {
+    const durs = new Map();
+    for (const r of db.prepare(`SELECT COALESCE(s.device, 'không rõ') device, s.duration_ms d FROM sessions s WHERE ${adWhere} AND s.duration_ms IS NOT NULL LIMIT 50000`).all(since, until)) {
+      if (!durs.has(r.device)) durs.set(r.device, []); durs.get(r.device).push(r.d);
+    }
+    for (const d of byDevice) { const a = (durs.get(d.device) || []).sort((x, y) => x - y); d.median_ms = a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; }
+  }
 
   const sync = db.prepare(`SELECT source, ok, message, MAX(at) at FROM sync_log GROUP BY source`).all();
 

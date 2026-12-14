@@ -84,7 +84,9 @@ const CHARTJS = file('chart.umd.js');
 const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), seo: () => file('seo.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), chairman: () => file('chairman.html'), assets: () => file('assets.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html'), measure: () => file('measure.html'), webaudit: () => file('webaudit.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
 const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'chairman', 'assets', 'mcc', 'audits', 'saas', 'platform']);
-const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true }) : f]));
+// Tên ứng dụng của agency (đặt ở Khách hàng → Thương hiệu) — trang agency hiện cùng tên với trang khách, không lúc hoa lúc thường
+let appNameOf = () => '';
+const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true, app: appNameOf() }) : f]));
 // Khung app dùng chung: ui.css (bộ giao diện) + nav.js (menu). Không có JS vẫn xem được trang như cũ.
 function shell(html, ag) {
   const cfg = JSON.stringify({ ...ag, metrics: METRIC_DEFS }).replace(/</g, '\\u003c');
@@ -116,6 +118,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   const billing = makeBilling({ rootDb: db, rootSettings, clients, brand: brandOf });
   const benchmark = makeBenchmark({ clients, canSee: team.canSee });
   const agency = makeAgency({ rootDb: db, rootSettings, clients, auth, pages, canSee: team.canSee, billing, benchmark, grant: (req, ws) => { if (req.user?.id) auth.grant(req.user.id, ws.id); } });
+  appNameOf = () => { try { return agency.brand().appName || ''; } catch { return ''; } };
   if (background && !monitorFetch) agency.start();
   const tasks = makeTasks({ rootDb: db, rootSettings, clients, auth });
   team.extra.tasksOpen = (u) => { try { return tasks.openCount(u); } catch { return 0; } };

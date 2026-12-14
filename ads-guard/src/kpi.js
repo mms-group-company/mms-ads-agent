@@ -270,6 +270,8 @@ function signalOf(trend) {
 }
 
 export function makeKpi({ db, settings, business = null, channels = null, telegram = null, dashUrl = () => '' }) {
+  // Đã từng có tỉ lệ hiển thị (API / Script mới) → thiếu số ở kỳ ngắn là do Google trễ, không phải thiếu kết nối
+  const hasIsData = () => { try { return !!db.prepare('SELECT 1 FROM ads_daily WHERE search_is IS NOT NULL LIMIT 1').get(); } catch { return false; } };
   const json = (k) => { try { return JSON.parse(settings.get(k) || '{}') || {}; } catch { return {}; } };
   const cvr = makeCvr({ db, brand: () => cfg().brand, goal: () => {
     try { const goals = business?.cfg().goals || {}, ym = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7), key = goals[ym] ? ym : Object.keys(goals).filter((k) => k <= ym).sort().pop(); return key ? Number(goals[key]?.leads) || null : null; } catch { return null; }
@@ -528,7 +530,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
         value, prev: before, change, better, target: t, status, pinned: c.pinned.includes(m.id),
         text: fmtValue(m.fmt, value), prevText: fmtValue(m.fmt, before), targetText: t ? [t.min != null ? `≥ ${fmtValue(m.fmt, t.min)}` : '', t.max != null ? `≤ ${fmtValue(m.fmt, t.max)}` : ''].filter(Boolean).join(' và ') : '',
         trend: m.state === 'snap' ? [] : series.map((s) => s[m.id] ?? null),
-        need: value == null ? NEED[m.src] : null,
+        need: value == null ? (m.src === 'is' && hasIsData() ? 'Google chưa trả tỉ lệ hiển thị cho kỳ này (thường trễ 1 ngày) — chọn kỳ 7 ngày trở lên để xem.' : NEED[m.src]) : null,
       };
     });
     // Biến động bất thường: tuần gần nhất lệch ≥ 2 độ lệch chuẩn so với 7 tuần trước đó

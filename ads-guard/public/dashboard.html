@@ -178,7 +178,7 @@ td.bad{color:var(--red)} td.bad .small{font-weight:600}
     <div class="card"><h2>Click quảng cáo về web: thật vs nghi ảo</h2><div class="chart"><canvas id="cFraud"></canvas></div></div>
   </section>
   <section class="card" style="padding:0;border:0;background:none"><div class="card"><h2>Click quảng cáo theo thiết bị</h2>
-      <div class="tbl"><table><thead><tr><th>Thiết bị</th><th class="num">Click QC</th><th class="num">Nghi ảo</th><th class="num">Tỷ lệ ảo</th><th class="num">Ở lại TB</th></tr></thead><tbody id="devices"></tbody></table></div>
+      <div class="tbl"><table><thead><tr><th>Thiết bị</th><th class="num">Click QC</th><th class="num">Nghi ảo</th><th class="num">Tỷ lệ ảo</th><th class="num" title="Trung vị: một nửa lượt ở lại lâu hơn, một nửa ngắn hơn (không bị vài tab để quên kéo lệch)">Ở lại (trung vị)</th></tr></thead><tbody id="devices"></tbody></table></div>
       <p class="muted" style="font-size:12px;margin:10px 0 0">Thiết bị/khung giờ có tỷ lệ ảo cao bất thường: cân nhắc giảm giá thầu hoặc tắt quảng cáo theo lịch.</p>
     </div></section>
   <section class="card" id="healthCard">
@@ -328,9 +328,9 @@ function render() {
   $('#convs').innerHTML = data.recentConversions.length ? data.recentConversions.map((c) => `<tr>
     <td>${dt(c.created_at)}</td><td>${esc(c.name)}</td><td class="num">${c.value ? money(c.value) : '–'}</td>
     <td>${c.gclid ? '<span class="badge b-green">Google Ads</span>' : esc(c.utm_source || 'Khác')} ${esc(c.utm_campaign || '')}</td>
-    <td>${esc(c.ip)}</td>
+    <td title="${esc(c.ip)}">${esc(shortIp(c.ip))}</td>
     <td>${c.suspicious ? '<span class="badge b-red">Nghi ảo</span>' : c.uploaded_to_ads === 1 ? '<span class="badge b-green">Đã đẩy về Ads</span>' : c.uploaded_to_ads === -1 ? `<span class="badge b-amber" title="${esc(c.upload_error)}">Lỗi đẩy</span>` : c.uploaded_to_ads === 2 ? '<span class="badge b-muted" title="Khách gửi lại cùng SĐT — không đếm thêm">Trùng</span>' : '<span class="badge b-muted">Hợp lệ</span>'}</td>
-    <td class="muted">${esc((c.page_url || '').replace(/^https?:\/\/[^/]+/, '').slice(0, 60))}</td></tr>`).join('') : `<tr><td colspan="7" class="empty">Chưa có chuyển đổi.</td></tr>`;
+    <td class="muted" title="${esc(c.page_url || '')}">${esc(shortPath(c.page_url))}</td></tr>`).join('') : `<tr><td colspan="7" class="empty">Chưa có chuyển đổi.</td></tr>`;
 
   const src = { google_ads: 'Google Ads API', google_ads_script: 'Google Ads Script', click_view: 'Từ khóa của từng click (API)', ga4: 'GA4', search_console: 'Search Console', offline_conversions: 'Đẩy chuyển đổi về Ads (API)', won_leads: 'Đẩy đơn chốt về Ads (API)' };
   const en = { google_ads: data.enabled.ads, google_ads_script: data.enabled.adsScript, click_view: data.enabled.ads, ga4: data.enabled.ga4, search_console: data.enabled.gsc, offline_conversions: data.enabled.offlineConversions, won_leads: data.enabled.wonLeads };
@@ -358,7 +358,7 @@ function render() {
   renderWaste();
   $('#devices').innerHTML = data.byDevice.length ? data.byDevice.map((d) => `<tr><td>${esc({ mobile: '📱 Điện thoại', desktop: '💻 Máy tính', tablet: '📟 Máy tính bảng' }[d.device] || d.device)}</td>
     <td class="num">${n(d.n)}</td><td class="num">${n(d.bad)}</td><td class="num"><span class="badge ${d.bad / d.n > 0.2 ? 'b-red' : d.bad / d.n > 0.1 ? 'b-amber' : 'b-green'}">${pct(d.bad / d.n)}</span></td>
-    <td class="num">${n((d.avg_ms || 0) / 1000, 1)} giây</td></tr>`).join('') : `<tr><td colspan="5" class="empty">Chưa có click quảng cáo nào về web.</td></tr>`;
+    <td class="num">${n(((d.median_ms ?? d.avg_ms) || 0) / 1000, 1)} giây</td></tr>`).join('') : `<tr><td colspan="5" class="empty">Chưa có click quảng cáo nào về web.</td></tr>`;
   drawCharts();
 }
 
@@ -435,11 +435,17 @@ function drawCharts() {
   const lab = (arr) => arr.map((r) => r.date.slice(5));
 
   mk('#cAds', { type: 'bar', data: { labels: lab(data.adsDaily), datasets: [
-    { label: 'Chi phí (₫)', data: data.adsDaily.map((r) => r.cost), backgroundColor: css('--accent'), borderRadius: 3, yAxisID: 'y' },
+    { label: 'Chi phí (₫)', data: data.adsDaily.map((r) => r.cost), backgroundColor: css('--accent'), borderRadius: 3, yAxisID: 'y', maxBarThickness: 56 },
     { label: 'Click', type: 'line', data: data.adsDaily.map((r) => r.clicks), borderColor: css('--accent2'), backgroundColor: css('--accent2'), pointRadius: 0, tension: .3, yAxisID: 'y1' },
   ] }, options: opts(true) });
 
-  mk('#cFraud', { type: 'bar', data: { labels: lab(data.siteDaily), datasets: [
+  // Kỳ 1 ngày: vẽ theo giờ (1 cột cả ngày không cho thấy gì)
+  const oneDay = (data.range?.days || data.days) <= 1;
+  if (oneDay) mk('#cFraud', { type: 'bar', data: { labels: data.byHour.map((r) => `${r.h}h`), datasets: [
+    { label: 'Click QC hợp lệ', data: data.byHour.map((r) => r.n - r.bad), backgroundColor: css('--accent2'), stack: 's', borderRadius: 3 },
+    { label: 'Click QC nghi ảo', data: data.byHour.map((r) => r.bad), backgroundColor: css('--red'), stack: 's', borderRadius: 3 },
+  ] }, options: { ...opts(false), scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } } });
+  else mk('#cFraud', { type: 'bar', data: { labels: lab(data.siteDaily), datasets: [
     { label: 'Click QC hợp lệ', data: data.siteDaily.map((r) => r.ad_sessions - r.suspicious_ad_sessions), backgroundColor: css('--accent2'), stack: 's', borderRadius: 3 },
     { label: 'Click QC nghi ảo', data: data.siteDaily.map((r) => r.suspicious_ad_sessions), backgroundColor: css('--red'), stack: 's', borderRadius: 3 },
   ] }, options: { ...opts(false), scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } } });
@@ -447,6 +453,9 @@ function drawCharts() {
 
 }
 
+// Bảng chuyển đổi: bỏ tham số theo dõi (gclid, utm…) khỏi đường dẫn; IPv6 rút gọn (đủ đọc, bấm giữ chuột xem đủ)
+function shortPath(u) { const p = String(u || '').replace(/^https?:\/\/[^/]+/, ''), [path, q] = p.split('?'); let x = path || '/'; try { x = decodeURI(x); } catch { /* giữ nguyên */ } return (x.length > 48 ? x.slice(0, 47) + '…' : x) + (q ? ' ?…' : ''); }
+function shortIp(ip) { const s = String(ip || ''); return s.includes(':') && s.length > 20 ? s.split(':').slice(0, 3).join(':') + ':…' : s; }
 // Search Console trả số trễ 2–3 ngày: kỳ chỉ gồm 1–3 ngày gần nhất mà 0 click / 0 hiển thị là "chưa có số", không phải 0
 function gscLag(data) {
   const k = data.kpi || {}, r = data.range || {}; if (k.gscClicks || k.gscImpressions || !r.from) return false;

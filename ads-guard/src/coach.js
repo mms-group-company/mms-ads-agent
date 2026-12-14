@@ -23,7 +23,7 @@ export const PARTS = [
 const ADS_AREAS = { waste: 20, bidding: 15, ads: 15 };
 const AREA_OF = { conv_upload: 'measure', conv_inflated: 'measure', conv_vs_leads: 'measure', tracking: 'measure', sync: 'measure', setup: 'measure',
   waste: 'waste', ip_flags: 'waste', rules: 'waste',
-  bid_ceiling: 'bidding', budget: 'bidding', profit_check: 'bidding', anomaly: 'bidding',
+  bid_ceiling: 'bidding', budget: 'bidding', budget_cap: 'bidding', profit_check: 'bidding', anomaly: 'bidding',
   disapproved: 'ads', broken_url: 'ads', qs_drop: 'ads',
   site_down: 'landing', lp_slow: 'landing',
   fresh_leads: 'sales', lead_link: 'sales' };
