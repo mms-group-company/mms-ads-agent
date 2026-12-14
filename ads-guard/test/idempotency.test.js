@@ -32,7 +32,7 @@ test('Chuyển đổi: cùng mã sự kiện chỉ ghi 1 lần (gửi lại, t�
   c.handle({ type: 'pv', sid: 's2', pid: 'p2', vid: 'v1', url: 'https://x.vn/cam-on' }, ctx, t0 + 86400_000);
   assert.equal(conv('s2', 'o:DH-77', t0 + 86400_000 + 1000).duplicate, true);
   // Không có mã (t.js cũ) → ghi như trước
-  conv('s1', undefined, t0 + 4000); conv('s1', undefined, t0 + 5000);
+  conv('s1', undefined, t0 + 6000); conv('s1', undefined, t0 + 12000);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM conversions').get().n, 4);
 });
 

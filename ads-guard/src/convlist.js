@@ -50,7 +50,7 @@ function checkOf(r) {
   return '';
 }
 
-const DAY = 86400_000, SESSION_WIN = 30 * 60_000;
+const DAY = 86400_000, SESSION_WIN = 30 * 60_000, TWIN_WIN = 2000; // TWIN_WIN = DUP_MS của collector.js
 export const DUP_KIND = { session: 'Bắn 2 lần trong cùng phiên (thẻ đo bị lặp)', ip: 'Cùng IP, cùng loại trong 24 giờ', lead: 'Lead trùng SĐT với lead cũ' };
 
 export function makeConvList({ db, settings = null, telegram = null, dashUrl = () => '', now = () => Date.now() }) {
@@ -60,7 +60,7 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
   const retract = cols.has('retract') ? 'c.retract' : '0';
 
   function rows(range) {
-    const raw = db.prepare(`SELECT c.id, c.session_id, c.ip, c.name, c.value, c.currency, c.gclid, c.gbraid, c.wbraid, c.utm_source, c.utm_campaign, c.page_url, c.created_at,
+    const raw = db.prepare(`SELECT c.id, c.session_id, c.visitor_id, c.ip, c.name, c.value, c.currency, c.gclid, c.gbraid, c.wbraid, c.utm_source, c.utm_campaign, c.page_url, c.created_at,
         c.suspicious, c.uploaded_to_ads, c.upload_error, ${retract} retract, c.confirmed_at, c.confirm_src, c.chk_left, c.chk_away, c.handled,
         s.utm_term, s.utm_medium, s.referrer, s.landing_url, s.user_agent, s.fraud_score, s.utm_source s_utm_source,
         m.campaign_name, m.ad_group_name, m.keyword, m.match_type,
@@ -71,14 +71,16 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
     const seen = new Set();
     const uniq = raw.filter((r) => !seen.has(r.id) && seen.add(r.id));
     // Kiểm tra trùng: duyệt từ cũ → mới (lấy thêm 1 ngày trước khoảng để bắt trùng ở đầu khoảng)
-    const lastS = new Map(), lastI = new Map();
+    const lastS = new Map(), lastI = new Map(), lastV = new Map();
     for (const r of [...uniq].sort((a, b) => a.created_at - b.created_at || a.id - b.id)) {
-      const ks = r.session_id ? r.session_id + '|' + r.name : null, ki = r.ip ? r.ip + '|' + r.name : null;
-      const ps = ks && lastS.get(ks), pi = ki && lastI.get(ki);
+      const ks = r.session_id ? r.session_id + '|' + r.name : null, ki = r.ip ? r.ip + '|' + r.name : null, kv = r.visitor_id ? r.visitor_id + '|' + r.name : null;
+      const ps = ks && lastS.get(ks), pi = ki && lastI.get(ki), pv = kv && lastV.get(kv);
       if (ps && r.created_at - ps.created_at <= SESSION_WIN) r.dup = { kind: 'session', of: ps.id, sec: Math.round((r.created_at - ps.created_at) / 1000) };
+      // Cùng thiết bị, khác phiên / khác IP, cách nhau ≤ 2 giây: mã theo dõi chạy 2 bản (trước đây không bị coi là trùng)
+      else if (pv && r.created_at - pv.created_at <= TWIN_WIN) r.dup = { kind: 'session', of: pv.id, sec: 0 };
       else if (pi && pi.session_id !== r.session_id && r.created_at - pi.created_at < DAY) r.dup = { kind: 'ip', of: pi.id, sec: Math.round((r.created_at - pi.created_at) / 1000) };
       else if (r.lead_quality === 'dup') r.dup = { kind: 'lead' };
-      if (ks) lastS.set(ks, r); if (ki) lastI.set(ki, r);
+      if (ks) lastS.set(ks, r); if (ki) lastI.set(ki, r); if (kv) lastV.set(kv, r);
     }
     const inRange = uniq.filter((r) => r.created_at >= range.since);
     const ipCount = new Map();
@@ -143,7 +145,8 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
     // Trùng: bản gốc trước đó (cùng phiên 30 phút / cùng IP 24 giờ) và các bản lặp sau nó
     const before = 'name = ? AND id != ? AND (created_at < ? OR (created_at = ? AND id < ?))';
     const bArgs = [c.name, c.id, c.created_at, c.created_at, c.id];
-    const ps = c.session_id ? db.prepare(`SELECT id, created_at, uploaded_to_ads FROM conversions WHERE session_id = ? AND ${before} AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1`).get(c.session_id, ...bArgs, c.created_at - SESSION_WIN) : null;
+    const ps = (c.session_id ? db.prepare(`SELECT id, created_at, uploaded_to_ads FROM conversions WHERE session_id = ? AND ${before} AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1`).get(c.session_id, ...bArgs, c.created_at - SESSION_WIN) : null)
+      || (c.visitor_id ? db.prepare(`SELECT id, created_at, uploaded_to_ads FROM conversions WHERE visitor_id = ? AND ${before} AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1`).get(c.visitor_id, ...bArgs, c.created_at - TWIN_WIN) : null);
     const pi = !ps && c.ip ? db.prepare(`SELECT id, created_at, uploaded_to_ads FROM conversions WHERE ip = ? AND COALESCE(session_id, '') != COALESCE(?, '') AND ${before} AND created_at > ? ORDER BY created_at DESC, id DESC LIMIT 1`).get(c.ip, c.session_id, ...bArgs, c.created_at - DAY) : null;
     const p0 = ps || pi;
     const dup = p0 ? { kind: ps ? 'session' : 'ip', label: DUP_KIND[ps ? 'session' : 'ip'], of: p0.id, sec: Math.round((c.created_at - p0.created_at) / 1000), pushed: c.uploaded_to_ads === 1 }
@@ -188,14 +191,14 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
   // Tự bỏ chuyển đổi trùng trong cùng phiên (thẻ đo bắn 2 lần) trước khi đẩy về Google Ads — chỉ đánh dấu bản chưa gửi
   function markDups({ sid = null, at = now() } = {}) {
     if (!opt('conv.dedupe')) return 0;
-    const cand = db.prepare(`SELECT c.id, c.session_id, c.name, c.created_at FROM conversions c WHERE c.uploaded_to_ads = 0 AND c.session_id IS NOT NULL
+    const cand = db.prepare(`SELECT c.id, c.session_id, c.visitor_id, c.name, c.created_at FROM conversions c WHERE c.uploaded_to_ads = 0 AND c.session_id IS NOT NULL
       AND c.created_at > ? ${sid ? 'AND c.session_id = ?' : ''}`).all(...(sid ? [at - 3 * DAY, sid] : [at - 3 * DAY]));
-    const prevQ = db.prepare(`SELECT id, created_at FROM conversions WHERE session_id = ? AND name = ? AND id != ? AND (created_at < ? OR (created_at = ? AND id < ?))
-      AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1`);
+    const prevQ = db.prepare(`SELECT id, created_at FROM conversions WHERE name = ? AND id != ? AND (created_at < ? OR (created_at = ? AND id < ?))
+      AND ((session_id = ? AND created_at >= ?) OR (? IS NOT NULL AND visitor_id = ? AND created_at >= ?)) ORDER BY created_at DESC, id DESC LIMIT 1`);
     const up = db.prepare("UPDATE conversions SET uploaded_to_ads = 2, upload_error = ? WHERE id = ? AND uploaded_to_ads = 0");
     let n = 0;
     for (const c of cand) {
-      const p = prevQ.get(c.session_id, c.name, c.id, c.created_at, c.created_at, c.id, c.created_at - SESSION_WIN);
+      const p = prevQ.get(c.name, c.id, c.created_at, c.created_at, c.id, c.session_id, c.created_at - SESSION_WIN, c.visitor_id, c.visitor_id, c.created_at - TWIN_WIN);
       if (p) n += up.run(`Trùng: cùng phiên đã có chuyển đổi #${p.id} cách ${Math.max(0, Math.round((c.created_at - p.created_at) / 1000))} giây — không đẩy`, c.id).changes;
     }
     return n;
