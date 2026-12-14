@@ -84,24 +84,29 @@ export function purgeBadData(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS edge_ip_backup (tbl TEXT, rid INTEGER, ip TEXT, at INTEGER);
     CREATE TABLE IF NOT EXISTS conversions_twin_backup AS SELECT * FROM conversions WHERE 0;`);
   const now = Date.now();
-  db.exec('BEGIN');
-  try {
-    for (const t of ['sessions', 'conversions', 'leads', 'ad_clicks']) {
-      let ips;
-      try { ips = db.prepare(`SELECT DISTINCT ip FROM ${t} WHERE ip IS NOT NULL AND ip != ''`).all().map((r) => r.ip).filter(isProxyIp); } catch { continue; }
-      const bk = db.prepare(`INSERT INTO edge_ip_backup (tbl, rid, ip, at) SELECT ?, rowid, ip, ? FROM ${t} WHERE ip = ?`);
-      const clr = db.prepare(`UPDATE ${t} SET ip = NULL WHERE ip = ?`);
-      for (const ip of ips) { bk.run(t, now, ip); out.ipCleared += Number(clr.run(ip).changes); }
-    }
+  // Mỗi phần chạy riêng (1 phần lỗi không chặn phần khác), lỗi ghi ra nhật ký kèm tên phần
+  const part = (name, fn) => { db.exec('BEGIN'); try { fn(); db.exec('COMMIT'); } catch (e) { try { db.exec('ROLLBACK'); } catch { /* đã đóng */ } console.error(`[edge] purge ${name}:`, e.message); } };
+  for (const t of ['sessions', 'conversions', 'leads', 'ad_clicks']) part('ip ' + t, () => {
+    let ips;
+    try { ips = db.prepare(`SELECT DISTINCT ip FROM ${t} WHERE ip IS NOT NULL AND ip != ''`).all().map((r) => r.ip).filter(isProxyIp); } catch { return; }
+    const bk = db.prepare(`INSERT INTO edge_ip_backup (tbl, rid, ip, at) SELECT ?, rowid, ip, ? FROM ${t} WHERE ip = ?`);
+    const clr = db.prepare(`UPDATE ${t} SET ip = NULL WHERE ip = ?`);
+    for (const ip of ips) { bk.run(t, now, ip); out.ipCleared += Number(clr.run(ip).changes); }
+  });
+  part('flags', () => {
     const del = db.prepare(`DELETE FROM ip_flags WHERE ip = ? AND status = 'rejected' AND NOT EXISTS (SELECT 1 FROM ads_ip_blocks WHERE ip = ?)
       AND NOT EXISTS (SELECT 1 FROM ip_unblock_queue WHERE ip = ? AND status = 'queued')`);
     for (const f of db.prepare("SELECT ip FROM ip_flags WHERE status = 'rejected'").all()) if (isProxyIp(netOf(f.ip))) out.flagsRemoved += Number(del.run(f.ip, f.ip, f.ip).changes);
+  });
+  part('twins', () => {
     const pairs = db.prepare(`SELECT a.id a, b.id b, a.uploaded_to_ads ua, b.uploaded_to_ads ub,
         EXISTS (SELECT 1 FROM leads WHERE conv_id = a.id) la, EXISTS (SELECT 1 FROM leads WHERE conv_id = b.id) lb
       FROM conversions a JOIN conversions b ON b.name = a.name AND b.id > a.id AND b.created_at BETWEEN a.created_at AND a.created_at + ${TWIN_MS}
         AND (b.session_id = a.session_id OR (a.visitor_id IS NOT NULL AND b.visitor_id = a.visitor_id))`).all();
     const gone = new Set();
-    const save = db.prepare('INSERT INTO conversions_twin_backup SELECT * FROM conversions WHERE id = ?');
+    // Cột của bảng lưu (tạo lúc đầu) — bảng chuyển đổi có thể thêm cột sau này
+    const cols = db.prepare('PRAGMA table_info(conversions_twin_backup)').all().map((c) => `"${c.name}"`).join(', ');
+    const save = db.prepare(`INSERT INTO conversions_twin_backup (${cols}) SELECT ${cols} FROM conversions WHERE id = ?`);
     const drop = db.prepare('DELETE FROM conversions WHERE id = ?');
     for (const p of pairs) {
       if (gone.has(p.a) || gone.has(p.b)) continue;
@@ -109,8 +114,7 @@ export function purgeBadData(db) {
       if (!victim) continue;
       save.run(victim); drop.run(victim); gone.add(victim); out.twinsRemoved++;
     }
-    db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  });
   return out;
 }
 

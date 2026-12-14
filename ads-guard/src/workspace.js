@@ -170,6 +170,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(30_000, () => collector.sweep());
       every(10 * 60_000, () => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); });
       every(10 * 60_000, () => protect.tick().catch((e) => console.error('[protect]', e.message)));
+      // Dọn dữ liệu lỗi (IP máy chủ trung gian, bản sinh đôi) ngay sau khi khởi động, không chờ vòng 10 phút đầu
+      { const h = setTimeout(() => protect.repairNow().catch((e) => console.error('[edge]', e.message)), 30_000); h.unref?.(); }
       every(10 * 60_000, () => rules.tick().catch((e) => console.error('[rules]', e.message)));
       every(10 * 60_000, () => { budget.tick().catch((e) => console.error('[budget]', e.message)); adHealth.tick().catch((e) => console.error('[adHealth]', e.message));
         Promise.resolve().then(() => revenue.tick()).catch((e) => console.error('[revenue]', e.message));
