@@ -86,6 +86,15 @@ export function scheduleText(hours) {
 }
 const editorSchedule = (hours) => scheduleOf(hours).map((x) => `(${WEEK_EN[WEEK.indexOf(x.day)]}[${hh(x.from)}-${hh(x.to)}])`).join(';');
 
+// Lịch chạy { from, to, days } → chuẩn hoá; null = cả ngày. Sai → lỗi rõ ràng
+export function normHours(h) {
+  if (!h) return null;
+  const from = Number(h.from), to = Number(h.to), days = [...new Set((Array.isArray(h.days) ? h.days : []).map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, c) => a - c);
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > 24 || from >= to) throw new Error('Giờ chạy không hợp lệ (giờ bắt đầu phải nhỏ hơn giờ kết thúc, 0–24)');
+  if (!days.length) throw new Error('Chọn ít nhất 1 ngày chạy trong tuần');
+  return from === 0 && to === 24 && days.length === 7 ? null : { from, to, days };
+}
+
 // ---------- Chấm điểm mẫu quảng cáo (ước tính theo cách Google chấm "Sức mạnh quảng cáo") ----------
 const low = (s) => clean(s).toLowerCase();
 const words = (s) => new Set(low(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1));
@@ -248,15 +257,7 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     for (const k of ['price', 'profit', 'cpc']) if (b[k] !== undefined) p[k] = b[k] === '' ? '' : Math.max(0, num(b[k]));
     for (const k of ['close', 'cvr']) if (b[k] !== undefined) { const v = b[k] === '' ? '' : num(b[k]); if (v !== '' && (v <= 0 || v > 100)) throw new Error('Tỉ lệ phải từ 0,1 đến 100%'); p[k] = v; }
     if (b.start !== undefined) { if (b.start && !/^\d{4}-\d{2}-\d{2}$/.test(b.start)) throw new Error('Ngày bắt đầu không hợp lệ'); p.start = b.start; }
-    if (b.hours !== undefined) {
-      if (!b.hours) p.hours = null;
-      else {
-        const from = Number(b.hours.from), to = Number(b.hours.to), days = [...new Set((Array.isArray(b.hours.days) ? b.hours.days : []).map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, c) => a - c);
-        if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > 24 || from >= to) throw new Error('Giờ chạy không hợp lệ (giờ bắt đầu phải nhỏ hơn giờ kết thúc, 0–24)');
-        if (!days.length) throw new Error('Chọn ít nhất 1 ngày chạy trong tuần');
-        p.hours = from === 0 && to === 24 && days.length === 7 ? null : { from, to, days };
-      }
-    }
+    if (b.hours !== undefined) p.hours = normHours(b.hours);
     setJ('setup.profile', p);
     markDone('profile', !!(p.industry && p.profit));
     return p;
@@ -598,10 +599,12 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   }
   function sanitizePlan(b = {}) {
     const { errs, budget, groups } = planErrors(b);
+    let hours = profile().hours;
+    if (b.hours !== undefined) { try { hours = normHours(b.hours); } catch (e) { errs.push({ field: 'hours', message: e.message }); } }
     if (errs.length) throw new FieldError(errs);
     const maxCpc = typeof b.maxCpc === 'number' ? Math.max(0, Math.round(b.maxCpc)) : Number(String(b.maxCpc ?? '').replace(/(₫|đ|vnd)\s*$/i, '').replace(/[.,\s]/g, '')) || 0;
     return { name: clean(b.name, 120) || 'Tìm kiếm – Ads Guard', budget, maxCpc, negatives: [...new Set((b.negatives || []).map((w) => clean(w, 80).toLowerCase()).filter(Boolean))].slice(0, 200),
-      groups, area: clean(b.area, 120), hours: profile().hours };
+      groups, area: clean(b.area, 120), hours };
   }
   // Địa bàn: mọi tên tỉnh / thành phải khớp đúng 1 vùng của Google; không khớp → báo lỗi TRƯỚC khi tạo.
   // Chỉ chạy toàn Việt Nam khi người dùng chọn rõ "Toàn Việt Nam" (nationwide) — không bao giờ tự rơi về toàn quốc.
@@ -640,7 +643,7 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     if (!isApi()) throw new Error('Cần Google Ads API để tạo chiến dịch. Tài khoản chạy Script: bấm "Tải file Google Ads Editor".');
     const plan = sanitizePlan(b);
     const G = await resolveGeo(plan.area, !!b.nationwide);
-    const r = await api.createSearchCampaign({ ...plan, geo: G.geo, schedule: scheduleOf(plan.hours) });
+    const r = await api.createSearchCampaign({ ...plan, geo: G.geo, nationwide: G.nationwide, schedule: scheduleOf(plan.hours) });
     markDone('negatives', plan.negatives.length > 0);
     if (r.campaignId) attachCreated(r.campaignId, plan.name);
     if (!profile().start) saveProfile({ start: vnDate(now()) });
@@ -914,5 +917,5 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   function setRemind(on) { settings.set({ 'setup.remind': on ? '1' : '0' }); return plan(); }
 
   return { profile, saveProfile, calc, tracking, enable, startTest, cleanTest, uploadOn, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck,
-    leadHours, strength, landing, lastLanding, launchList, launchCheck, launch };
+    leadHours, strength, landing, lastLanding, launchList, launchCheck, launch, sanitizePlan, planErrors, resolveGeo, attachCreated, account };
 }
