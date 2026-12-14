@@ -322,7 +322,16 @@ export function openDb(file = config.dbPath) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, campaign_id TEXT, status TEXT DEFAULT 'queued', result TEXT, by TEXT, prev TEXT, created_at INTEGER, done_at INTEGER
     );
   `);
-  add('ads_ip_blocks', 'first_seen', 'INTEGER');      // ngày IP xuất hiện lần đầu (tự xoay vòng gỡ IP cũ nhất)
+  add('ads_ip_blocks', 'first_seen', 'INTEGER');
+  // Lệnh bỏ chặn: thử lại khi lỗi tạm thời (không mất việc khi khởi động lại), lệnh "gỡ hết trong phạm vi dự án" tách theo chiến dịch
+  add('ip_unblock_queue', 'attempts', 'INTEGER DEFAULT 0');
+  add('ip_unblock_queue', 'next_at', 'INTEGER');
+  add('ip_unblock_queue', 'scope_all', 'INTEGER DEFAULT 0'); // 1 = phần của lệnh gỡ khỏi MỌI chiến dịch trong phạm vi dự án
+  add('ip_unblock_queue', 'durable', 'INTEGER DEFAULT 0');   // 1 = lệnh tự động: cờ IP giữ "đã chặn" tới khi Google Ads xác nhận gỡ
+  // Kết quả chấm lại (tách khỏi trạng thái chặn trên Google Ads): điểm mới, lúc chấm, ghi chú
+  add('ip_flags', 'rescore_score', 'INTEGER');
+  add('ip_flags', 'rescore_at', 'INTEGER');
+  add('ip_flags', 'rescore_note', 'TEXT');      // ngày IP xuất hiện lần đầu (tự xoay vòng gỡ IP cũ nhất)
   // Chống ghi trùng: mã sự kiện do trình duyệt tạo (t.js gửi lại / gửi 2 lần không tạo 2 chuyển đổi)
   add('conversions', 'event_id', 'TEXT');
   // Lệnh Google Ads đang được thực hiện (API) / đã giao cho Script — không chạy 2 lần cùng lúc

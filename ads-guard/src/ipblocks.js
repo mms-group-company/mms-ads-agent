@@ -5,6 +5,7 @@
 import { enabled } from './config.js';
 import { listIpBlocksInAds, removeIpBlocksInAds } from './google.js';
 import { normalizeIp, makeCidrMatcher, validIpOrCidr } from './fraud.js';
+import { inScope, ipScoped } from './scope.js';
 
 export const UNBLOCK_SCRIPT_VERSION = 11;
 export const UNBLOCK_ALL_VERSION = 13; // lệnh "bỏ chặn TẤT CẢ" (ip = '*') cần Script bản 13
@@ -17,6 +18,17 @@ export const rotateOn = (settings) => settings.get('ipRotate') !== '0'; // mặc
 export const ROTATE_MIN_DAYS = 14;
 const n0 = (x) => Number(x).toLocaleString('vi-VN');
 const short = (m) => String(m || '').replace(/\s+/g, ' ').slice(0, 300);
+
+// Phạm vi gỡ / xoay vòng IP: dự án chỉ giữ vài chiến dịch và chọn "chặn IP trên chiến dịch của dự án" (ads.ipScope = own)
+// → chỉ đụng tới chiến dịch của dự án; chiến dịch của dự án khác trong cùng tài khoản giữ nguyên. "account" → toàn tài khoản.
+export const inIpScope = (campaignId) => !ipScoped() || inScope(String(campaignId));
+const scoped = (rows) => (ipScoped() ? rows.filter((r) => inScope(String(r.campaign_id))) : rows);
+
+// Lệnh bỏ chặn lỗi: thử lại với khoảng chờ tăng dần; quá số lần → "failed", cờ IP trả về "đã chặn" kèm lỗi
+export const UNBLOCK_MAX_TRIES = 6;
+const BACKOFF_MIN = [1, 5, 15, 60, 180, 360];
+const nextTry = (attempts, now = Date.now()) => now + BACKOFF_MIN[Math.min(attempts, BACKOFF_MIN.length) - 1] * 60_000;
+const WAIT_NOTE = 'Đang chờ Google Ads xác nhận bỏ chặn';
 
 // Lưu ảnh chụp mới nhất (thay toàn bộ) — dùng chung cho API và Script
 export function saveIpBlocks(db, settings, rows, source, sig = '') {
@@ -36,19 +48,49 @@ export function saveIpBlocks(db, settings, rows, source, sig = '') {
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
   settings.set({ _ipBlocksAt: String(now), _ipBlocksSrc: source, _ipBlocksSig: String(sig || '').slice(0, 60) });
+  reconcileWaiting(db);
   return list.length;
+}
+
+// Đối soát sau khi có danh sách IP mới từ Google Ads: IP đang "chờ xác nhận bỏ chặn", không còn lệnh chờ và không còn bị chặn
+// ở chiến dịch nào trong phạm vi → đã gỡ xong
+export function reconcileWaiting(db, now = Date.now()) {
+  const rows = db.prepare(`SELECT f.ip FROM ip_flags f WHERE f.push_result = ? AND f.status IN ('pushed', 'push_failed')
+    AND NOT EXISTS (SELECT 1 FROM ip_unblock_queue q WHERE q.ip = f.ip AND q.status = 'queued')`).all(WAIT_NOTE);
+  let n = 0;
+  for (const r of rows) {
+    if (scoped(db.prepare('SELECT campaign_id FROM ads_ip_blocks WHERE ip = ?').all(r.ip)).length) continue;
+    db.prepare("UPDATE ip_flags SET status = 'rejected', decided_at = ?, push_result = 'Đã bỏ chặn trên Google Ads (đối soát danh sách mới)' WHERE ip = ?").run(now, r.ip); n++;
+  }
+  return n;
 }
 
 // IP đã gỡ khỏi chiến dịch: xoá khỏi ảnh chụp; gỡ hết mọi chiến dịch → chuyển IP sang "Bỏ qua"
 function afterRemoved(db, ip, campaignIds, by) {
   const del = db.prepare('DELETE FROM ads_ip_blocks WHERE ip = ? AND campaign_id = ?');
   for (const c of campaignIds) del.run(ip, String(c));
-  const left = db.prepare('SELECT COUNT(*) n FROM ads_ip_blocks WHERE ip = ?').get(ip).n;
+  const left = scoped(db.prepare('SELECT campaign_id FROM ads_ip_blocks WHERE ip = ?').all(ip)).length;
   // Tự xoay vòng: xoá đề xuất cũ → nếu IP quay lại click ảo, hệ thống phát hiện & chặn lại như IP mới
   if (!left && (by === ROTATE_BY || by === EXPIRE_BY)) db.prepare('DELETE FROM ip_flags WHERE ip = ?').run(ip);
   else if (!left) db.prepare("UPDATE ip_flags SET status = 'rejected', decided_at = ?, push_result = ? WHERE ip = ?")
     .run(Date.now(), `Đã bỏ chặn trên Google Ads${by ? ` (${by})` : ''}`, ip);
   return left;
+}
+
+// Lệnh lỗi: còn lượt → giữ "queued" (thử lại sau); hết lượt → "failed" và trả cờ IP về trạng thái trước (IP vẫn đang bị chặn)
+export function failUnblock(db, row, message, now = Date.now()) {
+  const attempts = (row.attempts || 0) + 1, msg = short(message);
+  if (attempts < UNBLOCK_MAX_TRIES) {
+    db.prepare("UPDATE ip_unblock_queue SET attempts = ?, next_at = ?, result = ? WHERE id = ? AND status = 'queued'")
+      .run(attempts, nextTry(attempts, now), `Lỗi lần ${attempts}, sẽ thử lại: ${msg}`.slice(0, 300), row.id);
+    return 'retry';
+  }
+  db.prepare("UPDATE ip_unblock_queue SET status = 'failed', attempts = ?, result = ?, done_at = ? WHERE id = ? AND status = 'queued'")
+    .run(attempts, `Lỗi ${attempts} lần, dừng thử: ${msg}`.slice(0, 300), now, row.id);
+  if (row.ip !== '*' && scoped(db.prepare('SELECT campaign_id FROM ads_ip_blocks WHERE ip = ?').all(row.ip)).length)
+    db.prepare("UPDATE ip_flags SET status = 'pushed', push_result = ? WHERE ip = ? AND status IN ('rejected', 'pushed')")
+      .run(`Bỏ chặn lỗi, IP vẫn đang bị chặn: ${msg}`.slice(0, 300), row.ip);
+  return 'failed';
 }
 
 // Kết quả Script gửi về: [{ id, ok, message, removed: [campaign_id] }]
@@ -67,9 +109,12 @@ export function applyUnblockResults(db, results) {
       else { up.run(r.ok ? 'done' : 'failed', short(r.message), Date.now(), row.id); n++; }
       continue;
     }
-    up.run(r.ok ? 'done' : 'failed', short(r.message), Date.now(), row.id); n++;
     const removed = (Array.isArray(r.removed) ? r.removed : []).map((x) => String(x).replace(/\D/g, '')).filter(Boolean);
-    if (removed.length) afterRemoved(db, row.ip, removed, row.by);
+    // Script xác nhận từng chiến dịch đã gỡ (gỡ 1 phần → ghi phần đã gỡ, phần lỗi thử lại lần sau)
+    if (removed.length || r.ok) afterRemoved(db, row.ip, removed, row.by);
+    if (r.ok) up.run('done', short(r.message), Date.now(), row.id);
+    else failUnblock(db, row, r.message);
+    n++;
   }
   return n;
 }
@@ -78,7 +123,7 @@ export function applyUnblockResults(db, results) {
 // để gỡ (gỡ khỏi MỌI chiến dịch), nhường chỗ cho IP click ảo mới. Không đụng dải IP và IP vừa chặn.
 // want: IP sắp chặn. Trả về { remove: [ip], ok: đủ chỗ cho mọi IP sắp chặn, full: số chiến dịch còn thiếu chỗ }
 export function planRotation(db, want, { now = Date.now() } = {}) {
-  const rows = db.prepare('SELECT campaign_id, ip, channel, status, first_seen FROM ads_ip_blocks').all();
+  const rows = scoped(db.prepare('SELECT campaign_id, ip, channel, status, first_seen FROM ads_ip_blocks').all());
   const pend = db.prepare("SELECT ip, campaign_id FROM ip_unblock_queue WHERE status = 'queued'").all();
   if (pend.some((q) => q.ip === '*' && !q.campaign_id)) return { remove: [], ok: true, full: 0 }; // đang bỏ chặn tất cả → sẽ có chỗ
   const starCamp = new Set(pend.filter((q) => q.ip === '*').map((q) => String(q.campaign_id)));
@@ -141,9 +186,29 @@ export function queueRotation(db, settings) {
   return { queued: p.remove.length, ok: p.ok, full: p.full };
 }
 
-export function queuedUnblocks(db, ver = 99) {
-  // Script cũ (< 13) không hiểu lệnh "tất cả" → không gửi cho nó (tránh báo xong mà chưa gỡ)
-  return db.prepare(`SELECT id, ip, campaign_id FROM ip_unblock_queue WHERE status = 'queued'${ver < UNBLOCK_ALL_VERSION ? " AND ip != '*'" : ''} ORDER BY (ip = '*') DESC, id LIMIT 500`).all()
+// Phạm vi dự án: lệnh "mọi chiến dịch" (campaign_id trống) → tách thành 1 lệnh / chiến dịch của dự án đang chặn IP đó.
+// Script (mọi bản) đã hiểu campaign_id nên không gỡ nhầm chiến dịch của dự án khác.
+export function splitToScope(db, now = Date.now()) {
+  if (!ipScoped()) return 0;
+  const rows = db.prepare("SELECT * FROM ip_unblock_queue WHERE status = 'queued' AND campaign_id IS NULL").all();
+  if (!rows.length) return 0;
+  const ins = db.prepare(`INSERT INTO ip_unblock_queue (ip, campaign_id, status, by, prev, created_at, attempts, next_at, scope_all, durable)
+    VALUES (?,?,'queued',?,?,?,?,?,1,?)`);
+  const close = db.prepare("UPDATE ip_unblock_queue SET status = 'cancelled', result = ?, done_at = ? WHERE id = ?");
+  for (const r of rows) {
+    const camps = r.ip === '*'
+      ? [...new Set(scoped(db.prepare('SELECT campaign_id FROM ads_ip_blocks').all()).map((x) => x.campaign_id))]
+      : scoped(db.prepare('SELECT campaign_id FROM ads_ip_blocks WHERE ip = ?').all(r.ip)).map((x) => x.campaign_id);
+    for (const c of camps) ins.run(r.ip, c, r.by, r.prev, r.created_at, r.attempts || 0, r.next_at, r.durable || 0);
+    close.run(camps.length ? `Tách theo ${camps.length} chiến dịch của dự án` : 'Không còn chặn ở chiến dịch nào của dự án', now, r.id);
+  }
+  return rows.length;
+}
+
+export function queuedUnblocks(db, ver = 99, now = Date.now()) {
+  splitToScope(db, now);
+  // Script cũ (< 13) không hiểu lệnh "tất cả" → không gửi cho nó (tránh báo xong mà chưa gỡ). Lệnh vừa lỗi chờ tới giờ thử lại.
+  return db.prepare(`SELECT id, ip, campaign_id FROM ip_unblock_queue WHERE status = 'queued' AND COALESCE(next_at, 0) <= ?${ver < UNBLOCK_ALL_VERSION ? " AND ip != '*'" : ''} ORDER BY (ip = '*') DESC, id LIMIT 500`).all(now)
     .map((x) => ({ id: x.id, ip: x.ip, campaign_id: x.campaign_id || null }));
 }
 
@@ -196,13 +261,17 @@ export function makeIpBlocks({ db, settings, adsScript }) {
   }
 
   // ips: danh sách IP / dải; campaignId: chỉ gỡ ở 1 chiến dịch (bỏ trống = mọi chiến dịch)
-  async function unblock({ ips, campaignId = null, by = '' } = {}) {
+  // durable: lệnh tự động (dọn IP trung gian, chấm lại, hết hạn) — ghi vào hàng chờ trước, cờ IP giữ "đã chặn" tới khi
+  // Google Ads xác nhận; lỗi tạm thời / gỡ được 1 phần → thử lại (drain), khởi động lại không mất việc đang chờ.
+  async function unblock({ ips, campaignId = null, by = '', durable = false } = {}) {
     const all = [...new Set((Array.isArray(ips) ? ips : []).map((x) => normalizeIp(x)).filter((x) => x && x.length <= 60 && validIpOrCidr(x, { minV4: 0, minV6: 0 })))];
     const want = all.slice(0, MAX_IPS), cut = all.length > MAX_IPS ? ` Mỗi lần tối đa ${MAX_IPS} IP — bấm lại để làm tiếp ${all.length - MAX_IPS} IP còn lại.` : '';
     if (!want.length) return { ok: false, message: 'Chưa chọn IP nào' };
     const cid = campaignId ? String(campaignId).replace(/\D/g, '') : null;
-    const rowsOf = (ip) => (cid ? db.prepare('SELECT * FROM ads_ip_blocks WHERE ip = ? AND campaign_id = ?').all(ip, cid) : db.prepare('SELECT * FROM ads_ip_blocks WHERE ip = ?').all(ip));
+    if (cid && !inIpScope(cid)) return { ok: false, message: 'Chiến dịch này không thuộc dự án — không gỡ IP ở đây' };
+    const rowsOf = (ip) => scoped(cid ? db.prepare('SELECT * FROM ads_ip_blocks WHERE ip = ? AND campaign_id = ?').all(ip, cid) : db.prepare('SELECT * FROM ads_ip_blocks WHERE ip = ?').all(ip));
     const m = mode();
+    if (durable && (m === 'api' || m === 'script')) return enqueue(want, cid, by, rowsOf, m, cut);
     if (m === 'api') {
       let done = 0, camps = 0; const errs = [];
       // Gom nhiều IP vào 1 lần gọi (≤ 2.000 lệnh, vd. 20 IP × 99 chiến dịch); lô lỗi thì thử lại từng IP để IP hỏng không kéo theo IP khác
@@ -223,12 +292,11 @@ export function makeIpBlocks({ db, settings, adsScript }) {
     if (m === 'none') return { ok: false, message: 'Chưa kết nối Google Ads — vào Kết nối → Google Ads' };
     if (m === 'script_old') return { ok: false, message: `Cần dán lại Google Ads Script bản mới (bản ${UNBLOCK_SCRIPT_VERSION}) ở Kết nối → Google Ads để bỏ chặn IP` };
     const has = db.prepare("SELECT 1 FROM ip_unblock_queue WHERE ip = ? AND COALESCE(campaign_id, '') = ? AND status = 'queued'");
-    const ins = db.prepare("INSERT INTO ip_unblock_queue (ip, campaign_id, status, by, prev, created_at) VALUES (?,?,'queued',?,?,?)");
-    const flagOf = db.prepare('SELECT status FROM ip_flags WHERE ip = ?');
+    const hasAll = db.prepare("SELECT 1 FROM ip_unblock_queue WHERE ip = ? AND (campaign_id IS NULL OR scope_all = 1) AND status = 'queued' LIMIT 1");
     let n = 0;
     for (const ip of want) {
-      if (!rowsOf(ip).length || has.get(ip, cid || '')) continue;
-      ins.run(ip, cid, String(by || '').slice(0, 80), flagOf.get(ip)?.status || null, Date.now()); n++;
+      if (!rowsOf(ip).length || (cid ? has.get(ip, cid) : hasAll.get(ip))) continue;
+      n += queueRows(ip, cid, by, rowsOf, false);
       // gỡ mọi chiến dịch → chuyển "Bỏ qua" ngay để Script không chặn lại IP đang chờ đẩy
       if (!cid) db.prepare("UPDATE ip_flags SET status = 'rejected', decided_at = ?, push_result = ? WHERE ip = ?").run(Date.now(), 'Đang chờ Google Ads Script bỏ chặn', ip);
     }
@@ -236,23 +304,84 @@ export function makeIpBlocks({ db, settings, adsScript }) {
     return { ok: true, queued: n, message: `Đã xếp ${n} IP chờ bỏ chặn — Google Ads Script sẽ gỡ trong lần chạy tới (tối đa 1 giờ; nhiều IP thì có thể cần 2–3 lần chạy).${cut}` };
   }
 
+  // Ghi lệnh bỏ chặn 1 IP vào hàng chờ: "mọi chiến dịch" khi đang giới hạn phạm vi dự án → 1 dòng / chiến dịch của dự án
+  function queueRows(ip, cid, by, rowsOf, durable) {
+    const prev = db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(ip)?.status || null;
+    const ins = db.prepare(`INSERT INTO ip_unblock_queue (ip, campaign_id, status, by, prev, created_at, scope_all, durable) VALUES (?,?,'queued',?,?,?,?,?)`);
+    const split = !cid && ipScoped();
+    const camps = split ? [...new Set(rowsOf(ip).map((r) => r.campaign_id))] : [cid];
+    for (const c of camps) ins.run(ip, c, String(by || '').slice(0, 80), prev, Date.now(), split ? 1 : 0, durable ? 1 : 0);
+    return camps.length ? 1 : 0;
+  }
+
+  // Lệnh tự động: vào hàng chờ, cờ IP đang chặn giữ "đã chặn" (chỉ đổi khi Google Ads xác nhận); IP mới duyệt chưa đẩy → "Bỏ qua"
+  async function enqueue(want, cid, by, rowsOf, m, cut) {
+    const pend = db.prepare("SELECT 1 FROM ip_unblock_queue WHERE ip = ? AND status = 'queued' LIMIT 1");
+    let n = 0;
+    for (const ip of want) {
+      if (!rowsOf(ip).length || pend.get(ip)) continue;
+      n += queueRows(ip, cid, by, rowsOf, true);
+      if (!cid) {
+        db.prepare("UPDATE ip_flags SET push_result = ? WHERE ip = ? AND status IN ('pushed', 'push_failed')").run(WAIT_NOTE, ip);
+        db.prepare("UPDATE ip_flags SET status = 'rejected', decided_at = ?, push_result = ? WHERE ip = ? AND status = 'approved'").run(Date.now(), 'Bỏ qua trước khi chặn', ip);
+      }
+    }
+    if (m === 'api' && n) { const r = await drain(); return { ok: true, queued: n, done: r.done, retry: r.retry, message: `Đã xếp ${n} IP chờ bỏ chặn; gỡ xong ${r.done}, chờ thử lại ${r.retry}.${cut}` }; }
+    return { ok: n > 0, queued: n, message: n ? `Đã xếp ${n} IP chờ bỏ chặn — Google Ads Script sẽ gỡ trong lần chạy tới.${cut}` : 'Các IP này không còn bị chặn hoặc đã chờ bỏ chặn' };
+  }
+
+  // Google Ads API: làm các lệnh bỏ chặn đang chờ (lệnh tự động, lệnh lỗi tới giờ thử lại). Gọi mỗi chu kỳ + ngay sau khi xếp lệnh.
+  // Chỉ coi là "đã gỡ" khi Google Ads trả thành công cho từng chiến dịch, hoặc ảnh chụp danh sách IP mới tải lại không còn IP đó.
+  let draining = false;
+  async function drain(now = Date.now()) {
+    const out = { done: 0, retry: 0, failed: 0 };
+    if (mode() !== 'api' || draining) return out;
+    draining = true;
+    try {
+      const jobs = db.prepare("SELECT * FROM ip_unblock_queue WHERE status = 'queued' AND ip != '*' AND COALESCE(next_at, 0) <= ? ORDER BY id LIMIT 200").all(now);
+      if (!jobs.length) return out;
+      let fresh = false; try { fresh = (await refresh()).ok; } catch { /* lỗi tải danh sách: vẫn thử gỡ theo ảnh chụp cũ */ }
+      const done = db.prepare("UPDATE ip_unblock_queue SET status = 'done', result = ?, done_at = ? WHERE id = ? AND status = 'queued'");
+      for (const j of jobs) {
+        if (db.prepare('SELECT status FROM ip_unblock_queue WHERE id = ?').get(j.id)?.status !== 'queued') continue;
+        const list = scoped(j.campaign_id ? db.prepare('SELECT * FROM ads_ip_blocks WHERE ip = ? AND campaign_id = ?').all(j.ip, j.campaign_id) : db.prepare('SELECT * FROM ads_ip_blocks WHERE ip = ?').all(j.ip));
+        if (!list.length) {
+          if (!fresh) { out.retry++; continue; } // chưa đối soát được → giữ lệnh, không báo đã gỡ
+          afterRemoved(db, j.ip, [], j.by); done.run('IP không còn bị chặn (đối soát danh sách mới từ Google Ads)', Date.now(), j.id); out.done++; continue;
+        }
+        const ok = [], errs = [];
+        try { await removeIpBlocksInAds(list); ok.push(...list); } catch {
+          for (const r of list) { try { await removeIpBlocksInAds([r]); ok.push(r); } catch (e) { errs.push(`${r.campaign_name || r.campaign_id}: ${short(e.message).slice(0, 160)}`); } }
+        }
+        if (ok.length) afterRemoved(db, j.ip, ok.map((r) => r.campaign_id), j.by);
+        if (!errs.length) { done.run(`Đã bỏ chặn trên ${ok.length} chiến dịch (Google Ads API)`, Date.now(), j.id); out.done++; continue; }
+        const st = failUnblock(db, j, `${ok.length ? `gỡ được ${ok.length}/${list.length} chiến dịch; ` : ''}${errs.slice(0, 3).join(' | ')}`, now);
+        if (st === 'retry') out.retry++; else out.failed++;
+      }
+      return out;
+    } finally { draining = false; }
+  }
+
   // Huỷ lệnh bỏ chặn đang chờ Script
   function cancel(id) {
     const r = db.prepare("SELECT * FROM ip_unblock_queue WHERE id = ? AND status = 'queued'").get(Number(id));
     if (!r) return { ok: false, message: 'Không tìm thấy lệnh đang chờ' };
     db.prepare("UPDATE ip_unblock_queue SET status = 'cancelled', done_at = ? WHERE id = ?").run(Date.now(), r.id);
+    // lệnh "mọi chiến dịch của dự án" đã tách theo chiến dịch → huỷ cả các phần còn lại
+    if (r.scope_all) db.prepare("UPDATE ip_unblock_queue SET status = 'cancelled', done_at = ? WHERE ip = ? AND scope_all = 1 AND status = 'queued'").run(Date.now(), r.ip);
     // trả IP về trạng thái trước khi bấm bỏ chặn (IP vẫn đang bị chặn trên Google Ads)
-    if (!r.campaign_id && r.prev && r.prev !== 'rejected') db.prepare("UPDATE ip_flags SET status = ?, push_result = 'Đã huỷ bỏ chặn — IP vẫn đang bị chặn' WHERE ip = ? AND status = 'rejected'").run(r.prev === 'approved' || r.prev === 'push_failed' ? 'pushed' : r.prev, r.ip);
+    if ((!r.campaign_id || r.scope_all) && r.prev && r.prev !== 'rejected') db.prepare("UPDATE ip_flags SET status = ?, push_result = 'Đã huỷ bỏ chặn — IP vẫn đang bị chặn' WHERE ip = ? AND status = 'rejected'").run(r.prev === 'approved' || r.prev === 'push_failed' ? 'pushed' : r.prev, r.ip);
     return { ok: true, message: `Đã huỷ bỏ chặn ${r.ip === '*' ? 'tất cả IP' : r.ip}` };
   }
 
   // 🗑 Bỏ chặn TẤT CẢ IP (mọi chiến dịch, hoặc 1 chiến dịch) — không giới hạn số IP, không cần chọn từng IP
   async function unblockAll({ campaignId = null, by = '' } = {}) {
     const cid = campaignId ? String(campaignId).replace(/\D/g, '') : null, m = mode();
+    if (cid && !inIpScope(cid)) return { ok: false, message: 'Chiến dịch này không thuộc dự án — không gỡ IP ở đây' };
     if (m === 'none') return { ok: false, message: 'Chưa kết nối Google Ads — vào Kết nối → Google Ads' };
     if (m === 'api') {
       try { await refresh(); } catch { /* dùng ảnh chụp cũ */ }
-      const rows = cid ? db.prepare('SELECT * FROM ads_ip_blocks WHERE campaign_id = ?').all(cid) : db.prepare('SELECT * FROM ads_ip_blocks').all();
+      const rows = scoped(cid ? db.prepare('SELECT * FROM ads_ip_blocks WHERE campaign_id = ?').all(cid) : db.prepare('SELECT * FROM ads_ip_blocks').all());
       if (!rows.length) return { ok: false, message: 'Không còn IP nào bị chặn' };
       let done = 0; const errs = [], ok = new Map();
       const mark = (list) => { for (const r of list) { (ok.get(r.ip) || ok.set(r.ip, []).get(r.ip)).push(r.campaign_id); done++; } };
@@ -270,12 +399,16 @@ export function makeIpBlocks({ db, settings, adsScript }) {
     }
     if (scriptVer() < UNBLOCK_ALL_VERSION) return { ok: false, message: `Cần dán lại Google Ads Script bản mới (bản ${UNBLOCK_ALL_VERSION}) ở Kết nối → Google Ads để bỏ chặn tất cả IP` };
     if (db.prepare("SELECT 1 FROM ip_unblock_queue WHERE ip = '*' AND COALESCE(campaign_id, '') = ? AND status = 'queued'").get(cid || '')) return { ok: false, message: 'Lệnh bỏ chặn tất cả đang chờ Script chạy' };
-    const { total, ips } = cid ? db.prepare('SELECT COUNT(*) total, COUNT(DISTINCT ip) ips FROM ads_ip_blocks WHERE campaign_id = ?').get(cid) : db.prepare('SELECT COUNT(*) total, COUNT(DISTINCT ip) ips FROM ads_ip_blocks').get();
+    const inRows = scoped(cid ? db.prepare('SELECT campaign_id, ip FROM ads_ip_blocks WHERE campaign_id = ?').all(cid) : db.prepare('SELECT campaign_id, ip FROM ads_ip_blocks').all());
+    const total = inRows.length, ips = new Set(inRows.map((r) => r.ip)).size;
     if (!total) return { ok: false, message: 'Không còn IP nào bị chặn' };
     // lệnh lẻ cùng phạm vi đang chờ → không cần nữa
     if (!cid) db.prepare("UPDATE ip_unblock_queue SET status = 'cancelled', result = 'Gộp vào lệnh bỏ chặn tất cả', done_at = ? WHERE status = 'queued' AND ip != '*'").run(Date.now());
-    db.prepare("INSERT INTO ip_unblock_queue (ip, campaign_id, status, by, created_at) VALUES ('*', ?, 'queued', ?, ?)").run(cid, String(by || '').slice(0, 80), Date.now());
-    return { ok: true, queued: total, message: `Đã ra lệnh bỏ chặn tất cả ${n0(ips)} IP${cid ? ' ở chiến dịch này' : ` trên mọi chiến dịch (${n0(total)} lượt chiến dịch)`} — Google Ads Script sẽ gỡ trong lần chạy tới (tối đa 1 giờ; mỗi lần chạy gỡ được hàng chục nghìn IP, nếu chưa hết sẽ tự làm tiếp lần sau).` };
+    // Phạm vi dự án: "tất cả" = tất cả IP ở từng chiến dịch của dự án (1 lệnh / chiến dịch), không đụng chiến dịch khác
+    const camps = !cid && ipScoped() ? [...new Set(inRows.map((r) => r.campaign_id))] : [cid];
+    const ins = db.prepare("INSERT INTO ip_unblock_queue (ip, campaign_id, status, by, created_at, scope_all) VALUES ('*', ?, 'queued', ?, ?, ?)");
+    for (const c of camps) ins.run(c, String(by || '').slice(0, 80), Date.now(), !cid && ipScoped() ? 1 : 0);
+    return { ok: true, queued: total, message: `Đã ra lệnh bỏ chặn tất cả ${n0(ips)} IP${cid ? ' ở chiến dịch này' : ipScoped() ? ` trên ${n0(camps.length)} chiến dịch của dự án (${n0(total)} lượt chiến dịch)` : ` trên mọi chiến dịch (${n0(total)} lượt chiến dịch)`} — Google Ads Script sẽ gỡ trong lần chạy tới (tối đa 1 giờ; mỗi lần chạy gỡ được hàng chục nghìn IP, nếu chưa hết sẽ tự làm tiếp lần sau).` };
   }
 
   // Google Ads API: trước khi chặn IP mới, gỡ IP cũ nếu chiến dịch đã đủ 500
@@ -293,5 +426,6 @@ export function makeIpBlocks({ db, settings, adsScript }) {
     return { ok: true, on: !!on, message: on ? 'Đã bật tự xoay vòng' : 'Đã tắt tự xoay vòng' };
   }
 
-  return { list, refresh, unblock, unblockAll, cancel, mode, rotateFor, setRotate };
+  const snapshotAt = () => Number(settings.get('_ipBlocksAt') || 0);
+  return { list, refresh, unblock, unblockAll, cancel, mode, rotateFor, setRotate, drain, snapshotAt };
 }

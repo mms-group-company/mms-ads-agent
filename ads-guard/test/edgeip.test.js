@@ -115,7 +115,8 @@ test('Cờ IP khách thật bị kéo theo (đổi IP đếm cả IP edge, "thi�
   db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)").run(EDGE, 100, '[]', 'pushed', now - 7200_000, now - 7000_000);
   // IP click ảo thật (lý do khác) không bị đụng
   db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)").run(VN2, 85, JSON.stringify(['+25 3 click quảng cáo trong 24h từ cùng IP']), 'pushed', now - 7200_000, now - 7000_000);
-  const r = await repairEdgeData(db, { now, threshold: 60 });
+  const noAds = { mode: () => 'none', snapshotAt: () => now - 1000 }; // đã có danh sách IP đang chặn, VN không còn trong đó
+  const r = await repairEdgeData(db, { now, threshold: 60, ipBlocks: noAds });
   const f = db.prepare('SELECT status, push_result FROM ip_flags WHERE ip = ?').get(VN);
   assert.equal(f.status, 'rejected');
   assert.match(f.push_result, /Chấm lại/);
@@ -133,6 +134,28 @@ test('Chấm lại dây chuyền: các IP của cùng 1 điện thoại không g
   ins.run('p2', 'vp', B, 'UAp', 'vi', '390x844', 'Asia/Ho_Chi_Minh', 'GP2', now - 7000_000, now - 6900_000, 60_000, 0, 10);
   const why = JSON.stringify(['+40 Thiết bị từng bị chặn quay lại bằng IP mới', '+30 Cùng một thiết bị click quảng cáo từ 3 IP khác nhau (đổi IP)']);
   for (const ip of [A, B]) db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)").run(ip, 70, why, 'pushed', now - 7200_000, now - 6900_000);
-  await repairEdgeData(db, { now, threshold: 40 });
+  await repairEdgeData(db, { now, threshold: 40, ipBlocks: { mode: () => 'none', snapshotAt: () => now } });
   for (const ip of [A, B]) assert.equal(db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(ip).status, 'rejected', ip);
+});
+
+test('Sau khi dọn IP trung gian thành trống: báo cáo vẫn thấy thiếu IP thật, không báo "mọi lượt có IP thật"', async () => {
+  const { dataQuality } = await import('../src/dataquality.js');
+  const { integrityIssues } = await import('../src/integrity.js');
+  const { purgeBadData } = await import('../src/edgerepair.js');
+  const db = openDb(':memory:'), now = Date.now();
+  const ins = db.prepare('INSERT INTO sessions (id, visitor_id, ip, user_agent, started_at, last_seen_at) VALUES (?,?,?,?,?,?)');
+  for (let i = 0; i < 20; i++) ins.run('e' + i, 've' + i, EDGE, 'UA' + i, now - 3600_000, now - 3500_000); // 20 phiên qua edge
+  for (let i = 0; i < 5; i++) ins.run('r' + i, 'vr' + i, VN, 'UAr' + i, now - 3600_000, now - 3500_000);   // 5 phiên IP thật
+  ins.run('u0', 'vu', null, 'UAu', now - 3600_000, now - 3500_000);                                        // 1 phiên không rõ IP
+  purgeBadData(db);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM sessions WHERE ip IS NULL').get().n, 21);
+  const es = edgeShare(db, { now });
+  assert.deepEqual({ total: es.total, real: es.real, edge: es.edge, cleared: es.cleared, unknown: es.unknown }, { total: 26, real: 5, edge: 0, cleared: 20, unknown: 1 });
+  assert.ok(es.missing > 0.8 && es.share > 0.7);
+  const iss = integrityIssues(db, now);
+  assert.ok(iss.some((x) => x.key === 'proxy_ip'), 'vẫn cảnh báo không lấy được IP thật');
+  {
+    const it = dataQuality(db, { now }).items.find((x) => x.key === 'real_ip');
+    assert.equal(it.status, 'bad'); assert.doesNotMatch(it.detail, /Mọi lượt/); assert.match(it.detail, /20 đã dọn/);
+  }
 });

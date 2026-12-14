@@ -124,7 +124,7 @@ test('kiểm tra trùng: cùng phiên < 30 phút, cùng IP khác phiên < 24 gi�
   assert.equal(by[2].kind, 'session'); assert.equal(by[2].of, 1); assert.equal(by[2].sec, 4); assert.equal(by[2].pushed, true);
   assert.equal(by[1], null); assert.equal(by[3], null); assert.equal(by[6], null);
   assert.equal(by[4].kind, 'ip'); assert.equal(by[5].kind, 'lead');
-  assert.equal(L.summary.dup, 3); assert.equal(L.summary.dupPushed, 1); assert.deepEqual(L.summary.dupKind, { session: 1, ip: 1, lead: 1 });
+  assert.equal(L.summary.dup, 3); assert.equal(L.summary.dupPushed, 1); assert.deepEqual(L.summary.dupKind, { session: 1, ip: 1, lead: 1, order: 0 });
   assert.deepEqual(makeConvList({ db }).list(toRange(30), { quality: 'dup_pushed' }).items.map((r) => r.id), [2]);
   assert.equal(L.summary.valid, 3, 'hợp lệ = không đáng ngờ và không trùng');
   const d = makeConvList({ db }).detail(2);

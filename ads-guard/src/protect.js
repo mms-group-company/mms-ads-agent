@@ -195,7 +195,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
     const m = ipBlocks.mode(); if (m !== 'api' && m !== 'script') return { queued: 0 };
     const ips = expireCandidates(now);
     if (!ips.length) return { queued: 0 };
-    const r = await ipBlocks.unblock({ ips, by: EXPIRE_BY });
+    const r = await ipBlocks.unblock({ ips, by: EXPIRE_BY, durable: true });
     return { queued: r.queued || r.done || 0 };
   }
 
@@ -399,6 +399,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
   }
   async function tick() {
     await repairNow().catch((e) => console.error('[edge]', e.message));
+    await ipBlocks?.drain?.().catch((e) => console.error('[unblock]', e.message)); // lệnh bỏ chặn chờ thử lại (Google Ads API)
     markRetractions();
     await retractApi().catch((e) => console.error('[retract]', e.message));
     await expireTick().catch((e) => console.error('[expire]', e.message));
