@@ -27,6 +27,20 @@ const num = (v, d = 0) => { const n = Number(String(v ?? '').replace(/[^\d.-]/g,
 const r0 = (x) => Math.round(Number(x) || 0);
 const cap = (s) => (s ? s[0].toLocaleUpperCase('vi') + s.slice(1) : s);
 const round1k = (x) => Math.ceil(Math.round((Number(x) || 0) * 100) / 100000) * 1000; // làm tròn 2 chữ số trước để sai số dấu phẩy động (275.000,00000006) không nhảy lên 276.000
+// Lỗi gắn với từng trường của biểu mẫu (giao diện tô đỏ đúng ô): fields = [{ field: 'budget' | 'area' | 'groups.0.ad' …, message }]
+export class FieldError extends Error {
+  constructor(fields) { const f = (Array.isArray(fields) ? fields : [fields]).filter(Boolean); super(f.map((x) => x.message).join(' · ') || 'Dữ liệu không hợp lệ'); this.fields = f; this.code = 'FIELDS'; }
+}
+const fieldErr = (field, message) => new FieldError([{ field, message }]);
+// So khớp tên địa bàn: bỏ dấu, bỏ "tỉnh / thành phố / tp.", bỏ khoảng trắng ("Hà Nội" = "Hanoi")
+export const geoKey = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+  .replace(/\b(tinh|thanh pho|tp\.?|city|province)\b/g, ' ').replace(/[^a-z0-9]/g, '');
+export const splitArea = (area) => [...new Set(String(area ?? '').split(/[,;\n]/).map((x) => clean(x, 60)).filter(Boolean))];
+// Khoá so URL trang đích: bỏ #, bỏ / cuối, tên miền chữ thường (đường dẫn giữ nguyên chữ hoa / thường)
+export function urlKey(u) {
+  try { const x = new URL(String(u ?? '').trim()); x.hash = ''; x.hostname = x.hostname.toLowerCase().replace(/^www\./, ''); return x.toString().replace(/\/+$/, '').replace(/\/\?/, '?'); } catch { return String(u ?? '').trim().toLowerCase(); }
+}
+export const LP_TTL = 7 * 86400_000; // kết quả kiểm tra trang đích còn hiệu lực 7 ngày
 
 // Mặc định theo ngành (ước tính thị trường VN — người dùng sửa được; có số liệu thật của tài khoản thì dùng số thật)
 export const IND_DEF = {
@@ -350,8 +364,14 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     const test = getJ('setup.test', null);
     let golive = null;
     if (test?.at) {
-      const got = db.prepare('SELECT name, COUNT(*) n FROM conversions WHERE created_at >= ? GROUP BY name').all(test.at);
-      add('test', 'Gửi thử 1 chuyển đổi', got.length ? 'ok' : t - test.at > 30 * 60_000 ? 'bad' : 'wait', got.length ? `Đã nhận: ${got.map((x) => `${x.name} ×${x.n}`).join(', ')}` : t - test.at > 30 * 60_000 ? 'Quá 30 phút chưa nhận — kiểm tra mã theo dõi trên trang có form / nút' : 'Đang chờ… mở website, gửi form hoặc bấm nút gọi / Zalo', null);
+      // Chỉ tính chuyển đổi thuộc ĐÚNG phiên thử (mở bằng link có ?ag_test=MÃ). Khách thật gửi form cùng lúc vẫn được ghi nhận
+      // bình thường ở mọi báo cáo, nhưng không làm bài kiểm tra "đạt".
+      const ids = testSessions(test);
+      const got = ids.length ? db.prepare(`SELECT name, COUNT(*) n FROM conversions WHERE session_id IN (${ids.map(() => '?').join(',')}) GROUP BY name`).all(...ids) : [];
+      const other = got.length ? 0 : db.prepare('SELECT COUNT(*) n FROM conversions WHERE created_at >= ?').get(test.at).n;
+      add('test', 'Gửi thử 1 chuyển đổi', got.length ? 'ok' : t - test.at > 30 * 60_000 ? 'bad' : 'wait', got.length ? `Đã nhận từ phiên thử: ${got.map((x) => `${x.name} ×${x.n}`).join(', ')}`
+        : (t - test.at > 30 * 60_000 ? 'Quá 30 phút chưa nhận chuyển đổi nào từ phiên thử — kiểm tra mã theo dõi trên trang có form / nút' : 'Đang chờ… mở link thử, gửi form hoặc bấm nút gọi / Zalo')
+          + (other ? ` (có ${other} chuyển đổi khác trong lúc chờ — không thuộc phiên thử nên không tính; nếu đó là lượt Sếp thử, hãy mở đúng link có mã ${test.code || ''})` : ''), null);
       golive = goLive(test, up);
     }
     const bad = items.filter((x) => x.status === 'bad').length;
@@ -366,17 +386,17 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     const t = now(), late = t - test.at > 30 * 60_000, steps = [];
     const step = (key, label, status, detail) => steps.push({ key, label, status, detail });
     const code = test.code || '';
-    const ses = code ? db.prepare("SELECT id, started_at FROM sessions WHERE started_at >= ? AND landing_url LIKE ? ORDER BY started_at LIMIT 5").all(test.at - 60_000, `%ag_test=${code}%`) : [];
-    const ids = ses.map((s) => s.id);
-    // Không thấy lượt có mã (website bỏ tham số URL / mở link khác) → dùng chuyển đổi đầu tiên sau khi bấm "Bắt đầu"
-    const conv = ids.length ? db.prepare(`SELECT * FROM conversions WHERE session_id IN (${ids.map(() => '?').join(',')}) ORDER BY id LIMIT 1`).get(...ids)
-      : db.prepare('SELECT * FROM conversions WHERE created_at >= ? ORDER BY id LIMIT 1').get(test.at);
+    const ids = testSessions(test);
+    // Chỉ chuyển đổi của ĐÚNG phiên thử mới được tính. Không còn "lấy chuyển đổi đầu tiên sau khi bấm Bắt đầu":
+    // lead thật đến cùng lúc sẽ làm bài kiểm tra đạt sai (lead thật vẫn được ghi nhận bình thường, chỉ không tính cho bài thử).
+    const conv = ids.length ? db.prepare(`SELECT * FROM conversions WHERE session_id IN (${ids.map(() => '?').join(',')}) ORDER BY id LIMIT 1`).get(...ids) : null;
+    const others = !ids.length ? db.prepare('SELECT COUNT(*) n FROM conversions WHERE created_at >= ?').get(test.at).n : 0;
     const wait = late ? 'bad' : 'wait';
-    step('visit', 'Có lượt vào website từ link thử', ids.length ? 'ok' : conv ? 'warn' : wait,
-      ids.length ? 'Mã theo dõi đang chạy' : conv ? 'Nhận được chuyển đổi nhưng không thấy lượt mở bằng link thử — website có thể đang bỏ tham số trên địa chỉ trang (chuyển hướng), làm mất cả mã click Google' : late ? 'Quá 30 phút chưa thấy — kiểm tra mã theo dõi đã gắn trên website chưa' : 'Đang chờ… mở link thử trên điện thoại');
+    step('visit', 'Có lượt vào website từ link thử', ids.length ? 'ok' : others ? (late ? 'bad' : 'warn') : wait,
+      ids.length ? 'Mã theo dõi đang chạy' : others ? `Có ${others} chuyển đổi trong lúc chờ nhưng không thuộc phiên mở bằng link thử (mã ${code}) nên không tính — nếu Sếp đã mở đúng link, website có thể đang bỏ tham số trên địa chỉ trang (chuyển hướng), làm mất cả mã click Google` : late ? 'Quá 30 phút chưa thấy — kiểm tra mã theo dõi đã gắn trên website chưa' : 'Đang chờ… mở link thử trên điện thoại');
     step('conv', 'Gửi form / bấm gọi được ghi nhận', conv ? 'ok' : ids.length ? (late ? 'bad' : 'wait') : 'wait',
-      conv ? `Đã nhận "${conv.name}"` : ids.length ? (late ? 'Có lượt vào nhưng chưa có chuyển đổi — form / nút chưa được theo dõi (xem mục "Chuyển đổi" ở trên)' : 'Đang chờ… gửi form hoặc bấm nút gọi / Zalo') : 'Chờ bước trên');
-    if (!conv) return { code, steps, passed: false, done: false };
+      conv ? `Đã nhận "${conv.name}" từ phiên thử` : ids.length ? (late ? 'Có lượt vào nhưng chưa có chuyển đổi — form / nút chưa được theo dõi (xem mục "Chuyển đổi" ở trên)' : 'Đang chờ… gửi form hoặc bấm nút gọi / Zalo') : 'Chờ bước trên');
+    if (!conv) return { code, steps, passed: false, done: !!(late && !ids.length) };
     const lead = db.prepare('SELECT * FROM leads WHERE conv_id = ? ORDER BY id LIMIT 1').get(conv.id);
     let leadWhy = []; try { leadWhy = JSON.parse(lead?.quality_reasons || '[]'); } catch { leadWhy = []; }
     const why = conv.flag_reason || (lead?.quality === 'spam' ? `lead bị chấm rác (${leadWhy.slice(0, 2).join('; ') || 'xem chất lượng'}) — khi thử hãy điền tên, SĐT thật và thao tác như khách` : 'điểm click ảo cao');
@@ -397,12 +417,19 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     if (passed && !test.passedAt) setJ('setup.test', { ...test, passedAt: t });
     return { code, steps, passed, done, passedAt: passed ? test.passedAt || t : null, lead: lead?.id || null, cleaned: !!test.cleaned };
   }
+  // Phiên mở bằng link thử (?ag_test=MÃ) — mã có ở địa chỉ trang đầu tiên của phiên
+  function testSessions(test) {
+    const code = test?.code || '';
+    if (!/^[A-Z0-9]{4,12}$/.test(code)) return [];
+    const re = new RegExp(`[?&#]ag_test=${code}(?![A-Za-z0-9])`);
+    return db.prepare("SELECT id, landing_url FROM sessions WHERE started_at >= ? AND landing_url LIKE ? ORDER BY started_at LIMIT 20").all(test.at - 60_000, `%ag_test=${code}%`)
+      .filter((r) => re.test(r.landing_url || '')).map((r) => r.id);
+  }
   // Dọn dữ liệu thử: khách thử chuyển sang "rác", không đẩy về Google Ads, không tính vào báo cáo
   function cleanTest() {
     const test = getJ('setup.test', null);
     if (!test?.at) throw new Error('Chưa chạy thử');
-    const code = test.code || '';
-    const ids = code ? db.prepare("SELECT id FROM sessions WHERE started_at >= ? AND landing_url LIKE ?").all(test.at - 60_000, `%ag_test=${code}%`).map((r) => r.id) : [];
+    const ids = testSessions(test);
     if (!ids.length) return { leads: 0, conversions: 0 };
     const q = ids.map(() => '?').join(',');
     const c = db.prepare(`UPDATE conversions SET uploaded_to_ads = CASE WHEN uploaded_to_ads = 0 THEN 2 ELSE uploaded_to_ads END,
@@ -546,19 +573,55 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     return { name: clean(b.name, 120) || 'Tìm kiếm – Ads Guard', budget, maxCpc: Math.max(0, num(b.maxCpc, 0)), negatives: [...new Set((b.negatives || []).map((w) => clean(w, 80).toLowerCase()).filter(Boolean))].slice(0, 200),
       groups, area: clean(b.area, 120), hours: profile().hours };
   }
+  // Địa bàn: mọi tên tỉnh / thành phải khớp đúng 1 vùng của Google; không khớp → báo lỗi TRƯỚC khi tạo.
+  // Chỉ chạy toàn Việt Nam khi người dùng chọn rõ "Toàn Việt Nam" (nationwide) — không bao giờ tự rơi về toàn quốc.
+  async function resolveGeo(area, nationwide = false) {
+    const names = splitArea(area);
+    if (nationwide && names.length) throw fieldErr('area', 'Đã chọn "Toàn Việt Nam" nhưng vẫn nhập tỉnh / thành — bỏ một trong hai.');
+    if (nationwide) return { geo: [], names: [], note: 'Toàn Việt Nam (đã chọn rõ)', nationwide: true };
+    if (!names.length) throw fieldErr('area', 'Chưa chọn địa bàn. Nhập tỉnh / thành phục vụ, hoặc chọn rõ "Toàn Việt Nam".');
+    let sg;
+    try { sg = await api.suggestGeo(names); } catch (e) { throw fieldErr('area', `Không tra được địa bàn trên Google (${String(e.message).slice(0, 160)}) — chưa tạo gì, thử lại sau.`); }
+    const picked = [], miss = [];
+    for (const n of names) {
+      const k = geoKey(n);
+      // Ưu tiên gợi ý Google trả cho đúng cụm đã nhập (searchTerm); không có thì so tên vùng
+      const hit = (sg || []).find((x) => x.rn && x.q != null && geoKey(x.q) === k && x.name)
+        || (sg || []).find((x) => x.rn && x.q == null && x.name && (geoKey(x.name) === k || geoKey(x.name).startsWith(k) || k.startsWith(geoKey(x.name))));
+      if (hit) picked.push({ input: n, rn: hit.rn, name: hit.name }); else miss.push(n);
+    }
+    if (miss.length) throw fieldErr('area', `Không tìm thấy địa bàn khớp trên Google: ${miss.join(', ')}. Sửa lại tên tỉnh / thành (vd "Hà Nội", "Hồ Chí Minh"), hoặc chọn rõ "Toàn Việt Nam".`);
+    return { geo: [...new Set(picked.map((x) => x.rn))].slice(0, 20), names, matched: picked, note: picked.map((x) => x.name).join(', '), nationwide: false };
+  }
+  const account = () => String(settings.get('ads.customerId') || config.ads.customerId || '').replace(/\D/g, '');
+  // Sau khi Google xác nhận tạo: gắn mã chiến dịch với dự án (danh sách chiến dịch của dự án) + tài khoản Ads,
+  // để chiến dịch hiện ở bước "Kiểm tra & bật" và số liệu của nó không bị bộ lọc dự án xoá mất.
+  function attachCreated(campaignId, name, extra = {}) {
+    const id = String(campaignId || '').replace(/\D/g, '');
+    if (!id) return null;
+    const camps = String(settings.get('ads.campaigns') || '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x));
+    if (camps.length && !camps.includes(id)) settings.set({ 'ads.campaigns': [...camps, id].join(',') });
+    const row = { id, name, customer_id: account(), at: now(), ...extra };
+    const cr = getJ('setup.created', []);
+    setJ('setup.created', [row, ...cr.filter((x) => !(x.id === id && (x.customer_id || '') === row.customer_id))].slice(0, 50));
+    return row;
+  }
   async function createCampaign(b) {
     if (!isApi()) throw new Error('Cần Google Ads API để tạo chiến dịch. Tài khoản chạy Script: bấm "Tải file Google Ads Editor".');
     const plan = sanitizePlan(b);
-    let geo = [], geoNote = '';
-    const names = plan.area.split(/[,;]/).map((s) => clean(s, 60)).filter(Boolean);
-    if (names.length) { try { const sg = await api.suggestGeo(names); geo = [...new Set(sg.map((x) => x.rn))].slice(0, 20); geoNote = sg.map((x) => x.name).join(', '); } catch (e) { geoNote = 'không tìm được vùng (' + e.message + ') → để Việt Nam'; } }
-    const r = await api.createSearchCampaign({ ...plan, geo, schedule: scheduleOf(plan.hours) });
+    const G = await resolveGeo(plan.area, !!b.nationwide);
+    const r = await api.createSearchCampaign({ ...plan, geo: G.geo, schedule: scheduleOf(plan.hours) });
     markDone('negatives', plan.negatives.length > 0);
-    if (r.campaignId) { const cr = getJ('setup.created', []); setJ('setup.created', [{ id: String(r.campaignId), name: plan.name, at: now() }, ...cr.filter((x) => x.id !== String(r.campaignId))].slice(0, 20)); }
+    if (r.campaignId) attachCreated(r.campaignId, plan.name);
     if (!profile().start) saveProfile({ start: vnDate(now()) });
-    return { ...r, message: `Đã tạo chiến dịch "${plan.name}" ở trạng thái TẠM DỪNG: ${plan.groups.length} nhóm, ${plan.groups.reduce((a, x) => a + x.keywords.length, 0)} từ khóa, ${plan.negatives.length} từ phủ định, vùng: ${geoNote || 'Việt Nam'}, lịch chạy: ${scheduleText(plan.hours)}. Sang bước "Kiểm tra & bật" để soát lần cuối rồi bật.` };
+    return { ...r, message: `Đã tạo chiến dịch "${plan.name}" ở trạng thái TẠM DỪNG: ${plan.groups.length} nhóm, ${plan.groups.reduce((a, x) => a + x.keywords.length, 0)} từ khóa, ${plan.negatives.length} từ phủ định, vùng: ${G.note}, lịch chạy: ${scheduleText(plan.hours)}. Sang bước "Kiểm tra & bật" để soát lần cuối rồi bật.` };
   }
-  function csv(b) { const plan = sanitizePlan(b); return editorCsv({ ...plan, areaNames: plan.area.split(/[,;]/).map((s) => clean(s, 60)).filter(Boolean) }); }
+  function csv(b) {
+    const plan = sanitizePlan(b), names = splitArea(plan.area);
+    if (b.nationwide && names.length) throw fieldErr('area', 'Đã chọn "Toàn Việt Nam" nhưng vẫn nhập tỉnh / thành — bỏ một trong hai.');
+    if (!b.nationwide && !names.length) throw fieldErr('area', 'Chưa chọn địa bàn. Nhập tỉnh / thành phục vụ, hoặc chọn rõ "Toàn Việt Nam".');
+    return editorCsv({ ...plan, areaNames: b.nationwide ? ['Vietnam'] : names });
+  }
 
   // Giờ ra khách thật (90 ngày) → gợi ý khung giờ chạy phủ ≥ 90% khách
   function leadHours() {
@@ -616,20 +679,38 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   }
   async function landing(b = {}) {
     const p = profile(), kws = p.services;
-    const urls = [...new Set([...(Array.isArray(b.urls) ? b.urls : []), p.website].map((u) => clean(u, 1000)).filter((u) => /^https?:\/\//i.test(u)))].slice(0, 5);
+    const urls = [...new Set([...(Array.isArray(b.urls) ? b.urls : []), p.website].map((u) => clean(u, 1000)).filter((u) => /^https?:\/\//i.test(u)))].slice(0, 10);
     if (!urls.length) throw new Error('Chưa có link trang đích — điền Website ở bước 1');
     const pages = [];
     for (const u of urls) pages.push(await checkPage(u, kws));
     const r = { at: now(), pages };
     setJ('setup.lp', r);
+    // Lưu kết quả theo TỪNG URL (bước Kiểm tra & bật dùng đúng kết quả của URL trong chiến dịch, không dùng lần kiểm tra gần nhất chung chung)
+    const cache = lpCache();
+    for (const pg of pages) cache[urlKey(pg.url)] = { url: pg.url, final: pg.final || '', ok: !!pg.ok, score: pg.score || 0, at: r.at,
+      bad: (pg.items || []).filter((x) => x.level === 'bad').map((x) => x.title).slice(0, 5) };
+    const keep = Object.entries(cache).sort((a, b) => b[1].at - a[1].at).slice(0, 200);
+    setJ('setup.lpUrls', Object.fromEntries(keep));
     if (pages.every((x) => x.ok)) markDone('landing', true);
     return r;
   }
   const lastLanding = () => getJ('setup.lp', null);
+  const lpCache = () => { const c = getJ('setup.lpUrls', {}); return c && typeof c === 'object' && !Array.isArray(c) ? c : {}; };
+  // Kết quả còn hiệu lực của từng URL: ok / lỗi / chưa kiểm tra (URL mới hoặc đã đổi) / hết hạn (quá 7 ngày)
+  function landingFor(urls) {
+    const cache = lpCache(), t = now();
+    return [...new Set(urls.filter(Boolean))].map((u) => {
+      const c = cache[urlKey(u)];
+      if (!c) return { url: u, state: 'missing' };
+      if (t - c.at > LP_TTL) return { url: u, state: 'expired', at: c.at };
+      return { url: u, state: c.ok ? 'ok' : 'bad', at: c.at, bad: c.bad || [] };
+    });
+  }
 
   // ---------- Kiểm tra lần cuối + bật chiến dịch ----------
   async function launchList() {
-    const created = getJ('setup.created', []);
+    // Chỉ chiến dịch tạo cho đúng tài khoản Ads của dự án này (bản cũ không ghi tài khoản → coi như của dự án)
+    const acc = account(), created = getJ('setup.created', []).filter((x) => !x.customer_id || !acc || x.customer_id === acc);
     if (!isApi()) return { mode: 'manual', created, campaigns: [], manual: LAUNCH_MANUAL };
     const list = await api.listPausedSearch();
     const mine = new Set(created.map((x) => x.id));
@@ -644,12 +725,21 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   ];
   async function launchCheck(campaignId) {
     if (!isApi()) throw new Error('Cần Google Ads API để đọc chiến dịch. Tài khoản chạy Script: dùng danh sách tự kiểm tra rồi bật trong Google Ads.');
-    const c = await api.fetchLaunchCheck(String(campaignId)), C = calc(), T = tracking(), L = lastLanding();
+    const c = await api.fetchLaunchCheck(String(campaignId)), C = calc(), T = tracking();
     const items = [], add = (key, level, title, detail = '', fix = null) => items.push({ key, level, title, detail, fix });
     add('tracking', T.bad ? 'bad' : T.warn ? 'warn' : 'ok', 'Đo lường', T.bad ? `${T.bad} lỗi đo lường chưa sửa` : T.warn ? `${T.warn} cảnh báo` : 'Đạt', T.bad || T.warn ? 'tracking' : null);
-    const urls = [...new Set(c.groups.flatMap((gp) => gp.ads.map((a) => a.url)).filter(Boolean))];
-    const lpBad = L?.pages?.filter((x) => !x.ok) || [];
-    add('landing', !L ? 'warn' : lpBad.length ? 'bad' : 'ok', 'Trang đích', !L ? 'Chưa kiểm tra trang đích' : lpBad.length ? `${lpBad.length} trang còn lỗi: ${lpBad.map((x) => x.url).join(', ')}` : `Đạt (kiểm tra ${new Date(L.at + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')})`, !L || lpBad.length ? 'landing' : null);
+    // Trang đích: dùng kết quả còn hiệu lực của ĐÚNG từng URL trong chiến dịch (nhóm đang bật, quảng cáo đang bật).
+    // URL mới / URL đã đổi chưa có kết quả → phải kiểm tra lại; kết quả quá 7 ngày → hết hạn, kiểm tra lại.
+    const urls = [...new Set(c.groups.filter((gp) => gp.status === 'ENABLED').flatMap((gp) => gp.ads.filter((a) => a.status === 'ENABLED').map((a) => a.url)).filter(Boolean))];
+    const LS = landingFor(urls), stamp = (at) => new Date(at + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ');
+    const lpBad = LS.filter((x) => x.state === 'bad'), lpNeed = LS.filter((x) => x.state === 'missing' || x.state === 'expired');
+    const lpItem = { key: 'landing', level: !urls.length ? 'warn' : lpBad.length || lpNeed.length ? 'bad' : 'ok', title: 'Trang đích',
+      detail: !urls.length ? 'Không đọc được URL nào của quảng cáo trong chiến dịch'
+        : [lpBad.length ? `${lpBad.length} trang còn lỗi: ${lpBad.map((x) => `${x.url}${x.bad.length ? ` (${x.bad[0]})` : ''}`).join(', ')}` : '',
+          lpNeed.length ? `${lpNeed.length} trang chưa có kết quả kiểm tra còn hiệu lực (URL mới, URL đã đổi hoặc quá 7 ngày): ${lpNeed.map((x) => x.url).join(', ')}` : '',
+          !lpBad.length && !lpNeed.length ? `Đạt cả ${urls.length} URL của chiến dịch (kiểm tra gần nhất ${stamp(Math.min(...LS.map((x) => x.at)))})` : ''].filter(Boolean).join(' · '),
+      fix: lpBad.length || lpNeed.length ? 'landing' : null, urls: [...lpBad, ...lpNeed].map((x) => x.url), pages: LS };
+    items.push(lpItem);
     if (c.display) add('display', 'bad', 'Đang bật Mạng Hiển thị', 'Tiền bị chia sang banner kém chất lượng', 'fix:display');
     if (c.partners) add('partners', 'warn', 'Đang bật Đối tác tìm kiếm', 'Người mới nên tắt để dễ kiểm soát', 'fix:partners');
     if (c.geoType === 'PRESENCE_OR_INTEREST') add('presence', 'bad', 'Vị trí đang là "Hiện diện hoặc quan tâm"', 'Người ở nơi khác cũng thấy quảng cáo', 'fix:presence');

@@ -1192,7 +1192,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (p === '/plan/restart') return json(res, 200, su.restart());
             if (p === '/plan/remind') { const x = await b(); return json(res, 200, x.test ? await su.remind({ force: true }) : su.setRemind(!!x.on)); }
           }
-        } catch (e) { return json(res, 400, { error: e.message }); }
+        } catch (e) { return json(res, 400, { error: e.message, ...(e.fields ? { fields: e.fields } : {}) }); }
         return json(res, 404, { error: 'Không có' });
       }
       // 🚀 Google Ads nâng cao (Điểm chất lượng, tiêu đề yếu, phủ định chung, Keyword Planner, chẩn đoán chuyển đổi, EC for Leads, Customer Match)

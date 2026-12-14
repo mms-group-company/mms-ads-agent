@@ -319,7 +319,7 @@ function renderBuild() {
       <label>Tên chiến dịch<input id="bName" value="${esc(S.name)}"></label>
       <label>Ngân sách / ngày (₫) <span class="hint">mức "Đủ để Google học"</span><input id="bBudget" inputmode="numeric" value="${S.budget}"></label>
       <label>Giới hạn giá click (₫)<input id="bCpc" inputmode="numeric" value="${S.maxCpc}"></label>
-      <label>Vùng (cách nhau bằng dấu phẩy)<input id="bArea" value="${esc(S.area || '')}" placeholder="Hà Nội, Bắc Ninh"></label></div>
+      <label>Vùng (cách nhau bằng dấu phẩy)<input id="bArea" value="${esc(S.area || '')}" placeholder="Hà Nội, Bắc Ninh"><span class="small"><input type="checkbox" id="bNation"> Chạy toàn Việt Nam (chọn rõ, để trống ô vùng)</span></label></div>
     ${S.groups.map((gp, gi) => `<div class="grp mt-3" data-g="${gi}"><div class="row" style="justify-content:space-between"><b>Nhóm: <input data-f="name" value="${esc(gp.name)}" style="width:220px"></b>
         <label class="small" style="flex:1;min-width:220px">Trang đích <input data-f="url" value="${esc(gp.final_url)}" placeholder="https://…" style="width:100%"></label></div>
       <div class="kwl">${gp.keywords.map((k, ki) => `<label class="kw"><input type="checkbox" data-k="${ki}" ${k.on ? 'checked' : ''}> <span>${esc(k.text)}</span> <span class="m muted">${MATCH[k.match]}</span>${k.searches != null ? ` <span class="m muted">${nf.format(k.searches)}/th</span>` : ''}</label>`).join('')}</div>
@@ -352,7 +352,7 @@ function collect() {
     return { name: el.querySelector('[data-f=name]').value, final_url: el.querySelector('[data-f=url]').value,
       keywords: gp.keywords.map((k, ki) => ({ ...k, on: el.querySelector(`[data-k="${ki}"]`).checked })),
       ad: { headlines: [...el.querySelectorAll('[data-h]')].map((i) => i.value).filter((x) => x.trim()), descriptions: [...el.querySelectorAll('[data-d]')].map((i) => i.value).filter((x) => x.trim()), path1: gp.ad.path1, path2: gp.ad.path2 } }; });
-  return { name: $('#bName').value, budget: $('#bBudget').value, maxCpc: $('#bCpc').value, area: $('#bArea').value, negatives: $('#bNeg').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), groups };
+  return { name: $('#bName').value, budget: $('#bBudget').value, maxCpc: $('#bCpc').value, area: $('#bArea').value, nationwide: $('#bNation').checked, negatives: $('#bNeg').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), groups };
 }
 function showPol(issues) {
   document.querySelectorAll('#build [data-pol]').forEach((el) => { el.innerHTML = ''; });
@@ -451,12 +451,13 @@ function renderLaunch() {
   $('#lcOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Ngân sách / ngày</div><div class="v">${money(c.budget)}</div></div><div class="kpi"><div class="l">Nhóm · từ khóa · quảng cáo</div><div class="v">${c.groups} · ${c.keywords} · ${c.ads}</div></div>
       <div class="kpi"><div class="l">Kết quả</div><div class="v" style="color:${R.ready ? 'var(--green)' : 'var(--red)'}">${R.ready ? 'Sẵn sàng bật' : `${R.bad} lỗi cần sửa`}</div></div></div>
     ${R.items.map((x) => `<div class="chk"><div class="ic">${ICON[x.level] || LVL[x.level] || '•'}</div><div><div class="t">${esc(x.title)}</div>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
-      <div>${x.fix?.startsWith('fix:') ? `<button class="sm" data-lfix="${x.fix.slice(4)}">${FIXN[x.fix.slice(4)]}</button>` : x.fix ? `<a href="#" data-tab="${x.fix}">${LFIX[x.fix] || 'Sửa →'}</a>` : ''}</div></div>`).join('')}
+      <div>${x.fix?.startsWith('fix:') ? `<button class="sm" data-lfix="${x.fix.slice(4)}">${FIXN[x.fix.slice(4)]}</button>` : x.key === 'landing' && x.urls?.length ? `<button class="sm" id="lcLp">Kiểm tra ${x.urls.length} trang này</button>` : x.fix ? `<a href="#" data-tab="${x.fix}">${LFIX[x.fix] || 'Sửa →'}</a>` : ''}</div></div>`).join('')}
     ${R.warnings?.length ? `<p class="hint">Không đọc được: ${esc(R.warnings.join(' · '))}</p>` : ''}
     <div class="row mt-3">${c.status === 'ENABLED' ? '<span class="badge b-green">Đang chạy</span>' : `<button class="ok" id="lcGo" ${R.ready ? '' : 'disabled'}>Bật chiến dịch</button>`}<button id="lcRe">Kiểm tra lại</button></div>`;
 }
 document.addEventListener('click', async (e) => {
   if (e.target.id === 'lcBtn' || e.target.id === 'lcRe') busy(e.target, async () => { LCH = await api('/api/setup/launch/check?campaign=' + encodeURIComponent($('#lcSel').value)); renderLaunch(); });
+  if (e.target.id === 'lcLp') { const it = LCH.items.find((x) => x.key === 'landing'); busy(e.target, async () => { await api('/api/setup/landing', { urls: it.urls }); loaded.landing = false; $('#lcRe').click(); }); }
   if (e.target.id === 'lcGo') { if (!await UI.confirm(`Bật chiến dịch "${LCH.campaign.name}" trên Google Ads? Quảng cáo sẽ bắt đầu tiêu tiền.`)) return;
     busy(e.target, async () => { const r = await api('/api/setup/launch', { campaign: LCH.campaign.id }); LCH = r.check; renderLaunch(); toast(r.message); loaded.plan = false; O = await api('/api/setup'); renderProfile(); }); }
   const f = e.target.closest('[data-lfix]'); if (f) { if (!await UI.confirm(`${FIXN[f.dataset.lfix]} cho chiến dịch này trên Google Ads?`)) return;
