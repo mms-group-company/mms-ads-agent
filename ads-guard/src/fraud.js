@@ -123,7 +123,7 @@ export const FLAG_JOIN = (s = 's', f = 'f') => `LEFT JOIN ip_flags ${f} ON ${f}.
   AND ${s}.started_at >= COALESCE(${f}.first_seen, 0) AND ${s}.started_at <= COALESCE(${f}.last_seen, ${s}.started_at)`;
 export const BAD_SQL = (thr, s = 's', f = 'f') => `(${s}.fraud_score >= ${Number(thr) || 60} OR ${f}.ip IS NOT NULL)`;
 
-const rulesNow = () => config.fraudRules || parseFraudRules({});
+export const rulesNow = () => config.fraudRules || parseFraudRules({});
 const fill = (t, r) => t.replace(/\{(\w+)\}/g, (_, k) => r[k]);
 const vnHour = (ms) => new Date(ms + 7 * 3600_000).getUTCHours();
 

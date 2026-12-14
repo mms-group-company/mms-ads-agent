@@ -123,3 +123,16 @@ test('Cờ IP khách thật bị kéo theo (đổi IP đếm cả IP edge, "thi�
   assert.ok(r.cascade >= 1);
   assert.equal(isProxyIp('89.222.103.77'), true, 'edge Railway (CDNEXT / Datacamp) mới thấy trên dữ liệu thật');
 });
+
+test('Chấm lại dây chuyền: các IP của cùng 1 điện thoại không giữ cờ cho nhau qua luật "từng bị chặn quay lại"', async () => {
+  const db = openDb(':memory:'), now = Date.now();
+  const ins = db.prepare(`INSERT INTO sessions (id, visitor_id, ip, user_agent, language, screen, timezone, gclid, started_at, last_seen_at, duration_ms, fraud_score, mouse_moves)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const A = '125.235.213.10', B = '2402:800:63dd:1688::1';
+  ins.run('p1', 'vp', A, 'UAp', 'vi', '390x844', 'Asia/Ho_Chi_Minh', 'GP1', now - 7200_000, now - 7100_000, 60_000, 0, 10);
+  ins.run('p2', 'vp', B, 'UAp', 'vi', '390x844', 'Asia/Ho_Chi_Minh', 'GP2', now - 7000_000, now - 6900_000, 60_000, 0, 10);
+  const why = JSON.stringify(['+40 Thiết bị từng bị chặn quay lại bằng IP mới', '+30 Cùng một thiết bị click quảng cáo từ 3 IP khác nhau (đổi IP)']);
+  for (const ip of [A, B]) db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)").run(ip, 70, why, 'pushed', now - 7200_000, now - 6900_000);
+  await repairEdgeData(db, { now, threshold: 40 });
+  for (const ip of [A, B]) assert.equal(db.prepare('SELECT status FROM ip_flags WHERE ip = ?').get(ip).status, 'rejected', ip);
+});
