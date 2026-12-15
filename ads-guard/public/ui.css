@@ -351,6 +351,7 @@ a { color: var(--accent); }
 .fx-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); align-items: start; cursor: pointer; }
 .fx-row:last-child { border-bottom: 0; } .fx-row input { margin: 3px 0 0; } .fx-row .t { font-weight: 600; overflow-wrap: anywhere; } .fx-row .s { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .fx-all { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; } .ui-dlg-box.fx { width: min(620px, 100%); }
+.fx-impact { background: var(--blue-bg); color: var(--text); border-radius: 8px; padding: 8px 10px; }
 
 /* Dải nhắc kết nối trên điện thoại: 1 dòng ngắn để không đẩy số liệu xuống */
 @media (max-width: 640px) { .ag-start { flex-wrap: nowrap; padding-top: 6px; padding-bottom: 6px; } .ag-start .ag-long { display: none; } }

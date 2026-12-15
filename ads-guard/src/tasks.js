@@ -196,7 +196,13 @@ export function makeTasks({ rootDb, rootSettings, clients, auth }) {
     if (!can(u, 'tasks.manage')) assignee = u.id; // nhân viên chỉ tạo việc cho chính mình
     else if (assignee != null && !assignable(wsId).some((x) => x.id === assignee)) throw new Error('Người nhận không làm khách hàng này');
     const due = dueOf(b.due) ?? dueIn(config().due[b.priority] ?? 3, now);
-    const id = insert({ ws_id: wsId, title: b.title, detail: b.detail, source: 'manual', ref: `m|${now}|${Math.random().toString(36).slice(2, 8)}`, priority: b.priority,
+    // Giao từ 1 thẻ ở Việc cần làm: gắn mã thẻ để thẻ hiện người phụ trách / hạn / trạng thái; không giao trùng khi việc cũ còn mở
+    const item = /^(alert|opp|idea|cro|week|g):[^|]{1,280}$/.test(String(b.item || '')) ? String(b.item) : '';
+    if (item) {
+      const open = rootDb.prepare("SELECT assignee FROM tasks WHERE ws_id = ? AND ref LIKE ? AND status IN ('todo','doing') LIMIT 1").get(wsId, `item|${item.replace(/[%_]/g, '')}|%`);
+      if (open) throw new Error(`Việc này đã được giao${open.assignee != null ? ' cho ' + userName(open.assignee) : ''} và đang mở`);
+    }
+    const id = insert({ ws_id: wsId, title: b.title, detail: b.detail, source: 'manual', ref: item ? `item|${item}|${now}` : `m|${now}|${Math.random().toString(36).slice(2, 8)}`, priority: b.priority,
       link: /^\/[\w\-/#?=&.%]*$/.test(String(b.link || '')) ? b.link : '', assignee, created_by: u.id, created_by_name: u.name, due_at: due }, now);
     if (assignee === u.id) rootDb.prepare('UPDATE tasks SET notified = 1 WHERE id = ?').run(id); // tự giao cho mình thì không cần nhắc
     return shape(rootDb.prepare('SELECT * FROM tasks WHERE id = ?').get(id), now);
@@ -244,6 +250,18 @@ export function makeTasks({ rootDb, rootSettings, clients, auth }) {
   }
 
   const openCount = (u) => list(u, { scope: 'mine' }).length;
+
+  // Việc giao từ thẻ của 1 khách hàng: mã thẻ → việc mới nhất (đang mở, hoặc xong trong 14 ngày)
+  function byItem(wsId, now = Date.now()) {
+    const rows = rootDb.prepare("SELECT * FROM tasks WHERE ws_id = ? AND ref LIKE 'item|%' AND (status IN ('todo','doing') OR COALESCE(done_at, created_at) >= ?) ORDER BY id").all(wsId, now - 14 * DAY);
+    const m = new Map();
+    for (const t of rows) {
+      const k = String(t.ref).split('|').slice(1, -1).join('|');
+      m.set(k, { id: t.id, status: t.status, statusLabel: STATUS[t.status], assignee: t.assignee, assigneeName: t.assignee == null ? '' : userName(t.assignee),
+        due: vnDate(t.due_at), overdue: ['todo', 'doing'].includes(t.status) && t.due_at < now, doneAt: t.done_at, doneBy: t.done_by || '' });
+    }
+    return m;
+  }
 
   // /tasks, /api/tasks… (đã qua gateRoot: chỉ cần đăng nhập)
   async function handle(req, res, url, pages) {
@@ -306,5 +324,5 @@ export function makeTasks({ rootDb, rootSettings, clients, auth }) {
   // Việc do hệ thống tạo (vd. sửa dữ liệu từ trang Điều hành) — người nhận / hạn mặc định theo cấu hình của khách
   const addSystem = (t, now = Date.now()) => insert(t, now);
   const get = (id, now = Date.now()) => { const t = rootDb.prepare('SELECT * FROM tasks WHERE id = ?').get(id); return t ? shape(t, now) : null; };
-  return { handle, tick, start, collect, notify, list, stats, create, update, config, saveConfig, openCount, assignable, fromClient, clientRequests, addSystem, get, userName };
+  return { handle, tick, start, collect, notify, list, stats, create, update, config, saveConfig, openCount, assignable, fromClient, clientRequests, addSystem, get, userName, byItem };
 }

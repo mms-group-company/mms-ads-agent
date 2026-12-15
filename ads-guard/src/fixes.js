@@ -195,10 +195,31 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
         const camps = db.prepare("SELECT campaign_id, campaign_name name, budget FROM ads_daily WHERE date = ? AND status = 'ENABLED' AND budget > 0").all(latest);
         const res = new Map(db.prepare(`SELECT campaign_id, SUM(cost) c, SUM(conversions) v FROM ads_daily WHERE date >= ? GROUP BY campaign_id`).all(vnDate(now - 30 * DAY)).map((r) => [r.campaign_id, r]));
         const round = (v) => Math.max(10_000, Math.round(v / 1000) * 1000);
-        let items = [];
+        // Mức tiêu thực tế 7 ngày (trung bình / ngày) và giá click — để biết ngân sách có đang là giới hạn không và đặt sàn hợp lý
+        const s7 = new Map(db.prepare('SELECT campaign_id, SUM(cost) c, SUM(clicks) k, COUNT(DISTINCT date) n FROM ads_daily WHERE date >= ? AND date < ? GROUP BY campaign_id').all(vnDate(now - 7 * DAY), vnDate(now)).map((r) => [r.campaign_id, r]));
+        const avg = (c) => { const r = s7.get(c.campaign_id); return r?.n ? r.c / r.n : 0; };
+        // Sàn mỗi chiến dịch: đủ ~10 click / ngày (tối thiểu 50.000 ₫) — thấp hơn thì Smart Bidding gần như không học được
+        const floorOf = (c) => { const r = s7.get(c.campaign_id); const cpc = r?.k ? r.c / r.k : 0; return round(Math.max(50_000, cpc * 10)); };
+        let items = [], note = '';
         if (pc.status === 'over') {
-          const f = Math.max(0.5, Math.min(0.95, pc.needDaily / pc.dailyBudgets));
-          items = camps.map((c) => ({ c, to: round(c.budget * f) }));
+          const spendNow = camps.reduce((a, c) => a + avg(c), 0);
+          if (!pc.loose || !spendNow) {
+            // Ngân sách đang là giới hạn → giảm đều theo tỉ lệ (tối đa một nửa mỗi lần)
+            const f = Math.max(0.5, Math.min(0.95, pc.needDaily / pc.dailyBudgets));
+            items = camps.map((c) => ({ c, to: round(c.budget * f) }));
+          } else {
+            // Ngân sách chưa phải giới hạn → chia mức cần tiêu theo tiền đang tiêu thật, nghiêng về chiến dịch CPA tốt
+            const cpa = (c) => { const r = res.get(c.campaign_id); return r?.v ? r.c / r.v : null; };
+            const known = camps.map(cpa).filter((v) => v != null).sort((a, b) => a - b), med = known.length ? known[Math.floor(known.length / 2)] : null;
+            const w = (c) => avg(c) * (cpa(c) == null ? 0.5 : med ? Math.min(1.5, Math.max(0.5, med / cpa(c))) : 1);
+            const tw = camps.reduce((a, c) => a + w(c), 0) || 1;
+            items = camps.map((c) => ({ c, to: Math.min(c.budget, Math.max(floorOf(c), round(pc.needDaily * w(c) / tw))) }));
+            const floors = camps.reduce((a, c) => a + floorOf(c), 0);
+            if (floors > pc.needDaily) {
+              const worst = camps.filter((c) => cpa(c) != null).sort((a, b) => cpa(b) - cpa(a))[0] || camps.filter((c) => cpa(c) == null)[0];
+              note = ` Giữ mỗi chiến dịch ở mức tối thiểu (~10 click/ngày) thì tổng vẫn cao hơn ${money(pc.needDaily)}/ngày${worst ? ` — muốn sát kế hoạch, cân nhắc tạm dừng "${worst.name}"${cpa(worst) != null ? ` (CPA ${money(cpa(worst))})` : ' (chưa ra chuyển đổi)'}` : ''}.`;
+            }
+          }
         } else {
           // Chỉ tăng chiến dịch đang ra chuyển đổi, chia phần thiếu theo số chuyển đổi, mỗi chiến dịch tăng tối đa 30%
           const good = camps.filter((c) => (res.get(c.campaign_id)?.v || 0) > 0);
@@ -206,9 +227,16 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
           items = good.map((c) => ({ c, to: round(Math.min(c.budget * 1.3, c.budget + gap * res.get(c.campaign_id).v / tot)) }));
         }
         items = items.filter((x) => Math.abs(x.to - x.c.budget) >= 10_000);
-        return { intro: `${pc.advice} Ngân sách ngày từng chiến dịch sẽ đổi như dưới đây${pc.status === 'over' ? ' (giảm đều theo tỉ lệ)' : ' (chỉ tăng chiến dịch đang ra chuyển đổi, tối đa +30%)'}.`,
+        // Tác động dự kiến lên chi tiêu tháng (chi tới hôm qua + mức tiêu mỗi ngày còn lại sau khi đổi)
+        let impact = '';
+        if (items.length && pc.remaining && pc.toYesterday != null && pc.plan?.monthly) {
+          const toMap = new Map(items.map((x) => [x.c.campaign_id, x.to]));
+          const daily = camps.reduce((a, c) => { const cur = avg(c) || c.budget; const to = toMap.get(c.campaign_id); return a + (to == null ? cur : pc.status === 'over' ? Math.min(cur, to) : Math.max(cur, Math.min(to, cur * to / c.budget))); }, 0);
+          impact = `Chi dự kiến tháng này: ${money(pc.forecast)} → khoảng ${money(pc.toYesterday + daily * pc.remaining)} (kế hoạch ${money(pc.plan.monthly)}).`;
+        }
+        return { intro: `${pc.advice} Ngân sách ngày từng chiến dịch sẽ đổi như dưới đây${pc.status === 'over' ? (pc.loose ? ' (chia theo mức đang tiêu thật, chiến dịch CPA cao giảm nhiều hơn, không thấp hơn ~10 click/ngày)' : ' (giảm đều theo tỉ lệ)') : ' (chỉ tăng chiến dịch đang ra chuyển đổi, tối đa +30%)'}.${note}`, impact,
           items: items.map((x) => { const r = res.get(x.c.campaign_id); return { id: x.c.campaign_id, text: `${x.c.name}: ${money(x.c.budget)} → ${money(x.to)}/ngày`,
-            sub: r ? `30 ngày: chi ${money(r.c)}, ${nf.format(Math.round(r.v * 10) / 10)} chuyển đổi${r.v ? `, CPA ${money(r.c / r.v)}` : ''}` : '', data: { name: x.c.name, from: x.c.budget, amount: x.to } }; }),
+            sub: [avg(x.c) ? `7 ngày: tiêu ~${money(avg(x.c))}/ngày` : '', r ? `30 ngày: chi ${money(r.c)}, ${nf.format(Math.round(r.v * 10) / 10)} chuyển đổi${r.v ? `, CPA ${money(r.c / r.v)}` : ''}` : ''].filter(Boolean).join(' · '), data: { name: x.c.name, from: x.c.budget, amount: x.to } }; }),
           undo: 'yes', undoNote: 'Hoàn tác: trả ngân sách từng chiến dịch về mức cũ.' };
       },
       async apply(sel, by) {
@@ -416,7 +444,7 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
     try { r = await withActor({ by: who || 'Sửa nhanh', reason: `Sửa nhanh: ${f.label}`, ref: `fix:${key}` }, () => f.apply(sel, who, now)); }
     catch (e) { r = { ok: false, message: e.message, undo: null }; }
     const id = Number(db.prepare('INSERT INTO fix_log (key, title, changes, result, undo, status, by, at) VALUES (?,?,?,?,?,?,?,?)')
-      .run(key, f.label, JSON.stringify(sel.map((x) => ({ text: x.text, sub: x.sub || '' })).slice(0, 100)), String(r.message || '').slice(0, 1000),
+      .run(key, f.label, JSON.stringify(sel.map((x) => ({ id: String(x.id ?? ''), text: x.text, sub: x.sub || '' })).slice(0, 100)), String(r.message || '').slice(0, 1000),
         r.undo && f.undo && p.undo !== 'no' ? JSON.stringify(r.undo) : null, r.ok === false ? 'failed' : 'applied', who, now).lastInsertRowid);
     return { id, ok: r.ok !== false, message: r.message, canUndo: !!(r.undo && f.undo && p.undo !== 'no' && r.ok !== false) };
   }
@@ -434,9 +462,33 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
     return { ok: r.ok !== false, message: r.message };
   }
 
-  function history(limit = 30) {
+  // Đo hiệu quả sau khi xử lý: so 7 ngày trước với tối đa 7 ngày sau lần sửa (chỉ ngày đã trọn; cấp chiến dịch nếu lần sửa gắn chiến dịch)
+  function outcome(r, now = Date.now()) {
+    if (r.status !== 'applied') return null;
+    const day0 = vnDate(r.at), daysAfter = Math.floor((Date.parse(vnDate(now)) - Date.parse(day0)) / DAY) - 1; // không tính ngày sửa và hôm nay
+    const ids = [...new Set((r.changes || []).map((c) => String(c.id || '')).filter(Boolean))];
+    const known = ids.length ? db.prepare(`SELECT DISTINCT campaign_id FROM ads_daily WHERE campaign_id IN (${ids.map(() => '?').join(',')})`).all(...ids).map((x) => String(x.campaign_id)) : [];
+    const camp = known.length && known.length === ids.length;
+    const q = (a, b) => db.prepare(`SELECT COALESCE(SUM(cost),0) cost, COALESCE(SUM(conversions),0) conv, COALESCE(SUM(clicks),0) clicks, COUNT(DISTINCT date) n FROM ads_daily WHERE date BETWEEN ? AND ?${camp ? ` AND campaign_id IN (${known.map(() => '?').join(',')})` : ''}`).get(a, b, ...(camp ? known : []));
+    const scope = camp ? (known.length === 1 ? 'chiến dịch' : `${known.length} chiến dịch`) : 'cả tài khoản';
+    if (daysAfter < 3) return { pending: true, scope, text: `Đang đo kết quả — cần ít nhất 3 ngày trọn sau khi sửa (còn ${3 - Math.max(0, daysAfter)} ngày)` };
+    const n = Math.min(7, daysAfter), add = (d, k) => vnDate(Date.parse(d + 'T00:00:00Z') - 7 * 3600_000 + k * DAY);
+    const B = safe(() => q(add(day0, -n), add(day0, -1)), null), A = safe(() => q(add(day0, 1), add(day0, n)), null);
+    if (!B?.n || !A?.n) return { pending: false, scope, days: n, text: 'Chưa đủ số liệu Google Ads để so sánh' };
+    const per = (x) => ({ cost: x.cost / x.n, conv: x.conv / x.n, cpa: x.conv ? x.cost / x.conv : null });
+    const b = per(B), a = per(A);
+    const ch = (x, y) => (y ? Math.round((x / y - 1) * 100) : null);
+    const dc = ch(a.cost, b.cost), dv = ch(a.conv, b.conv), dp = a.cpa != null && b.cpa != null ? ch(a.cpa, b.cpa) : null;
+    // Tốt hơn: CPA giảm ≥ 10% (hoặc chi giảm mà chuyển đổi không giảm); xấu hơn: CPA tăng ≥ 10% / chuyển đổi giảm ≥ 20% mà chi không giảm
+    const verdict = dp != null ? (dp <= -10 ? 'better' : dp >= 10 ? 'worse' : 'same') : dc != null && dv != null ? (dc <= -10 && dv >= -5 ? 'better' : dv <= -20 && dc > -10 ? 'worse' : 'same') : 'same';
+    const sg = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v}%`);
+    return { pending: false, scope, days: n, before: b, after: a, verdict,
+      text: `${n} ngày trước → ${n} ngày sau (${scope}, trung bình/ngày): chi ${money(b.cost)} → ${money(a.cost)} (${sg(dc)}), chuyển đổi ${nf.format(Math.round(b.conv * 10) / 10)} → ${nf.format(Math.round(a.conv * 10) / 10)} (${sg(dv)})${dp != null ? `, CPA ${money(b.cpa)} → ${money(a.cpa)} (${sg(dp)})` : ''}` };
+  }
+  function history(limit = 30, now = Date.now()) {
     return db.prepare('SELECT id, key, title, changes, result, status, by, at, undone_at, undone_by, undo_result, undo IS NOT NULL can FROM fix_log ORDER BY id DESC LIMIT ?').all(limit)
-      .map((r) => ({ ...r, changes: safe(() => JSON.parse(r.changes), []), canUndo: !!r.can && r.status === 'applied' && Date.now() - r.at <= 30 * DAY, can: undefined }));
+      .map((r) => { const x = { ...r, changes: safe(() => JSON.parse(r.changes), []), canUndo: !!r.can && r.status === 'applied' && now - r.at <= 30 * DAY, can: undefined };
+        return { ...x, outcome: safe(() => outcome(x, now), null) }; });
   }
 
   // Việc mới do bộ sửa nhanh tìm ra (hiện ở Việc cần làm)
@@ -446,7 +498,7 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
     const tot = list.reduce((a, k) => a + k.cost, 0);
     return [{ key: 'kw_costly', level: 'warning', perm: 'optimize.view', n: list.length, title: `${list.length} từ khóa tốn ${money(tot)} trong 30 ngày mà không ra khách nào`,
       detail: `Đắt nhất: "${list[0].keyword}" (${money(list[0].cost)}, ${list[0].clicks} click). Không có chuyển đổi Google lẫn khách thật trên website. Tạm dừng để dồn tiền sang từ khóa đang ra khách.`,
-      href: '/adsplus#qs', cta: 'Xem từ khóa' }];
+      loss: Math.round(tot), lossKind: 'loss', lossNote: 'tiền vào từ khóa không ra khách / 30 ngày', href: '/adsplus#qs', cta: 'Xem từ khóa' }];
   }
 
   // Gắn thông tin nút sửa nhanh vào việc (giao diện hiện nút "⚡ <label>")

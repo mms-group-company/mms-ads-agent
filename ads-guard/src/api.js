@@ -127,13 +127,14 @@ export function anomalies(db, now = Date.now()) {
     const y = db.prepare('SELECT * FROM ads_daily WHERE campaign_id = ? AND date = ?').get(c.campaign_id, latest);
     const base = db.prepare(`SELECT AVG(cost) cost, AVG(clicks) clicks, AVG(conversions) conv, SUM(cost) tc, SUM(clicks) tk, SUM(conversions) tv, COUNT(*) n
       FROM ads_daily WHERE campaign_id = ? AND date < ? AND date >= date(?, '-7 day')`).get(c.campaign_id, latest, latest);
-    const push = (level, msg) => alerts.push({ level, campaign: c.campaign_name, date: latest, msg });
+    // loss: tiền chênh trong ngày (₫) so với mức thường — dùng để xếp "việc mất tiền nhiều nhất"
+    const push = (level, msg, loss = 0) => alerts.push({ level, campaign: c.campaign_name, campaignId: c.campaign_id, date: latest, msg, loss: Math.max(0, Math.round(loss || 0)) });
     if (y.status === 'ENABLED' && y.cost === 0 && base.cost > 0) push('critical', 'Không tiêu tiền hôm qua (kiểm tra phê duyệt / ngân sách / thanh toán)');
     if (!base.n || base.n < 3) continue;
     const cpcY = y.clicks ? y.cost / y.clicks : 0, cpcB = base.tk ? base.tc / base.tk : 0;
     const cpaY = y.conversions ? y.cost / y.conversions : null, cpaB = base.tv ? base.tc / base.tv : null;
-    if (cpaY && cpaB && cpaY > cpaB * 1.5) push('critical', `CPA tăng ${pct(cpaY / cpaB - 1)} so với TB 7 ngày`);
-    if (base.conv >= 2 && y.conversions < base.conv * 0.6) push('critical', `Chuyển đổi giảm ${pct(1 - y.conversions / base.conv)} — kiểm tra tracking`);
+    if (cpaY && cpaB && cpaY > cpaB * 1.5) push('critical', `CPA tăng ${pct(cpaY / cpaB - 1)} so với TB 7 ngày`, y.cost - y.conversions * cpaB);
+    if (base.conv >= 2 && y.conversions < base.conv * 0.6) push('critical', `Chuyển đổi giảm ${pct(1 - y.conversions / base.conv)} — kiểm tra tracking`, (base.conv - y.conversions) * (cpaB || 0));
     if (cpcB && cpcY > cpcB * 1.4 && y.clicks >= 10) push('warning', `CPC tăng ${pct(cpcY / cpcB - 1)}`);
     if (y.budget && y.cost > y.budget * 1.3) push('warning', `Tiêu vượt ngân sách ngày ${pct(y.cost / y.budget - 1)}`);
     if (y.clicks >= 20 && y.invalid_clicks / (y.clicks + y.invalid_clicks) > 0.15) push('warning', `Google báo ${y.invalid_clicks} click không hợp lệ (${pct(y.invalid_clicks / (y.clicks + y.invalid_clicks))})`);

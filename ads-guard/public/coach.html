@@ -137,6 +137,26 @@
   .fh { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); align-items: center; font-size: 13px; }
   .it .acts .ghost:hover { color: var(--text); border-color: var(--line); } .asg { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
   .pt.sel { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; } .pt[data-part] { cursor: pointer; }
+  /* Việc cần làm — bản 12/2026 */
+  .money { font-size: 13px; font-weight: 600; } .money.loss { color: var(--red); } .money.risk { color: var(--amber); } .money.gain { color: var(--green); } .money .muted { font-weight: 400; }
+  .ctx { font-size: 12px; color: var(--muted); }
+  .tk { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; background: var(--soft); border-radius: 6px; padding: 5px 8px; }
+  .tk.late { background: var(--red-bg); color: var(--red); } .tk.redo { background: var(--amber-bg); color: var(--amber); }
+  .grp-it { border-left-width: 6px; } .grp-it > details > summary { font-size: 13px; color: var(--accent); margin-top: 4px; }
+  .grp-it .kids { margin-top: 8px; display: grid; gap: 8px; } .grp-it .kids .it { margin: 0; }
+  .hidcrit { border: 1px solid var(--red); background: var(--red-bg); color: var(--red); border-radius: 8px; padding: 10px 12px; margin: 8px 0 4px; font-size: 13px; }
+  .hidcrit ul { margin: 6px 0 0; padding-left: 18px; } .hidcrit li { margin: 3px 0; } .hidcrit a { color: inherit; font-weight: 600; }
+  .why { display: grid; gap: 6px; margin-top: 6px; } .why label { display: grid; gap: 4px; } .why textarea { min-height: 54px; font-size: 13px; }
+  .sec { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin: 14px 0 6px; }
+  .lead-txt { margin: 0 0 2px; font-size: 13px; }
+  .hch { position: relative; height: 110px; margin: 18px 18px 26px 22px; } .hch svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .hch .hp { position: absolute; width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); border: 2px solid var(--card); box-sizing: content-box; } .hch .hp.now { width: 11px; height: 11px; }
+  .hch .hv { position: absolute; transform: translate(-50%, -150%); font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .hch .hl { position: absolute; left: -22px; transform: translateY(-50%); font-size: 10px; color: var(--muted); }
+  .hch .hx { position: absolute; left: 0; right: 0; bottom: -22px; height: 14px; } .hch .hx span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }
+  @media (max-width: 520px) { .hch .hx span:nth-child(even):not(:last-child) { display: none; } }
+  .vd { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 99px; } .vd.better { background: var(--green-bg); color: var(--green); } .vd.worse { background: var(--red-bg); color: var(--red); } .vd.same, .vd.pending { background: var(--soft); color: var(--muted); }
+  .skipnote { font-size: 12px; color: var(--muted); margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -148,7 +168,8 @@
   <section class="card" id="hc"><div class="empty">Đang tải…</div></section>
   <section class="card" id="todo">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Danh sách việc</h2><span class="small muted" id="cnt"></span></div>
-    <p class="small muted mt-1 mb-0">Một danh sách cho mọi việc: cảnh báo, việc được giao, kiểm tra định kỳ, cơ hội và gợi ý từ số liệu. Làm từ trên xuống: <b>Gấp</b> trước, rồi <b>Nên làm</b>, rồi <b>Cơ hội</b>.</p>
+    <p class="small muted mt-1 mb-0" id="intro"></p>
+    <div id="hidCrit"></div>
     <div class="chips" id="flt" role="group" aria-label="Lọc việc"></div>
     <div id="list" data-more="10"><div class="empty">Đang tải…</div></div>
     <div class="small muted mt-3" id="hid"></div>
@@ -166,49 +187,147 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const B = () => window.BASE || '';
 const color = (s) => s >= 80 ? 'var(--green)' : s >= 60 ? 'var(--amber)' : 'var(--red)';
 const dmy = (d) => d.split('-').reverse().join('/');
+const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
 const href = (h) => h && h.startsWith('/') ? B() + h : h;
-let V = null, A = null, F = location.hash === '#gap' ? 'critical' : 'all', PART = '', TK = null;
+const nf = new Intl.NumberFormat('vi-VN');
+// Tiền gọn: 18,4 tr ₫ / 584 k ₫
+const vnd = (v) => { const a = Math.abs(v || 0); return a >= 1e9 ? nf.format(Math.round(a / 1e8) / 10) + ' tỷ ₫' : a >= 1e6 ? nf.format(Math.round(a / 1e5) / 10) + ' tr ₫' : a >= 1e3 ? nf.format(Math.round(a / 1e3)) + ' k ₫' : nf.format(Math.round(a)) + ' ₫'; };
+let V = null, A = null, F = location.hash === '#gap' ? 'critical' : 'today', PART = '', TK = null;
 const LV = { critical: ['Gấp', 'b-red'], warning: ['Nên làm', 'b-amber'], info: ['Cơ hội', 'b-blue'] };
+const LVN = { critical: 0, warning: 1, info: 2 };
+const MK = { loss: 1, risk: 0.5, gain: 0.3 };
+const TOP = 5;
+const INTRO = {
+  today: `<b>${TOP} việc đáng làm nhất hôm nay</b> — xếp theo mức độ rồi số tiền đang mất. Việc cùng một nguyên nhân được gom lại.`,
+  critical: 'Chỉ việc <b>Gấp</b>: lỗi đang làm mất tiền hoặc làm sai số liệu mỗi ngày.',
+  money: 'Xếp theo <b>số tiền</b>: đang mất thật trước, rồi tiền đang được tối ưu theo tín hiệu sai, rồi phần có thể kiếm thêm.',
+  all: 'Mọi việc ngắn hạn: cảnh báo, việc được giao, kiểm tra định kỳ, tăng trưởng, gợi ý từ số liệu. Làm từ trên xuống: <b>Gấp</b> → <b>Nên làm</b> → <b>Cơ hội</b>.',
+  long: 'Việc <b>dài hạn</b> (SEO, nội dung): không gấp trong ngày, nhưng giảm dần tiền quảng cáo về lâu dài.',
+  mine: 'Việc đang giao cho bạn.',
+  assigned: 'Việc đã giao cho người phụ trách — theo dõi hạn và trạng thái.',
+};
+
+// ---------- Điểm sức khỏe ----------
+function chart(hist) {
+  // Đường điểm tối đa 12 tuần. Đường vẽ bằng SVG co giãn; điểm + nhãn là HTML (không bị kéo méo trên điện thoại)
+  const n = hist.length, sc = hist.map((h) => h.score);
+  const lo = Math.max(0, Math.floor((Math.min(...sc, 60) - 8) / 10) * 10), hi = Math.min(100, Math.ceil((Math.max(...sc, 60) + 8) / 10) * 10);
+  const X = (i) => (n === 1 ? 50 : 4 + i * 92 / (n - 1)), Y = (v) => 100 - (v - lo) * 100 / (hi - lo);
+  const ref = [60, 80].filter((v) => v > lo && v < hi).map((v) => `<line x1="0" x2="100" y1="${Y(v)}" y2="${Y(v)}" stroke="${v === 80 ? 'var(--green)' : 'var(--amber)'}" stroke-dasharray="2 2" stroke-width="1" vector-effect="non-scaling-stroke" opacity=".7"/>`).join('');
+  const refL = [60, 80].filter((v) => v > lo && v < hi).map((v) => `<span class="hl" style="top:${Y(v)}%">${v}</span>`).join('');
+  return `<div class="hch" role="img" aria-label="Điểm sức khỏe ${n} tuần gần nhất: ${hist.map((h) => `tuần ${dm(h.week)} ${h.score} điểm`).join(', ')}">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${ref}<polyline points="${hist.map((h, i) => `${X(i)},${Y(h.score)}`).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    ${refL}${hist.map((h, i) => `<span class="hp${i === n - 1 ? ' now' : ''}" style="left:${X(i)}%;top:${Y(h.score)}%;background:${color(h.score)}" title="Tuần ${dmy(h.week)}: ${h.score}/100"></span><span class="hv" style="left:${X(i)}%;top:${Y(h.score)}%">${h.score}</span>`).join('')}
+    <div class="hx">${hist.map((h, i) => `<span style="left:${X(i)}%">${dm(h.week)}</span>`).join('')}</div></div>`;
+}
 function renderHealth() {
   const H = A.health;
   if (H.score == null) { $('#hc').innerHTML = `<h2 style="margin-top:0">Điểm sức khỏe tài khoản</h2><div class="empty">${esc(H.text)}</div>`; return; }
-  const c = color(H.score);
+  const c = color(H.score), hist = (H.history || []).slice(-12);
   $('#hc').innerHTML = `<h2 style="margin-top:0">Điểm sức khỏe tài khoản</h2><div class="hs">
     <div><div class="ring" style="background:conic-gradient(${c} ${H.score * 3.6}deg, var(--soft) 0)"><div><div><b style="color:${c}">${H.score}</b><br><small>/100 · ${esc(H.grade)}</small></div></div></div>
       <div class="small" style="text-align:center;margin-top:6px">${H.delta == null ? 'Tuần đầu tiên chấm điểm' : `${H.delta > 0 ? '▲ +' : H.delta < 0 ? '▼ ' : ''}${H.delta} so với tuần trước`}</div></div>
     <div><p style="margin-top:0">${esc(H.text)}</p><p class="small muted" style="margin:-4px 0 8px">Bấm vào từng phần để xem việc của phần đó. Điểm chấm từ chính các lỗi hệ thống tìm thấy — sửa lỗi nào thì điểm tăng ngay.</p>
-      <div class="parts">${H.parts.map((p) => `<div class="pt ${PART === p.key ? 'sel' : ''}" data-part="${p.key}" role="button" tabindex="0" title="${esc(p.why)}"><span>${esc(p.label)} <span class="small muted">· ${p.weight}%</span></span>
+      <div class="parts">${H.parts.map((p) => `<div class="pt ${PART === p.key ? 'sel' : ''}" data-part="${p.key}" role="button" tabindex="0" aria-pressed="${PART === p.key}" title="${esc(p.why)}"><span>${esc(p.label)} <span class="small muted">· ${p.share ?? p.weight}%</span></span>
         <div class="bar"><i style="width:${p.score}%;background:${color(p.score)}"></i></div><b style="text-align:right;color:${color(p.score)}">${p.score}</b></div>`).join('')}</div>
-      ${H.history.length > 1 ? `<div class="small muted mt-3">Điểm các tuần</div><div class="spark">${H.history.map((h, i) => `<i class="${i === H.history.length - 1 ? 'now' : ''}" style="height:${Math.max(6, h.score)}%" title="Tuần ${dmy(h.week)}: ${h.score}"></i>`).join('')}</div>` : ''}</div></div>`;
+      ${(H.skipped || []).length ? `<div class="skipnote">Không chấm: ${H.skipped.map((p) => `${esc(p.label)}${p.reason ? ` (${esc(p.reason)})` : ''}`).join(', ')} — tỉ trọng các phần còn lại được quy về 100%.</div>` : ''}
+      ${hist.length > 1 ? `<div class="small muted mt-3">Điểm ${hist.length} tuần gần nhất</div>${chart(hist)}` : ''}</div></div>`;
 }
-function view() {
+
+// ---------- Danh sách việc ----------
+// "Đơn vị" hiển thị: 1 nhóm sự cố (gom các việc cùng nguyên nhân) hoặc 1 việc lẻ
+function units(items) {
+  const G = new Map((A.groups || []).map((g) => [g.id, { ...g, kind: 'group', kids: [] }])), out = [];
+  for (const x of items) {
+    const g = x.group && G.get(x.group);
+    if (g) { if (!g.kids.length) out.push(g); g.kids.push(x); } else out.push({ kind: 'item', x });
+  }
+  for (const u of out) if (u.kind === 'group') {
+    u.rank = Math.max(...u.kids.map((k) => k.rank || 0)); u.level = u.kids.reduce((a, k) => LVN[k.level] < LVN[a] ? k.level : a, 'info');
+    u.money = Math.max(0, ...u.kids.map((k) => k.money || 0)); const top = u.kids.find((k) => (k.money || 0) === u.money) || {}; u.moneyKind = top.moneyKind || ''; u.moneyNote = top.moneyNote || '';
+    u.horizon = u.kids.every((k) => k.horizon === 'long') ? 'long' : 'now';
+  } else Object.assign(u, { rank: u.x.rank || 0, level: u.x.level, money: u.x.money || 0, moneyKind: u.x.moneyKind || '', horizon: u.x.horizon || 'now' });
+  return out;
+}
+function pick() {
   let L = A.items;
   if (PART) L = L.filter((x) => x.part === PART);
   if (F === 'critical') L = L.filter((x) => x.level === 'critical');
-  else if (F === 'mine') L = L.filter((x) => x.mine);
-  else if (F === 'money') L = L.filter((x) => x.money > 0).sort((a, b) => b.money - a.money);
-  return L;
+  else if (F === 'mine') L = L.filter((x) => x.mine || (x.task && x.task.assignee === A.me));
+  else if (F === 'assigned') L = L.filter((x) => x.task && !['done', 'cancelled'].includes(x.task.status));
+  else if (F === 'long') L = L.filter((x) => x.horizon === 'long');
+  else if (F !== 'money') L = L.filter((x) => x.horizon !== 'long');
+  let U = units(L);
+  if (F === 'today') U = U.sort((a, b) => b.rank - a.rank).slice(0, TOP);
+  if (F === 'money') U = U.filter((u) => u.money > 0).sort((a, b) => (MK[b.moneyKind] ? 1 : 0) - (MK[a.moneyKind] ? 1 : 0) || Object.keys(MK).indexOf(a.moneyKind) - Object.keys(MK).indexOf(b.moneyKind) || b.money - a.money);
+  return U;
 }
+function moneyLine(x) {
+  if (!(x.money > 0)) return x.impact ? `<div class="money gain">${esc(x.impact)}</div>` : '';
+  const k = x.moneyKind || 'loss', note = x.moneyNote ? ` <span class="muted">· ${esc(x.moneyNote)}</span>` : '';
+  if (k === 'risk') return `<div class="money risk">⚠ ${vnd(x.money)} đang bị tối ưu theo tín hiệu sai${note}</div>`;
+  if (k === 'gain') return `<div class="money gain">＋ Có thể thêm ~${vnd(x.money)}/tháng${x.impact ? ` (${esc(x.impact)})` : ''}${note}</div>`;
+  return `<div class="money loss">▼ Đang mất ~${vnd(x.money)}${note}</div>`;
+}
+function taskLine(x) {
+  const t = x.task; if (!t) return '';
+  const who = t.assigneeName ? `👤 ${esc(t.assigneeName)}` : '👤 Chưa giao ai';
+  if (t.status === 'done') return `<div class="tk redo">✔ ${esc(t.doneBy || t.assigneeName || 'Đã')} báo xong${t.doneAt ? ' ' + new Date(t.doneAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : ''} — nhưng hệ thống vẫn thấy lỗi này. Kiểm tra lại hoặc giao lại.</div>`;
+  return `<div class="tk ${t.overdue ? 'late' : ''}">${who} · hạn ${dm(t.due)}${t.overdue ? ' <b>(quá hạn)</b>' : ''} · <b>${esc(t.statusLabel)}</b>
+    ${t.status === 'todo' ? '<button type="button" class="sm" data-a="tdoing">Bắt đầu làm</button>' : ''}<button type="button" class="sm" data-a="tdone">Xong</button></div>`;
+}
+let PRIMARY = false; // mỗi khung chỉ 1 nút chính: chỉ việc đứng đầu danh sách
+function card(x, { kid = false } = {}) {
+  const [lv, cls] = LV[x.level] || LV.info, prim = !kid && !PRIMARY; if (prim) PRIMARY = true;
+  const ctx = [x.date ? 'Số liệu ngày ' + dmy(x.date) : '', (x.campaigns || []).length && !x.title.includes(x.campaigns[0]) ? x.campaigns.join(', ') : ''].filter(Boolean).join(' · ');
+  const open = x.task && !['done', 'cancelled'].includes(x.task.status);
+  return `<div class="it ${x.level}" data-id="${esc(x.id)}"><div><span class="badge ${cls}">${lv}</span> <span class="badge b-muted">${esc(x.srcLabel)}</span>${x.horizon === 'long' ? ' <span class="badge b-muted">Dài hạn</span>' : ''}</div>
+    <div class="t">${esc(x.title)}</div>${ctx ? `<div class="ctx">${esc(ctx)}</div>` : ''}${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}${moneyLine(x)}${taskLine(x)}
+    <div class="acts">${x.fix ? `<button type="button" class="sm${prim ? ' primary' : ''}" data-a="fix" title="${x.fix.needApi ? 'Cần kết nối Google Ads API' : 'Xem trước thay đổi và tác động, áp dụng, hoàn tác được'}">⚡ ${esc(x.fix.label)}</button>` : ''}
+      ${x.href ? `<a href="${esc(href(x.href))}"><button type="button" class="sm${prim && !x.fix ? ' primary' : ''}">${esc(x.fix ? 'Xem chi tiết' : x.cta || 'Làm ngay')} →</button></a>` : ''}
+      ${x.src === 'week' ? '<button type="button" class="sm" data-a="week">Đã làm tuần này</button>' : ''}
+      ${x.src === 'task' && x.canDone ? '<button type="button" class="sm" data-a="done">Xong</button>' : ''}
+      ${x.src !== 'task' && !open ? '<button type="button" class="sm" data-a="assign">Giao việc</button>' : ''}
+      ${x.src !== 'task' ? '<button type="button" class="sm ghost" data-a="snooze">Hoãn 7 ngày</button><button type="button" class="sm ghost" data-a="skip">Bỏ qua</button>' : ''}</div>
+    <div class="asg" hidden></div></div>`;
+}
+function groupCard(g) {
+  const [lv, cls] = LV[g.level] || LV.info, lead = g.kids.find((k) => k.id === g.lead) || g.kids[0], prim = !PRIMARY; if (prim) PRIMARY = true;
+  const open = g.task && !['done', 'cancelled'].includes(g.task.status);
+  return `<div class="it grp-it ${g.level}" data-gid="${esc(g.id)}"><div><span class="badge ${cls}">${lv}</span> <span class="badge b-muted">Sự cố · ${g.kids.length} cảnh báo</span></div>
+    <div class="t">${esc(g.title)}</div><div class="d">${esc(g.detail)}</div>${moneyLine(g)}
+    <p class="lead-txt"><b>Làm trước:</b> ${esc(lead.title)}</p>
+    <div class="acts" data-lead="${esc(lead.id)}">${lead.fix ? `<button type="button" class="sm${prim ? ' primary' : ''}" data-a="fix">⚡ ${esc(lead.fix.label)}</button>` : ''}
+      ${lead.href ? `<a href="${esc(href(lead.href))}"><button type="button" class="sm${prim && !lead.fix ? ' primary' : ''}">${esc(lead.fix ? 'Xem chi tiết' : lead.cta || 'Làm ngay')} →</button></a>` : ''}
+      ${!open ? '<button type="button" class="sm" data-a="assign">Giao cả nhóm</button>' : ''}</div><div class="asg" hidden></div>
+    <details${F === 'critical' ? ' open' : ''}><summary>Xem ${g.kids.length} cảnh báo trong nhóm</summary><div class="kids">${g.kids.map((k) => card(k, { kid: true })).join('')}</div></details></div>`;
+}
+const byId = (id) => A.items.find((x) => x.id === id);
+const groupOf = (gid) => { const g = (A.groups || []).find((x) => x.id === gid); return g && { ...g, kids: A.items.filter((x) => x.group === gid) }; };
 function renderList() {
-  const all = A.items, P = PART ? A.health.parts.find((p) => p.key === PART) : null;
+  const all = A.items, P = PART ? A.health.parts.find((p) => p.key === PART) : null, now = all.filter((x) => x.horizon !== 'long');
   const chip = (k, t, n) => `<button type="button" data-f="${k}" aria-pressed="${F === k}">${t}${n != null ? ` ${n}` : ''}</button>`;
-  $('#flt').innerHTML = chip('all', 'Tất cả', all.length) + chip('critical', 'Gấp', all.filter((x) => x.level === 'critical').length)
-    + (all.some((x) => x.mine) ? chip('mine', 'Của tôi', all.filter((x) => x.mine).length) : '') + chip('money', 'Tiền nhiều nhất', null)
+  const asg = all.filter((x) => x.task && !['done', 'cancelled'].includes(x.task.status)).length, mine = all.filter((x) => x.mine || (x.task && x.task.assignee === A.me && !['done', 'cancelled'].includes(x.task.status))).length;
+  $('#flt').innerHTML = chip('today', 'Hôm nay', Math.min(TOP, units(now).length)) + chip('critical', 'Gấp', all.filter((x) => x.level === 'critical').length) + chip('money', 'Theo tiền', null)
+    + chip('all', 'Tất cả', now.length) + (A.counts.long ? chip('long', 'Dài hạn (SEO)', A.counts.long) : '')
+    + (mine ? chip('mine', 'Của tôi', mine) : '') + (asg ? chip('assigned', 'Đã giao', asg) : '')
     + (P ? `<button type="button" data-part-clear aria-pressed="true">Phần: ${esc(P.label)} ×</button>` : '');
-  const L = view();
-  { const c = (lv) => all.filter((x) => x.level === lv).length; $('#cnt').textContent = `${c('critical')} gấp · ${c('warning')} nên làm · ${c('info')} cơ hội (tổng ${all.length})`; }
-  $('#list').innerHTML = L.length ? L.map((x, i) => {
-    const [lv, cls] = LV[x.level] || LV.info;
-    return `<div class="it ${x.level}" data-i="${A.items.indexOf(x)}"><div><span class="badge ${cls}">${lv}</span> <span class="badge b-muted">${esc(x.srcLabel)}</span></div>
-      <div class="t">${esc(x.title)}</div>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}${x.impact ? `<div class="imp">${esc(x.impact)}</div>` : ''}
-      <div class="acts">${x.fix ? `<button type="button" class="sm primary" data-a="fix" title="${x.fix.needApi ? 'Cần kết nối Google Ads API' : 'Xem trước thay đổi, áp dụng, hoàn tác được'}">⚡ ${esc(x.fix.label)}</button>` : ''}
-        ${x.href ? `<a href="${esc(href(x.href))}"><button type="button" class="sm${i || x.fix ? '' : ' primary'}">${esc(x.cta || 'Làm ngay')} →</button></a>` : ''}
-        ${x.src === 'week' ? '<button type="button" class="sm" data-a="week">Đã làm tuần này</button>' : ''}
-        ${x.src === 'task' && x.canDone ? '<button type="button" class="sm" data-a="done">Xong</button>' : ''}
-        ${x.src !== 'task' ? '<button type="button" class="sm" data-a="assign">Giao việc</button>' : ''}
-        ${x.src !== 'task' ? '<button type="button" class="sm ghost" data-a="snooze">Hoãn 7 ngày</button><button type="button" class="sm ghost" data-a="skip">Bỏ qua</button>' : ''}</div>
-      <div class="asg" hidden></div></div>`;
-  }).join('') : `<div class="empty">${F === 'all' && !PART ? '✅ Không có việc nào cần làm. Hệ thống sẽ báo Telegram khi có việc mới.' : 'Không có việc nào trong bộ lọc này.'}</div>`;
+  $('#intro').innerHTML = INTRO[F] || '';
+  { const c = (lv) => all.filter((x) => x.level === lv).length; $('#cnt').textContent = `${c('critical')} gấp · ${c('warning')} nên làm · ${c('info')} cơ hội${A.counts.long ? ` (${A.counts.long} dài hạn)` : ''}`; }
+  // Việc Gấp đang bị ẩn: luôn nhắc, kèm lý do và người ẩn
+  const HC = A.hiddenItems || [];
+  $('#hidCrit').innerHTML = HC.length ? `<div class="hidcrit" role="status"><b>⚠ ${HC.length} việc Gấp đang bị ẩn</b> — lỗi vẫn còn, chỉ là tạm không hiện trong danh sách:<ul>${HC.map((h) => `<li>${esc(h.title)} — ${h.reason ? `lý do: “${esc(h.reason)}”` : '<i>không ghi lý do</i>'}${h.by ? ` · ${esc(h.by)}` : ''} · ẩn tới ${new Date(h.until).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })} · <a href="#" data-unhide="${esc(h.id)}">Hiện lại</a></li>`).join('')}</ul></div>` : '';
+  const U = pick(); PRIMARY = false;
+  let html = '', sec = null;
+  const SEC = { loss: 'Đang mất tiền', risk: 'Tiền đang tối ưu theo tín hiệu sai', gain: 'Có thể kiếm thêm' };
+  for (const u of U) {
+    if (F === 'money' && u.moneyKind !== sec) { sec = u.moneyKind; html += `<div class="sec">${SEC[sec] || 'Khác'}</div>`; }
+    html += u.kind === 'group' ? groupCard(u) : card(u.x);
+  }
+  const more = F === 'today' ? units(now).length - U.length : 0;
+  if (F === 'money') { const none = units(now).filter((u) => !(u.money > 0)).length; if (none) html += `<div class="small muted mt-2">${none} việc chưa ước tính được số tiền · <a href="#" data-f="all">Xem tất cả</a></div>`; }
+  $('#list').innerHTML = U.length ? html + (more > 0 ? `<div class="small muted mt-2">Còn ${more} việc khác · <a href="#" data-f="all">Xem tất cả</a></div>` : '')
+    : `<div class="empty">${(F === 'today' || F === 'all') && !PART ? '✅ Không có việc nào cần làm. Hệ thống sẽ báo Telegram khi có việc mới.' : 'Không có việc nào trong bộ lọc này.'}</div>`;
   $('#hid').innerHTML = A.hidden ? `${A.hidden} việc đang hoãn / bỏ qua · <a href="#" id="unhide">Hiện lại tất cả</a>` : '';
 }
 function renderOpts() {
@@ -221,14 +340,17 @@ function renderOpts() {
 // ⚡ Sửa bằng 1 nút: hộp thoại xem trước dùng chung (core.js → UI.runFix)
 const runFix = (key) => UI.runFix(key);
 let FH_OPEN = false; // người dùng đã mở mục lịch sử → giữ mở sau khi tải lại
+const VD = { better: 'Tốt hơn', worse: 'Xấu hơn', same: 'Gần như cũ', pending: 'Đang đo' };
 async function loadFixHist() {
   const H = await api('/api/fix/history').catch(() => null);
   if (!H || !H.items.length) { $('#fixHist').innerHTML = ''; return; }
   const ST = { applied: '', undone: ' · <b>đã hoàn tác</b>', failed: ' · <b style="color:var(--red)">lỗi</b>' };
-  $('#fixHist').innerHTML = `<details${FH_OPEN || H.items.some((x) => x.canUndo && Date.now() - x.at < 3600_000) ? ' open' : ''}><summary class="small"><b>⚡ Lịch sử sửa nhanh</b> <span class="muted">(${H.items.length})</span></summary>
-    ${H.items.map((x) => `<div class="fh"><div><b>${esc(x.title)}</b> · ${x.changes.length} thay đổi · <span class="muted">${new Date(x.at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}${x.by ? ' · ' + esc(x.by) : ''}</span>${ST[x.status] || ''}
-      <div class="small muted">${esc(x.status === 'undone' ? x.undo_result || '' : x.result || '')}</div></div>
-      <div>${x.canUndo ? `<button type="button" class="sm" data-undo="${x.id}">Hoàn tác</button>` : ''}</div></div>`).join('')}</details>`;
+  const worse = H.items.filter((x) => x.outcome?.verdict === 'worse' && x.canUndo).length;
+  $('#fixHist').innerHTML = `<details${FH_OPEN || worse || H.items.some((x) => x.canUndo && Date.now() - x.at < 3600_000) ? ' open' : ''}><summary class="small"><b>⚡ Sửa nhanh &amp; kết quả sau khi xử lý</b> <span class="muted">(${H.items.length})</span>${worse ? ` <span class="vd worse">${worse} lần sửa làm số liệu xấu đi</span>` : ''}</summary>
+    ${H.items.map((x) => { const o = x.outcome, v = o ? (o.pending ? 'pending' : o.verdict) : null; return `<div class="fh"><div><b>${esc(x.title)}</b> · ${x.changes.length} thay đổi · <span class="muted">${new Date(x.at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}${x.by ? ' · ' + esc(x.by) : ''}</span>${ST[x.status] || ''}
+      <div class="small muted">${esc(x.status === 'undone' ? x.undo_result || '' : x.result || '')}</div>
+      ${o ? `<div class="small">${v && VD[v] ? `<span class="vd ${v}">${VD[v]}</span> ` : ''}${esc(o.text)}</div>` : ''}</div>
+      <div>${x.canUndo ? `<button type="button" class="sm" data-undo="${x.id}">Hoàn tác</button>` : ''}</div></div>`; }).join('')}</details>`;
   $('#fixHist details').addEventListener('toggle', (e) => { FH_OPEN = e.target.open; });
 }
 async function load() { [A, V] = await Promise.all([api('/api/actions'), api('/api/coach')]); renderHealth(); renderList(); renderOpts(); loadFixHist(); if (!LISTED && window.UI && UI.track) { LISTED = 1; UI.track('list', { n: A.items.length }); } }
@@ -237,39 +359,62 @@ async function rawApi(p, body) { // API chung của agency (không theo khách h
   const r = await fetch(p, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status); return j;
 }
+const ymd = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
 document.addEventListener('click', async (e) => {
   const f = e.target.closest('[data-f]'), pc = e.target.closest('[data-part-clear]'), pt = e.target.closest('.pt[data-part]'), b = e.target.closest('[data-a]');
-  const ud = e.target.closest('[data-undo]');
+  const ud = e.target.closest('[data-undo]'), uh = e.target.closest('[data-unhide]');
   if (ud) { if (!await UI.confirm('Hoàn tác lần sửa nhanh này?\nThay đổi trên Google Ads sẽ được trả về như cũ.', { ok: 'Hoàn tác' })) return;
     ud.disabled = true; try { const r = await api('/api/fix/undo', { id: Number(ud.dataset.undo) }); toast(r.message || 'Đã hoàn tác', { kind: r.ok ? 'ok' : 'bad' }); await load(); } catch (er) { toast(er.message, { kind: 'bad' }); ud.disabled = false; } return; }
+  if (uh) { e.preventDefault(); await api('/api/actions/hide', { id: uh.dataset.unhide, days: 0 }).catch((er) => toast(er.message)); return load(); }
   if (e.target.id === 'unhide') { e.preventDefault(); await api('/api/actions/unhide-all', {}).catch((er) => toast(er.message)); return load(); }
-  if (f) { F = f.dataset.f; return renderList(); }
+  if (f) { e.preventDefault(); F = f.dataset.f; renderList(); if (f.closest('#list')) $('#todo').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (pc) { PART = ''; renderHealth(); return renderList(); }
-  if (pt) { PART = PART === pt.dataset.part ? '' : pt.dataset.part; renderHealth(); renderList(); return $('#todo').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (pt) { PART = PART === pt.dataset.part ? '' : pt.dataset.part; if (PART && F === 'today') F = 'all'; renderHealth(); renderList(); return $('#todo').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   // Đo "việc được xử lý" (kế hoạch UX mục 9): bấm Làm ngay / Hoãn / Bỏ qua / Giao việc… trên danh sách
   const go = e.target.closest('#list .acts a');
   if (go && window.UI && UI.track) UI.track('act', { a: go.textContent.replace(/[→\s]+/g, ' ').trim() });
   if (!b) return;
-  if (b.dataset.a !== 'assignGo' && window.UI && UI.track) UI.track('act', { a: b.textContent.trim() });
-  const box = b.closest('[data-i]'), x = A.items[box.dataset.i], a = b.dataset.a;
+  if (!['assignGo', 'hideGo'].includes(b.dataset.a) && window.UI && UI.track) UI.track('act', { a: b.textContent.trim() });
+  // Thẻ việc hoặc thẻ nhóm (nút của nhóm tác động lên việc "Làm trước"; Giao cả nhóm → 1 việc cho cả nhóm)
+  const box = b.closest('[data-id], [data-gid]'), gid = box.dataset.gid, a = b.dataset.a;
+  const g = gid ? groupOf(gid) : null, x = gid ? (a === 'fix' ? byId(b.closest('[data-lead]').dataset.lead) : null) : byId(box.dataset.id);
+  const subject = g ? { id: g.id, title: g.title, detail: [g.detail, 'Gồm: ' + g.kids.map((k) => '• ' + k.title).join('\n')].join('\n'), level: g.level, href: (byId(g.lead) || {}).href || '', impact: '' } : x;
   b.disabled = true;
   try {
     if (a === 'fix') { if (await runFix(x.fix.key)) await load(); return; }
-    if (a === 'snooze' || a === 'skip') { await api('/api/actions/hide', { id: x.id, days: a === 'snooze' ? 7 : 30 }); toast(a === 'snooze' ? 'Đã hoãn 7 ngày' : 'Đã bỏ qua (ẩn 30 ngày)'); return load(); }
+    if (a === 'snooze' || a === 'skip') {
+      // Việc Gấp: phải ghi lý do, chỉ ẩn tối đa 7 ngày và vẫn được nhắc ở đầu danh sách
+      if (x.level === 'critical') {
+        const w = box.querySelector(':scope > .asg');
+        w.innerHTML = `<div class="why" style="width:100%"><label class="small">Việc <b>Gấp</b> — ghi lý do ẩn (bắt buộc). Ẩn tối đa 7 ngày, vẫn được nhắc ở đầu danh sách.<textarea maxlength="300" placeholder="Vd. Đã kiểm tra: khách tạm tắt web bảo trì tới thứ Sáu"></textarea></label>
+          <div class="row"><button type="button" class="sm" data-a="hideGo">Ẩn 7 ngày</button><button type="button" class="sm ghost" data-a="hideCancel">Huỷ</button></div></div>`;
+        w.hidden = false; w.querySelector('textarea').focus(); return;
+      }
+      await api('/api/actions/hide', { id: x.id, days: a === 'snooze' ? 7 : 30 }); toast(a === 'snooze' ? 'Đã hoãn 7 ngày' : 'Đã bỏ qua (ẩn 30 ngày)'); return load();
+    }
+    if (a === 'hideCancel') { const w = box.querySelector(':scope > .asg'); w.hidden = true; w.innerHTML = ''; return; }
+    if (a === 'hideGo') {
+      const reason = box.querySelector('.asg textarea').value.trim();
+      if (reason.length < 3) { toast('Ghi lý do trước khi ẩn việc Gấp'); return; }
+      await api('/api/actions/hide', { id: x.id, days: 7, reason }); toast('Đã ẩn 7 ngày — vẫn được nhắc ở đầu danh sách'); return load();
+    }
     if (a === 'week') { await api('/api/coach/done', { key: x.wk, done: true }); toast('Đã đánh dấu làm xong tuần này'); return load(); }
     if (a === 'done') { await rawApi('/api/tasks/' + x.taskId, { status: 'done' }); toast('Đã xong'); return load(); }
+    if (a === 'tdoing' || a === 'tdone') { await rawApi('/api/tasks/' + x.task.id, { status: a === 'tdone' ? 'done' : 'doing' }); toast(a === 'tdone' ? 'Đã báo xong — nếu lỗi vẫn còn, thẻ sẽ nhắc kiểm tra lại' : 'Đã chuyển sang Đang làm'); return load(); }
     if (a === 'assign') {
-      const g = box.querySelector('.asg');
+      const w = box.querySelector(':scope > .asg');
       if (!TK) TK = await rawApi('/api/tasks?ws=' + A.wsId).catch(() => ({ canManage: false, clients: [] }));
       const people = TK.canManage ? (TK.clients.find((c) => c.id === A.wsId)?.people || []) : [];
-      g.innerHTML = `${TK.canManage ? `<select aria-label="Giao cho"><option value="">Chưa giao ai</option>${people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>` : '<span class="small muted">Tạo việc cho chính bạn</span>'}
-        <button type="button" class="sm primary" data-a="assignGo">Tạo việc</button>`;
-      g.hidden = false; return;
+      const def = ymd(Date.now() + (subject.level === 'critical' ? 1 : 3) * 86_400_000);
+      w.innerHTML = `${TK.canManage ? `<select aria-label="Giao cho"><option value="">Chưa giao ai</option>${people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+          <label class="small">Hạn <input type="date" value="${def}" min="${ymd(Date.now())}" aria-label="Hạn chót"></label>` : '<span class="small muted">Tạo việc cho chính bạn</span>'}
+        <button type="button" class="sm" data-a="assignGo">Tạo việc</button>`;
+      w.hidden = false; return;
     }
     if (a === 'assignGo') {
-      const sel = box.querySelector('.asg select');
-      await rawApi('/api/tasks', { ws_id: A.wsId, title: x.title, detail: [x.detail, x.impact].filter(Boolean).join('\n'), link: x.href || '', assignee: sel ? sel.value : '', priority: x.level === 'critical' ? 'cao' : 'trung bình' });
-      toast('Đã tạo việc — theo dõi ở Việc cần làm của agency'); return load();
+      const sel = box.querySelector('.asg select'), due = box.querySelector('.asg input[type=date]');
+      await rawApi('/api/tasks', { ws_id: A.wsId, item: subject.id, title: subject.title, detail: [subject.detail, subject.impact].filter(Boolean).join('\n'), link: subject.href || '', assignee: sel ? sel.value : '', due: due ? due.value : undefined, priority: subject.level === 'critical' ? 'cao' : 'trung bình' });
+      toast('Đã giao việc — người phụ trách, hạn và trạng thái hiện ngay trên thẻ'); return load();
     }
   } catch (er) { toast(er.message); } finally { b.disabled = false; }
 });

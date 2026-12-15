@@ -292,7 +292,7 @@
     const rows = P.items.map((it, i) => `<label class="fx-row"><input type="checkbox" checked data-id="${esc(it.id)}"><span><span class="t">${esc(it.text)}</span>${it.sub ? `<span class="s"><br>${esc(it.sub)}</span>` : ''}</span></label>`).join('');
     wrap.innerHTML = `<div class="ui-dlg-box fx" role="dialog" aria-modal="true" aria-labelledby="fxT"><h3 id="fxT">⚡ ${esc(P.label)}</h3>
       <div class="ui-chips">${P.key === 'conv_upload' ? '' : '<span class="ui-chip is-ads">Thay đổi trên Google Ads</span>'}${UNDO_CHIP[P.undo] || ''}</div>
-      ${P.blocked ? `<p>${esc(P.blocked)}</p>` : `<p class="small">${esc(P.intro || '')}</p>
+      ${P.blocked ? `<p>${esc(P.blocked)}</p>` : `<p class="small">${esc(P.intro || '')}</p>${P.impact ? `<p class="small fx-impact"><b>Tác động dự kiến:</b> ${esc(P.impact)}</p>` : ''}
       ${P.items.length ? `<div class="fx-all"><label><input type="checkbox" id="fxAll" checked> Chọn tất cả (${P.items.length})</label><span class="muted" id="fxN"></span></div><div class="fx-list">${rows}</div>` : '<p class="muted">Không còn gì cần sửa.</p>'}
       ${P.undoNote ? `<p class="small muted">${esc(P.undoNote)}</p>` : ''}`}
       <div class="ui-dlg-act"><button type="button" data-v="0">Huỷ</button>${!P.blocked && P.items.length ? '<button type="button" data-v="1" class="primary" id="fxGo">Áp dụng</button>' : ''}</div></div>`;

@@ -662,10 +662,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           }
           if (req.method === 'GET' && url.pathname === '/api/actions') {
             const d = td.list(req.user, { full: true });
-            return json(res, 200, { ...d, health: ws.coach.health() });
+            return json(res, 200, { ...d, me: req.user ? req.user.id : null, health: ws.coach.health() });
           }
           const b = JSON.parse(await readBody(req, 4096) || '{}');
-          if (req.method === 'POST' && url.pathname === '/api/actions/hide') return json(res, 200, td.hide(b.id, b.days));
+          if (req.method === 'POST' && url.pathname === '/api/actions/hide') return json(res, 200, td.hide(b.id, b.days, { reason: b.reason, by: req.user?.name || req.user?.username || '' }));
           if (req.method === 'POST' && url.pathname === '/api/actions/unhide-all') return json(res, 200, td.unhideAll());
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
@@ -1146,7 +1146,18 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (url.pathname === '/api/coach' || url.pathname.startsWith('/api/coach/')) {
         const co = ws.coach, p = url.pathname.slice('/api/coach'.length);
         try {
-          if (req.method === 'GET' && p === '') return json(res, 200, co.view());
+          if (req.method === 'GET' && p === '') {
+            // "Xử lý việc gấp" trong kiểm tra định kỳ đếm đúng như danh sách Việc cần làm (đã lọc quyền, bỏ việc trùng, việc đang ẩn)
+            const v = co.view(), td = ws._todo || (ws._todo = makeTodo({ ws, tasks, can }));
+            const d = (() => { try { return td.list(req.user, { full: false }); } catch { return null; } })();
+            const ci = d && v.routine?.items?.find((x) => x.key === 'critical');
+            if (ci) {
+              const crit = d.items.filter((x) => x.level === 'critical');
+              Object.assign(ci, { n: crit.length, auto: crit.length === 0, detail: crit.length ? crit.map((x) => x.title).slice(0, 3).join(' · ') : 'Không có việc gấp', hiddenCritical: d.counts.hiddenCritical || 0 });
+              const need = v.routine.items.filter((x) => !x.auto); v.routine.total = need.length; v.routine.doneCount = need.filter((x) => x.done).length;
+            }
+            return json(res, 200, v);
+          }
           if (req.method === 'GET' && p === '/health') return json(res, 200, co.health());
           const b = JSON.parse(await readBody(req, 8192) || '{}');
           if (req.method === 'POST' && p === '/done') return json(res, 200, co.setDone(String(b.key || ''), !!b.done));
