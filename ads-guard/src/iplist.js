@@ -178,7 +178,7 @@ function enrich(db, rows, since, geo, area = () => null, ctx = {}) {
   // (2) Cùng thiết bị / trình duyệt ở IP khác: theo dấu vân tay thiết bị hoặc cookie
   const fps = [...new Set(sess.map((x) => x.fingerprint).filter(Boolean))], vids = [...new Set(sess.map((x) => x.visitor_id).filter(Boolean))];
   const others = new Map(); // khoá fp:/vid: → Set IP
-  const addO = (k, ip) => { if (!others.has(k)) others.set(k, new Set()); others.get(k).add(ip); };
+  const addO = (k, ip) => { if (!ip) return; if (!others.has(k)) others.set(k, new Set()); others.get(k).add(ip); };
   try {
     // Dấu vân tay chỉ tính khi đủ "riêng": nhiều máy cùng đời (vd. iPhone cùng model) có thể trùng vân tay → bỏ vân tay có > 3 cookie khác nhau
     for (let i = 0; i < fps.length; i += 400) {
@@ -225,7 +225,9 @@ function enrich(db, rows, since, geo, area = () => null, ctx = {}) {
     if (clicks.size) { r.estCost = Math.round(cost); r.costExact = exact === clicks.size ? 'all' : exact ? 'part' : 'avg'; }
     // (2) Cùng thiết bị ở IP khác
     const keys = new Set(list.flatMap((y) => [y.fingerprint && 'fp:' + y.fingerprint, y.visitor_id && 'vid:' + y.visitor_id].filter(Boolean)));
-    const oth = new Set(); for (const k of keys) for (const ip of others.get(k) || []) if (ip !== r.ip) oth.add(ip);
+    // Chỉ tính IP CÙNG LOẠI (v4 với v4, v6 với v6 khác mạng /64): điện thoại thường có cả IPv4 lẫn IPv6 cùng lúc — không phải đổi IP
+    const v6 = r.ip.includes(':'), net = (ip) => (ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip);
+    const oth = new Set(); for (const k of keys) for (const ip of others.get(k) || []) if (ip !== r.ip && ip.includes(':') === v6 && net(ip) !== net(r.ip)) oth.add(ip);
     r.sameDevice = { otherIps: oth.size, sample: [...oth].slice(0, 5), group: groupOf.get(r.ip) || null };
     // (3) Lịch sử chặn
     const f = ctx.flags?.get(r.ip);
