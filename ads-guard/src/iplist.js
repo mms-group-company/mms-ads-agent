@@ -21,7 +21,7 @@ export function ipList(db, { days = 7, q = '', filter = 'all', sort = 'last', li
   const convSql = `(SELECT COUNT(*) FROM conversions c WHERE c.ip = s.ip AND c.created_at >= ${Number(since)} AND c.suspicious = 0)`;
   const base = `SELECT s.ip,
       COUNT(*) visits, SUM(CASE WHEN ${AD} THEN 1 ELSE 0 END) ad_clicks,
-      SUM(CASE WHEN s.fraud_score >= ${th} THEN 1 ELSE 0 END) suspect,
+      SUM(CASE WHEN ${AD} AND s.fraud_score >= ${th} THEN 1 ELSE 0 END) suspect, -- chỉ click QUẢNG CÁO nghi ảo (cùng cách đếm với "Click quảng cáo nghi ảo")
       MAX(s.fraud_score) max_score, COUNT(DISTINCT s.visitor_id) visitors,
       GROUP_CONCAT(DISTINCT COALESCE(s.device, '')) devices,
       MIN(s.started_at) first_at, MAX(COALESCE(s.last_seen_at, s.started_at)) last_at,
@@ -65,7 +65,7 @@ export function ipList(db, { days = 7, q = '', filter = 'all', sort = 'last', li
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const vnTime = (ms) => (ms ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ') : '');
 export function ipListCsv(d) {
-  const head = ['IP', 'Lượt vào', 'Click quảng cáo', 'Lượt nghi ảo', 'Điểm cao nhất', 'Số thiết bị/trình duyệt', 'Thiết bị', 'Ở lại TB (giây)', 'Số trang xem', 'Chuyển đổi', 'Tiền click QC ước tính (đ)', 'Lần đầu', 'Lần cuối', 'Trạng thái', 'Trình duyệt tự động'];
+  const head = ['IP', 'Lượt vào', 'Click quảng cáo', 'Click QC nghi ảo', 'Điểm cao nhất', 'Số thiết bị/trình duyệt', 'Thiết bị', 'Ở lại TB (giây)', 'Số trang xem', 'Chuyển đổi', 'Tiền click QC ước tính (đ)', 'Lần đầu', 'Lần cuối', 'Trạng thái', 'Trình duyệt tự động'];
   const lines = d.rows.map((r) => [r.ip, r.visits, r.adClicks, r.suspect, r.maxScore, r.visitors, r.devices.join(' / '), r.avgSec, r.pageviews, r.conv, r.estCost, vnTime(r.firstAt), vnTime(r.lastAt), r.status.text, r.bot ? 'Có' : ''].map(csvCell).join(','));
   return '﻿' + [head.join(','), ...lines].join('\n');
 }
