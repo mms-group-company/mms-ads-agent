@@ -62,7 +62,8 @@ import { catalogView, applyScope } from './scope.js';
 import { maskEmail } from './revenue.js';
 import { savedMoney } from './saved.js';
 import { makeTrail } from './trail.js';
-import { ipList, ipListCsv } from './iplist.js';
+import { ipList, ipListCsv, ipDetail } from './iplist.js';
+import { makeIpGeo } from './ipgeo.js';
 import { suspectGroups } from './groups.js';
 import { makeRefunds } from './refunds.js';
 
@@ -102,6 +103,7 @@ function shell(html, ag) {
 const RT_CACHE = new WeakMap();
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, adsApi, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
+  const ipGeo = makeIpGeo({ db, settings: rootSettings }); // tra vị trí / nhà mạng / VPN của IP — đệm dùng chung mọi khách
   const auth = makeAuth(rootSettings, db);
   onAdsVersionDetected((v) => rootSettings.set({ 'ads.apiVersion': v }));
   const opts = { monitorFetch: monitorFetch || null, aiFetch: aiFetch || null, webFetch: webFetch || null, adsApi: adsApi || null, background: background && !monitorFetch }; // adsApi: Google Ads giả lập (chỉ cho test / bản demo)
@@ -1086,10 +1088,20 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && (p === '/ips' || p === '/ips.csv')) {
             const o = { days: q.get('days'), q: q.get('q') || '', filter: q.get('filter') || 'all', sort: q.get('sort') || 'last', threshold: config.fraudThreshold,
               limit: p === '/ips.csv' ? 5000 : q.get('limit'), offset: p === '/ips.csv' ? 0 : q.get('offset') };
-            const d = ipList(db, o);
+            const d = ipList(db, { ...o, geo: ipGeo });
             if (p === '/ips') return json(res, 200, d);
             res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-truy-cap-${d.days}-ngay.csv"` });
             return res.end(ipListCsv(d)), true;
+          }
+          if (req.method === 'GET' && p === '/ip-detail') return json(res, 200, ipDetail(db, String(q.get('ip') || '').slice(0, 45), { days: q.get('days'), geo: ipGeo }));
+          // Dịch vụ tra IP (ipapi.is): key dùng chung cả agency — chỉ Chủ agency / Quản lý đổi được
+          if (p === '/ipgeo') {
+            if (req.method === 'GET') return json(res, 200, ipGeo.status());
+            if (!['owner', 'superadmin', 'manager'].includes(req.user?.role) && req.user) return json(res, 403, { error: 'Chỉ Chủ agency hoặc Quản lý đổi được key tra IP' });
+            const b = JSON.parse(await readBody(req, 1024) || '{}');
+            const st = ipGeo.saveKey(b.key);
+            if (st.configured) { const n = await ipGeo.lookup(['8.8.8.8']); if (!n && ipGeo.status().error) return json(res, 400, { error: `Key chưa dùng được: ${ipGeo.status().error}` }); }
+            return json(res, 200, { ok: true, ...ipGeo.status(), message: st.configured ? 'Đã lưu key — vị trí / nhà mạng sẽ hiện dần khi mở danh sách IP' : 'Đã xoá key' });
           }
           if (req.method === 'POST' && p === '/ips/block') {
             const b = JSON.parse(await readBody(req, 512) || '{}'), ip = String(b.ip || '').trim();

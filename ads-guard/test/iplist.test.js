@@ -29,3 +29,35 @@ test('Gộp theo IP: lượt vào, click QC, nghi ảo, chuyển đổi, trạng
   assert.equal(ipList(db, { days: 90, now }).total.ips, 3);
   assert.match(ipListCsv(d), /^﻿IP,Lượt vào,Click quảng cáo/);
 });
+
+test('Thông số thêm: lý do, chiến dịch/từ khóa, nguồn, tương tác, lead, dải IP, vị trí (đệm); chi tiết 1 IP', async () => {
+  const { makeSettings } = await import('../src/settings.js');
+  const { makeIpGeo } = await import('../src/ipgeo.js');
+  const { ipDetail } = await import('../src/iplist.js');
+  const db = openDb(':memory:'), now = Date.now(), settings = makeSettings(db);
+  const ins = db.prepare(`INSERT INTO sessions (id, visitor_id, ip, gclid, started_at, last_seen_at, duration_ms, fraud_score, fraud_reasons, device, max_scroll, mouse_moves, touches, landing_url, user_agent, timezone, language, screen)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  ins.run('a1', 'v1', '113.161.10.5', 'G1', now - 3600e3, now - 3500e3, 2000, 80, JSON.stringify(['Ở lại 2 giây rồi thoát', 'Không cuộn trang']), 'mobile', 0, 0, 0, 'https://x.vn/day-curoa?gclid=G1', 'Mozilla/5.0 (Linux; Android 13) Chrome/120', 'America/New_York', 'en-US', '412x915');
+  ins.run('a2', 'v1', '113.161.10.5', 'G2', now - 1800e3, now - 1700e3, 3000, 70, JSON.stringify(['Ở lại 3 giây rồi thoát']), 'mobile', 10, 2, 1, 'https://x.vn/', 'Mozilla/5.0 (Linux; Android 13) Chrome/120', 'America/New_York', 'en-US', '412x915');
+  ins.run('b1', 'v2', '113.161.10.9', null, now - 600e3, now - 500e3, 90000, 0, '[]', 'desktop', 80, 50, 0, 'https://x.vn/', '', 'Asia/Ho_Chi_Minh', 'vi', '1920x1080');
+  db.prepare("INSERT INTO gclid_map VALUES ('G1', '2026-12-15', 'c1', 'Curoa - VN', 'NQC', 'dây curoa', 'PHRASE')").run();
+  db.prepare("INSERT INTO leads (ip, name, phone, created_at, quality, status) VALUES ('113.161.10.9', 'Lan', '0911000001', ?, 'ok', 'new')").run(now - 400e3);
+  let calls = 0;
+  const geo = makeIpGeo({ db, settings, fetchImpl: async (url, o) => { calls++; const ips = JSON.parse(o.body).ips;
+    return { ok: true, json: async () => Object.fromEntries(ips.map((ip) => [ip, { location: { city: 'Hà Nội', state: 'Hanoi', country: 'Vietnam' }, company: { name: 'VNPT' }, asn: { asn: 45899, org: 'VNPT' }, is_vpn: ip.endsWith('.5'), is_datacenter: false }])) }; } });
+  // Chưa có key → không gọi ra ngoài
+  ipList(db, { days: 7, geo, now }); assert.equal(calls, 0);
+  geo.saveKey('k'); await geo.lookup(['113.161.10.5', '113.161.10.9']); assert.equal(calls, 1);
+  const d = ipList(db, { days: 7, geo, now });
+  const a = d.rows.find((r) => r.ip === '113.161.10.5'), b = d.rows.find((r) => r.ip === '113.161.10.9');
+  assert.match(a.reasons[0].text, /^Ở lại \d giây rồi thoát$/); assert.equal(a.reasons[0].n, 2);
+  assert.deepEqual(a.camps.map((x) => x.name), ['Curoa - VN']); assert.deepEqual(a.keywords.map((x) => x.text), ['dây curoa']);
+  assert.equal(a.sources[0].name, 'Google Ads'); assert.equal(a.scroll, 5); assert.equal(a.acts, 2);
+  assert.equal(a.range.cidr, '113.161.10.0/24'); assert.equal(a.range.ips, 2);
+  assert.equal(b.lead.phone, '0911000001'); assert.equal(a.lead, null);
+  assert.equal(a.geo.city, 'Hà Nội'); assert.equal(a.geo.isp, 'VNPT'); assert.equal(a.geo.vpn, true); assert.equal(b.geo.vpn, false);
+  const x = ipDetail(db, '113.161.10.5', { days: 30, geo, now });
+  assert.equal(x.visits, 2); assert.equal(x.firstPage, '/day-curoa'); assert.equal(x.browsers[0].name, 'Chrome · Android');
+  assert.equal(x.timezones[0].foreign, true); assert.equal(x.languages[0].name, 'en-US'); assert.equal(x.hours.reduce((s, n) => s + n, 0), 2);
+  assert.match(ipListCsv(d), /Hà Nội/);
+});

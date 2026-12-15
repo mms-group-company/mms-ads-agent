@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SECRET_KEYS = ['google.clientSecret', 'google.refreshToken', 'ads.developerToken', 'telegram.botToken', 'ai.apiKey',
+export const SECRET_KEYS = ['ipapi.key', 'google.clientSecret', 'google.refreshToken', 'ads.developerToken', 'telegram.botToken', 'ai.apiKey',
   '_sessionSecret', '_tgSecret', '_scriptKey', 'agency.smtpPass', 'saas.vnpaySecret', 'saas.momoSecret',
   'zalo.secretKey', 'zalo.refreshToken', '_zaloAccess', 'fb.token', 'tiktok.token', 'zaloHook.oaSecret', 'zaloHook.key'];
 const SET = new Set(SECRET_KEYS);
