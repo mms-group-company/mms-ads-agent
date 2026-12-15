@@ -77,6 +77,7 @@ export function ipList(db, { geo = null, days = 7, q = '', filter = 'all', sort 
 const GEO_FILTERS = new Set(['foreign', 'risky', 'outarea', 'mobile4g', 'abuser']);
 const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
   .replace(/\(.*?\)/g, ' ').replace(/\b(city|province|thanh pho|tinh|tp\.?|capital)\b/g, ' ').replace(/[^a-z0-9]+/g, '');
+const MUNI = new Set(['hochiminh', 'hanoi', 'danang', 'haiphong', 'cantho']);
 const isVN = (c) => /viet ?nam/i.test(String(c || ''));
 // Vùng quảng cáo nhắm của từng chiến dịch: lấy từ "vị trí thật của người bấm" Google trả (trong vùng / ngoài vùng)
 function areaChecker(db, since) {
@@ -97,7 +98,9 @@ function areaChecker(db, since) {
       const c = by.get(String(cid)); if (!c) continue;
       if (!isVN(g.country) && !match(c.inn, norm(g.country))) return true;    // chiến dịch nhắm Việt Nam mà click từ nước ngoài
       if (match(c.out, reg) && !match(c.inn, reg)) return true;            // Google cũng ghi click ngoài vùng từ tỉnh này
-      if (c.inn.size >= 1 && c.inn.size <= 8 && reg && !match(c.inn, reg)) return true; // chiến dịch chỉ nhắm vài tỉnh
+      // Chiến dịch chỉ nhắm vài tỉnh mà IP ở tỉnh khác. Bỏ qua 5 thành phố trực thuộc TW: Google KHÔNG trả "tỉnh" cho người ở đó
+      // (HCM, Hà Nội… không có trong báo cáo theo tỉnh) nên không đối chiếu được — chỉ dựa vào báo cáo "ngoài vùng" của Google ở trên
+      if (c.inn.size >= 1 && c.inn.size <= 8 && reg && !MUNI.has(reg) && !match(c.inn, reg)) return true;
     }
     return false;
   };

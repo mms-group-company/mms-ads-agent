@@ -47,7 +47,7 @@ test('Thông số thêm: lý do, chiến dịch/từ khóa, nguồn, tương tá
   db.prepare("INSERT INTO leads (ip, name, phone, created_at, quality, status) VALUES ('113.161.10.9', 'Lan', '0911000001', ?, 'ok', 'new')").run(now - 400e3);
   let calls = 0;
   const geo = makeIpGeo({ db, settings, fetchImpl: async (url, o) => { calls++; const ips = JSON.parse(o.body).ips;
-    return { ok: true, json: async () => Object.fromEntries(ips.map((ip) => [ip, { location: { city: 'Hà Nội', state: 'Hanoi', country: 'Vietnam' }, company: { name: 'VNPT' }, asn: { asn: 45899, org: 'VNPT' }, is_vpn: ip.endsWith('.5'), is_mobile: ip.endsWith('.9'), is_abuser: false, is_datacenter: false }])) }; } });
+    return { ok: true, json: async () => Object.fromEntries(ips.map((ip) => [ip, { location: { city: 'Hà Nội', state: ip.endsWith('.5') ? 'Dong Nai' : 'Hanoi', country: 'Vietnam' }, company: { name: 'VNPT' }, asn: { asn: 45899, org: 'VNPT' }, is_vpn: ip.endsWith('.5'), is_mobile: ip.endsWith('.9'), is_abuser: false, is_datacenter: false }])) }; } });
   // Chưa có key → không gọi ra ngoài
   ipList(db, { days: 7, geo, now }); assert.equal(calls, 0);
   geo.saveKey('k'); await geo.lookup(['113.161.10.5', '113.161.10.9']); assert.equal(calls, 1);
@@ -59,7 +59,7 @@ test('Thông số thêm: lý do, chiến dịch/từ khóa, nguồn, tương tá
   assert.equal(a.range.cidr, '113.161.10.0/24'); assert.equal(a.range.ips, 2);
   assert.equal(b.lead.phone, '0911000001'); assert.equal(a.lead, null);
   assert.equal(a.geo.city, 'Hà Nội'); assert.equal(a.geo.isp, 'VNPT'); assert.equal(a.geo.vpn, true); assert.equal(b.geo.vpn, false);
-  assert.equal(a.geo.outArea, true, 'click từ Hà Nội vào chiến dịch chỉ nhắm TP.HCM'); assert.equal(b.geo.mobile, true); assert.equal(a.geo.foreign, false);
+  assert.equal(a.geo.outArea, true, 'click từ Đồng Nai vào chiến dịch chỉ nhắm TP.HCM'); assert.equal(b.geo.mobile, true); assert.equal(a.geo.foreign, false);
   assert.equal(a.burst10m, 1); assert.equal(a.clickGapSec, 1800);
   assert.equal(d.geoSum.outarea.ips, 1); assert.equal(d.geoSum.risky.ips, 1); assert.equal(d.geoSum.checked, 2);
   assert.deepEqual(ipList(db, { days: 7, geo, now, filter: 'outarea' }).rows.map((r) => r.ip), ['113.161.10.5']);
@@ -68,4 +68,16 @@ test('Thông số thêm: lý do, chiến dịch/từ khóa, nguồn, tương tá
   assert.equal(x.visits, 2); assert.equal(x.firstPage, '/day-curoa'); assert.equal(x.browsers[0].name, 'Chrome · Android');
   assert.equal(x.timezones[0].foreign, true); assert.equal(x.languages[0].name, 'en-US'); assert.equal(x.hours.reduce((s, n) => s + n, 0), 2);
   assert.match(ipListCsv(d), /Hà Nội/);
+});
+
+test('Ngoài vùng: không đánh dấu người ở TP trực thuộc TW (Google không trả tỉnh cho HCM / Hà Nội)', async () => {
+  const { makeSettings } = await import('../src/settings.js');
+  const { makeIpGeo } = await import('../src/ipgeo.js');
+  const db = openDb(':memory:'), now = Date.now(), settings = makeSettings(db), today = new Date(now + 7 * 3600e3).toISOString().slice(0, 10);
+  db.prepare("INSERT INTO sessions (id, visitor_id, ip, gclid, started_at, last_seen_at) VALUES ('s1','v','14.1.1.1','G1',?,?)").run(now - 1e5, now - 9e4);
+  db.prepare("INSERT INTO gclid_map VALUES ('G1', ?, 'c9', 'TKC-HCM', 'N', 'k', 'PHRASE')").run(today);
+  db.prepare("INSERT INTO ads_seg_daily VALUES (?, 'c9', 'TKC-HCM', 'loc_in', 'Binh Duong', 10, 5, 1, 0, 0)").run(today);
+  const geo = makeIpGeo({ db, settings });
+  db.prepare("INSERT INTO ip_geo (ip, country, region, city, checked_at, is_mobile) VALUES ('14.1.1.1', 'Vietnam', 'Ho Chi Minh City (HCMC)', 'Ho Chi Minh City', ?, 0)").run(now);
+  assert.equal(ipList(db, { days: 7, geo, now }).rows[0].geo.outArea, false);
 });
