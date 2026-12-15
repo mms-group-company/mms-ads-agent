@@ -17,6 +17,8 @@ const EXCLUDABLE = ['SEARCH', 'DISPLAY', 'VIDEO'];
 export const rotateOn = (settings) => settings.get('ipRotate') !== '0'; // mặc định BẬT
 export const ROTATE_MIN_DAYS = 14;
 const n0 = (x) => Number(x).toLocaleString('vi-VN');
+const isRange = (ip) => { const [a, b] = String(ip).split('/'); return b !== undefined && Number(b) !== (a.includes(':') ? 128 : 32); };
+const bare = (ip) => (isRange(ip) ? ip : String(ip).split('/')[0]); // "1.2.3.4/32" → "1.2.3.4"
 const short = (m) => String(m || '').replace(/\s+/g, ' ').slice(0, 300);
 
 // Phạm vi gỡ / xoay vòng IP: dự án chỉ giữ vài chiến dịch và chọn "chặn IP trên chiến dịch của dự án" (ads.ipScope = own)
@@ -244,7 +246,8 @@ export function makeIpBlocks({ db, settings, adsScript }) {
     const rows = db.prepare('SELECT * FROM ads_ip_blocks ORDER BY ip').all();
     const by = new Map(), camps = new Map();
     for (const r of rows) {
-      let o = by.get(r.ip); if (!o) by.set(r.ip, (o = { ip: r.ip, kind: r.ip.includes('/') ? 'range' : 'ip', campaigns: [] }));
+      // Google ghi 1 IP dạng "1.2.3.4/32" (IPv6 "/128") — vẫn là 1 IP, không phải dải
+      let o = by.get(r.ip); if (!o) by.set(r.ip, (o = { ip: r.ip, kind: isRange(r.ip) ? 'range' : 'ip', campaigns: [] }));
       o.campaigns.push({ id: r.campaign_id, name: r.campaign_name });
       let c = camps.get(r.campaign_id); if (!c) camps.set(r.campaign_id, (c = { id: r.campaign_id, name: r.campaign_name, channel: r.channel, status: r.status, n: 0 }));
       c.n++;
@@ -263,8 +266,8 @@ export function makeIpBlocks({ db, settings, adsScript }) {
     const ips = [...by.values()].map((o) => {
       let n = 0, last = null;
       if (o.kind === 'range') { let m = null; try { m = makeCidrMatcher([o.ip]); } catch { /* dải lạ */ } if (m) for (const c of clicks) if (m(c.ip)) { n += c.n; last = Math.max(last || 0, c.last); } }
-      else { const c = exact.get(o.ip); if (c) { n = c.n; last = c.last; } }
-      const f = flags.get(o.ip);
+      else { const c = exact.get(o.ip) || exact.get(bare(o.ip)); if (c) { n = c.n; last = c.last; } }
+      const f = flags.get(o.ip) || flags.get(bare(o.ip));
       // Ads Guard chặn = IP có trong danh sách đề xuất và đã được đẩy (hoặc đang chờ đẩy); còn lại = thêm tay / công cụ khác
       const ours = f && ['pushed', 'approved', 'push_failed'].includes(f.status);
       return { ...o, adClicks30: n, lastAdClick: last, by: ours ? 'adsguard' : 'other', score: ours ? f.score : null, blockedAt: ours ? f.decided_at : null, pending: pendOf(o) };

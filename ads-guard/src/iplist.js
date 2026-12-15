@@ -1,7 +1,7 @@
 // Danh sách TOÀN BỘ IP truy cập website (Chống click ảo → Danh sách IP):
 // mỗi IP 1 dòng với số lượt vào, click quảng cáo, nghi ảo, điểm cao nhất, thiết bị, thời gian ở lại, chuyển đổi,
 // tiền ước tính và trạng thái chặn (Ads Guard / trên Google Ads). Lọc, sắp xếp, tải CSV.
-import { FLAG_JOIN, CLICK_KEY } from './fraud.js';
+import { FLAG_JOIN, CLICK_KEY, ipToBig, makeCidrMatcher } from './fraud.js';
 import { channelOf, CHANNEL } from './channels.js';
 import { suspectGroups } from './groups.js';
 
@@ -43,8 +43,8 @@ export function ipList(db, { adv = null, geo = null, expiry = null, days = 7, q 
 
   // Trạng thái: Ads Guard đã chặn / chờ duyệt / đã bỏ qua; đang chặn trên Google Ads (IP hoặc dải /24 chứa IP)
   const flags = new Map(); try { for (const f of db.prepare('SELECT * FROM ip_flags').all()) flags.set(f.ip, f); } catch { /* chưa có bảng */ }
-  const gblocks = googleBlocks(db), google = new Set([...gblocks.byIp.keys(), ...gblocks.account]);
-  const inGoogle = (ip) => google.has(ip) || [...google].some((g) => g.endsWith('/24') && ip.startsWith(g.slice(0, g.lastIndexOf('.') + 1)));
+  const gblocks = googleBlocks(db);
+  const inGoogle = (ip) => { const o = gblocks.of(ip); return o.ids.length > 0 || o.account; };
   const cpc = (() => { try { const r = db.prepare('SELECT SUM(cost) c, SUM(clicks) k FROM ads_daily WHERE date >= ?').get(new Date(since + 7 * 3600_000).toISOString().slice(0, 10)); return r?.k ? r.c / r.k : 0; } catch { return 0; } })();
   const statusOf = (ip) => {
     const f = flags.get(ip), g = inGoogle(ip);
@@ -185,14 +185,28 @@ const cleanTerm = (t) => { t = String(t || '').trim(); if (!t || /^\{.*\}$/.test
 // Kết quả gửi chuyển đổi lên Google Ads (cột uploaded_to_ads: 0 chờ, 1 đã gửi, 2 không gửi kèm lý do)
 const SKIP_REASON = (e) => String(e || '').replace(/\s+/g, ' ').slice(0, 90) || 'không rõ lý do';
 // Ô trạng thái chặn thật trên Google: chiến dịch nào đang loại trừ IP + số chỗ đã dùng / 500 của mỗi chiến dịch
+// Google trả IP dạng "1.2.3.4/32", IPv6 "…/128" (viết gọn khác nhau) hoặc dải "/24" → đối chiếu theo giá trị số, dải thì khớp theo mạng
+const ipKey = (ip) => { const a = ipToBig(String(ip || '').trim()); return a ? `${a.v}:${a.n}` : ''; };
 export function googleBlocks(db) {
-  const out = { at: null, camps: new Map(), byIp: new Map(), account: new Set(), synced: false };
+  const out = { at: null, camps: new Map(), exact: new Map(), ranges: [], account: new Set(), synced: false };
+  const add = (m, k, v) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(v); };
   try {
     for (const r of db.prepare('SELECT campaign_id, campaign_name, COUNT(*) n, MAX(seen_at) at FROM ads_ip_blocks GROUP BY 1').all()) { out.camps.set(r.campaign_id, { id: r.campaign_id, name: r.campaign_name, n: r.n }); out.at = Math.max(out.at || 0, r.at || 0); }
-    for (const r of db.prepare('SELECT ip, campaign_id FROM ads_ip_blocks').all()) { if (!out.byIp.has(r.ip)) out.byIp.set(r.ip, []); out.byIp.get(r.ip).push(r.campaign_id); }
+    const rng = new Map();
+    for (const r of db.prepare('SELECT ip, campaign_id FROM ads_ip_blocks').all()) {
+      const [addr, bits] = String(r.ip).split('/'), a = ipToBig(addr); if (!a) continue;
+      if (bits === undefined || Number(bits) === (a.v === 4 ? 32 : 128)) add(out.exact, `${a.v}:${a.n}`, r.campaign_id); else add(rng, r.ip, r.campaign_id);
+    }
+    out.ranges = [...rng].map(([cidr, ids]) => ({ cidr, ids, m: makeCidrMatcher([cidr]) }));
     out.synced = out.camps.size > 0;
   } catch { /* chưa đồng bộ */ }
-  try { for (const r of db.prepare('SELECT ip FROM acct_ip_ours').all()) out.account.add(r.ip); } catch { /* chưa bật chặn cấp tài khoản */ }
+  try { for (const r of db.prepare('SELECT ip FROM acct_ip_ours').all()) { const k = ipKey(String(r.ip).split('/')[0]); if (k) out.account.add(k); } } catch { /* chưa bật chặn cấp tài khoản */ }
+  // Chiến dịch đang chặn IP (đúng IP hoặc dải chứa IP) + có chặn cấp tài khoản không
+  out.of = (ip) => {
+    const k = ipKey(ip), ids = new Set(out.exact.get(k) || []), via = [];
+    for (const r of out.ranges) if (r.m(ip)) { for (const id of r.ids) ids.add(id); via.push(r.cidr); }
+    return { ids: [...ids], via, account: !!k && out.account.has(k) };
+  };
   return out;
 }
 
@@ -302,11 +316,11 @@ function enrich(db, rows, since, geo, area = () => null, ctx = {}) {
     r.calls = callsBy.get(r.ip) || null;
     const up = upBy.get(r.ip);
     r.convUpload = up ? { sent: up.sent, wait: up.wait, skip: up.skip, held: up.held, notAds: up.notAds, why: top(up.why, 2).map((x) => ({ text: x.k, n: x.n })) } : null;
-    const gc = gb.byIp.get(r.ip) || [];
-    r.gblock = { synced: gb.synced, at: gb.at, account: gb.account.has(r.ip),
+    const go = gb.of(r.ip), gc = go.ids;
+    r.gblock = { synced: gb.synced, at: gb.at, account: go.account, via: go.via.slice(0, 3),
       camps: gc.map((id) => ({ id, name: gb.camps.get(id)?.name || id, used: gb.camps.get(id)?.n || 0 })).slice(0, 6), nCamps: gc.length,
       // Hệ thống ghi đã chặn nhưng danh sách lấy từ Google chưa có IP này
-      missing: gb.synced && ['pushed'].includes(ctx.flags?.get(r.ip)?.status) && !gc.length && !gb.account.has(r.ip) };
+      missing: gb.synced && ['pushed'].includes(ctx.flags?.get(r.ip)?.status) && !gc.length && !go.account };
     r.sources = top(list.map((x) => CHANNEL[channelOf(x)] || 'Khác'), 3).map((x) => ({ name: x.k, n: x.n }));
     r.scroll = list.length ? Math.round(list.reduce((a, x) => a + Math.min(100, x.scroll), 0) / list.length) : 0;
     r.acts = list.length ? Math.round(list.reduce((a, x) => a + x.acts, 0) / list.length) : 0;

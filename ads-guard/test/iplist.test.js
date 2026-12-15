@@ -154,7 +154,7 @@ test('Nhóm QC, kiểu khớp, mẫu QC, utm_term, form, cuộc gọi, gửi chu
   const cv = db.prepare('INSERT INTO conversions (session_id, ip, name, gclid, created_at, suspicious, uploaded_to_ads, upload_error) VALUES (?,?,?,?,?,?,?,?)');
   cv.run('s1', '1.1.1.1', 'zalo_click', 'G1', now - 7100e3, 0, 1, null); cv.run('s2', '1.1.1.1', 'call_click', 'G2', now - 3500e3, 0, 2, 'Bấm gọi dưới 5 giây');
   cv.run('s2', '1.1.1.1', 'form_submit', 'G2', now - 3500e3, 1, 0, null); cv.run('s3', '2.2.2.2', 'form_submit', null, now - 500e3, 0, 0, null);
-  db.prepare("INSERT INTO ads_ip_blocks (campaign_id, campaign_name, channel, status, ip, criterion_id, seen_at) VALUES ('11', 'CD Search', 'SEARCH', 'ENABLED', '1.1.1.1', '5', ?)").run(now);
+  db.prepare("INSERT INTO ads_ip_blocks (campaign_id, campaign_name, channel, status, ip, criterion_id, seen_at) VALUES ('11', 'CD Search', 'SEARCH', 'ENABLED', '1.1.1.1/32', '5', ?), ('12', 'CD 2', 'SEARCH', 'ENABLED', '1.1.1.0/24', '6', ?)").run(now, now);
   db.prepare("INSERT INTO ip_flags (ip, status, decided_at) VALUES ('2.2.2.2', 'pushed', ?)").run(now);
   db.exec('CREATE TABLE IF NOT EXISTS acct_ip_ours (ip TEXT PRIMARY KEY, id TEXT, added_at INTEGER)');
   const d = ipList(db, { days: 7, now });
@@ -168,9 +168,10 @@ test('Nhóm QC, kiểu khớp, mẫu QC, utm_term, form, cuộc gọi, gửi chu
   assert.deepEqual([a.convUpload.sent, a.convUpload.skip, a.convUpload.held], [1, 1, 1]);
   assert.equal(a.convUpload.why[0].text, 'Bấm gọi dưới 5 giây');
   assert.equal(b.convUpload.notAds, 1);
-  assert.deepEqual([a.gblock.nCamps, a.gblock.camps[0].used, a.gblock.missing], [1, 1, false]);
+  assert.deepEqual([a.gblock.nCamps, a.gblock.camps[0].used, a.gblock.missing, a.gblock.via], [2, 1, false, ['1.1.1.0/24']]);   // Google ghi /32 và dải /24
+  assert.equal(a.status.key, 'blocked');
   assert.equal(b.gblock.missing, true);                                         // ghi đã chặn nhưng Google chưa có
-  assert.equal(d.gcap.camps[0].n, 1);
+  assert.equal(d.gcap.camps.length, 2);
   // Bộ lọc nâng cao theo thông số mới
   const f = (adv) => ipList(db, { days: 7, now, adv }).rows.map((r) => r.ip);
   assert.deepEqual(f({ flags: ['formabandon', 'called'] }), ['1.1.1.1']);

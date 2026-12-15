@@ -11,7 +11,7 @@ const BOT_UA = /headless|phantomjs|selenium|puppeteer|playwright|webdriver|bot\b
 const DAY = 24 * 60 * 60 * 1000;
 
 // ---------- IP / CIDR ----------
-function ipToBig(ip) {
+export function ipToBig(ip) {
   if (!ip) return null; // IP trống (đã xoá IP máy chủ trung gian)
   if (ip.includes('.') && !ip.includes(':')) {
     const p = ip.split('.').map(Number);

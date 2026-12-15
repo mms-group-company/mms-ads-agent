@@ -726,7 +726,7 @@ const upTxt = (u) => !u ? '' : [u.sent && `<span style="color:var(--green)" titl
 const gbTxt = (b) => {
   if (!b || (!b.nCamps && !b.account && !b.missing)) return '';
   if (b.missing) return `<span style="color:var(--red)" title="Hệ thống ghi đã chặn nhưng danh sách lấy từ Google Ads chưa có IP này — có thể IP đã bị gỡ tay hoặc chặn chưa thành công">⚠ Google chưa có IP này trong danh sách chặn</span>`;
-  return `🛡 Google đang chặn${b.account ? ' ở cấp tài khoản' : ''}${b.nCamps ? `${b.account ? ' và' : ' ở'} <span title="${esc(b.camps.map((c) => `${c.name} (${c.used}/500)`).join('\n'))}">${b.nCamps} chiến dịch</span>` : ''}`;
+  return `🛡 Google đang chặn${b.account ? ' ở cấp tài khoản' : ''}${b.nCamps ? `${b.account ? ' và' : ' ở'} <span title="${esc(b.camps.map((c) => `${c.name} (${c.used}/500)`).join('\n'))}">${b.nCamps} chiến dịch</span>` : ''}${(b.via || []).length ? ` <span class="muted">(qua dải ${esc(b.via.join(', '))})</span>` : ''}`;
 };
 const GEO_FLAGS = (g) => [g.outArea && ['Ngoài vùng QC', 'b-red', 'Tỉnh/thành của IP không thuộc vùng nhắm của chiến dịch đã bấm'], g.vpn && ['VPN', 'b-red'], g.proxy && ['Proxy', 'b-red'], g.tor && ['Tor', 'b-red'], g.hosting && ['Máy chủ / cloud', 'b-amber'], g.abuser && ['Tiền sử lạm dụng', 'b-red', 'IP từng bị báo spam / tấn công ở nơi khác'], g.mobile && ['Mạng 4G', 'b-muted', 'Mạng di động: nhiều người có thể dùng chung IP này — chặn dễ chặn nhầm khách']].filter(Boolean);
 const FLAG_HTML = (g) => GEO_FLAGS(g).map(([t, c, tip]) => ` <span class="badge ${c}"${tip ? ` title="${tip}"` : ''}>${t}</span>`).join('');
