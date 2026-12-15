@@ -621,7 +621,9 @@ function ipRow(r) {
       <td><b>${esc(r.ip)}</b>${r.bot ? ' <span class="badge b-red" title="Trình duyệt tự động">bot</span>' : ''}${r.shared ? ` <span class="badge b-muted" title="IP dùng chung (4G / wifi công ty): ${r.shared} thiết bị">dùng chung</span>` : ''}${r.status.text ? ` <span class="badge ${ST_CLS[r.status.key] || 'b-muted'}">${esc(r.status.text)}</span>` : ''}
         ${g ? `<div class="small">${g.foreign ? '🌐 ' : ''}${esc(geoTxt)}${g.foreign && g.country ? ` (${esc(g.country)})` : ''}${FLAG_HTML(g)}</div>` : ''}
         ${r.lead ? `<div class="small" style="color:var(--green)">👤 Đã để lại thông tin: ${esc(r.lead.name || 'khách')}${r.lead.phone ? ' · ' + esc(r.lead.phone) : ''}</div>` : ''}
+        ${r.block ? `<div class="small muted">${blockTxt(r.block)}</div>` : ''}
         ${r.visitors > 1 ? `<div class="small muted">${r.visitors} thiết bị/trình duyệt</div>` : ''}
+        ${r.sameDevice?.otherIps ? `<div class="small"${r.sameDevice.group ? ' style="color:var(--red)"' : ''}>📱 Cùng thiết bị còn dùng ${num(r.sameDevice.otherIps)} IP khác${r.sameDevice.group ? ` · <a href="#" data-ipgrp="1">nhóm nghi cùng người ${r.sameDevice.group.score} điểm</a>` : ''}</div>` : ''}
         ${r.range && r.range.ips > 1 ? `<div class="small"><a href="#" data-iprange="${esc(r.range.cidr)}" title="Lọc các IP cùng dải">Dải ${esc(r.range.cidr)}: ${num(r.range.ips)} IP</a></div>` : ''}
         <div class="ip-act"><button type="button" class="sm" data-ipd="${esc(r.ip)}" aria-expanded="false">Chi tiết</button><button type="button" class="sm" data-ipv="${esc(r.ip)}">Xem phiên</button>${r.status.key !== 'blocked' ? `<button type="button" class="sm" data-ipb="${esc(r.ip)}"${r.conv || r.lead ? ' title="IP này có chuyển đổi / đã để lại thông tin — cân nhắc kỹ trước khi chặn"' : ''}>Chặn</button>` : ''}</div></td>
       <td class="num">${num(r.visits)}</td><td class="num">${num(r.adClicks)}${r.burst10m >= 2 ? `<div class="small" style="color:var(--red)" title="Số click quảng cáo nhiều nhất trong 10 phút">⚡ ${r.burst10m} click/10 phút</div>` : ''}${r.clickGapSec != null && r.adClicks > 1 ? `<div class="small muted" title="Khoảng cách ngắn nhất giữa 2 lần click quảng cáo">cách ≥ ${gapTxt(r.clickGapSec)}</div>` : ''}</td>
@@ -631,9 +633,15 @@ function ipRow(r) {
       <td class="small wrap">${src || '–'}</td>
       <td class="small">${esc(r.devices.join(', ') || '–')}</td>
       <td class="num small">${num(r.avgSec)} giây<br><span class="muted">cuộn ${num(r.scroll)}% · ${num(r.acts)} thao tác</span></td>
-      <td class="num">${r.conv ? `<b style="color:var(--green)">${num(r.conv)}</b>` : '0'}</td>
-      <td class="num">${r.adClicks ? money(r.estCost) : '–'}</td><td class="small">${dt(r.lastAt)}</td></tr>`;
+      <td class="num">${r.conv ? `<b style="color:var(--green)">${num(r.conv)}</b>` : '0'}${(r.convTypes || []).length ? `<div class="small muted">${r.convTypes.map((c) => `${esc(CONV_VI[c.name] || c.name)} ${c.n}`).join(' · ')}</div>` : ''}${r.leadOutcome ? `<div class="small">${leadTxt(r.leadOutcome)}</div>` : ''}</td>
+      <td class="num">${r.adClicks ? money(r.estCost) : '–'}${r.adClicks && r.costExact ? `<div class="small muted" title="${r.costExact === 'all' ? 'Tính theo giá click của đúng chiến dịch trong ngày click' : r.costExact === 'part' ? 'Một phần theo giá click chiến dịch, phần còn lại theo giá trung bình tài khoản' : 'Chưa khớp được chiến dịch của click: dùng giá click trung bình tài khoản'}">${r.costExact === 'all' ? 'theo chiến dịch' : r.costExact === 'part' ? 'một phần theo CD' : 'giá TB'}</div>` : ''}</td><td class="small">${dt(r.lastAt)}</td></tr>`;
 }
+const CONV_VI = { zalo_click: 'Zalo', call_click: 'Gọi', form_submit: 'Form', purchase: 'Mua hàng', messenger_click: 'Messenger', email_click: 'Email' };
+const d2 = (ms) => ms ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 10).split('-').reverse().slice(0, 2).join('/') : '';
+const blockTxt = (b) => b.status === 'rejected' ? `Bỏ qua ${d2(b.at)}${b.by ? ' · ' + esc(b.by) : ''}`
+  : b.status === 'push_failed' ? `<span style="color:var(--red)">Chặn lỗi ${d2(b.at)}: ${esc(b.note)}</span>`
+  : `Chặn ${d2(b.at)}${b.by ? ' · ' + esc(b.by) : ''}${b.expiry ? ` · tự gỡ từ ${d2(b.expiry.at)}${b.expiry.shared ? ' (IP dùng chung)' : ' nếu hết click QC'}` : ''}`;
+const leadTxt = (o) => [o.won && `<b style="color:var(--green)">🤝 ${o.won} chốt${o.value ? ` (${money(o.value)})` : ''}</b>`, o.contacted && `📞 ${o.contacted} đã gọi`, o.fresh && `<span style="color:var(--amber)">${o.fresh} chưa gọi</span>`, o.lost && `${o.lost} không mua`].filter(Boolean).join(' · ');
 const gapTxt = (sec) => sec < 60 ? `${sec} giây` : sec < 3600 ? `${Math.round(sec / 60)} phút` : sec < 86400 ? `${Math.round(sec / 3600)} giờ` : `${Math.round(sec / 86400)} ngày`;
 const HOURS = (h) => `<div class="ip-hours" aria-label="Số lượt vào theo giờ">${h.map((n, i) => `<span title="${i}h: ${n} lượt" style="height:${n ? 6 + Math.round(30 * n / Math.max(...h)) : 2}px${n ? '' : ';opacity:.25'}"></span>`).join('')}</div><div class="ip-hl small muted"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>`;
 const LIST = (arr, f) => (arr || []).length ? arr.map(f).join(' · ') : '<span class="muted">không rõ</span>';
@@ -653,6 +661,7 @@ async function ipDetailShow(btn) {
     <div><div class="l">Màn hình</div>${LIST(x.screens, (b) => `${esc(b.name)} (${b.n})`)}</div>
     <div><div class="l">Múi giờ máy</div>${LIST(x.timezones, (b) => `${esc(b.name)}${b.foreign ? ' <span class="badge b-amber">ngoài VN</span>' : ''}`)}</div>
     <div><div class="l">Ngôn ngữ máy</div>${LIST(x.languages, (b) => `${esc(b.name)}${b.foreign ? ' <span class="badge b-amber">lạ</span>' : ''}`)}</div>
+    ${IPL.rows.find((y) => y.ip === x.ip)?.block ? `<div><div class="l">Lịch sử chặn</div>${blockTxt(IPL.rows.find((y) => y.ip === x.ip).block)}${(IPL.rows.find((y) => y.ip === x.ip).block.reasons || []).length ? `<div class="small muted">Lý do lúc chặn: ${IPL.rows.find((y) => y.ip === x.ip).block.reasons.map(esc).join('; ')}</div>` : ''}</div>` : ''}
     <div><div class="l">Chiến dịch · từ khóa đã bấm</div>${x.camps.length || x.keywords.length ? `${LIST(x.camps, (c) => `${esc(c.name)} (${c.n})`)}<div class="small">${LIST(x.keywords, (k) => `🔑 ${esc(k.text)} (${k.n})`)}</div>` : '<span class="muted">chưa khớp được với Google Ads (cần đồng bộ từ khóa của từng click)</span>'}</div>
   </div>`;
 }
@@ -678,6 +687,7 @@ $('#sIps').addEventListener('click', (e) => { if (e.target.id === 'ipGeoEdit') {
 $('#ipOut').addEventListener('click', (e) => {
   const v = e.target.closest('[data-ipv]'), b = e.target.closest('[data-ipb]'), dd = e.target.closest('[data-ipd]'), rg = e.target.closest('[data-iprange]');
   if (dd) ipDetailShow(dd).catch((er) => toast(er.message));
+  if (e.target.closest('[data-ipgrp]')) { e.preventDefault(); history.replaceState(null, '', '#sGroups'); pTab('ket-qua', 'sGroups'); }
   if (rg) { e.preventDefault(); const c = rg.dataset.iprange; $('#ipQ').value = c.includes(':') ? c.split('::')[0] + ':' : c.replace(/0\/24$/, ''); ipLoad().catch((er) => toast(er.message)); }
   if (v) { history.replaceState(null, '', '#ket-qua'); pTab('ket-qua', 'sReplay'); rpLoad(v.dataset.ipv).catch((er) => toast(er.message)); }
   if (b) busy(b, async () => {

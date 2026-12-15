@@ -1088,7 +1088,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && (p === '/ips' || p === '/ips.csv')) {
             const o = { days: q.get('days'), q: q.get('q') || '', filter: q.get('filter') || 'all', sort: q.get('sort') || 'last', threshold: config.fraudThreshold,
               limit: p === '/ips.csv' ? 5000 : q.get('limit'), offset: p === '/ips.csv' ? 0 : q.get('offset') };
-            const d = ipList(db, { ...o, geo: ipGeo });
+            const d = ipList(db, { ...o, geo: ipGeo, expiry: (() => { try { const c = pr.cfg(); return { days: c.expiryDays || 0, sharedDays: c.sharedExpiryDays || 0 }; } catch { return null; } })() });
             if (p === '/ips') return json(res, 200, d);
             res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-truy-cap-${d.days}-ngay.csv"` });
             return res.end(ipListCsv(d)), true;
@@ -1110,7 +1110,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             const why = JSON.stringify([`Chặn tay từ Danh sách IP${r0 ? ` (${r0.adClicks} click quảng cáo, ${r0.suspect} lượt nghi ảo, điểm cao nhất ${r0.maxScore})` : ''}`]);
             db.prepare(`INSERT OR IGNORE INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status, kind) VALUES (?,?,?,?,?,?,?,'pending','ip')`)
               .run(ip, r0?.maxScore || 0, why, r0?.adClicks || 0, r0?.visits || 0, r0?.firstAt || Date.now(), r0?.lastAt || Date.now());
-            const r = await ws.actions.decideFlag(ip, 'approve');
+            const r = await ws.actions.decideFlag(ip, 'approve', req.user?.name || req.user?.username || '');
             return json(res, r.ok ? 200 : 400, r.ok ? { ok: true, message: r.message || `Đã chặn ${ip}` } : { error: r.message || 'Chưa chặn được' });
           }
           // F1.4 Nhóm nghi cùng một người (cùng thiết bị / cookie qua nhiều IP, nhiều ngày)
@@ -1124,7 +1124,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             let ok = 0; const errs = [];
             for (const ip of g.left) {
               ins.run(ip, g.score, why, 0, 0, g.firstAt, g.lastAt);
-              const r = await ws.actions.decideFlag(ip, 'approve');
+              const r = await ws.actions.decideFlag(ip, 'approve', `${req.user?.name || req.user?.username || ''} (chặn cả nhóm)`.trim());
               if (r.ok) ok++; else errs.push(`${ip}: ${r.message}`);
             }
             return json(res, 200, { ok: !errs.length, blocked: ok, message: `Đã chặn ${ok}/${g.left.length} IP của nhóm${errs.length ? `. Lỗi: ${errs.slice(0, 3).join('; ')}` : ''}`, errors: errs });
@@ -1524,7 +1524,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'POST' && m) {
         let fip; try { fip = normalizeIp(decodeURIComponent(m[1])); } catch { fip = ''; }
         if (!validIpOrCidr(fip, { minV4: 0, minV6: 0 })) return json(res, 400, { error: 'IP / dải IP không hợp lệ' });
-        const r = await actions.decideFlag(fip, m[2]);
+        const r = await actions.decideFlag(fip, m[2], req.user?.name || req.user?.username || '');
         return json(res, r.status ? 200 : 404, r);
       }
       // 🚫 IP đang chặn trên Google Ads + bỏ chặn

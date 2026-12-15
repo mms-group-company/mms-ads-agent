@@ -434,7 +434,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
     }
     const map = { ap: 'approve', rj: 'reject' };
     if (map[act] && ip) {
-      const r = await actions.decideFlag(ip, map[act]);
+      const r = await actions.decideFlag(ip, map[act], `Telegram: ${[q.from?.first_name, q.from?.last_name].filter(Boolean).join(' ') || q.from?.username || ''}`);
       await call('answerCallbackQuery', { callback_query_id: q.id, text: r.message.slice(0, 190) }).catch(() => {});
       await call('editMessageText', {
         chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,

@@ -27,8 +27,9 @@ export function makeActions({ db, adsScript, ipBlocks = null }) {
   }
 
   // action: approve | reject | reset
-  async function decideFlag(ip, action) {
+  async function decideFlag(ip, action, by = '') {
     const f = getFlag(ip);
+    if (by) { try { db.prepare('UPDATE ip_flags SET decided_by = ? WHERE ip = ?').run(String(by).slice(0, 80), ip); } catch { /* cột chưa có */ } }
     if (!f) return { ok: false, status: null, message: 'Không tìm thấy IP' };
     if (action === 'reject' || action === 'reset') {
       const st = action === 'reject' ? 'rejected' : 'pending';

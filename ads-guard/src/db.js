@@ -170,7 +170,8 @@ export function openDb(file = config.dbPath) {
   add('ip_flags', 'kind', "TEXT DEFAULT 'ip'");      // ip | range (dải /24)
   add('ip_flags', 'auto', 'INTEGER DEFAULT 0');       // 1 = hệ thống tự duyệt
   add('ip_flags', 'notified', 'INTEGER DEFAULT 0');   // đã báo Telegram
-  add('ip_flags', 'shared', 'INTEGER DEFAULT 0');     // > 0 = IP dùng chung (4G CGNAT / wifi công ty): số thiết bị khác nhau
+  add('ip_flags', 'shared', 'INTEGER DEFAULT 0');
+  add('ip_flags', 'decided_by', 'TEXT');              // ai duyệt chặn / bỏ qua (tên người, "Telegram: …"); trống + auto=1 = hệ thống     // > 0 = IP dùng chung (4G CGNAT / wifi công ty): số thiết bị khác nhau
   add('sessions', 'device', 'TEXT');                  // mobile | desktop | tablet
   add('sessions', 'load_ms', 'INTEGER');              // tốc độ tải trang đầu tiên (LCP) đo trên máy khách
   // Sale: giao lead, thời gian gọi lần đầu, nhắc việc, chăm sóc lại

@@ -81,3 +81,22 @@ test('Ngoài vùng: không đánh dấu người ở TP trực thuộc TW (Googl
   db.prepare("INSERT INTO ip_geo (ip, country, region, city, checked_at, is_mobile) VALUES ('14.1.1.1', 'Vietnam', 'Ho Chi Minh City (HCMC)', 'Ho Chi Minh City', ?, 0)").run(now);
   assert.equal(ipList(db, { days: 7, geo, now }).rows[0].geo.outArea, false);
 });
+
+test('Tiền theo giá click chiến dịch, cùng thiết bị ở IP khác, lịch sử chặn, loại chuyển đổi & kết quả lead', () => {
+  const db = openDb(':memory:'), now = Date.now(), day = new Date(now + 7 * 3600e3).toISOString().slice(0, 10);
+  const ins = db.prepare('INSERT INTO sessions (id, visitor_id, ip, fingerprint, gclid, started_at, last_seen_at) VALUES (?,?,?,?,?,?,?)');
+  ins.run('a', 'V1', '1.1.1.1', 'FP1', 'G1', now - 5e5, now - 4e5);
+  ins.run('b', 'V1', '2.2.2.2', 'FP1', null, now - 3e5, now - 2e5); // cùng thiết bị, IP khác
+  db.prepare("INSERT INTO gclid_map VALUES ('G1', ?, 'c1', 'Đắt', 'N', 'k', 'EXACT')").run(day);
+  db.prepare("INSERT INTO ads_daily (date, campaign_id, cost, clicks) VALUES (?, 'c1', 300000, 10), (?, 'c2', 10000, 10)").run(day, day);
+  db.prepare("INSERT INTO ip_flags (ip, score, reasons, status, decided_at, decided_by, auto) VALUES ('1.1.1.1', 80, '[\"+30 Click quảng cáo rồi thoát\"]', 'pushed', ?, 'Nguyễn Hoàng', 0)").run(now - 86400e3);
+  db.prepare("INSERT INTO conversions (ip, name, created_at, suspicious) VALUES ('1.1.1.1', 'zalo_click', ?, 0), ('1.1.1.1', 'zalo_click', ?, 0), ('1.1.1.1', 'call_click', ?, 0)").run(now - 4e5, now - 3e5, now - 2e5);
+  db.prepare("INSERT INTO leads (ip, name, created_at, quality, status, value) VALUES ('1.1.1.1', 'A', ?, 'ok', 'won', 2500000)").run(now - 2e5);
+  const d = ipList(db, { days: 7, now, expiry: { days: 30, sharedDays: 3 } });
+  const a = d.rows.find((r) => r.ip === '1.1.1.1');
+  assert.equal(a.estCost, 30000); assert.equal(a.costExact, 'all');   // giá click chiến dịch 30.000 (TB tài khoản chỉ ~15.500)
+  assert.equal(a.sameDevice.otherIps, 1); assert.deepEqual(a.sameDevice.sample, ['2.2.2.2']);
+  assert.equal(a.block.by, 'Nguyễn Hoàng'); assert.equal(a.block.reasons[0], 'Click quảng cáo rồi thoát'); assert.ok(a.block.expiry.at > now);
+  assert.deepEqual(a.convTypes.map((c) => [c.name, c.n]).sort(), [['call_click', 1], ['zalo_click', 2]]);
+  assert.equal(a.leadOutcome.won, 1); assert.equal(a.leadOutcome.value, 2500000);
+});
