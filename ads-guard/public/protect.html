@@ -104,6 +104,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
 .rs-k { border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 12px 14px; }
 .rs-k b { display: block; font-size: 22px; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
 .rs-k.good b { color: var(--green, #15803d); } .rs-k.warn b { color: var(--red, #b91c1c); }
+  .ip-act { margin-top: 4px; display: flex; gap: 6px; }
 </style>
 </head>
 <body>
@@ -129,10 +130,26 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
   <!-- Chia tab: trang dài 6.400px → mỗi tab ~1,5 màn hình. #sXxx trong đường dẫn tự mở đúng tab -->
   <div class="tabs" id="pTabs" role="group" aria-label="Phần của trang Chống click ảo">
     <button type="button" data-t="ket-qua" class="active" aria-pressed="true">Theo dõi click ảo</button>
+    <button type="button" data-t="ds-ip" aria-pressed="false">Danh sách IP</button>
     <button type="button" data-t="cai-dat" aria-pressed="false">Mức chặn &amp; cài đặt</button>
     <button type="button" data-t="mo-rong" aria-pressed="false">Chặn trên kênh khác</button>
     <button type="button" data-t="hoan-tien" aria-pressed="false">Hoàn tiền</button>
   </div>
+
+  <section class="card" id="sIps" hidden>
+    <h2 style="margin:0 0 4px">Danh sách IP truy cập</h2>
+    <p class="small muted">Mọi IP vào website (mã theo dõi Ads Guard ghi lại), mỗi IP một dòng: số lượt vào, click quảng cáo, lượt nghi ảo, điểm, thiết bị, thời gian ở lại, chuyển đổi và trạng thái chặn. Bấm <b>Xem phiên</b> để mở dòng thời gian từng lượt; <b>Chặn</b> để chặn IP trên Google Ads.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <select id="ipDays" aria-label="Khoảng thời gian"><option value="1">Hôm nay & hôm qua</option><option value="7" selected>7 ngày qua</option><option value="30">30 ngày qua</option><option value="90">90 ngày qua</option></select>
+      <select id="ipFilter" aria-label="Lọc IP"><option value="all">Mọi IP</option><option value="ad">Có click quảng cáo</option><option value="suspect">Có lượt nghi ảo</option><option value="conv">Có chuyển đổi</option><option value="blocked">Đang chặn</option><option value="clean">Không nghi ngờ</option></select>
+      <select id="ipSort" aria-label="Sắp xếp"><option value="last">Mới nhất</option><option value="visits">Nhiều lượt vào</option><option value="ad">Nhiều click quảng cáo</option><option value="suspect">Nhiều lượt nghi ảo</option><option value="score">Điểm cao nhất</option><option value="conv">Nhiều chuyển đổi</option></select>
+      <input id="ipQ" type="search" placeholder="Tìm IP, ví dụ 113.161" aria-label="Tìm IP" style="flex:1;min-width:160px">
+      <a id="ipCsv" class="btn sm" href="#" download>⬇ Tải CSV</a>
+    </div>
+    <div id="ipSum" class="kpis mt-2"></div>
+    <div id="ipOut" class="mt-2"><div class="small muted">Đang tải…</div></div>
+    <div class="row mt-2"><button type="button" id="ipMore" class="sm" hidden>Xem thêm</button></div>
+  </section>
 
   <section class="card" id="sScore">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Điểm click ảo &amp; mức chặn</h2><span id="scDirty" class="small"></span></div>
@@ -558,6 +575,44 @@ $('#bList').addEventListener('click', (e) => {
 });
 loadBack().catch((e) => toast(e.message));
 
+// ----- 📋 Danh sách IP truy cập -----
+const IPL = { rows: [], offset: 0, loaded: false };
+const ipQs = () => `days=${$('#ipDays').value}&filter=${$('#ipFilter').value}&sort=${$('#ipSort').value}&q=${encodeURIComponent($('#ipQ').value.trim())}`;
+const ST_CLS = { blocked: 'b-red', pending: 'b-amber', allowed: 'b-muted', error: 'b-red' };
+async function ipLoad(more = false) {
+  IPL.loaded = true;
+  if (!more) { IPL.offset = 0; IPL.rows = []; }
+  const d = await api(`/api/protect/ips?${ipQs()}&limit=200&offset=${IPL.offset}`);
+  IPL.rows = IPL.rows.concat(d.rows); IPL.offset += d.rows.length; IPL.d = d;
+  $('#ipCsv').href = (window.BASE || '') + '/api/protect/ips.csv?' + ipQs();
+  const t = d.total;
+  $('#ipSum').innerHTML = `<div class="kpi"><div class="l">Số IP</div><div class="v">${num(t.ips)}</div></div><div class="kpi"><div class="l">Lượt vào</div><div class="v">${num(t.visits)}</div></div>
+    <div class="kpi"><div class="l">Click quảng cáo</div><div class="v">${num(t.adClicks)}</div><div class="small muted">giá click TB ${money(d.cpc)}</div></div>
+    <div class="kpi"><div class="l">Lượt nghi ảo (điểm ≥ ${d.threshold})</div><div class="v">${num(t.suspect)}</div></div>`;
+  $('#ipOut').innerHTML = IPL.rows.length ? `<div class="tbl"><table><thead><tr><th>IP</th><th class="num">Lượt vào</th><th class="num">Click QC</th><th class="num">Nghi ảo</th><th class="num">Điểm cao nhất</th><th>Thiết bị</th><th class="num">Ở lại TB</th><th class="num">Chuyển đổi</th><th class="num">Tiền click ước tính</th><th>Lần cuối</th></tr></thead><tbody>${IPL.rows.map((r) => `<tr>
+      <td><b>${esc(r.ip)}</b>${r.bot ? ' <span class="badge b-red" title="Trình duyệt tự động">bot</span>' : ''}${r.shared ? ` <span class="badge b-muted" title="IP dùng chung (4G / wifi công ty): ${r.shared} thiết bị">dùng chung</span>` : ''}${r.status.text ? ` <span class="badge ${ST_CLS[r.status.key] || 'b-muted'}">${esc(r.status.text)}</span>` : ''}${r.visitors > 1 ? `<div class="small muted">${r.visitors} thiết bị/trình duyệt</div>` : ''}
+        <div class="ip-act"><button type="button" class="sm" data-ipv="${esc(r.ip)}">Xem phiên</button>${r.status.key !== 'blocked' ? ` <button type="button" class="sm" data-ipb="${esc(r.ip)}"${r.conv ? ' title="IP này có chuyển đổi — cân nhắc kỹ trước khi chặn"' : ''}>Chặn</button>` : ''}</div></td>
+      <td class="num">${num(r.visits)}</td><td class="num">${num(r.adClicks)}</td>
+      <td class="num">${r.suspect ? `<b style="color:var(--red)">${num(r.suspect)}</b>` : '0'}</td>
+      <td class="num"><span class="badge ${r.maxScore >= d.threshold ? 'b-red' : r.maxScore >= d.threshold / 2 ? 'b-amber' : 'b-muted'}">${r.maxScore}</span></td>
+      <td class="small">${esc(r.devices.join(', ') || '–')}</td><td class="num">${num(r.avgSec)} giây</td><td class="num">${r.conv ? `<b style="color:var(--green)">${num(r.conv)}</b>` : '0'}</td>
+      <td class="num">${r.adClicks ? money(r.estCost) : '–'}</td><td class="small">${dt(r.lastAt)}</td></tr>`).join('')}</tbody></table></div>`
+    : UI.empty({ icon: '📋', title: 'Không có IP nào khớp bộ lọc', text: 'Thử chọn khoảng thời gian dài hơn hoặc bỏ bớt bộ lọc.' });
+  $('#ipMore').hidden = !(d.rows.length === 200 && IPL.offset < (t.ips || 0));
+}
+let ipT = null;
+['ipDays', 'ipFilter', 'ipSort'].forEach((id) => $('#' + id).addEventListener('change', () => ipLoad().catch((e) => toast(e.message))));
+$('#ipQ').addEventListener('input', () => { clearTimeout(ipT); ipT = setTimeout(() => ipLoad().catch((e) => toast(e.message)), 350); });
+$('#ipMore').addEventListener('click', (e) => busy(e.target, () => ipLoad(true)));
+$('#ipOut').addEventListener('click', (e) => {
+  const v = e.target.closest('[data-ipv]'), b = e.target.closest('[data-ipb]');
+  if (v) { history.replaceState(null, '', '#ket-qua'); pTab('ket-qua', 'sReplay'); rpLoad(v.dataset.ipv).catch((er) => toast(er.message)); }
+  if (b) busy(b, async () => {
+    const r = IPL.rows.find((x) => x.ip === b.dataset.ipb);
+    if (!await UI.confirm(`Chặn IP ${b.dataset.ipb} trên Google Ads?${r?.conv ? `\n\nLưu ý: IP này có ${r.conv} chuyển đổi — có thể là khách thật.` : ''}${r?.shared ? '\n\nIP dùng chung (4G / wifi công ty) — chặn có thể chặn cả khách thật.' : ''}`)) return;
+    const x = await api('/api/protect/ips/block', { ip: b.dataset.ipb }); toast(x.message); await ipLoad();
+  });
+});
 // ----- 🔍 Xem lại phiên đáng ngờ -----
 let RP = null;
 const DEV = { mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
@@ -631,7 +686,7 @@ $('#sx').addEventListener('click', (e) => {
 });
 
 // ---------- Tab của trang ----------
-const PTAB = { 'ket-qua': ['sChannels', 'sAccuracy', 'sLanding', 'sGroups', 'sReplay'], 'cai-dat': ['sScore', 'sPreset', 'sExpiry', 'sLearn'], 'mo-rong': ['sAudience', 'sAccount', 'sClean'], 'hoan-tien': ['sRefund', 'sBack'] };
+const PTAB = { 'ket-qua': ['sChannels', 'sAccuracy', 'sLanding', 'sGroups', 'sReplay'], 'cai-dat': ['sScore', 'sPreset', 'sExpiry', 'sLearn'], 'mo-rong': ['sAudience', 'sAccount', 'sClean'], 'hoan-tien': ['sRefund', 'sBack'], 'ds-ip': ['sIps'] };
 function pTab(t, scrollTo) {
   if (!PTAB[t]) t = 'ket-qua';
   document.querySelectorAll('#pTabs button').forEach((b) => { b.classList.toggle('active', b.dataset.t === t); b.setAttribute('aria-pressed', b.dataset.t === t); });
@@ -639,6 +694,7 @@ function pTab(t, scrollTo) {
   // Nút lưu chỉ cho 2 tab có ô cài đặt (Mức chặn & cài đặt, Chặn trên kênh khác)
   const sv = document.getElementById('sSave'); if (sv) sv.hidden = !['cai-dat', 'mo-rong'].includes(t);
   if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ block: 'start' });
+  if (t === 'ds-ip' && !IPL.loaded) ipLoad().catch((e) => toast(e.message));
 }
 function pFromHash() {
   const h = location.hash.slice(1);

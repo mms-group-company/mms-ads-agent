@@ -83,7 +83,7 @@ export function permFor(method, p, wsId = 0) {
   if (p.startsWith('/api/growth/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p.startsWith('/api/biz/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/protect/scoring/preview') return 'dashboard.view'; // chỉ mô phỏng, không đổi gì
-  if (p === '/api/protect' || p.startsWith('/api/protect/')) return GET ? (p === '/api/protect/refund.csv' || p === '/api/protect/retract.csv' || p === '/api/protect/channel-ips.csv' ? 'ads.edit' : 'dashboard.view') : 'ads.edit';
+  if (p === '/api/protect' || p.startsWith('/api/protect/')) return GET ? (p === '/api/protect/refund.csv' || p === '/api/protect/retract.csv' || p === '/api/protect/channel-ips.csv' || p === '/api/protect/ips.csv' ? 'ads.edit' : 'dashboard.view') : 'ads.edit';
   if (p === '/api/kpi' || p === '/api/kpi.csv' || p.startsWith('/api/kpi/')) return GET ? 'dashboard.view' : 'ads.edit';
   if (p === '/api/setup/policy' || p === '/api/setup/editor.csv' || p === '/api/setup/structure' || p === '/api/setup/strength' || p === '/api/setup/landing') return 'optimize.view';
   if (/^\/api\/setup\/drafts\/\d+\/(approve|reject)$/.test(p)) return 'ads.approve'; // duyệt / trả lại bản nháp chiến dịch: quyền riêng, kiểm ở máy chủ

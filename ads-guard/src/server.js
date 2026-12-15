@@ -62,6 +62,7 @@ import { catalogView, applyScope } from './scope.js';
 import { maskEmail } from './revenue.js';
 import { savedMoney } from './saved.js';
 import { makeTrail } from './trail.js';
+import { ipList, ipListCsv } from './iplist.js';
 import { suspectGroups } from './groups.js';
 import { makeRefunds } from './refunds.js';
 
@@ -1081,6 +1082,25 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && p === '/session') { const t = makeTrail(db).timeline(q.get('id')); return t ? json(res, 200, t) : json(res, 404, { error: 'Không tìm thấy phiên (có thể đã quá hạn lưu trữ)' }); }
           if (req.method === 'GET' && p === '/session.txt') { const t = makeTrail(db).text(q.get('id')); if (!t) return json(res, 404, { error: 'Không tìm thấy phiên' }); res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return res.end(t); }
           if (req.method === 'GET' && p === '/ip-sessions') return json(res, 200, { ip: String(q.get('ip') || ''), sessions: makeTrail(db).ofIp(q.get('ip'), Number(q.get('limit')) || 30) });
+          // Danh sách toàn bộ IP truy cập: lọc / sắp xếp / tải CSV / chặn 1 IP
+          if (req.method === 'GET' && (p === '/ips' || p === '/ips.csv')) {
+            const o = { days: q.get('days'), q: q.get('q') || '', filter: q.get('filter') || 'all', sort: q.get('sort') || 'last', threshold: config.fraudThreshold,
+              limit: p === '/ips.csv' ? 5000 : q.get('limit'), offset: p === '/ips.csv' ? 0 : q.get('offset') };
+            const d = ipList(db, o);
+            if (p === '/ips') return json(res, 200, d);
+            res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-truy-cap-${d.days}-ngay.csv"` });
+            return res.end(ipListCsv(d)), true;
+          }
+          if (req.method === 'POST' && p === '/ips/block') {
+            const b = JSON.parse(await readBody(req, 512) || '{}'), ip = String(b.ip || '').trim();
+            if (!/^[0-9a-f:.]+$/i.test(ip) || ip.length > 45) return json(res, 400, { error: 'IP không hợp lệ' });
+            const r0 = ipList(db, { days: 90, q: ip, threshold: config.fraudThreshold }).rows.find((x) => x.ip === ip);
+            const why = JSON.stringify([`Chặn tay từ Danh sách IP${r0 ? ` (${r0.adClicks} click quảng cáo, ${r0.suspect} lượt nghi ảo, điểm cao nhất ${r0.maxScore})` : ''}`]);
+            db.prepare(`INSERT OR IGNORE INTO ip_flags (ip, score, reasons, ad_clicks, sessions, first_seen, last_seen, status, kind) VALUES (?,?,?,?,?,?,?,'pending','ip')`)
+              .run(ip, r0?.maxScore || 0, why, r0?.adClicks || 0, r0?.visits || 0, r0?.firstAt || Date.now(), r0?.lastAt || Date.now());
+            const r = await ws.actions.decideFlag(ip, 'approve');
+            return json(res, r.ok ? 200 : 400, r.ok ? { ok: true, message: r.message || `Đã chặn ${ip}` } : { error: r.message || 'Chưa chặn được' });
+          }
           // F1.4 Nhóm nghi cùng một người (cùng thiết bị / cookie qua nhiều IP, nhiều ngày)
           if (req.method === 'GET' && p === '/groups') return json(res, 200, suspectGroups(db, { days: Math.min(90, Math.max(7, Number(q.get('days')) || 30)) }));
           if (req.method === 'POST' && p === '/groups/block') {
