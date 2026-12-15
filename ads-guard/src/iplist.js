@@ -180,7 +180,12 @@ function enrich(db, rows, since, geo, area = () => null, ctx = {}) {
   const others = new Map(); // khoá fp:/vid: → Set IP
   const addO = (k, ip) => { if (!others.has(k)) others.set(k, new Set()); others.get(k).add(ip); };
   try {
-    for (let i = 0; i < fps.length; i += 400) { const part = fps.slice(i, i + 400); for (const x of db.prepare(`SELECT DISTINCT fingerprint, ip FROM sessions WHERE started_at >= ? AND fingerprint IN (${part.map(() => '?').join(',')})`).all(since, ...part)) addO('fp:' + x.fingerprint, x.ip); }
+    // Dấu vân tay chỉ tính khi đủ "riêng": nhiều máy cùng đời (vd. iPhone cùng model) có thể trùng vân tay → bỏ vân tay có > 3 cookie khác nhau
+    for (let i = 0; i < fps.length; i += 400) {
+      const part = fps.slice(i, i + 400);
+      const common = new Set(db.prepare(`SELECT fingerprint FROM sessions WHERE started_at >= ? AND fingerprint IN (${part.map(() => '?').join(',')}) GROUP BY fingerprint HAVING COUNT(DISTINCT visitor_id) > 3`).all(since, ...part).map((x) => x.fingerprint));
+      for (const x of db.prepare(`SELECT DISTINCT fingerprint, ip FROM sessions WHERE started_at >= ? AND fingerprint IN (${part.map(() => '?').join(',')})`).all(since, ...part)) if (!common.has(x.fingerprint)) addO('fp:' + x.fingerprint, x.ip);
+    }
     for (let i = 0; i < vids.length; i += 400) { const part = vids.slice(i, i + 400); for (const x of db.prepare(`SELECT DISTINCT visitor_id, ip FROM sessions WHERE started_at >= ? AND visitor_id IN (${part.map(() => '?').join(',')})`).all(since, ...part)) addO('vid:' + x.visitor_id, x.ip); }
   } catch { /* bỏ qua */ }
   let groupOf = new Map();
@@ -227,7 +232,7 @@ function enrich(db, rows, since, geo, area = () => null, ctx = {}) {
     if (f && f.status !== 'pending') {
       const ex = ctx.expiry, sharedIp = (f.shared || 0) > 0, d0 = f.decided_at || 0, exDays = sharedIp ? ex?.sharedDays : ex?.days;
       let why = []; try { why = JSON.parse(f.reasons || '[]'); } catch { why = f.reasons ? [String(f.reasons)] : []; }
-      r.block = { status: f.status, at: d0 || null, by: f.decided_by || (f.auto ? 'Hệ thống tự chặn' : ''), auto: !!f.auto, score: f.score || 0,
+      r.block = { status: f.status, at: d0 || null, by: f.decided_by || (f.auto ? 'Hệ thống tự chặn' : 'duyệt tay'), auto: !!f.auto, score: f.score || 0,
         reasons: why.slice(0, 3).map((x) => String(x).replace(/^[+-]?\d+\s+/, '')), note: f.status === 'push_failed' ? String(f.push_result || '').slice(0, 160) : '',
         expiry: ['pushed', 'approved'].includes(f.status) && exDays && d0 ? { at: d0 + exDays * D, days: exDays, shared: sharedIp } : null };
     }
