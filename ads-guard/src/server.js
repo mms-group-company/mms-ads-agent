@@ -1086,7 +1086,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'GET' && p === '/ip-sessions') return json(res, 200, { ip: String(q.get('ip') || ''), sessions: makeTrail(db).ofIp(q.get('ip'), Number(q.get('limit')) || 30) });
           // Danh sách toàn bộ IP truy cập: lọc / sắp xếp / tải CSV / chặn 1 IP
           if (req.method === 'GET' && (p === '/ips' || p === '/ips.csv')) {
-            const o = { days: q.get('days'), q: q.get('q') || '', filter: q.get('filter') || 'all', sort: q.get('sort') || 'last', threshold: config.fraudThreshold,
+            let adv = null; try { adv = JSON.parse(q.get('adv') || 'null'); } catch { adv = null; }
+            const o = { adv, days: q.get('days'), q: q.get('q') || '', filter: q.get('filter') || 'all', sort: q.get('sort') || 'last', threshold: config.fraudThreshold,
               limit: p === '/ips.csv' ? 5000 : q.get('limit'), offset: p === '/ips.csv' ? 0 : q.get('offset') };
             const d = ipList(db, { ...o, geo: ipGeo, expiry: (() => { try { const c = pr.cfg(); return { days: c.expiryDays || 0, sharedDays: c.sharedExpiryDays || 0 }; } catch { return null; } })() });
             if (p === '/ips') return json(res, 200, d);

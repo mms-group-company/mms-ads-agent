@@ -100,3 +100,25 @@ test('Tiền theo giá click chiến dịch, cùng thiết bị ở IP khác, l�
   assert.deepEqual(a.convTypes.map((c) => [c.name, c.n]).sort(), [['call_click', 1], ['zalo_click', 2]]);
   assert.equal(a.leadOutcome.won, 1); assert.equal(a.leadOutcome.value, 2500000);
 });
+
+test('Bộ lọc nâng cao: kết hợp số, chữ, dấu hiệu; sắp xếp theo tiền', () => {
+  const db = openDb(':memory:'), now = Date.now();
+  const ins = db.prepare('INSERT INTO sessions (id, visitor_id, ip, gclid, started_at, last_seen_at, duration_ms, fraud_score, device, fraud_reasons) VALUES (?,?,?,?,?,?,?,?,?,?)');
+  ins.run('a1', 'v1', '1.1.1.1', 'G1', now - 9e5, now - 9e5, 2000, 80, 'mobile', '["+30 Click quảng cáo rồi thoát < 3 giây"]');
+  ins.run('a2', 'v1', '1.1.1.1', 'G2', now - 8e5, now - 8e5, 1000, 80, 'mobile', '[]');
+  ins.run('a3', 'v1', '1.1.1.1', 'G3', now - 7e5, now - 7e5, 1000, 80, 'mobile', '[]');
+  ins.run('b1', 'v2', '2.2.2.2', 'G4', now - 6e5, now - 5e5, 90000, 0, 'desktop', '[]');
+  ins.run('c1', 'v3', '3.3.3.3', null, now - 6e5, now - 5e5, 30000, 0, 'desktop', '[]');
+  db.prepare("INSERT INTO conversions (ip, name, created_at, suspicious) VALUES ('2.2.2.2', 'call_click', ?, 0)").run(now - 5e5);
+  const ips = (adv, extra = {}) => ipList(db, { days: 7, now, adv, ...extra }).rows.map((r) => r.ip);
+  assert.deepEqual(ips({ minAd: 2 }), ['1.1.1.1']);
+  assert.deepEqual(ips({ minBurst: 3, maxGapSec: 120 }), ['1.1.1.1']);
+  assert.deepEqual(ips({ reason: 'thoát' }), ['1.1.1.1']);
+  assert.deepEqual(ips({ device: 'desktop', flags: ['noconv'] }), ['3.3.3.3']);
+  assert.deepEqual(ips({ minAd: 1, maxAvgSec: 10, flags: ['noconv'] }), ['1.1.1.1']);
+  assert.deepEqual(ips({ source: 'google ads', minConv: 1 }), ['2.2.2.2']);
+  assert.equal(ips(null, { sort: 'cost' })[0], '1.1.1.1');
+  const d = ipList(db, { days: 7, now, adv: { minAd: 1 } });
+  assert.equal(d.total.ips, 2); assert.ok(d.total.cost >= 0); assert.deepEqual(Object.keys(d.adv), ['minAd']);
+  assert.equal(ipList(db, { days: 7, now, adv: { bogus: 1, flags: ['xx'] } }).adv ?? null, null); // điều kiện lạ bị bỏ qua
+});

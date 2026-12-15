@@ -109,6 +109,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
   .ip-det td { background: var(--soft); }
   .iptbl td:first-child { min-width: 230px; }
   .ip-act { flex-wrap: nowrap; }
+  .ip-adv { display: grid; gap: 10px; margin-top: 8px; }
+  .ip-adv fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 14px; }
+  .ip-adv legend { font-weight: 650; font-size: 13px; padding: 0 4px; }
+  .ip-adv label { display: grid; gap: 3px; font-size: 12.5px; color: var(--muted); }
+  .ip-adv input:not([type=checkbox]), .ip-adv select { width: 100%; }
+  .ip-flags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .ip-flags label { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
   .ipk { text-align: left; cursor: pointer; font: inherit; color: inherit; background: var(--soft); border-radius: 8px; padding: 10px 12px; border: 1px solid transparent; min-height: 0; }
   .ipk:hover { border-color: var(--line); }
   .ipk.on { border-color: var(--accent); }
@@ -155,10 +162,54 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <div class="row" style="gap:8px;flex-wrap:wrap">
       <select id="ipDays" aria-label="Khoảng thời gian"><option value="1">Hôm nay & hôm qua</option><option value="7" selected>7 ngày qua</option><option value="30">30 ngày qua</option><option value="90">90 ngày qua</option></select>
       <select id="ipFilter" aria-label="Lọc IP"><option value="all">Mọi IP</option><option value="ad">Có click quảng cáo</option><option value="suspect">Có click QC nghi ảo</option><option value="conv">Có chuyển đổi</option><option value="blocked">Đang chặn</option><option value="clean">Không nghi ngờ</option><option value="outarea">Ngoài vùng quảng cáo</option><option value="foreign">Ngoài Việt Nam</option><option value="risky">VPN / Proxy / Máy chủ</option><option value="abuser">IP có tiền sử lạm dụng</option><option value="mobile4g">Mạng di động 4G</option></select>
-      <select id="ipSort" aria-label="Sắp xếp"><option value="last">Mới nhất</option><option value="visits">Nhiều lượt vào</option><option value="ad">Nhiều click quảng cáo</option><option value="suspect">Nhiều click QC nghi ảo</option><option value="score">Điểm cao nhất</option><option value="conv">Nhiều chuyển đổi</option></select>
+      <select id="ipSort" aria-label="Sắp xếp"><option value="last">Mới nhất</option><option value="visits">Nhiều lượt vào</option><option value="ad">Nhiều click quảng cáo</option><option value="suspect">Nhiều click QC nghi ảo</option><option value="score">Điểm cao nhất</option><option value="conv">Nhiều chuyển đổi</option><option value="cost">Tốn tiền nhất</option><option value="burst">Click dồn dập nhất</option><option value="same">Nhiều IP cùng thiết bị</option><option value="range">Dải IP đông nhất</option><option value="dwell">Ở lại ngắn nhất</option></select>
       <input id="ipQ" type="search" placeholder="Tìm IP, ví dụ 113.161" aria-label="Tìm IP" style="flex:1;min-width:160px">
       <a id="ipCsv" class="btn sm" href="#" download>⬇ Tải CSV</a>
     </div>
+    <details id="ipAdv" class="mt-2"><summary><b>Bộ lọc nâng cao</b> <span id="ipAdvN" class="badge b-amber" hidden></span> <span class="small muted">— kết hợp nhiều điều kiện, áp dụng cả khi tải CSV</span></summary>
+      <form id="ipAdvForm" class="ip-adv">
+        <fieldset><legend>Số lượng</legend>
+          <label>Lượt vào ≥ <input type="number" min="0" name="minVisits"></label>
+          <label>Click QC ≥ <input type="number" min="0" name="minAd"></label>
+          <label>Click QC nghi ảo ≥ <input type="number" min="0" name="minSuspect"></label>
+          <label>Điểm cao nhất ≥ <input type="number" min="0" max="100" name="minScore"></label>
+          <label>Tiền click ≥ (đ) <input type="number" min="0" step="1000" name="minCost"></label>
+          <label>Chuyển đổi ≥ <input type="number" min="0" name="minConv"></label>
+        </fieldset>
+        <fieldset><legend>Hành vi</legend>
+          <label>Ở lại TB ≥ (giây) <input type="number" min="0" name="minAvgSec"></label>
+          <label>Ở lại TB ≤ (giây) <input type="number" min="0" name="maxAvgSec"></label>
+          <label>Cuộn trang ≤ (%) <input type="number" min="0" max="100" name="maxScroll"></label>
+          <label>Thao tác mỗi lượt ≤ <input type="number" min="0" name="maxActs"></label>
+          <label>Click QC trong 10 phút ≥ <input type="number" min="0" name="minBurst"></label>
+          <label>2 click QC cách nhau ≤ (giây) <input type="number" min="0" name="maxGapSec"></label>
+          <label>IP khác cùng thiết bị ≥ <input type="number" min="0" name="minSameIps"></label>
+          <label>IP cùng dải /24 ≥ <input type="number" min="0" name="minRangeIps"></label>
+        </fieldset>
+        <fieldset><legend>Nguồn, chiến dịch, vị trí</legend>
+          <label>Thiết bị <select name="device"><option value="">Mọi thiết bị</option><option value="mobile">Điện thoại</option><option value="desktop">Máy tính</option><option value="tablet">Máy tính bảng</option></select></label>
+          <label>Nguồn <select name="source" id="ipAdvSrc"><option value="">Mọi nguồn</option></select></label>
+          <label>Chiến dịch có chứa <input name="camp" list="ipAdvCamps" autocomplete="off"></label>
+          <label>Từ khóa có chứa <input name="kw" autocomplete="off"></label>
+          <label>Lý do nghi ảo có chứa <input name="reason" autocomplete="off" placeholder="vd. thoát, cuộn"></label>
+          <label>Tỉnh/thành, quốc gia có chứa <input name="place" autocomplete="off" placeholder="vd. Hanoi"></label>
+          <label>Nhà mạng có chứa <input name="isp" autocomplete="off" placeholder="vd. Viettel"></label>
+          <label>Trạng thái <select name="status"><option value="">Mọi trạng thái</option><option value="none">Chưa xử lý</option><option value="pending">Chờ duyệt</option><option value="blocked">Đang chặn</option><option value="allowed">Đã bỏ qua</option><option value="error">Chặn lỗi</option></select></label>
+          <datalist id="ipAdvCamps"></datalist>
+        </fieldset>
+        <fieldset><legend>Dấu hiệu (phải có tất cả dấu được chọn)</legend>
+          <div class="ip-flags">
+            <label><input type="checkbox" name="flags" value="outarea"> Ngoài vùng QC</label><label><input type="checkbox" name="flags" value="foreign"> Ngoài Việt Nam</label><label><input type="checkbox" name="flags" value="vn"> Ở Việt Nam</label>
+            <label><input type="checkbox" name="flags" value="vpn"> VPN</label><label><input type="checkbox" name="flags" value="proxy"> Proxy</label><label><input type="checkbox" name="flags" value="hosting"> Máy chủ / cloud</label><label><input type="checkbox" name="flags" value="tor"> Tor</label>
+            <label><input type="checkbox" name="flags" value="abuser"> Tiền sử lạm dụng</label><label><input type="checkbox" name="flags" value="mobile4g"> Mạng 4G</label><label><input type="checkbox" name="flags" value="bot"> Trình duyệt tự động</label>
+            <label><input type="checkbox" name="flags" value="shared"> IP dùng chung</label><label><input type="checkbox" name="flags" value="group"> Thuộc nhóm nghi cùng người</label>
+            <label><input type="checkbox" name="flags" value="lead"> Đã để lại thông tin</label><label><input type="checkbox" name="flags" value="nolead"> Chưa để lại thông tin</label><label><input type="checkbox" name="flags" value="noconv"> Không có chuyển đổi</label><label><input type="checkbox" name="flags" value="nogeo"> Chưa tra vị trí</label>
+          </div>
+        </fieldset>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="submit" class="primary sm">Áp dụng</button><button type="button" class="sm" id="ipAdvReset">Xoá bộ lọc</button>
+          <span class="small muted">Mẫu nhanh:</span><button type="button" class="sm" data-ipp="fraud">Nghi click tặc</button><button type="button" class="sm" data-ipp="burst">Click dồn dập</button><button type="button" class="sm" data-ipp="waste">Tốn tiền, không chuyển đổi</button><button type="button" class="sm" data-ipp="netw">VPN / máy chủ / ngoài vùng</button><button type="button" class="sm" data-ipp="safe">Khách thật (đừng chặn)</button></div>
+      </form>
+    </details>
     <div id="ipSum" class="kpis mt-2"></div>
     <div id="ipOut" class="mt-2"><div class="small muted">Đang tải…</div></div>
     <div class="row mt-2"><button type="button" id="ipMore" class="sm" hidden>Xem thêm</button></div>
@@ -590,18 +641,40 @@ loadBack().catch((e) => toast(e.message));
 
 // ----- 📋 Danh sách IP truy cập -----
 const IPL = { rows: [], offset: 0, loaded: false };
-const ipQs = () => `days=${$('#ipDays').value}&filter=${$('#ipFilter').value}&sort=${$('#ipSort').value}&q=${encodeURIComponent($('#ipQ').value.trim())}`;
+// Bộ lọc nâng cao → đối tượng gửi lên máy chủ (bỏ ô trống)
+function ipAdv() {
+  const f = $('#ipAdvForm'), o = {}; if (!f) return null;
+  for (const el of f.elements) { if (!el.name || el.name === 'flags' || el.value === '') continue; o[el.name] = el.type === 'number' ? Number(el.value) : el.value.trim(); }
+  const fl = [...f.querySelectorAll('input[name=flags]:checked')].map((x) => x.value); if (fl.length) o.flags = fl;
+  return Object.keys(o).length ? o : null;
+}
+const ipQs = () => { const a = ipAdv(); return `days=${$('#ipDays').value}&filter=${$('#ipFilter').value}&sort=${$('#ipSort').value}&q=${encodeURIComponent($('#ipQ').value.trim())}${a ? '&adv=' + encodeURIComponent(JSON.stringify(a)) : ''}`; };
+const IP_PRESETS = {
+  fraud: { minAd: 1, maxAvgSec: 10, maxActs: 2, flags: ['noconv', 'nolead'] },
+  burst: { minBurst: 3 },
+  waste: { minAd: 2, minCost: 20000, flags: ['noconv', 'nolead'] },
+  netw: { minAd: 1, flags: [] , any: ['vpn', 'hosting', 'outarea'] },
+  safe: { flags: ['lead'] },
+};
 const ST_CLS = { blocked: 'b-red', pending: 'b-amber', allowed: 'b-muted', error: 'b-red' };
 async function ipLoad(more = false) {
   IPL.loaded = true;
   if (!more) { IPL.offset = 0; IPL.rows = []; }
   const d = await api(`/api/protect/ips?${ipQs()}&limit=200&offset=${IPL.offset}`);
   IPL.rows = IPL.rows.concat(d.rows); IPL.offset += d.rows.length; IPL.d = d;
+  const na = d.adv ? Object.values(d.adv).reduce((a, v) => a + (Array.isArray(v) ? v.length : 1), 0) : 0;
+  $('#ipAdvN').hidden = !na; $('#ipAdvN').textContent = `${na} điều kiện`;
+  if (d.options && !IPL.opts) {
+    IPL.opts = true;
+    $('#ipAdvCamps').innerHTML = d.options.camps.map((c) => `<option value="${esc(c)}">`).join('');
+    $('#ipAdvSrc').innerHTML = '<option value="">Mọi nguồn</option>' + d.options.sources.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  }
   $('#ipCsv').href = (window.BASE || '') + '/api/protect/ips.csv?' + ipQs();
   const t = d.total;
   $('#ipSum').innerHTML = `<div class="kpi"><div class="l">Số IP</div><div class="v">${num(t.ips)}</div></div><div class="kpi"><div class="l">Lượt vào</div><div class="v">${num(t.visits)}</div></div>
     <div class="kpi"><div class="l">Click quảng cáo</div><div class="v">${num(t.adClicks)}</div><div class="small muted">giá click TB ${money(d.cpc)}</div></div>
     <div class="kpi"><div class="l">Click QC nghi ảo (điểm ≥ ${d.threshold})</div><div class="v">${num(t.suspect)}</div></div>`
+    + (t.cost != null ? `<div class="kpi"><div class="l">Tiền click của các IP đang lọc</div><div class="v">${money(t.cost)}</div></div>` : '')
     + (d.geoSum ? [['outarea', 'Ngoài vùng quảng cáo'], ['foreign', 'Ngoài Việt Nam'], ['risky', 'VPN / Proxy / Máy chủ'], ['abuser', 'IP có tiền sử lạm dụng']].map(([k, l]) => { const x = d.geoSum[k];
       return `<button type="button" class="kpi ipk${$('#ipFilter').value === k ? ' on' : ''}" data-ipf="${k}" title="Bấm để lọc"><div class="l">${l}</div><div class="v">${num(x.ips)} IP</div><div class="small muted">${num(x.ad)} click QC${x.ad ? ` ≈ ${money(x.cost)}` : ''}</div></button>`; }).join('')
       + `<div class="small muted" style="grid-column:1/-1">Đã tra vị trí ${num(d.geoSum.checked)}/${num(d.geoSum.total)} IP trong kỳ (ưu tiên IP có click quảng cáo; IP khác tra khi bấm Chi tiết).</div>` : '');
@@ -678,6 +751,18 @@ let ipT = null;
 ['ipDays', 'ipFilter', 'ipSort'].forEach((id) => $('#' + id).addEventListener('change', () => ipLoad().catch((e) => toast(e.message))));
 $('#ipQ').addEventListener('input', () => { clearTimeout(ipT); ipT = setTimeout(() => ipLoad().catch((e) => toast(e.message)), 350); });
 $('#ipMore').addEventListener('click', (e) => busy(e.target, () => ipLoad(true)));
+$('#ipAdvForm').addEventListener('submit', (e) => { e.preventDefault(); ipLoad().catch((er) => toast(er.message)); });
+$('#ipAdvReset').addEventListener('click', () => { $('#ipAdvForm').reset(); ipLoad().catch((er) => toast(er.message)); });
+$('#ipAdvForm').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ipp]'); if (!b) return;
+  const p = IP_PRESETS[b.dataset.ipp], f = $('#ipAdvForm'); f.reset();
+  for (const [k, v] of Object.entries(p)) if (k !== 'flags' && k !== 'any' && f.elements[k]) f.elements[k].value = v;
+  for (const fl of p.flags || []) { const c = f.querySelector(`input[name=flags][value="${fl}"]`); if (c) c.checked = true; }
+  // "Một trong các dấu hiệu": chạy riêng bộ lọc nhanh tương ứng ở ô Lọc (máy chủ chỉ ghép VÀ)
+  $('#ipFilter').value = 'all';
+  if (p.any) { $('#ipFilter').value = 'risky'; toast('Đang lọc VPN / Proxy / Máy chủ — đổi ô Lọc sang "Ngoài vùng quảng cáo" để xem nhóm còn lại'); }
+  ipLoad().catch((er) => toast(er.message));
+});
 $('#ipSum').addEventListener('click', (e) => { const k = e.target.closest('[data-ipf]'); if (!k) return; $('#ipFilter').value = $('#ipFilter').value === k.dataset.ipf ? 'all' : k.dataset.ipf; ipLoad().catch((er) => toast(er.message)); });
 $('#sIps').addEventListener('submit', (e) => {
   if (e.target.id !== 'ipGeoForm') return; e.preventDefault();

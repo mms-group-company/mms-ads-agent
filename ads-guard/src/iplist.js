@@ -13,7 +13,7 @@ const SORTS = {
 };
 const DEV = { mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
 
-export function ipList(db, { geo = null, expiry = null, days = 7, q = '', filter = 'all', sort = 'last', limit = 300, offset = 0, threshold = 60, now = Date.now() } = {}) {
+export function ipList(db, { adv = null, geo = null, expiry = null, days = 7, q = '', filter = 'all', sort = 'last', limit = 300, offset = 0, threshold = 60, now = Date.now() } = {}) {
   days = Math.min(90, Math.max(1, Number(days) || 7));
   limit = Math.min(5000, Math.max(1, Number(limit) || 300));
   offset = Math.max(0, Number(offset) || 0);
@@ -33,8 +33,9 @@ export function ipList(db, { geo = null, expiry = null, days = 7, q = '', filter
       MAX(s.webdriver) bot, ${convSql} conv
     FROM sessions s ${FLAG_JOIN()} WHERE ${where.join(' AND ')} GROUP BY s.ip`;
   const full = `SELECT * FROM (${base}) t ${having ? `WHERE ${having}` : ''}`;
-  const inJs = filter === 'blocked' || GEO_FILTERS.has(filter); // lọc theo dữ liệu ngoài SQL (trạng thái chặn, vị trí IP)
-  const sql = inJs ? `${full} ORDER BY ${SORTS[sort] || SORTS.last}` : `${full} ORDER BY ${SORTS[sort] || SORTS.last} LIMIT ? OFFSET ?`;
+  const A = cleanAdv(adv);
+  const inJs = filter === 'blocked' || GEO_FILTERS.has(filter) || !!A || JS_SORTS.has(sort); // lọc / sắp xếp theo dữ liệu ngoài SQL
+  const sql = inJs ? `${full} ORDER BY ${SORTS[sort] || SORTS.last} LIMIT 20000` : `${full} ORDER BY ${SORTS[sort] || SORTS.last} LIMIT ? OFFSET ?`;
   let rows = inJs ? db.prepare(sql).all(...args) : db.prepare(sql).all(...args, limit, offset);
   const total = inJs ? null : db.prepare(`SELECT COUNT(*) n, SUM(visits) v, SUM(ad_clicks) a, SUM(suspect) s FROM (${full})`).get(...args);
 
@@ -64,14 +65,26 @@ export function ipList(db, { geo = null, expiry = null, days = 7, q = '', filter
   if (filter === 'blocked') rows = rows.filter((r) => r.status.key === 'blocked');
   if (GEO_FILTERS.has(filter)) rows = rows.filter((r) => { const f = geoAll?.byIp.get(r.ip); return f && f[filter]; });
   // Thông số thêm cho các dòng đang trả về (≤ vài trăm IP): lý do, chiến dịch/từ khóa, nguồn, tương tác, lead, dải /24, vị trí/nhà mạng
-  const page = inJs ? rows.slice(offset, offset + limit) : rows;
-  enrich(db, page, since, geo, area, { flags, expiry, cpc, days, now });
+  let page;
+  if (A || JS_SORTS.has(sort)) {
+    // Bộ lọc nâng cao / sắp xếp theo thông số mới: tính đủ thông số cho mọi IP (tối đa 20.000) rồi lọc, sắp xếp, cắt trang
+    enrich(db, rows, since, geo, area, { flags, expiry, cpc, days, now });
+    if (A) rows = rows.filter((r) => advMatch(r, A));
+    if (JS_SORTS.has(sort)) rows.sort(JS_SORTS.get(sort));
+    page = rows.slice(offset, offset + limit);
+  } else {
+    page = inJs ? rows.slice(offset, offset + limit) : rows;
+    enrich(db, page, since, geo, area, { flags, expiry, cpc, days, now });
+  }
   const geoSum = geoAll ? geoAll.sum : null;
+  // Gợi ý cho bộ lọc: chiến dịch có click trong kỳ, nguồn
+  const options = { camps: (() => { try { return db.prepare('SELECT DISTINCT campaign_name n FROM gclid_map WHERE date >= ? AND campaign_name IS NOT NULL ORDER BY 1').all(new Date(since + 7 * 3600_000).toISOString().slice(0, 10)).map((x) => x.n); } catch { return []; } })(),
+    sources: Object.values(CHANNEL) };
   if (inJs) {
     const t = { n: rows.length, v: rows.reduce((a, r) => a + r.visits, 0), a: rows.reduce((a, r) => a + r.adClicks, 0), s: rows.reduce((a, r) => a + r.suspect, 0) };
-    return { days, cpc: Math.round(cpc), threshold: th, total: { ips: t.n, visits: t.v, adClicks: t.a, suspect: t.s }, geoSum, rows: page, geo: geo?.status() || null };
+    return { days, cpc: Math.round(cpc), threshold: th, total: { ips: t.n, visits: t.v, adClicks: t.a, suspect: t.s, cost: A ? rows.reduce((a, r) => a + (r.estCost || 0), 0) : null }, adv: A, options, geoSum, rows: page, geo: geo?.status() || null };
   }
-  return { days, cpc: Math.round(cpc), threshold: th, total: { ips: total.n || 0, visits: total.v || 0, adClicks: total.a || 0, suspect: total.s || 0 }, geoSum, rows, geo: geo?.status() || null };
+  return { days, cpc: Math.round(cpc), threshold: th, total: { ips: total.n || 0, visits: total.v || 0, adClicks: total.a || 0, suspect: total.s || 0 }, options, geoSum, rows, geo: geo?.status() || null };
 }
 
 // ---------- Vị trí IP: ngoài Việt Nam, VPN / proxy / máy chủ, ngoài vùng quảng cáo ----------
@@ -283,4 +296,52 @@ export async function ipDetail(db, ip, { days = 30, geo = null, now = Date.now()
     geo: g ? geoOut(g) : null,
     geoStatus: geo?.status() || null,
   };
+}
+
+// ---------- Bộ lọc nâng cao: kết hợp nhiều điều kiện (VÀ) trên mọi thông số ----------
+const JS_SORTS = new Map([
+  ['cost', (a, b) => (b.estCost || 0) - (a.estCost || 0)], ['burst', (a, b) => (b.burst10m || 0) - (a.burst10m || 0) || (a.clickGapSec ?? 1e12) - (b.clickGapSec ?? 1e12)],
+  ['same', (a, b) => (b.sameDevice?.otherIps || 0) - (a.sameDevice?.otherIps || 0)], ['range', (a, b) => (b.range?.ips || 0) - (a.range?.ips || 0)],
+  ['dwell', (a, b) => a.avgSec - b.avgSec],
+]);
+const NUMS = ['minVisits', 'minAd', 'minSuspect', 'minScore', 'minAvgSec', 'maxAvgSec', 'maxScroll', 'maxActs', 'minCost', 'minBurst', 'maxGapSec', 'minSameIps', 'minRangeIps', 'minConv'];
+const TEXTS = ['camp', 'kw', 'reason', 'place', 'isp', 'source'];
+const FLAGS = ['vpn', 'proxy', 'tor', 'hosting', 'mobile4g', 'abuser', 'outarea', 'foreign', 'vn', 'bot', 'shared', 'lead', 'nolead', 'group', 'noconv', 'nogeo'];
+const lc = (x) => String(x || '').normalize('NFC').toLowerCase();
+function cleanAdv(a) {
+  if (!a || typeof a !== 'object') return null;
+  const o = {};
+  for (const k of NUMS) if (a[k] !== undefined && a[k] !== '' && Number.isFinite(Number(a[k]))) o[k] = Number(a[k]);
+  for (const k of TEXTS) if (a[k]) o[k] = lc(String(a[k]).slice(0, 100)).trim();
+  if (['mobile', 'desktop', 'tablet'].includes(a.device)) o.device = a.device;
+  if (['none', 'blocked', 'pending', 'allowed', 'error'].includes(a.status)) o.status = a.status;
+  const fl = (Array.isArray(a.flags) ? a.flags : String(a.flags || '').split(',')).map((x) => x.trim()).filter((x) => FLAGS.includes(x));
+  if (fl.length) o.flags = [...new Set(fl)];
+  return Object.keys(o).length ? o : null;
+}
+const DEVK = { mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
+function advMatch(r, A) {
+  const n = (k, v, cmp) => A[k] === undefined || cmp(v ?? 0, A[k]);
+  const ge = (v, x) => v >= x, le = (v, x) => v <= x;
+  if (!(n('minVisits', r.visits, ge) && n('minAd', r.adClicks, ge) && n('minSuspect', r.suspect, ge) && n('minScore', r.maxScore, ge)
+    && n('minAvgSec', r.avgSec, ge) && n('maxAvgSec', r.avgSec, le) && n('maxScroll', r.scroll, le) && n('maxActs', r.acts, le)
+    && n('minCost', r.estCost, ge) && n('minBurst', r.burst10m, ge) && n('minSameIps', r.sameDevice?.otherIps, ge)
+    && n('minRangeIps', r.range?.ips, ge) && n('minConv', r.conv, ge))) return false;
+  if (A.maxGapSec !== undefined && !(r.clickGapSec != null && r.clickGapSec <= A.maxGapSec)) return false;
+  if (A.device && !r.devices.includes(DEVK[A.device])) return false;
+  if (A.status && r.status.key !== A.status) return false;
+  const has = (arr, q) => (arr || []).some((x) => lc(x).includes(q));
+  if (A.camp && !has((r.camps || []).map((x) => x.name), A.camp)) return false;
+  if (A.kw && !has((r.keywords || []).map((x) => x.text), A.kw)) return false;
+  if (A.reason && !has((r.reasons || []).map((x) => x.text), A.reason)) return false;
+  if (A.source && !has((r.sources || []).map((x) => x.name), A.source)) return false;
+  if (A.place && !(r.geo && has([r.geo.city, r.geo.region, r.geo.country], A.place))) return false;
+  if (A.isp && !(r.geo && has([r.geo.isp, r.geo.asn], A.isp))) return false;
+  for (const f of A.flags || []) {
+    const g = r.geo || {};
+    const ok = { vpn: g.vpn, proxy: g.proxy, tor: g.tor, hosting: g.hosting, mobile4g: g.mobile, abuser: g.abuser, outarea: g.outArea, foreign: g.foreign, vn: r.geo && !g.foreign,
+      bot: r.bot, shared: r.shared > 0, lead: !!r.lead, nolead: !r.lead, group: !!r.sameDevice?.group, noconv: !r.conv, nogeo: !r.geo }[f];
+    if (!ok) return false;
+  }
+  return true;
 }
