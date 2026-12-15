@@ -122,3 +122,17 @@ test('Bộ lọc nâng cao: kết hợp số, chữ, dấu hiệu; sắp xếp t
   assert.equal(d.total.ips, 2); assert.ok(d.total.cost >= 0); assert.deepEqual(Object.keys(d.adv), ['minAd']);
   assert.equal(ipList(db, { days: 7, now, adv: { bogus: 1, flags: ['xx'] } }).adv ?? null, null); // điều kiện lạ bị bỏ qua
 });
+
+test('Sắp xếp tăng / giảm theo cột (SQL và cột tính thêm)', () => {
+  const db = openDb(':memory:'), now = Date.now();
+  const ins = db.prepare('INSERT INTO sessions (id, visitor_id, ip, gclid, started_at, last_seen_at, duration_ms, device) VALUES (?,?,?,?,?,?,?,?)');
+  ins.run('a', 'v', '1.1.1.1', 'G1', now - 5e5, now - 5e5, 5000, 'mobile'); ins.run('b', 'v', '1.1.1.1', 'G2', now - 4e5, now - 4e5, 5000, 'mobile');
+  ins.run('c', 'w', '2.2.2.2', 'G3', now - 3e5, now - 3e5, 60000, 'desktop'); ins.run('d', 'x', '3.3.3.3', null, now - 2e5, now - 2e5, 1000, 'tablet');
+  db.prepare("INSERT INTO ads_daily (date, campaign_id, cost, clicks) VALUES (?, 'c', 100000, 10)").run(new Date(now + 7 * 3600e3).toISOString().slice(0, 10));
+  const o = (sort, dir) => ipList(db, { days: 7, now, sort, dir }).rows.map((r) => r.ip);
+  assert.deepEqual(o('visits', 'desc')[0], '1.1.1.1'); assert.deepEqual(o('visits', 'asc').at(-1), '1.1.1.1');
+  assert.deepEqual(o('dwell', 'asc'), ['3.3.3.3', '1.1.1.1', '2.2.2.2']); assert.deepEqual(o('dwell', 'desc'), ['2.2.2.2', '1.1.1.1', '3.3.3.3']);
+  assert.deepEqual(o('ip', 'asc'), ['1.1.1.1', '2.2.2.2', '3.3.3.3']);
+  assert.deepEqual(o('device', 'asc'), ['1.1.1.1', '2.2.2.2', '3.3.3.3']);             // Điện thoại < Máy tính < Máy tính bảng (theo tiếng Việt)
+  assert.equal(o('cost', 'desc')[0], '1.1.1.1'); assert.equal(o('cost', 'asc')[0], '3.3.3.3');
+});

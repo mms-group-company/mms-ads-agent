@@ -7,13 +7,13 @@ import { suspectGroups } from './groups.js';
 
 const D = 86_400_000;
 const AD = '(s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)';
-const SORTS = {
-  last: 'last_at DESC', visits: 'visits DESC', ad: 'ad_clicks DESC', suspect: 'suspect DESC, max_score DESC',
-  score: 'max_score DESC', conv: 'conv DESC', cost: 'ad_clicks DESC',
-};
+// Sắp xếp: cột tính được bằng SQL (nhanh) và hướng mặc định khi chưa chọn tăng / giảm
+const SQL_COLS = { last: 'last_at', visits: 'visits', ad: 'ad_clicks', suspect: 'suspect', score: 'max_score', conv: 'conv', dwell: 'avg_ms', ip: 'ip', first: 'first_at', pages: 'pageviews' };
+const DEF_DIR = { dwell: 'asc', ip: 'asc', place: 'asc', device: 'asc', source: 'asc', camp: 'asc' };
+const sqlOrder = (sort, dir) => { const c = SQL_COLS[sort] || 'last_at', d = (dir || DEF_DIR[sort] || 'desc') === 'asc' ? 'ASC' : 'DESC'; return `${c} ${d}${c !== 'ip' ? `, ip ${d}` : ''}`; };
 const DEV = { mobile: 'Điện thoại', desktop: 'Máy tính', tablet: 'Máy tính bảng' };
 
-export function ipList(db, { adv = null, geo = null, expiry = null, days = 7, q = '', filter = 'all', sort = 'last', limit = 300, offset = 0, threshold = 60, now = Date.now() } = {}) {
+export function ipList(db, { adv = null, geo = null, expiry = null, days = 7, q = '', filter = 'all', sort = 'last', dir = '', limit = 300, offset = 0, threshold = 60, now = Date.now() } = {}) {
   days = Math.min(90, Math.max(1, Number(days) || 7));
   limit = Math.min(5000, Math.max(1, Number(limit) || 300));
   offset = Math.max(0, Number(offset) || 0);
@@ -34,8 +34,10 @@ export function ipList(db, { adv = null, geo = null, expiry = null, days = 7, q 
     FROM sessions s ${FLAG_JOIN()} WHERE ${where.join(' AND ')} GROUP BY s.ip`;
   const full = `SELECT * FROM (${base}) t ${having ? `WHERE ${having}` : ''}`;
   const A = cleanAdv(adv);
-  const inJs = filter === 'blocked' || GEO_FILTERS.has(filter) || !!A || JS_SORTS.has(sort); // lọc / sắp xếp theo dữ liệu ngoài SQL
-  const sql = inJs ? `${full} ORDER BY ${SORTS[sort] || SORTS.last} LIMIT 20000` : `${full} ORDER BY ${SORTS[sort] || SORTS.last} LIMIT ? OFFSET ?`;
+  dir = dir === 'asc' || dir === 'desc' ? dir : '';
+  const jsSort = JS_SORTS.has(sort) && !SQL_COLS[sort];
+  const inJs = filter === 'blocked' || GEO_FILTERS.has(filter) || !!A || jsSort; // lọc / sắp xếp theo dữ liệu ngoài SQL
+  const sql = inJs ? `${full} ORDER BY ${sqlOrder(sort, dir)} LIMIT 20000` : `${full} ORDER BY ${sqlOrder(sort, dir)} LIMIT ? OFFSET ?`;
   let rows = inJs ? db.prepare(sql).all(...args) : db.prepare(sql).all(...args, limit, offset);
   const total = inJs ? null : db.prepare(`SELECT COUNT(*) n, SUM(visits) v, SUM(ad_clicks) a, SUM(suspect) s FROM (${full})`).get(...args);
 
@@ -66,11 +68,16 @@ export function ipList(db, { adv = null, geo = null, expiry = null, days = 7, q 
   if (GEO_FILTERS.has(filter)) rows = rows.filter((r) => { const f = geoAll?.byIp.get(r.ip); return f && f[filter]; });
   // Thông số thêm cho các dòng đang trả về (≤ vài trăm IP): lý do, chiến dịch/từ khóa, nguồn, tương tác, lead, dải /24, vị trí/nhà mạng
   let page;
-  if (A || JS_SORTS.has(sort)) {
+  if (A || jsSort) {
     // Bộ lọc nâng cao / sắp xếp theo thông số mới: tính đủ thông số cho mọi IP (tối đa 20.000) rồi lọc, sắp xếp, cắt trang
     enrich(db, rows, since, geo, area, { flags, expiry, cpc, days, now });
     if (A) rows = rows.filter((r) => advMatch(r, A));
-    if (JS_SORTS.has(sort)) rows.sort(JS_SORTS.get(sort));
+    if (jsSort) {
+      // Cột không có trong SQL: sắp theo giá trị đã tính; ô trống luôn xuống cuối dù tăng hay giảm
+      const get = JS_SORTS.get(sort), asc = (dir || DEF_DIR[sort] || 'desc') === 'asc';
+      rows.sort((a, b) => { const x = get(a), y = get(b); if (x == null || x === '') return y == null || y === '' ? 0 : 1; if (y == null || y === '') return -1;
+        const c = typeof x === 'string' ? x.localeCompare(y, 'vi') : x - y; return (asc ? c : -c) || a.ip.localeCompare(b.ip); });
+    }
     page = rows.slice(offset, offset + limit);
   } else {
     page = inJs ? rows.slice(offset, offset + limit) : rows;
@@ -299,10 +306,13 @@ export async function ipDetail(db, ip, { days = 30, geo = null, now = Date.now()
 }
 
 // ---------- Bộ lọc nâng cao: kết hợp nhiều điều kiện (VÀ) trên mọi thông số ----------
+// Giá trị để sắp xếp các cột không tính được bằng SQL
 const JS_SORTS = new Map([
-  ['cost', (a, b) => (b.estCost || 0) - (a.estCost || 0)], ['burst', (a, b) => (b.burst10m || 0) - (a.burst10m || 0) || (a.clickGapSec ?? 1e12) - (b.clickGapSec ?? 1e12)],
-  ['same', (a, b) => (b.sameDevice?.otherIps || 0) - (a.sameDevice?.otherIps || 0)], ['range', (a, b) => (b.range?.ips || 0) - (a.range?.ips || 0)],
-  ['dwell', (a, b) => a.avgSec - b.avgSec],
+  ['cost', (r) => r.estCost || 0], ['burst', (r) => (r.burst10m || 0) * 1e7 - Math.min(r.clickGapSec ?? 9e6, 9e6)],
+  ['same', (r) => r.sameDevice?.otherIps || 0], ['range', (r) => r.range?.ips || 0],
+  ['reason', (r) => (r.reasons || []).reduce((a, x) => a + x.n, 0)], ['source', (r) => r.sources?.[0]?.name || ''],
+  ['camp', (r) => r.camps?.[0]?.name || ''], ['device', (r) => r.devices.join(', ')], ['interact', (r) => r.acts ?? 0], ['scroll', (r) => r.scroll ?? 0],
+  ['place', (r) => (r.geo ? [r.geo.region || r.geo.city, r.geo.country].filter(Boolean).join(', ') : '')], ['gap', (r) => r.clickGapSec],
 ]);
 const NUMS = ['minVisits', 'minAd', 'minSuspect', 'minScore', 'minAvgSec', 'maxAvgSec', 'maxScroll', 'maxActs', 'minCost', 'minBurst', 'maxGapSec', 'minSameIps', 'minRangeIps', 'minConv'];
 const TEXTS = ['camp', 'kw', 'reason', 'place', 'isp', 'source'];

@@ -109,6 +109,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
   .ip-det td { background: var(--soft); }
   .iptbl td:first-child { min-width: 230px; }
   .ip-act { flex-wrap: nowrap; }
+  .th-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; font-weight: 600; }
+  .th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  th.num .th-sort { justify-content: flex-end; }
+  .th-ar { font-size: 10px; color: var(--muted); }
+  .th-sort.on, .th-sort.on .th-ar { color: var(--accent); }
   .ip-adv { display: grid; gap: 10px; margin-top: 8px; }
   .ip-adv fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 14px; }
   .ip-adv legend { font-weight: 650; font-size: 13px; padding: 0 4px; }
@@ -648,7 +653,7 @@ function ipAdv() {
   const fl = [...f.querySelectorAll('input[name=flags]:checked')].map((x) => x.value); if (fl.length) o.flags = fl;
   return Object.keys(o).length ? o : null;
 }
-const ipQs = () => { const a = ipAdv(); return `days=${$('#ipDays').value}&filter=${$('#ipFilter').value}&sort=${$('#ipSort').value}&q=${encodeURIComponent($('#ipQ').value.trim())}${a ? '&adv=' + encodeURIComponent(JSON.stringify(a)) : ''}`; };
+const ipQs = () => { const a = ipAdv(); return `days=${$('#ipDays').value}&filter=${$('#ipFilter').value}&sort=${$('#ipSort').value}${IPL.dir ? '&dir=' + IPL.dir : ''}&q=${encodeURIComponent($('#ipQ').value.trim())}${a ? '&adv=' + encodeURIComponent(JSON.stringify(a)) : ''}`; };
 const IP_PRESETS = {
   fraud: { minAd: 1, maxAvgSec: 10, maxActs: 2, flags: ['noconv', 'nolead'] },
   burst: { minBurst: 3 },
@@ -678,7 +683,7 @@ async function ipLoad(more = false) {
     + (d.geoSum ? [['outarea', 'Ngoài vùng quảng cáo'], ['foreign', 'Ngoài Việt Nam'], ['risky', 'VPN / Proxy / Máy chủ'], ['abuser', 'IP có tiền sử lạm dụng']].map(([k, l]) => { const x = d.geoSum[k];
       return `<button type="button" class="kpi ipk${$('#ipFilter').value === k ? ' on' : ''}" data-ipf="${k}" title="Bấm để lọc"><div class="l">${l}</div><div class="v">${num(x.ips)} IP</div><div class="small muted">${num(x.ad)} click QC${x.ad ? ` ≈ ${money(x.cost)}` : ''}</div></button>`; }).join('')
       + `<div class="small muted" style="grid-column:1/-1">Đã tra vị trí ${num(d.geoSum.checked)}/${num(d.geoSum.total)} IP trong kỳ (ưu tiên IP có click quảng cáo; IP khác tra khi bấm Chi tiết).</div>` : '');
-  $('#ipOut').innerHTML = IPL.rows.length ? `<div class="tbl"><table class="iptbl"><thead><tr><th>IP · vị trí · nhà mạng</th><th class="num">Lượt vào</th><th class="num">Click QC</th><th class="num">QC nghi ảo</th><th class="num" title="Điểm click ảo cao nhất của IP (mọi lượt vào, kể cả không qua quảng cáo)">Điểm cao nhất</th><th>Lý do nghi ảo</th><th>Nguồn · chiến dịch · từ khóa</th><th>Thiết bị</th><th class="num" title="Thời gian ở lại trung bình · độ sâu cuộn trang · số lần rê chuột / chạm / gõ / bấm mỗi lượt">Tương tác</th><th class="num">Chuyển đổi</th><th class="num">Tiền click ước tính</th><th>Lần cuối</th></tr></thead><tbody>${IPL.rows.map(ipRow).join('')}</tbody></table></div>`
+  $('#ipOut').innerHTML = IPL.rows.length ? `<div class="tbl"><table class="iptbl"><thead><tr>${IP_COLS.map(ipTh).join('')}</tr></thead><tbody>${IPL.rows.map(ipRow).join('')}</tbody></table></div>`
     : UI.empty({ icon: '📋', title: 'Không có IP nào khớp bộ lọc', text: 'Thử chọn khoảng thời gian dài hơn hoặc bỏ bớt bộ lọc.' });
   ipGeoNote(d.geo);
   $('#ipMore').hidden = !(d.rows.length === 200 && IPL.offset < (t.ips || 0));
@@ -708,6 +713,17 @@ function ipRow(r) {
       <td class="num small">${num(r.avgSec)} giây<br><span class="muted">cuộn ${num(r.scroll)}% · ${num(r.acts)} thao tác</span></td>
       <td class="num">${r.conv ? `<b style="color:var(--green)">${num(r.conv)}</b>` : '0'}${(r.convTypes || []).length ? `<div class="small muted">${r.convTypes.map((c) => `${esc(CONV_VI[c.name] || c.name)} ${c.n}`).join(' · ')}</div>` : ''}${r.leadOutcome ? `<div class="small">${leadTxt(r.leadOutcome)}</div>` : ''}</td>
       <td class="num">${r.adClicks ? money(r.estCost) : '–'}${r.adClicks && r.costExact ? `<div class="small muted" title="${r.costExact === 'all' ? 'Tính theo giá click của đúng chiến dịch trong ngày click' : r.costExact === 'part' ? 'Một phần theo giá click chiến dịch, phần còn lại theo giá trung bình tài khoản' : 'Chưa khớp được chiến dịch của click: dùng giá click trung bình tài khoản'}">${r.costExact === 'all' ? 'theo chiến dịch' : r.costExact === 'part' ? 'một phần theo CD' : 'giá TB'}</div>` : ''}</td><td class="small">${dt(r.lastAt)}</td></tr>`;
+}
+// Cột bảng IP: bấm tiêu đề để sắp xếp tăng / giảm (máy chủ sắp xếp trên TOÀN BỘ IP, không chỉ trang đang xem)
+const IP_COLS = [['ip', 'IP · vị trí · nhà mạng'], ['visits', 'Lượt vào', 1], ['ad', 'Click QC', 1], ['suspect', 'QC nghi ảo', 1],
+  ['score', 'Điểm cao nhất', 1, 'Điểm click ảo cao nhất của IP (mọi lượt vào, kể cả không qua quảng cáo)'], ['reason', 'Lý do nghi ảo', 0, 'Sắp theo số lần bị chấm nghi ảo'],
+  ['source', 'Nguồn · chiến dịch · từ khóa'], ['device', 'Thiết bị'], ['dwell', 'Tương tác', 1, 'Thời gian ở lại trung bình · độ sâu cuộn trang · số lần rê chuột / chạm / gõ / bấm mỗi lượt. Sắp theo thời gian ở lại'],
+  ['conv', 'Chuyển đổi', 1], ['cost', 'Tiền click ước tính', 1], ['last', 'Lần cuối']];
+const DEF_DIR = { dwell: 'asc', ip: 'asc', source: 'asc', device: 'asc' };
+const curDir = () => IPL.dir || DEF_DIR[$('#ipSort').value] || 'desc';
+function ipTh([k, label, num, tip]) {
+  const on = $('#ipSort').value === k, d = curDir();
+  return `<th class="${num ? 'num' : ''}" aria-sort="${on ? (d === 'asc' ? 'ascending' : 'descending') : 'none'}"${tip ? ` title="${esc(tip)}"` : ''}><button type="button" class="th-sort${on ? ' on' : ''}" data-sk="${k}">${label}<span class="th-ar" aria-hidden="true">${on ? (d === 'asc' ? '▲' : '▼') : '↕'}</span></button></th>`;
 }
 const CONV_VI = { zalo_click: 'Zalo', call_click: 'Gọi', form_submit: 'Form', purchase: 'Mua hàng', messenger_click: 'Messenger', email_click: 'Email' };
 const d2 = (ms) => ms ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 10).split('-').reverse().slice(0, 2).join('/') : '';
@@ -748,7 +764,7 @@ function ipGeoNote(st) {
       <form class="row" id="ipGeoForm"><input id="ipGeoKey" type="password" autocomplete="off" aria-label="API key ipapi.is" placeholder="API key ipapi.is" style="flex:1;min-width:220px"><button type="submit" class="sm">Lưu key</button></form></details>`;
 }
 let ipT = null;
-['ipDays', 'ipFilter', 'ipSort'].forEach((id) => $('#' + id).addEventListener('change', () => ipLoad().catch((e) => toast(e.message))));
+['ipDays', 'ipFilter', 'ipSort'].forEach((id) => $('#' + id).addEventListener('change', () => { if (id === 'ipSort') IPL.dir = ''; ipLoad().catch((e) => toast(e.message)); }));
 $('#ipQ').addEventListener('input', () => { clearTimeout(ipT); ipT = setTimeout(() => ipLoad().catch((e) => toast(e.message)), 350); });
 $('#ipMore').addEventListener('click', (e) => busy(e.target, () => ipLoad(true)));
 $('#ipAdvForm').addEventListener('submit', (e) => { e.preventDefault(); ipLoad().catch((er) => toast(er.message)); });
@@ -772,6 +788,14 @@ $('#sIps').addEventListener('click', (e) => { if (e.target.id === 'ipGeoEdit') {
 $('#ipOut').addEventListener('click', (e) => {
   const v = e.target.closest('[data-ipv]'), b = e.target.closest('[data-ipb]'), dd = e.target.closest('[data-ipd]'), rg = e.target.closest('[data-iprange]');
   if (dd) ipDetailShow(dd).catch((er) => toast(er.message));
+  const th = e.target.closest('[data-sk]');
+  if (th) {
+    const k = th.dataset.sk, sel = $('#ipSort');
+    if (sel.value === k) IPL.dir = curDir() === 'asc' ? 'desc' : 'asc';            // bấm lại cùng cột: đổi chiều
+    else { if (![...sel.options].some((o) => o.value === k)) sel.add(new Option(IP_COLS.find((c) => c[0] === k)?.[1] || k, k)); sel.value = k; IPL.dir = ''; }
+    ipLoad().catch((er) => toast(er.message));
+    return;
+  }
   if (e.target.closest('[data-ipgrp]')) { e.preventDefault(); history.replaceState(null, '', '#sGroups'); pTab('ket-qua', 'sGroups'); }
   if (rg) { e.preventDefault(); const c = rg.dataset.iprange; $('#ipQ').value = c.includes(':') ? c.split('::')[0] + ':' : c.replace(/0\/24$/, ''); ipLoad().catch((er) => toast(er.message)); }
   if (v) { history.replaceState(null, '', '#ket-qua'); pTab('ket-qua', 'sReplay'); rpLoad(v.dataset.ipv).catch((er) => toast(er.message)); }
