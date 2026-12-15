@@ -57,7 +57,7 @@ test('Việc cần làm (agency): gom việc gấp / nên làm của mọi khác
   assert.equal((await fetch(base + '/api/tasks/today')).status, 401);
 });
 
-test('[UI] menu gọn: 7 nhóm cho khách + 3 mục agency; trang cùng nhóm thành tab; Việc cần làm có lọc', async (t) => {
+test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm thành tab; Việc cần làm có lọc', async (t) => {
   await uiRun(t, async (newPage) => {
     const page = await newPage({ viewport: { width: 1280, height: 860 } });
     const [name, value] = owner.split('=');
@@ -66,9 +66,9 @@ test('[UI] menu gọn: 7 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.goto(base + pre + '/optimize');
     await page.waitForSelector('.ag-side .ag-link');
     const side = await page.locator('.ag-scroll .ag-link').allInnerTexts();
-    assert.deepEqual(side.map((s) => s.trim()), ['Tất cả khách hàng', 'Việc của nhóm', 'Điều hành', 'Tổng quan', 'Khách liên hệ', 'Quảng cáo', 'Website & SEO', 'Chống click ảo', 'Lợi nhuận & mục tiêu', 'Thiết lập']);
+    assert.deepEqual(side.map((s) => s.trim().replace(/\n\d+$/, '')), ['Tất cả khách hàng', 'Việc của nhóm', 'Điều hành', 'Tổng quan', 'Việc cần làm', 'Khách liên hệ', 'Quảng cáo', 'Website & SEO', 'Chống click ảo', 'Lợi nhuận & mục tiêu', 'Thiết lập']);
     assert.equal((await page.locator('.ag-scroll [aria-current="page"]').innerText()).trim(), 'Quảng cáo');
-    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Việc cần làm', 'Chỉ số chính', 'Số liệu chi tiết', 'Tối ưu tự động', 'Chiến dịch', 'Ads nâng cao', 'Dựng chiến dịch mới']);
+    assert.deepEqual((await page.locator('.ag-sub a').allInnerTexts()).map((s) => s.trim()), ['Chỉ số chính', 'Số liệu chi tiết', 'Tối ưu tự động', 'Chiến dịch', 'Ads nâng cao', 'Dựng chiến dịch mới']);
     assert.equal(await page.locator('.ag-sub a[aria-current="page"]').innerText(), 'Tối ưu tự động');
     // Người mới: dòng "Trang này để…" dưới tiêu đề, ẩn được và nhớ lại; tab trùng chủ đề có liên kết sang trang kia
     assert.match(await page.locator('.ag-desc').innerText(), /Trang này để:/);
@@ -139,7 +139,7 @@ test('[UI] menu gọn: 7 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(base + pre + '/');
     await page.waitForSelector('.ag-bottom a span');
-    assert.deepEqual((await page.locator('.ag-bottom a span, .ag-bottom button span').allInnerTexts()).map((s) => s.trim()), ['Tổng quan', 'Liên hệ', 'Việc cần làm', 'Click ảo', 'Thêm']);
+    assert.deepEqual((await page.locator('.ag-bottom a span, .ag-bottom button span').allInnerTexts()).map((s) => s.trim()), ['Tổng quan', 'Việc cần làm', 'Liên hệ', 'Click ảo', 'Thêm']);
     assert.deepEqual(errs, []);
   });
 });
@@ -208,7 +208,7 @@ test('[UI] Kết nối từng bước: tài khoản mới đi tới số liệu 
     await page.goto(base + p2 + '/settings#sec-fraud');
     await page.waitForURL(new RegExp(p2 + '/protect#sScore$'));
     // Chế độ Cơ bản ẩn trang chuyên sâu khỏi menu
-    await page.goto(base + p2 + '/coach');
+    await page.goto(base + p2 + '/kpi');
     await page.waitForSelector('.ag-sub a');
     assert.ok((await page.locator('.ag-sub a').allInnerTexts()).some((s) => s.includes('Ads nâng cao')));
     await page.locator('#agMode').click();

@@ -216,7 +216,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <div id="expStat" class="muted small mt-2"></div>
   </section>
 
-  <div class="row"><button id="save" class="primary">💾 Lưu cài đặt bảo vệ</button><span id="saveNote" class="muted small"></span></div>
+  <div class="row" id="sSave"><button id="save" class="primary">💾 Lưu cài đặt bảo vệ</button><span id="saveNote" class="muted small"></span></div>
 
   <section class="card" id="sRefund">
     <h2>Hồ sơ đòi Google hoàn tiền click ảo</h2>
@@ -335,7 +335,7 @@ async function loadResult() {
     : k.pendingFlags ? box('warn', 'Có thể giữ lại', k.estWasted ? '≈ ' + money(k.estWasted) : num(k.pendingFlags) + ' IP', `nếu duyệt ${num(k.pendingFlags)} IP đang chờ · <a href="/#flagsCard">Duyệt →</a>`)
     : box('', 'Tiền đã giữ lại', money(0), 'chưa có IP nào cần chặn');
   $('#rsKpi').innerHTML = kept
-    + box(k.pendingFlags ? 'warn' : '', 'IP chờ duyệt', num(k.pendingFlags || 0), `${num(k.blockedIps || 0)} IP đang chặn`)
+    + box(k.pendingFlags ? 'warn' : '', 'IP chờ duyệt', num(k.pendingFlags || 0), `${num(k.blockedIps || 0)} IP do Ads Guard chặn`)
     + box(k.suspiciousRate > 0.1 ? 'warn' : '', 'Click quảng cáo nghi ảo', k.suspiciousRate == null ? '–' : Math.round(k.suspiciousRate * 100) + '%', `${num(k.suspiciousAdSessions || 0)} lượt về website`)
     + box('', 'Google không tính tiền', num(k.invalidClicks || 0) + ' click', 'Google tự loại là click lỗi')
     + box(ref ? 'good' : '', 'Google đã hoàn', money(ref), '<a href="#sBack">Ghi khoản hoàn →</a>');
@@ -417,7 +417,7 @@ async function loadRefund() {
   const d = $('#rDays').value; $('#rCsv').href = (window.BASE || '') + '/api/protect/refund.csv?days=' + d;
   RF = await api('/api/protect/refund?days=' + d);
   const max = Math.max(1, ...RF.byDay.map((x) => x.n));
-  $('#rOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Click ảo Ads Guard phát hiện</div><div class="v">${num(RF.clicks)}</div></div><div class="kpi"><div class="l">Từ số IP</div><div class="v">${num(RF.ips)}</div></div>`
+  $('#rOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Click ảo Ads Guard phát hiện (${esc($('#rDays').selectedOptions[0]?.textContent || 'kỳ đã chọn')})</div><div class="v">${num(RF.clicks)}</div></div><div class="kpi"><div class="l">Từ số IP</div><div class="v">${num(RF.ips)}</div></div>`
     + `<div class="kpi"><div class="l">Google đã tự loại</div><div class="v">${num(RF.googleInvalid)}</div></div><div class="kpi"><div class="l">Chi phí ước tính (CPC ${money(RF.cpc)})</div><div class="v">${money(RF.estCost)}</div></div></div>`
     + (RF.clicks ? `<div class="muted small">Nhiều nhất (bấm để xem lại phiên): ${RF.top.map((t) => `<button type="button" class="link sm" data-ip="${esc(t.ip)}">${esc(t.ip)}</button> (${num(t.n)})`).join(' · ')}</div>` : '<div class="empty">Chưa có click ảo nào trong khoảng này.</div>')
     + (RF.byDay.length ? `<div style="display:flex;gap:2px;align-items:flex-end;height:60px;margin-top:8px" title="Số click ảo theo ngày">${RF.byDay.map((x) => `<i title="${esc(x.d)}: ${x.n}" style="flex:1;background:var(--red);opacity:.7;height:${Math.max(4, x.n / max * 60)}px;border-radius:2px"></i>`).join('')}</div>` : '');
@@ -531,7 +531,7 @@ async function loadBack() {
   const shown = d.months.filter((m) => m.refunded || m.fraudClicks || m.cost);
   const gap = d.fraudCost - d.refunded;
   $('#bOut').innerHTML = shown.length ? `<div class="kpis"><div class="kpi"><div class="l">Google đã hoàn (12 tháng)</div><div class="v">${money(d.refunded)}</div></div>
-      <div class="kpi"><div class="l">Click ảo Ads Guard phát hiện</div><div class="v">${money(d.fraudCost)}</div></div>
+      <div class="kpi"><div class="l">Tiền click ảo Ads Guard phát hiện (12 tháng)</div><div class="v">${money(d.fraudCost)}</div></div>
       <div class="kpi"><div class="l">Tỷ lệ Google hoàn</div><div class="v">${d.rate == null ? '–' : d.rate + '%'}</div></div>
       <div class="kpi"><div class="l">Còn chưa được hoàn</div><div class="v">${money(Math.max(0, gap))}</div></div></div>
     ${gap > 0 && d.fraudCost ? `<div class="note small mt-2">Google mới hoàn ${d.rate}% số tiền click ảo phát hiện được. Dùng <a href="#sRefund">hồ sơ đòi hoàn tiền</a> ở trên để gửi yêu cầu điều tra phần còn lại.</div>` : ''}
@@ -636,6 +636,8 @@ function pTab(t, scrollTo) {
   if (!PTAB[t]) t = 'ket-qua';
   document.querySelectorAll('#pTabs button').forEach((b) => { b.classList.toggle('active', b.dataset.t === t); b.setAttribute('aria-pressed', b.dataset.t === t); });
   for (const [k, ids] of Object.entries(PTAB)) for (const id of ids) { const el = document.getElementById(id); if (el) el.hidden = k !== t; }
+  // Nút lưu chỉ cho 2 tab có ô cài đặt (Mức chặn & cài đặt, Chặn trên kênh khác)
+  const sv = document.getElementById('sSave'); if (sv) sv.hidden = !['cai-dat', 'mo-rong'].includes(t);
   if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ block: 'start' });
 }
 function pFromHash() {

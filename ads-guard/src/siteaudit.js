@@ -52,7 +52,8 @@ export function siteAudit({ seo = null, lp = [], measure = null, live = [], now 
       site.tjs === 'ok' ? 'Có mã theo dõi Ads Guard' : 'Thiếu mã theo dõi Ads Guard',
       site.aw?.length || site.gtm || site.ga ? 'Có thẻ Google' : 'Chưa có thẻ Google',
       site.gcm ? 'Có Consent Mode v2' : 'Chưa khai báo Consent Mode',
-      measure.google?.rate != null ? `Google nhận ${Math.round(measure.google.rate * 100)}% chuyển đổi` : '',
+      // Có lỗi đo lường đang mở thì không ghi "Google nhận 100%" ngay cạnh (dễ hiểu nhầm là đo lường ổn)
+      measure.google?.rate != null && !live.length ? `Google nhận ${Math.round(measure.google.rate * 100)}% chuyển đổi` : '',
     ].filter(Boolean) : [];
     out.measure = { score: Math.max(0, s), at: measure.at, issues: iss, facts };
   }

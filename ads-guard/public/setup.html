@@ -283,7 +283,9 @@ function renderProfile() {
   $('#hDays').innerHTML = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d, i) => `<label><input type="checkbox" value="${i}" ${H.days.includes(i) ? 'checked' : ''}>${d}</label>`).join('');
   const LH = O.leadHours;
   $('#hHint').innerHTML = `Đang đặt: <b>${esc(O.schedule)}</b>` + (LH && LH.from != null ? ` · 90 ngày qua ${Math.round(LH.share * 100)}% khách liên hệ trong ${String(LH.from).padStart(2, '0')}:00–${String(LH.to).padStart(2, '0')}:00${LH.outsideNow > 0.05 ? ` <span style="color:var(--amber)">(giờ đang đặt bỏ lỡ ${Math.round(LH.outsideNow * 100)}% khách)</span>` : ''} <button type="button" class="sm" id="hUse">Dùng khung này</button>` : LH && LH.off ? '' : LH ? ` · cần ≥ 20 khách để gợi ý giờ theo số thật (đang có ${LH.n})` : '');
-  if (O.landing) $('#s-landing').textContent = O.landing.bad ? `${O.landing.bad}/${O.landing.total} trang lỗi` : 'đạt';
+  if (O.landing) $('#s-landing').textContent = O.landing.bad ? `${O.landing.bad}/${O.landing.total} trang lỗi` : 'không lỗi kỹ thuật';
+  // "Không lỗi kỹ thuật" chưa phải trang đích tốt: kèm điểm chuyển đổi của Audit Website để 2 trang không vênh nhau
+  api('/api/web-audit').then((A) => { const lp = A?.pillars?.find((p) => p.key === 'landing'); if (lp?.score != null && lp.score < 70 && !/chuyển đổi \d/.test($('#s-landing').textContent)) $('#s-landing').textContent += ` · chuyển đổi ${lp.score}/100`; }).catch(() => {});
   const d = O.defaults[p.industry] || O.defaults['dich-vu'];
   $('#pfClose').placeholder = `mặc định ${(d.close * 100).toLocaleString('vi-VN')}%`; $('#pfCvr').placeholder = `mặc định ${(d.cvr * 100).toLocaleString('vi-VN')}%`; $('#pfCpc').placeholder = `mặc định ${nf.format(d.cpc)} ₫`;
   $('#modeTag').textContent = O.api ? 'Kết nối: Google Ads API' : 'Kết nối: Google Ads Script (một số bước làm tay)';
@@ -596,11 +598,11 @@ function renderLanding(L) {
       ${x.final && x.final !== x.url ? `<div class="small muted">→ tới ${esc(x.final)}</div>` : ''}
       ${x.facts ? `<div class="small muted">${x.facts.h1 ? `Tiêu đề: "${esc(x.facts.h1)}" · ` : ''}${x.facts.tel} nút gọi · ${x.facts.forms} form${x.facts.zalo ? ' · Zalo' : ''}</div>` : ''}
       ${x.items.map((i) => `<div class="chk"><div class="ic">${LVL[i.level]}</div><div><div class="t">${esc(i.title)}</div>${i.how ? `<div class="d">${esc(i.how)}</div>` : ''}</div><div></div></div>`).join('')}</div>`).join('');
-  if (L.pages?.length) { const bad = L.pages.filter((x) => !x.ok).length; $('#s-landing').textContent = bad ? `${bad}/${L.pages.length} trang lỗi` : 'đạt'; }
+  if (L.pages?.length) { const bad = L.pages.filter((x) => !x.ok).length; $('#s-landing').textContent = bad ? `${bad}/${L.pages.length} trang lỗi` : 'không lỗi kỹ thuật'; }
 }
 async function loadLanding() { const L = await api('/api/setup/landing'); if (!$('#lpUrls').value) $('#lpUrls').value = (L.pages?.length ? L.pages.map((x) => x.url) : [O.profile.website]).filter(Boolean).join('\n'); renderLanding(L); }
 $('#lpBtn').onclick = (e) => busy(e.target, async () => { const L = await api('/api/setup/landing', { urls: $('#lpUrls').value.split('\n').map((x) => x.trim()).filter(Boolean) }); renderLanding(L); loaded.plan = false; loaded.launch = false;
-  toast(L.pages.every((x) => x.ok) ? 'Trang đích đạt' : `${L.pages.filter((x) => !x.ok).length} trang còn lỗi đỏ`); });
+  toast(L.pages.every((x) => x.ok) ? 'Trang đích không có lỗi kỹ thuật' : `${L.pages.filter((x) => !x.ok).length} trang còn lỗi đỏ`); });
 
 // ---------- 7. Kiểm tra & bật ----------
 let LCH = null;

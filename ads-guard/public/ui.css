@@ -358,3 +358,15 @@ a { color: var(--accent); }
 /* Danh sách dài thu gọn (core.js: data-more) */
 .ui-more-hid { display: none !important; }
 .ui-more button, .ui-more td button { width: 100%; margin-top: 6px; background: var(--soft); border-color: var(--line); color: var(--text); font-weight: 550; }
+
+/* Đoạn giải thích dài: hiện 2 dòng, bấm "Tìm hiểu thêm" để đọc hết (nav.js) */
+.ag-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ag-more { background: none; border: 0; padding: 0; margin: -4px 0 8px; color: var(--accent); font: 600 12.5px var(--ui-font, inherit); cursor: pointer; }
+/* Khối đang tải: thanh sáng chạy thay cho chữ "Đang tải…" đứng yên */
+.ag-loading { position: relative; color: var(--muted); }
+.ag-loading::after { content: ""; display: block; height: 10px; margin-top: 8px; border-radius: 6px; max-width: 420px;
+  background: linear-gradient(90deg, var(--soft) 0%, var(--line) 50%, var(--soft) 100%); background-size: 200% 100%; animation: agShim 1.2s linear infinite; }
+@keyframes agShim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .ag-loading::after { animation: none; } }
+.ag-slow { color: var(--amber); }
+@media (pointer: coarse) { .ag-more { min-height: 44px; } }

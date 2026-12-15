@@ -156,7 +156,7 @@ function kpis() {
     ['Chi phí', money(T.cost), delta(T.cost, P.cost, true), 'Google'], ['Lượt chuyển đổi', num(T.conv), delta(T.conv, P.conv), 'Google'], ['Tỷ lệ chuyển đổi', pc(T.cvr), delta(T.cvr, P.cvr), 'Google'],
     ['CPA', money(T.cpa), delta(T.cpa, P.cpa, true), 'Google'], ['Chuyển đổi web', num(T.webConv), delta(T.webConv, P.webConv), 'Website'], ['Khách tiềm năng', num(T.leads), delta(T.leads, P.leads), 'Website'],
     ['Chi phí / khách', money(T.cpl), delta(T.cpl, P.cpl, true), 'Website']];
-  if (T.value) K.push(['ROAS', T.roas == null ? '–' : T.roas.toFixed(2), delta(T.roas, P.roas), 'Google']);
+  if (T.value) K.push(['ROAS', T.roas == null || !T.value ? '–' : nf.format(Math.round(T.roas * 100) / 100), delta(T.roas, P.roas), 'Google']);
   if (T.invalidRate != null) K.push(['Click không hợp lệ', pc(T.invalidRate), delta(T.invalidRate, null), 'Google']);
   $('#kpis').innerHTML = K.map(([l, v, s, src]) => `<div class="kpi"><div class="src">${src}</div><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s || '&nbsp;'}</div></div>`).join('');
 }
@@ -356,7 +356,7 @@ function displayView() {
 const VIEW = {
   'tong-quan': () => `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Theo ngày</h2><select id="metric" aria-label="Chỉ số hiển thị trên biểu đồ theo ngày">${[['cost', 'Chi phí & chuyển đổi'], ['clicks', 'Hiển thị & click'], ['cpa', 'CPA & CPC'], ['ctr', 'CTR & tỷ lệ chuyển đổi']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div class="chartbox"><canvas id="ch"></canvas></div>${table('daily', D.daily, ['date', 'Ngày', (v) => `<span style="white-space:nowrap">${v.slice(8)}/${v.slice(5, 7)}</span>`], STD, { def: 'date' })}`,
-  'chien-dich': () => table('camp', D.campaigns, ['name', 'Chiến dịch', (v, r) => `${name(v)}<div class="sub">${esc(r.channel || '')}</div>`], [...STD, ['roas', 'ROAS', (v) => v == null ? '–' : v.toFixed(2), 'g']]),
+  'chien-dich': () => table('camp', D.campaigns, ['name', 'Chiến dịch', (v, r) => `${name(v)}<div class="sub">${esc(r.channel || '')}</div>`], [...STD, ['roas', 'ROAS', (v) => v == null ? '–' : nf.format(Math.round(v * 100) / 100), 'g']]),
   'tu-khoa': () => `<p class="hint">Hiển thị / click / chi phí / chuyển đổi Google: 30 ngày gần nhất${D.keywordsAsOf ? ' (cập nhật ' + D.keywordsAsOf.split('-').reverse().join('/') + ')' : ' — chưa có (cần đồng bộ Điểm chất lượng ở Ads nâng cao)'}. Lượt vào web, chuyển đổi web, khách: theo khoảng đang chọn, tính theo từ khóa khách đã bấm (gclid).</p>`
     + table('kw', D.keywords, ['keyword', 'Từ khóa', (v, r) => `${name(v)}<div class="sub">${esc(r.match || '')}${r.campaign ? ' · ' + esc(r.campaign) : ''}</div>`], [['qs', 'Điểm CL', (v) => v ?? '–', 'g'], ...STD]) + poView(),
   'cum-tu': () => termsView(),

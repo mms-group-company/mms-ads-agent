@@ -230,7 +230,7 @@ function renderGoals(d) {
     const pace = r.pace != null && r.target ? Math.min(1, r.pace / r.target) : null;
     return `<div class="goal"><div class="row" style="justify-content:space-between"><b>${esc(r.label)}</b><span class="badge ${ST[r.status][0]}">${ST[r.status][1]}</span></div>
       <div class="gbar"><i style="width:${Math.round(p * 100)}%"></i>${pace != null ? `<s style="left:${Math.round(pace * 100)}%" title="Tiến độ cần có hôm nay"></s>` : ''}</div>
-      <div class="row small" style="justify-content:space-between"><span>Hiện tại <b>${fv(r.key, r.actual)}</b> · dự kiến cuối tháng <b>${fv(r.key, r.projected)}</b></span><span class="muted">Mục tiêu ${r.lower ? '≤ ' : ''}${fv(r.key, r.target)}</span></div>
+      <div class="row small" style="justify-content:space-between"><span>Hiện tại (từ đầu tháng) <b>${fv(r.key, r.actual)}</b> · dự kiến cuối tháng <b>${fv(r.key, r.projected)}</b></span><span class="muted">Mục tiêu ${r.lower ? '≤ ' : ''}${fv(r.key, r.target)}</span></div>
       ${r.advice ? `<div class="small mt-1">👉 ${esc(r.advice)}</div>` : ''}</div>`;
   }).join('') : '<div class="note">Chưa đặt mục tiêu cho tháng này. Mở mục <b>✏️ Đặt mục tiêu</b> bên dưới — chỉ cần số khách tiềm năng và chi phí tối đa mỗi khách là đủ để theo dõi tiến độ.</div>';
   if (!d.rows.length) $('#gEdit').open = true;

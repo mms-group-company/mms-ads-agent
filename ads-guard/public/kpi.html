@@ -140,6 +140,7 @@
   .sig { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 8px; padding: 8px 0; border-top: 1px solid var(--line, #eee); align-items: start; }
   .sig:first-child { border-top: 0; } .sig .d { grid-column: 2 / 4; } .sig .f { grid-column: 2 / 4; }
   .hours.depth { height: 130px; } .hours.depth span { font-size: 10px; white-space: normal; line-height: 1.1; text-align: center; } .hours.depth b { display: block !important; font-size: 10px; }
+  .m .v .per { font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -227,13 +228,20 @@ function spark(arr) {
   return `<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}"/></svg>`;
 }
 function glossOf(id) { for (const g of G?.groups || []) for (const x of g.items) if (x.id === id) return x; return null; }
+// Kỳ tính ghi ngay cạnh số — cùng một chỉ số ở trang khác (vd. Kinh doanh tính 30 ngày) sẽ không bị đọc nhầm là lệch
+function periodTxt() {
+  const r = D?.range; if (!r) return '';
+  const vnToday = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), dm = (x) => x.slice(8, 10) + '/' + x.slice(5, 7);
+  if (r.days <= 1) return r.from === vnToday ? 'hôm nay' : dm(r.from);
+  return `${r.days} ngày${r.to === vnToday ? ' qua' : ` đến ${dm(r.to)}`}`;
+}
 function card(x) {
   const st = ST[x.status];
   const ch = x.change == null ? '' : `<span class="${x.better == null ? '' : x.better ? 'up' : 'down'}">${x.change >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(x.change * 100))}%</span>`;
   const gl = opened.has(x.id) ? glossOf(x.id) : null;
   return `<div class="m s-${x.status}${x.value == null ? ' nodata' : ''}">
     <div class="l"><span>${esc(x.label)}</span><span style="white-space:nowrap"><button class="pin" data-pin="${x.id}" title="${x.pinned ? 'Bỏ ghim' : 'Ghim'}" aria-label="${x.pinned ? 'Bỏ ghim' : 'Ghim'} ${esc(x.label)}" aria-pressed="${!!x.pinned}">${x.pinned ? '★' : '☆'}</button><button data-tip="${x.id}" title="Giải thích" aria-label="Giải thích ${esc(x.label)}">ⓘ</button></span></div>
-    <div class="v">${esc(x.text)}</div>
+    <div class="v">${esc(x.text)}${x.value != null && !x.snap ? ` <small class="per" title="Kỳ tính của số này">${esc(periodTxt())}</small>` : ''}</div>
     ${x.value == null ? `<div class="d">${esc(x.need || 'Chưa có dữ liệu')}</div>` : `<div class="d">${ch}${x.snap ? '<span>số hiện tại</span>' : `<span>kỳ trước ${esc(x.prevText)}</span>`}</div>`}
     ${x.targetText ? `<div class="d">${st[1] ? `<span class="badge ${st[0]}">${st[1]}</span>` : ''}<span>mục tiêu ${esc(x.targetText)}${x.target?.source ? ` · ${SRC[x.target.source]}` : ''}</span></div>` : ''}
     ${x.bench ? `<div class="d" title="Trung vị ${x.bench.n} doanh nghiệp, 30 ngày, không lộ số riêng của ai">🏁 ${esc(x.bench.label)}: ${esc(x.bench.text)}${x.bench.verdict ? ` · <span class="${/good/.test(x.bench.verdict) ? 'up' : /bad/.test(x.bench.verdict) ? 'down' : ''}">${{ good: 'tốt hơn hẳn', 'good-ish': 'tốt hơn', mid: 'ngang', 'bad-ish': 'kém hơn', bad: 'kém hơn hẳn' }[x.bench.verdict] || ''}</span>` : ''}</div>` : ''}

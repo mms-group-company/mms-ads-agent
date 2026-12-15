@@ -17,9 +17,10 @@
       <div class="row mb-3"><label class="small" for="kpiBrand"><b>Tên thương hiệu</b> (cách nhau dấu phẩy, không cần dấu tiếng Việt — dùng cho "Lượt tìm tên thương hiệu", "Chi phí cho từ khóa thương hiệu" và phân loại cụm từ):</label>
         <input id="kpiBrand" data-r="brand" class="text" placeholder="vd: binh minh, nha khoa binh minh, bmdental"><button class="sm" data-r="brandSave">Lưu</button></div>
       <div class="tbl"><table>
-        <thead><tr><th>Ghim</th><th>Chỉ số</th><th class="num">Hiện tại</th><th>Mục tiêu đang dùng</th><th>Thấp nhất</th><th>Cao nhất</th><th></th></tr></thead>
+        <thead><tr><th>Ghim</th><th>Chỉ số</th><th class="num">Hiện tại (30 ngày)</th><th>Mục tiêu đang dùng</th><th>Thấp nhất</th><th>Cao nhất</th><th></th></tr></thead>
         <tbody data-r="rows"><tr><td colspan="7" class="muted">Đang tải…</td></tr></tbody>
-      </table></div>`,
+      </table></div>
+      <button class="sm mt-2" data-r="all" hidden></button>`,
     init(root, c, st) {
       const q = (s) => root.querySelector(s);
       st.save = async (body) => { const j = await api(P.H.base() + '/api/kpi/settings', body); st.d.settings = j.settings; return j; };
@@ -31,7 +32,11 @@
         const unit = (x) => x.fmt === 'pct' ? '%' : x.fmt === 'money' ? '₫' : '';
         const show = (x, v) => v == null ? '' : x.fmt === 'pct' ? +(v * 100).toFixed(2) : +Number(v).toFixed(2);
         let last = '';
-        q('[data-r=rows]').innerHTML = d.items.map((x) => {
+        // Mặc định chỉ hiện chỉ số đang ghim / có mục tiêu (≈ 70 chỉ số làm trang dài hàng chục màn hình trên điện thoại)
+        const key = (x) => x.pinned || d.settings.targets[x.id] || x.target?.source === 'goal' || x.status === 'bad' || x.status === 'warn';
+        const list = st.all ? d.items : d.items.filter(key), hiddenN = d.items.length - d.items.filter(key).length;
+        const ab = q('[data-r=all]'); ab.hidden = !hiddenN; ab.textContent = st.all ? 'Chỉ hiện chỉ số đang ghim, có mục tiêu riêng hoặc chưa đạt' : `Hiện tất cả ${d.items.length} chỉ số (thêm ${hiddenN} chỉ số đang ổn hoặc chưa có số)`;
+        q('[data-r=rows]').innerHTML = list.map((x) => {
           const g = d.groups.find((y) => y.id === x.group), head = g.id !== last ? `<tr><td colspan="7"><b>${esc(g.label)}</b></td></tr>` : ''; last = g.id;
           const u = d.settings.targets[x.id] || {};
           return head + `<tr data-id="${x.id}"><td><input type="checkbox" class="tp" ${x.pinned ? 'checked' : ''} aria-label="Ghim ${esc(x.label)}"></td><td>${esc(x.label)}</td><td class="num">${esc(x.text)}</td>
@@ -41,6 +46,7 @@
             <td><button class="sm tsave">Lưu</button></td></tr>`;
         }).join('');
       };
+      q('[data-r=all]').onclick = () => { st.all = !st.all; st.render(); };
       q('[data-r=alert]').onchange = async (e) => { try { await st.save({ alert: e.target.checked }); toast(e.target.checked ? 'Đã bật cảnh báo Telegram' : 'Đã tắt cảnh báo'); } catch (er) { err(er); } };
       q('[data-r=brandSave]').onclick = async () => { try { await st.save({ brand: q('[data-r=brand]').value }); toast('Đã lưu tên thương hiệu'); await st.reload(); } catch (er) { err(er); } };
       q('[data-r=rows]').addEventListener('click', async (e) => {

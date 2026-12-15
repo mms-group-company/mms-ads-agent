@@ -16,6 +16,19 @@ export function summary(db, days = 30) {
   const adsDaily = db.prepare(`SELECT date, SUM(cost) cost, SUM(clicks) clicks, SUM(impressions) impressions,
       SUM(conversions) conversions, SUM(conv_value) conv_value, SUM(invalid_clicks) invalid_clicks
     FROM ads_daily WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date`).all(fromDate, toDate);
+  // Mốc thay đổi Google Ads (ngân sách, bật/tắt, giá thầu…) theo ngày — vẽ lên biểu đồ chi phí để thấy "vì sao số đổi"
+  const adsChanges = (() => { try {
+    const rows = db.prepare(`SELECT c.date, c.kind, c.text, c.client, COALESCE((SELECT campaign_name FROM ads_daily d WHERE d.campaign_id = c.campaign_id LIMIT 1), '') camp
+      FROM ads_changes c WHERE c.date BETWEEN ? AND ? AND c.kind IN ('budget','status','bidding','bid','create','negative','keyword') ORDER BY c.at`).all(fromDate, toDate);
+    const by = {};
+    for (const r of rows) (by[r.date] = by[r.date] || []).push(`${r.camp ? r.camp + ': ' : ''}${r.text}`);
+    return Object.entries(by).map(([date, list]) => ({ date, n: list.length, items: list.slice(0, 5) }));
+  } catch { return []; } })();
+  // Xem 1–2 ngày: chi phí theo giờ do Google báo (ads_seg_daily, dim = hour) — trống nếu chưa đồng bộ phân khúc giờ
+  const adsHourly = R.days <= 2 ? (() => { try {
+    const rows = db.prepare(`SELECT CAST(key AS INTEGER) h, SUM(cost) cost, SUM(clicks) clicks FROM ads_seg_daily WHERE dim = 'hour' AND date BETWEEN ? AND ? GROUP BY 1`).all(fromDate, toDate);
+    return rows.length ? Array.from({ length: 24 }, (_, h) => { const r = rows.find((x) => x.h === h); return { h, cost: r?.cost || 0, clicks: r?.clicks || 0 }; }) : [];
+  } catch { return []; } })() : [];
   const campaigns = db.prepare(`SELECT campaign_id, campaign_name, channel, MAX(status) status, MAX(budget) budget,
       SUM(cost) cost, SUM(clicks) clicks, SUM(impressions) impressions, SUM(conversions) conversions,
       SUM(conv_value) conv_value, SUM(invalid_clicks) invalid_clicks
@@ -96,7 +109,7 @@ export function summary(db, days = 30) {
       ga4Sessions: totals(ga4Channels, 'sessions'),
     },
     byHour, byDevice, wasted: wastedTerms(db, R),
-    adsDaily, campaigns, alerts: anomalies(db), ga4Channels, ga4Daily, gscDaily, gscQueries,
+    adsDaily, adsHourly, adsChanges, campaigns, alerts: anomalies(db), ga4Channels, ga4Daily, gscDaily, gscQueries,
     siteDaily, convByName, convDaily, recentConversions, flags, sync,
   };
 }

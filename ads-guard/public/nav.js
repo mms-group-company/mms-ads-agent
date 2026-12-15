@@ -46,10 +46,12 @@
   // Menu trái chỉ hiện 1 mục / nhóm; các trang cùng nhóm hiện thành thanh tab ở đầu trang (.ag-sub).
   // m: hiện ở thanh dưới đáy trên điện thoại.
   var GROUPS = [
-    // Menu 7 mục (Giai đoạn 4): Tổng quan · Khách hàng · Quảng cáo · Website & SEO · Chống click ảo · Lợi nhuận & mục tiêu · Thiết lập
+    // Menu 8 mục: Tổng quan · Việc cần làm · Khách liên hệ · Quảng cáo · Website & SEO · Chống click ảo · Lợi nhuận & mục tiêu · Thiết lập
     { k: 'home', t: 'Tổng quan', i: 'home', m: 1, items: [['/', 'Tổng quan', 'home']] },
+    // Việc cần làm: trang trung tâm cho MỌI việc (quảng cáo, đo lường, khách chờ gọi…) → mục riêng, không nằm dưới Quảng cáo
+    { k: 'todo', t: 'Việc cần làm', i: 'check', m: 1, badge: 'urgent', items: [['/coach', 'Việc cần làm', 'check']] },
     { k: 'lead', t: 'Khách liên hệ', mt: 'Liên hệ', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead'], ['/zalo', 'Zalo sale', 'chat'], ['/conversions', 'Danh sách chuyển đổi', 'list']] },
-    { k: 'ads', t: 'Quảng cáo', mt: 'Việc cần làm', i: 'target', m: 1, badge: 'urgent', items: [['/coach', 'Việc cần làm', 'target'], ['/kpi', 'Chỉ số chính', 'gauge'], ['/analytics', 'Số liệu chi tiết', 'chart'], ['/optimize', 'Tối ưu tự động', 'target'], ['/campaigns', 'Chiến dịch', 'list'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/setup', 'Dựng chiến dịch mới', 'wand']] },
+    { k: 'ads', t: 'Quảng cáo', i: 'target', items: [['/kpi', 'Chỉ số chính', 'gauge'], ['/analytics', 'Số liệu chi tiết', 'chart'], ['/optimize', 'Tối ưu tự động', 'target'], ['/campaigns', 'Chiến dịch', 'list'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/setup', 'Dựng chiến dịch mới', 'wand']] },
     { k: 'web', t: 'Website & SEO', i: 'funnel', items: [['/web-audit', 'Audit Website', 'check'], ['/convert', 'Website', 'funnel'], ['/seo', 'SEO', 'trend']] },
     { k: 'prot', t: 'Chống click ảo', mt: 'Click ảo', i: 'shield', m: 1, items: [['/protect', 'Chống click ảo', 'shield']] },
     { k: 'biz', t: 'Lợi nhuận & mục tiêu', i: 'wallet', items: [['/business', 'Lợi nhuận & mục tiêu', 'wallet']] },
@@ -264,7 +266,7 @@
       var first = box.firstElementChild;
       if (first && first.classList.contains('card')) first.insertBefore(rel, first.firstChild); else box.insertBefore(rel, box.firstChild);
     });
-    buildIndex(me, ok, wsHref, agGroups);
+    buildIndex(me, ok, wsHref, agGroups, pages);
     doc.querySelectorAll('[data-ag-search]').forEach(function (b) { b.onclick = function () { openPal(); }; });
     doc.body.classList.add('ag-app');
     var act = side.querySelector('.ag-scroll [aria-current="page"]'), sc = side.querySelector('.ag-scroll');
@@ -290,14 +292,14 @@
     function setBadge(k, v) { doc.querySelectorAll('[data-badge="' + k + '"]').forEach(function (b) { b.textContent = v && v !== '0' ? v : ''; }); }
     setBadge('tasks', me.tasksOpen ? String(me.tasksOpen) : '');
     // Việc gấp về tài khoản quảng cáo (không tính khách chờ gọi — đã có số riêng ở Khách liên hệ; ghi rõ trong chú thích để không lệch với Tổng quan)
-    if (wsGroups.some(function (x) { return x.k === 'ads'; })) {
+    if (wsGroups.some(function (x) { return x.k === 'todo'; })) {
       fetch(wsBase + '/api/today').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
         if (!d || !d.items) return;
         var lead = function (x) { return /^leads\./.test(x.perm || '') || x.key === 'fresh_leads' || x.key === 'inbox'; };
         var crit = d.items.filter(function (x) { return x.level === 'critical' && x.src !== 'task'; });
         var n = crit.filter(function (x) { return !lead(x); }).length, nl = crit.length - n;
-        setBadge('urgent', n ? String(n) : '');
-        doc.querySelectorAll('[data-badge="urgent"]').forEach(function (b) { b.title = n ? n + ' việc gấp về quảng cáo' + (nl ? ' (+' + nl + ' việc gấp về khách chờ gọi, xem ở Khách liên hệ)' : '') : ''; });
+        setBadge('urgent', (n + nl) ? String(n + nl) : ''); // Việc cần làm gồm mọi việc gấp — cùng số với Tổng quan
+        doc.querySelectorAll('[data-badge="urgent"]').forEach(function (b) { b.title = (n + nl) ? (n + nl) + ' việc gấp' : ''; });
       }).catch(function () { /* không chặn trang */ });
     }
     if (badgeSrc) {
@@ -488,7 +490,8 @@
   };
   function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); }
   var idx = [], pal = null, palSel = 0, palHits = [];
-  function buildIndex(me, ok, wsHrefFn, labelOf) {
+  function buildIndex(me, ok, wsHrefFn, labelOf, pages) {
+    pages = pages || {};
     idx = [];
     var add = function (t, sub, href, k) { idx.push({ t: t, sub: sub, href: href, n: norm(t + ' ' + sub + ' ' + (k || '')) }); };
     GROUPS.forEach(function (g) {
@@ -501,7 +504,25 @@
     labelOf.forEach(function (g) { g.items.forEach(function (it) { add(it[1], 'Agency', it[0], (OLDNAME[it[0]] || '') + ' ' + (DESC[it[0]] || '')); }); });
     add(me.role === 'owner' ? 'Tài khoản & nhân viên' : 'Tài khoản của tôi', 'Tài khoản', '/team', 'mật khẩu đăng nhập 2 lớp phân quyền');
     (me.clients || []).forEach(function (c) { add(c.name, 'Chuyển sang khách hàng', (c.prefix || '') + '/', 'khach hang doi'); });
+    // Hành động (không chỉ mở trang): bấm là làm luôn hoặc mở đúng ô nhập
+    var act = function (t, k, fn) { idx.push({ t: t, sub: 'Hành động', act: fn, n: norm(t + ' hanh dong ' + (k || '')) }); };
+    if (pages['/tasks'] !== false) act('Giao việc mới', 'tạo việc giao nhân viên task', function () { location.href = '/tasks?new=1&c=' + encodeURIComponent((wsBase || '').replace(/^\/c\//, '')); });
+    if (ok('/leads')) act('Thêm lead thủ công', 'khách gọi điện nhắn zalo nhập tay', function () { location.href = wsHrefFn('/leads') + '#them-lead'; });
+    if (ok('/')) act('Đồng bộ Google ngay', 'cập nhật số liệu sync lấy số', function () {
+      fetch(wsBase + '/api/sync', { method: 'POST' }).then(function (r) { return r.json(); }).then(function () { if (window.UI && UI.toast) UI.toast('Đã đồng bộ — tải lại trang để xem số mới', { kind: 'ok' }); else alert('Đã đồng bộ'); }).catch(function () { alert('Chưa đồng bộ được, thử lại sau'); });
+    });
+    act('Đổi chế độ Cơ bản / Chuyên gia', 'ẩn hiện trang chuyên sâu', function () { var b = doc.getElementById('agMode'); if (b) b.click(); });
+    act('Đăng xuất', 'thoát logout', function () { fetch('/api/auth/logout', { method: 'POST' }).then(function () { location.href = '/login'; }); });
+    // Chiến dịch: gõ tên để mở thẳng chi tiết chiến dịch (lấy danh sách khi mở Tìm nhanh lần đầu)
+    if (ok('/campaigns')) campLoader = function () {
+      campLoader = null;
+      fetch(wsBase + '/api/campaigns?days=30').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        (d && d.items || []).forEach(function (c) { add(c.name, 'Mở chiến dịch', wsHrefFn('/campaigns') + '#' + c.id, 'chien dich campaign ' + (c.type || '')); });
+        if (pal && !pal.hidden) drawPal();
+      }).catch(function () { /* bỏ qua */ });
+    };
   }
+  var campLoader = null;
   function search(q) {
     var toks = norm(q).split(/\s+/).filter(Boolean);
     if (!toks.length) return idx.slice(0, 8);
@@ -517,7 +538,7 @@
     pal.querySelector('input').setAttribute('aria-activedescendant', palHits.length ? 'agP' + palSel : '');
     var cur = list.querySelector('[aria-selected="true"]'); if (cur) cur.scrollIntoView({ block: 'nearest' });
   }
-  function go(h) { if (!h) return; closePal(); location.href = h.href; if (h.href.indexOf('#') > 0 && h.href.split('#')[0] === location.pathname) reveal(); }
+  function go(h) { if (!h) return; closePal(); if (h.act) return h.act(); location.href = h.href; if (h.href.indexOf('#') > 0 && h.href.split('#')[0] === location.pathname) reveal(); }
   function openPal() {
     if (!idx.length) return;
     if (!pal) {
@@ -537,6 +558,7 @@
       pal.querySelector('ul').addEventListener('click', function (ev) { var li = ev.target.closest('li[data-i]'); if (li) go(palHits[+li.dataset.i]); });
     }
     pal.hidden = false; doc.body.classList.remove('ag-open');
+    if (campLoader) campLoader();
     var inp2 = pal.querySelector('input'); inp2.value = ''; palSel = 0; drawPal(); inp2.focus();
   }
   function closePal() { if (pal) pal.hidden = true; }
@@ -573,6 +595,36 @@
     if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   setTimeout(buildToc, 1500);
+
+  // Biểu đồ cột: kỳ 1–2 ngày không vẽ 1 cột to bằng cả khung
+  try { if (window.Chart && Chart.defaults.datasets && Chart.defaults.datasets.bar) Chart.defaults.datasets.bar.maxBarThickness = 56; } catch (x) { /* bỏ qua */ }
+
+  // ---------- Đoạn giải thích dài → 2 dòng + "Tìm hiểu thêm"; "Đang tải…" → thanh chờ, quá lâu thì báo ----------
+  var LOADING = /^\s*Đang tải…?\s*$/;
+  function polish() {
+    doc.querySelectorAll('main .card > p.muted, main .card > p.small, main section > p.muted').forEach(function (p) {
+      if (p.dataset.agClamp || p.closest('.ag-desc') || p.querySelector('input,select,button,textarea')) return;
+      p.dataset.agClamp = '1';
+      if ((p.textContent || '').trim().length < 260) return;
+      p.classList.add('ag-clamp');
+      var b = doc.createElement('button'); b.type = 'button'; b.className = 'ag-more'; b.textContent = 'Tìm hiểu thêm';
+      b.onclick = function () { var c = p.classList.toggle('ag-clamp'); b.textContent = c ? 'Tìm hiểu thêm' : 'Thu gọn'; };
+      p.after(b);
+    });
+    doc.querySelectorAll('main p, main div, main td').forEach(function (el) {
+      if (el.children.length || !LOADING.test(el.textContent || '')) { if (el.classList.contains('ag-loading') && !LOADING.test(el.textContent || '')) el.classList.remove('ag-loading', 'ag-slow'); return; }
+      if (el.dataset.agWait) return;
+      el.dataset.agWait = String(Date.now()); el.classList.add('ag-loading');
+      setTimeout(function () {
+        if (!el.isConnected || !LOADING.test(el.textContent || '')) return;
+        el.classList.remove('ag-loading'); el.classList.add('ag-slow');
+        el.innerHTML = 'Phần này tải lâu hơn bình thường (có thể do Google đang giới hạn lượt lấy số). <a href="">Tải lại trang</a>';
+      }, 25000);
+    });
+  }
+  var polishT = null;
+  new MutationObserver(function () { clearTimeout(polishT); polishT = setTimeout(polish, 250); }).observe(doc.body, { childList: true, subtree: true });
+  setTimeout(polish, 300);
 
   window.UI = Object.assign(window.UI || {}, { icon: ico, compact: compact, search: function () { openPal(); } });
 

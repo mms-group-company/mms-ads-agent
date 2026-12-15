@@ -129,8 +129,8 @@ td.bad{color:var(--red)} td.bad .small{font-weight:600}
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Chiến dịch</h2><a class="small" href="/campaigns">Bật / tạm dừng, đổi ngân sách →</a></div>
     <div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Loại</th><th class="num">Chi phí</th><th class="num">Click</th><th class="num">CPC</th><th class="num" id="thReal">Khách thật</th><th class="num" id="thCpl">Chi phí / khách</th><th class="num" id="thRoas">ROAS</th><th class="num" id="thConv">Chuyển đổi (Google)</th><th class="num" id="thCpa">CPA (Google)</th><th class="num">Click không hợp lệ</th></tr></thead><tbody id="camps"></tbody></table></div>
   </section>
-  <section class="card" id="moneyCard" aria-labelledby="moneyH">
-    <h2 id="moneyH">Tiền đang mất</h2>
+  <details class="sect" id="sMoney"><summary id="moneyH">Tiền đang mất <span class="muted" id="moneySum">Từ khóa lãng phí · IP nghi click ảo · IP đang chặn</span></summary><div class="body">
+  <section class="card" id="moneyCard" aria-labelledby="moneyH" style="border:0;padding-top:0">
     <div class="tchips" id="moneyTabs" role="tablist" aria-label="Tiền đang mất"><button type="button" role="tab" data-m="wasteCard" aria-selected="true">Từ khóa lãng phí <span id="mWaste"></span></button><button type="button" role="tab" data-m="flagsCard" aria-selected="false">IP nghi click ảo <span id="mFlags"></span></button><button type="button" role="tab" data-m="ipbCard" aria-selected="false">IP đang chặn <span id="mIpb"></span></button></div>
   <section class="mpane" id="wasteCard">
     <h2>Từ khóa lãng phí tiền <span class="muted" id="wasteSum"></span></h2>
@@ -172,6 +172,7 @@ td.bad{color:var(--red)} td.bad .small{font-weight:600}
     <div id="ipbQueue"></div>
   </section>
   </section>
+  </div></details>
   <details class="sect" id="sMore"><summary>Xem thêm số liệu <span class="muted">Biểu đồ chi phí, click thật / ảo & thiết bị, website & mã theo dõi, chuyển đổi gần đây, đồng bộ</span></summary><div class="body">
   <section class="card"><div class="card"><h2>Chi phí & click Google Ads</h2><div class="chart"><canvas id="cAds"></canvas></div></div></section>
   <section class="card" style="padding:0;border:0;background:none">
@@ -384,6 +385,7 @@ function renderWaste() {
   const w = data.wasted;
   document.querySelectorAll('#wasteTabs button').forEach((b) => b.classList.toggle('active', b.dataset.w === wasteTab));
   const P = w.period || {};
+  if ($('#moneySum') && w.terms.length) $('#moneySum').textContent = `Từ khóa lãng phí ≈ ${money(w.totalWasted)} · IP nghi click ảo · IP đang chặn`;
   $('#wasteSum').textContent = w.terms.length ? `— ${money(w.totalWasted)} ${P.daily ? 'trong khoảng đã chọn' : 'trong 30 ngày gần nhất'}${w.cpa ? ` · CPA TB của các cụm từ ${money(w.cpa)}` : ''}` : '';
   $('#wasteNote').innerHTML = !w.updatedAt ? '' : !P.daily ? '⚠️ Đang dùng số liệu tổng 30 ngày gần nhất (không đổi theo khoảng ngày). Dán lại <b>Google Ads Script bản mới nhất</b> (Kết nối → Google Ads) để xem theo khoảng ngày bất kỳ.'
     : P.since && P.since > P.from ? `ℹ️ Số liệu cụm từ theo ngày mới có từ ${fmtD(P.since)}, phần trước ngày đó chưa có.` : '';
@@ -434,10 +436,23 @@ function drawCharts() {
     scales: { x: { grid: { display: false } }, y: { beginAtZero: true }, ...(y1 ? { y1: { beginAtZero: true, position: 'right', grid: { display: false } } } : {}) } });
   const lab = (arr) => arr.map((r) => r.date.slice(5));
 
-  mk('#cAds', { type: 'bar', data: { labels: lab(data.adsDaily), datasets: [
-    { label: 'Chi phí (₫)', data: data.adsDaily.map((r) => r.cost), backgroundColor: css('--accent'), borderRadius: 3, yAxisID: 'y', maxBarThickness: 56 },
-    { label: 'Click', type: 'line', data: data.adsDaily.map((r) => r.clicks), borderColor: css('--accent2'), backgroundColor: css('--accent2'), pointRadius: 0, tension: .3, yAxisID: 'y1' },
+  // Kỳ 1 ngày: chi phí theo giờ nếu Google đã trả phân khúc giờ
+  const hrs = (data.range?.days || data.days) <= 1 && data.adsHourly?.length ? data.adsHourly : null;
+  if (hrs) mk('#cAds', { type: 'bar', data: { labels: hrs.map((r) => `${r.h}h`), datasets: [
+    { label: 'Chi phí (₫)', data: hrs.map((r) => r.cost), backgroundColor: css('--accent'), borderRadius: 3, yAxisID: 'y' },
+    { label: 'Click', type: 'line', data: hrs.map((r) => r.clicks), borderColor: css('--accent2'), backgroundColor: css('--accent2'), pointRadius: 0, tension: .3, yAxisID: 'y1' },
   ] }, options: opts(true) });
+  else {
+    // Ngày có thay đổi Google Ads: chấm tam giác trên cột, rê chuột xem đã đổi gì
+    const chg = Object.fromEntries((data.adsChanges || []).map((c) => [c.date, c]));
+    const o = opts(true);
+    o.plugins.tooltip = { callbacks: { footer: (it) => { const c = chg[data.adsDaily[it[0]?.dataIndex]?.date]; return c ? ['Thay đổi Google Ads:', ...c.items.map((t) => '• ' + t), ...(c.n > c.items.length ? [`… và ${c.n - c.items.length} thay đổi khác`] : [])] : ''; } } };
+    mk('#cAds', { type: 'bar', data: { labels: lab(data.adsDaily), datasets: [
+      { label: 'Chi phí (₫)', data: data.adsDaily.map((r) => r.cost), backgroundColor: css('--accent'), borderRadius: 3, yAxisID: 'y', maxBarThickness: 56 },
+      { label: 'Click', type: 'line', data: data.adsDaily.map((r) => r.clicks), borderColor: css('--accent2'), backgroundColor: css('--accent2'), pointRadius: 0, tension: .3, yAxisID: 'y1' },
+      ...(Object.keys(chg).length ? [{ label: 'Có thay đổi Google Ads', type: 'line', showLine: false, data: data.adsDaily.map((r) => (chg[r.date] ? r.cost : null)), pointStyle: 'triangle', pointRadius: 7, pointHoverRadius: 9, borderColor: css('--amber') || '#d97706', backgroundColor: css('--amber') || '#d97706', yAxisID: 'y' }] : []),
+    ] }, options: o });
+  }
 
   // Kỳ 1 ngày: vẽ theo giờ (1 cột cả ngày không cho thấy gì)
   const oneDay = (data.range?.days || data.days) <= 1;
@@ -639,7 +654,7 @@ function renderToday() {
   $('#todayCount').textContent = all.length ? `${urgent ? `${urgent} gấp · ` : ''}${all.length} việc hôm nay` : '';
   $('#todayF').innerHTML = '';
   if (!all.length) { $('#today').innerHTML = '<div class="all-ok">✓ Mọi thứ đang ổn. Hôm nay không có việc gấp.</div>'; return; }
-  const max = innerWidth < 600 ? 3 : 5, base = window.BASE || '';
+  const max = 3, base = window.BASE || ''; // Tổng quan chỉ giữ 3 việc quan trọng nhất; đủ danh sách ở Việc cần làm
   $('#today').innerHTML = '<ul class="todo">' + all.slice(0, max).map((x, i) => `<li class="${x.level}">
       <div><span class="tag">${SRC[x.src] || LV[x.level]}</span><b>${esc(x.title)}</b>${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}</div>
       <div class="acts">${x.src === 'week' ? `<button type="button" class="dn" data-wk="${esc(x.wk)}">✓ Đã làm</button>` : x.src === 'task' && x.canDone ? `<button type="button" class="dn" data-task="${x.id}">✓ Xong</button>` : ''}<a class="go${i ? '' : ' top'}" href="${esc(x.href)}">${esc(x.cta)} →</a></div></li>`).join('') + '</ul>'
