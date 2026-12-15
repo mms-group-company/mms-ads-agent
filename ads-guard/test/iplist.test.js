@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 process.env.ENV_FILE = '/nonexistent';
 const { openDb } = await import('../src/db.js');
-const { ipList, ipListCsv } = await import('../src/iplist.js');
+const { ipList, ipListCsv, ipDetail } = await import('../src/iplist.js');
 
 test('Gộp theo IP: lượt vào, click QC, nghi ảo, chuyển đổi, trạng thái chặn; lọc & CSV', () => {
   const db = openDb(':memory:'), now = Date.now();
@@ -135,4 +135,52 @@ test('Sắp xếp tăng / giảm theo cột (SQL và cột tính thêm)', () => 
   assert.deepEqual(o('ip', 'asc'), ['1.1.1.1', '2.2.2.2', '3.3.3.3']);
   assert.deepEqual(o('device', 'asc'), ['1.1.1.1', '2.2.2.2', '3.3.3.3']);             // Điện thoại < Máy tính < Máy tính bảng (theo tiếng Việt)
   assert.equal(o('cost', 'desc')[0], '1.1.1.1'); assert.equal(o('cost', 'asc')[0], '3.3.3.3');
+});
+
+test('Nhóm QC, kiểu khớp, mẫu QC, utm_term, form, cuộc gọi, gửi chuyển đổi, chặn thật trên Google; chi tiết theo ngày + từng phiên', async () => {
+  const db = openDb(':memory:'), now = Date.now(), today = new Date(now + 7 * 3600e3).toISOString().slice(0, 10);
+  const ins = db.prepare('INSERT INTO sessions (id, visitor_id, ip, gclid, utm_term, started_at, last_seen_at, duration_ms, fraud_score, device, landing_url) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+  ins.run('s1', 'v1', '1.1.1.1', 'G1', 'giá rẻ', now - 7200e3, now - 7100e3, 40000, 10, 'mobile', 'https://x.vn/a?gclid=G1');
+  ins.run('s2', 'v1', '1.1.1.1', 'G2', '{keyword}', now - 3600e3, now - 3500e3, 3000, 90, 'mobile', 'https://x.vn/b');
+  ins.run('s3', 'v2', '2.2.2.2', null, null, now - 600e3, now - 500e3, 1000, 0, 'desktop', 'https://x.vn/');
+  db.prepare("INSERT INTO gclid_map VALUES ('G1', ?, '11', 'CD Search', 'Nhóm Giá', 'máy lọc', 'BROAD')").run(today);
+  db.prepare("INSERT INTO gclid_map VALUES ('G2', ?, '11', 'CD Search', 'Nhóm Giá', 'máy lọc', 'EXACT')").run(today);
+  db.prepare("INSERT INTO gclid_ad VALUES ('G1', ?, 'ag1', '777')").run(today);
+  db.exec("CREATE TABLE ad_perf (ad_id TEXT PRIMARY KEY, headlines TEXT)"); db.prepare("INSERT INTO ad_perf VALUES ('777', ?)").run(JSON.stringify(['Máy lọc giá tốt', 'Khác']));
+  const ev = db.prepare('INSERT INTO page_events (sid, page, name, form, field, filled, at) VALUES (?,?,?,?,?,?,?)');
+  ev.run('s1', '/a', 'form_start', 'f', '', 0, now - 7150e3); ev.run('s1', '/a', 'form_abandon', 'f', 'phone', 50, now - 7140e3); ev.run('s1', '/a', 'widget', 'zalo_click', '', 0, now - 7130e3);
+  db.prepare("INSERT INTO pages (sid, pid, url, duration_ms, max_scroll) VALUES ('s1', 'p1', 'https://x.vn/a', 20000, 60), ('s1', 'p2', 'https://x.vn/c', 15000, 90)").run();
+  db.prepare("INSERT INTO calls (session_id, status, duration, started_at) VALUES ('s1', 'answered', 95, ?), ('s1', 'missed', 0, ?)").run(now - 7000e3, now - 6900e3);
+  const cv = db.prepare('INSERT INTO conversions (session_id, ip, name, gclid, created_at, suspicious, uploaded_to_ads, upload_error) VALUES (?,?,?,?,?,?,?,?)');
+  cv.run('s1', '1.1.1.1', 'zalo_click', 'G1', now - 7100e3, 0, 1, null); cv.run('s2', '1.1.1.1', 'call_click', 'G2', now - 3500e3, 0, 2, 'Bấm gọi dưới 5 giây');
+  cv.run('s2', '1.1.1.1', 'form_submit', 'G2', now - 3500e3, 1, 0, null); cv.run('s3', '2.2.2.2', 'form_submit', null, now - 500e3, 0, 0, null);
+  db.prepare("INSERT INTO ads_ip_blocks (campaign_id, campaign_name, channel, status, ip, criterion_id, seen_at) VALUES ('11', 'CD Search', 'SEARCH', 'ENABLED', '1.1.1.1', '5', ?)").run(now);
+  db.prepare("INSERT INTO ip_flags (ip, status, decided_at) VALUES ('2.2.2.2', 'pushed', ?)").run(now);
+  db.exec('CREATE TABLE IF NOT EXISTS acct_ip_ours (ip TEXT PRIMARY KEY, id TEXT, added_at INTEGER)');
+  const d = ipList(db, { days: 7, now });
+  const a = d.rows.find((r) => r.ip === '1.1.1.1'), b = d.rows.find((r) => r.ip === '2.2.2.2');
+  assert.deepEqual(a.adGroups.map((x) => x.name), ['Nhóm Giá']);
+  assert.deepEqual(a.matchTypes.map((x) => x.name).sort(), ['Chính xác', 'Rộng']);
+  assert.equal(a.ads[0].title, 'Máy lọc giá tốt');
+  assert.deepEqual(a.terms.map((x) => x.text), ['giá rẻ']);                       // {keyword} chưa thay → bỏ
+  assert.deepEqual([a.form.start, a.form.abandon, a.form.fields[0].name, a.form.widgets[0].name], [1, 1, 'phone', 'zalo_click']);
+  assert.deepEqual([a.calls.n, a.calls.answered, a.calls.missed, a.calls.sec], [2, 1, 1, 95]);
+  assert.deepEqual([a.convUpload.sent, a.convUpload.skip, a.convUpload.held], [1, 1, 1]);
+  assert.equal(a.convUpload.why[0].text, 'Bấm gọi dưới 5 giây');
+  assert.equal(b.convUpload.notAds, 1);
+  assert.deepEqual([a.gblock.nCamps, a.gblock.camps[0].used, a.gblock.missing], [1, 1, false]);
+  assert.equal(b.gblock.missing, true);                                         // ghi đã chặn nhưng Google chưa có
+  assert.equal(d.gcap.camps[0].n, 1);
+  // Bộ lọc nâng cao theo thông số mới
+  const f = (adv) => ipList(db, { days: 7, now, adv }).rows.map((r) => r.ip);
+  assert.deepEqual(f({ flags: ['formabandon', 'called'] }), ['1.1.1.1']);
+  assert.deepEqual(f({ flags: ['gmissing'] }), ['2.2.2.2']);
+  assert.deepEqual(f({ adgroup: 'giá', match: 'rộng' }), ['1.1.1.1']);
+  assert.match(ipListCsv(d), /Nhóm Giá/);
+  // Chi tiết: theo ngày + từng phiên
+  const x = await ipDetail(db, '1.1.1.1', { days: 7, now, threshold: 60 });
+  assert.equal(x.daily.at(-1).ad, 2); assert.equal(x.daily.at(-1).suspect, 1);
+  const s1 = x.sessions.find((s) => s.adGroup && s.term === 'giá rẻ');
+  assert.deepEqual(s1.pages.map((p) => [p.path, p.sec]), [['/a', 20], ['/c', 15]]);
+  assert.equal(s1.events.length, 3); assert.equal(s1.calls.length, 2); assert.equal(s1.conv[0].up, 1); assert.equal(s1.match, 'Rộng');
 });

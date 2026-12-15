@@ -43,7 +43,7 @@ export function ipList(db, { adv = null, geo = null, expiry = null, days = 7, q 
 
   // Trạng thái: Ads Guard đã chặn / chờ duyệt / đã bỏ qua; đang chặn trên Google Ads (IP hoặc dải /24 chứa IP)
   const flags = new Map(); try { for (const f of db.prepare('SELECT * FROM ip_flags').all()) flags.set(f.ip, f); } catch { /* chưa có bảng */ }
-  const google = new Set(); try { for (const r of db.prepare('SELECT DISTINCT ip FROM ads_ip_blocks').all()) google.add(r.ip); } catch { /* chưa đồng bộ */ }
+  const gblocks = googleBlocks(db), google = new Set([...gblocks.byIp.keys(), ...gblocks.account]);
   const inGoogle = (ip) => google.has(ip) || [...google].some((g) => g.endsWith('/24') && ip.startsWith(g.slice(0, g.lastIndexOf('.') + 1)));
   const cpc = (() => { try { const r = db.prepare('SELECT SUM(cost) c, SUM(clicks) k FROM ads_daily WHERE date >= ?').get(new Date(since + 7 * 3600_000).toISOString().slice(0, 10)); return r?.k ? r.c / r.k : 0; } catch { return 0; } })();
   const statusOf = (ip) => {
@@ -70,7 +70,7 @@ export function ipList(db, { adv = null, geo = null, expiry = null, days = 7, q 
   let page;
   if (A || jsSort) {
     // Bộ lọc nâng cao / sắp xếp theo thông số mới: tính đủ thông số cho mọi IP (tối đa 20.000) rồi lọc, sắp xếp, cắt trang
-    enrich(db, rows, since, geo, area, { flags, expiry, cpc, days, now });
+    enrich(db, rows, since, geo, area, { flags, expiry, cpc, days, now, gblocks });
     if (A) rows = rows.filter((r) => advMatch(r, A));
     if (jsSort) {
       // Cột không có trong SQL: sắp theo giá trị đã tính; ô trống luôn xuống cuối dù tăng hay giảm
@@ -81,17 +81,21 @@ export function ipList(db, { adv = null, geo = null, expiry = null, days = 7, q 
     page = rows.slice(offset, offset + limit);
   } else {
     page = inJs ? rows.slice(offset, offset + limit) : rows;
-    enrich(db, page, since, geo, area, { flags, expiry, cpc, days, now });
+    enrich(db, page, since, geo, area, { flags, expiry, cpc, days, now, gblocks });
   }
   const geoSum = geoAll ? geoAll.sum : null;
+  // (8) Số chỗ chặn IP đã dùng trên Google Ads: mỗi chiến dịch và cấp tài khoản tối đa 500 IP
+  const gcap = { synced: gblocks.synced, at: gblocks.at, limit: 500, account: gblocks.account.size,
+    camps: [...gblocks.camps.values()].sort((a, b) => b.n - a.n).slice(0, 12).map((c) => ({ name: c.name, n: c.n, full: c.n >= 500, near: c.n >= 450 })) };
   // Gợi ý cho bộ lọc: chiến dịch có click trong kỳ, nguồn
   const options = { camps: (() => { try { return db.prepare('SELECT DISTINCT campaign_name n FROM gclid_map WHERE date >= ? AND campaign_name IS NOT NULL ORDER BY 1').all(new Date(since + 7 * 3600_000).toISOString().slice(0, 10)).map((x) => x.n); } catch { return []; } })(),
+    adGroups: (() => { try { return db.prepare('SELECT DISTINCT ad_group_name n FROM gclid_map WHERE date >= ? AND ad_group_name != \'\' ORDER BY 1 LIMIT 200').all(new Date(since + 7 * 3600_000).toISOString().slice(0, 10)).map((x) => x.n); } catch { return []; } })(),
     sources: Object.values(CHANNEL) };
   if (inJs) {
     const t = { n: rows.length, v: rows.reduce((a, r) => a + r.visits, 0), a: rows.reduce((a, r) => a + r.adClicks, 0), s: rows.reduce((a, r) => a + r.suspect, 0) };
-    return { days, cpc: Math.round(cpc), threshold: th, total: { ips: t.n, visits: t.v, adClicks: t.a, suspect: t.s, cost: A ? rows.reduce((a, r) => a + (r.estCost || 0), 0) : null }, adv: A, options, geoSum, rows: page, geo: geo?.status() || null };
+    return { days, cpc: Math.round(cpc), threshold: th, total: { ips: t.n, visits: t.v, adClicks: t.a, suspect: t.s, cost: A ? rows.reduce((a, r) => a + (r.estCost || 0), 0) : null }, adv: A, options, geoSum, gcap, rows: page, geo: geo?.status() || null };
   }
-  return { days, cpc: Math.round(cpc), threshold: th, total: { ips: total.n || 0, visits: total.v || 0, adClicks: total.a || 0, suspect: total.s || 0 }, options, geoSum, rows, geo: geo?.status() || null };
+  return { days, cpc: Math.round(cpc), threshold: th, total: { ips: total.n || 0, visits: total.v || 0, adClicks: total.a || 0, suspect: total.s || 0 }, options, geoSum, gcap, rows, geo: geo?.status() || null };
 }
 
 // ---------- Vị trí IP: ngoài Việt Nam, VPN / proxy / máy chủ, ngoài vùng quảng cáo ----------
@@ -147,7 +151,7 @@ function geoFacts(db, geo, since, area, cpc) {
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const vnTime = (ms) => (ms ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ') : '');
 export function ipListCsv(d) {
-  const head = ['IP', 'Lượt vào', 'Click quảng cáo', 'Click QC nghi ảo', 'Điểm cao nhất', 'Số thiết bị/trình duyệt', 'Thiết bị', 'Ở lại TB (giây)', 'Số trang xem', 'Chuyển đổi', 'Tiền click QC ước tính (đ)', 'Lần đầu', 'Lần cuối', 'Trạng thái', 'Trình duyệt tự động', 'Lý do nghi ảo', 'Nguồn', 'Chiến dịch', 'Từ khóa', 'Cuộn TB (%)', 'Thao tác TB', 'Lead (tên · SĐT)', 'Dải IP', 'Số IP cùng dải', 'Tỉnh/thành', 'Nhà mạng', 'VPN/Proxy/Máy chủ', 'Quốc gia', 'Ngoài vùng quảng cáo', 'Mạng di động 4G', 'IP có tiền sử lạm dụng', 'Khoảng cách ngắn nhất giữa 2 click QC (giây)', 'Số click QC nhiều nhất trong 10 phút', 'Tiền tính theo', 'Số IP khác cùng thiết bị', 'Nhóm nghi cùng người (điểm)', 'Ngày chặn', 'Người duyệt chặn', 'Tự gỡ chặn từ', 'Loại chuyển đổi', 'Lead: đã chốt / không mua / đã gọi / chưa gọi', 'Giá trị đơn chốt'];
+  const head = ['IP', 'Lượt vào', 'Click quảng cáo', 'Click QC nghi ảo', 'Điểm cao nhất', 'Số thiết bị/trình duyệt', 'Thiết bị', 'Ở lại TB (giây)', 'Số trang xem', 'Chuyển đổi', 'Tiền click QC ước tính (đ)', 'Lần đầu', 'Lần cuối', 'Trạng thái', 'Trình duyệt tự động', 'Lý do nghi ảo', 'Nguồn', 'Chiến dịch', 'Từ khóa', 'Cuộn TB (%)', 'Thao tác TB', 'Lead (tên · SĐT)', 'Dải IP', 'Số IP cùng dải', 'Tỉnh/thành', 'Nhà mạng', 'VPN/Proxy/Máy chủ', 'Quốc gia', 'Ngoài vùng quảng cáo', 'Mạng di động 4G', 'IP có tiền sử lạm dụng', 'Khoảng cách ngắn nhất giữa 2 click QC (giây)', 'Số click QC nhiều nhất trong 10 phút', 'Tiền tính theo', 'Số IP khác cùng thiết bị', 'Nhóm nghi cùng người (điểm)', 'Ngày chặn', 'Người duyệt chặn', 'Tự gỡ chặn từ', 'Loại chuyển đổi', 'Lead: đã chốt / không mua / đã gọi / chưa gọi', 'Giá trị đơn chốt', 'Nhóm quảng cáo', 'Kiểu khớp', 'Mẫu quảng cáo', 'Từ khóa trên link (utm_term)', 'Form: bắt đầu / gửi / bỏ dở', 'Ô bỏ dở', 'Bấm nút liên hệ', 'Cuộc gọi (nghe / nhỡ)', 'Giây gọi', 'Chuyển đổi đã gửi Google', 'Chuyển đổi không gửi / giữ lại', 'Lý do không gửi', 'Đang chặn ở chiến dịch (Google)', 'Chặn cấp tài khoản', 'Ghi đã chặn nhưng Google chưa có'];
   const lines = d.rows.map((r) => [r.ip, r.visits, r.adClicks, r.suspect, r.maxScore, r.visitors, r.devices.join(' / '), r.avgSec, r.pageviews, r.conv, r.estCost, vnTime(r.firstAt), vnTime(r.lastAt), r.status.text, r.bot ? 'Có' : '',
     (r.reasons || []).map((x) => `${x.text} ×${x.n}`).join('; '), (r.sources || []).map((x) => x.name).join('; '), (r.camps || []).map((x) => x.name).join('; '),
     (r.keywords || []).map((x) => x.text).join('; '), r.scroll ?? '', r.acts ?? '', r.lead ? [r.lead.name, r.lead.phone].filter(Boolean).join(' · ') : '',
@@ -156,7 +160,11 @@ export function ipListCsv(d) {
     r.geo?.country || '', r.geo?.outArea ? 'Có' : '', r.geo?.mobile ? 'Có' : '', r.geo?.abuser ? 'Có' : '', r.clickGapSec ?? '', r.burst10m || '',
     { all: 'giá click chiến dịch theo ngày', part: 'một phần theo chiến dịch', avg: 'giá click TB tài khoản' }[r.costExact] || '', r.sameDevice?.otherIps || '', r.sameDevice?.group ? r.sameDevice.group.score : '',
     r.block?.at ? vnTime(r.block.at) : '', r.block?.by || '', r.block?.expiry ? vnTime(r.block.expiry.at) : '', (r.convTypes || []).map((c) => `${c.name} ×${c.n}`).join('; '),
-    r.leadOutcome ? `${r.leadOutcome.won}/${r.leadOutcome.lost}/${r.leadOutcome.contacted}/${r.leadOutcome.fresh}` : '', r.leadOutcome?.value || ''].map(csvCell).join(','));
+    r.leadOutcome ? `${r.leadOutcome.won}/${r.leadOutcome.lost}/${r.leadOutcome.contacted}/${r.leadOutcome.fresh}` : '', r.leadOutcome?.value || '',
+    (r.adGroups || []).map((x) => x.name).join('; '), (r.matchTypes || []).map((x) => x.name).join('; '), (r.ads || []).map((x) => x.title || x.id).join('; '), (r.terms || []).map((x) => x.text).join('; '),
+    r.form ? `${r.form.start}/${r.form.submit}/${r.form.abandon}` : '', (r.form?.fields || []).map((x) => x.name).join('; '), (r.form?.widgets || []).map((x) => `${x.name} ×${x.n}`).join('; '),
+    r.calls ? `${r.calls.n} (${r.calls.answered}/${r.calls.missed})` : '', r.calls?.sec ?? '', r.convUpload?.sent ?? '', r.convUpload ? r.convUpload.skip + r.convUpload.held : '',
+    (r.convUpload?.why || []).map((x) => x.text).join('; '), (r.gblock?.camps || []).map((x) => x.name).join('; '), r.gblock?.account ? 'Có' : '', r.gblock?.missing ? 'Có' : ''].map(csvCell).join(','));
   return '﻿' + [head.join(','), ...lines].join('\n');
 }
 
@@ -169,13 +177,33 @@ const parseJ = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isAr
 // Bỏ phần số cụ thể trong lý do để gộp ("Ở lại 2 giây" + "Ở lại 3 giây" → 1 loại)
 const reasonKey = (r) => String(r).replace(/\(.*?\)/g, '').replace(/\d+([.,]\d+)?\s*(giây|lần|%|phút|IP|click|lượt)?/g, '#').replace(/\s+/g, ' ').trim();
 
+// Bảng có thể chưa có ở dự án cũ / chưa bật tính năng
+const hasT = (db, t) => { try { return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t); } catch { return false; } };
+export const MATCH_VI = { EXACT: 'Chính xác', PHRASE: 'Cụm từ', BROAD: 'Rộng', NEAR_EXACT: 'Gần chính xác', NEAR_PHRASE: 'Gần cụm từ' };
+// Giá trị utm_term chưa được Google thay (link quảng cáo để {keyword} nhưng tự gõ tay) → bỏ
+const cleanTerm = (t) => { t = String(t || '').trim(); if (!t || /^\{.*\}$/.test(t)) return ''; try { t = decodeURIComponent(t.replace(/\+/g, ' ')); } catch { /* giữ nguyên */ } return t.slice(0, 120); };
+// Kết quả gửi chuyển đổi lên Google Ads (cột uploaded_to_ads: 0 chờ, 1 đã gửi, 2 không gửi kèm lý do)
+const SKIP_REASON = (e) => String(e || '').replace(/\s+/g, ' ').slice(0, 90) || 'không rõ lý do';
+// Ô trạng thái chặn thật trên Google: chiến dịch nào đang loại trừ IP + số chỗ đã dùng / 500 của mỗi chiến dịch
+export function googleBlocks(db) {
+  const out = { at: null, camps: new Map(), byIp: new Map(), account: new Set(), synced: false };
+  try {
+    for (const r of db.prepare('SELECT campaign_id, campaign_name, COUNT(*) n, MAX(seen_at) at FROM ads_ip_blocks GROUP BY 1').all()) { out.camps.set(r.campaign_id, { id: r.campaign_id, name: r.campaign_name, n: r.n }); out.at = Math.max(out.at || 0, r.at || 0); }
+    for (const r of db.prepare('SELECT ip, campaign_id FROM ads_ip_blocks').all()) { if (!out.byIp.has(r.ip)) out.byIp.set(r.ip, []); out.byIp.get(r.ip).push(r.campaign_id); }
+    out.synced = out.camps.size > 0;
+  } catch { /* chưa đồng bộ */ }
+  try { for (const r of db.prepare('SELECT ip FROM acct_ip_ours').all()) out.account.add(r.ip); } catch { /* chưa bật chặn cấp tài khoản */ }
+  return out;
+}
+
 function enrich(db, rows, since, geo, area = () => null, ctx = {}) {
   if (!rows.length) return;
   const ips = rows.map((r) => r.ip), ph = ips.map(() => '?').join(',');
   const sess = db.prepare(`SELECT s.ip, s.fraud_reasons, s.gclid, s.gbraid, s.wbraid, s.utm_source, s.utm_medium, s.referrer, s.landing_url,
       COALESCE(s.max_scroll, 0) scroll, COALESCE(s.mouse_moves, 0) + COALESCE(s.touches, 0) + COALESCE(s.key_presses, 0) + COALESCE(s.clicks, 0) acts,
-      g.campaign_name camp, g.campaign_id cid, g.keyword kw, g.date gdate, s.utm_campaign, s.started_at, s.fingerprint, s.visitor_id, ${CLICK_KEY()} ck
-    FROM sessions s LEFT JOIN gclid_map g ON g.gclid = s.gclid WHERE s.started_at >= ? AND s.ip IN (${ph})`).all(since, ...ips);
+      g.campaign_name camp, g.campaign_id cid, g.keyword kw, g.date gdate, s.utm_campaign, s.started_at, s.fingerprint, s.visitor_id, ${CLICK_KEY()} ck,
+      g.ad_group_name agn, g.match_type mt, s.utm_term term, s.id sid, ${hasT(db, 'gclid_ad') ? 'ga.ad_id' : 'NULL'} adid
+    FROM sessions s LEFT JOIN gclid_map g ON g.gclid = s.gclid ${hasT(db, 'gclid_ad') ? 'LEFT JOIN gclid_ad ga ON ga.gclid = s.gclid' : ''} WHERE s.started_at >= ? AND s.ip IN (${ph})`).all(since, ...ips);
   const by = new Map(); for (const x of sess) { if (!by.has(x.ip)) by.set(x.ip, []); by.get(x.ip).push(x); }
   // Lead đã để lại thông tin từ IP này (mọi thời gian) — tránh chặn nhầm khách
   const leads = new Map();
@@ -215,6 +243,46 @@ function enrich(db, rows, since, geo, area = () => null, ctx = {}) {
   try { for (const c of db.prepare(`SELECT ip, name, COUNT(*) n FROM conversions WHERE ip IN (${ph}) AND created_at >= ? AND suspicious = 0 GROUP BY 1, 2`).all(...ips, since)) { if (!convBy.has(c.ip)) convBy.set(c.ip, []); convBy.get(c.ip).push({ name: c.name, n: c.n }); } } catch { /* bỏ qua */ }
   const leadsAll = new Map();
   try { for (const l of db.prepare(`SELECT ip, status, quality, value FROM leads WHERE ip IN (${ph}) AND quality != 'spam'`).all(...ips)) { if (!leadsAll.has(l.ip)) leadsAll.set(l.ip, []); leadsAll.get(l.ip).push(l); } } catch { /* bỏ qua */ }
+  // (1) Tiêu đề mẫu quảng cáo theo mã mẫu (đồng bộ ở trang Thử nghiệm mẫu QC)
+  const adTitle = new Map();
+  const adIds = [...new Set(sess.map((x) => x.adid).filter(Boolean))];
+  if (adIds.length && hasT(db, 'ad_perf')) { try { for (const a of db.prepare(`SELECT ad_id, headlines FROM ad_perf WHERE ad_id IN (${adIds.map(() => '?').join(',')})`).all(...adIds)) adTitle.set(String(a.ad_id), parseJ(a.headlines)[0] || ''); } catch { /* bỏ qua */ } }
+  // (3) Hành vi form / nút liên hệ trong các phiên của IP
+  const sidIp = new Map(sess.map((x) => [x.sid, x.ip])), sids = [...sidIp.keys()];
+  const forms = new Map(), callsBy = new Map();
+  const inSids = (sql, fn) => { for (let i = 0; i < sids.length; i += 500) { const part = sids.slice(i, i + 500); for (const x of db.prepare(sql(part.map(() => '?').join(','))).all(...part)) fn(x); } };
+  if (sids.length && hasT(db, 'page_events')) {
+    try {
+      inSids((ph2) => `SELECT sid, name, form, field, filled FROM page_events WHERE sid IN (${ph2})`, (e) => {
+        const ip = sidIp.get(e.sid); let f = forms.get(ip); if (!f) forms.set(ip, (f = { start: 0, submit: 0, abandon: 0, fields: [], widgets: [] }));
+        if (e.name === 'form_start') f.start++; else if (e.name === 'form_submit') f.submit++;
+        else if (e.name === 'form_abandon') { f.abandon++; if (e.field) f.fields.push(e.field); } else if (e.name === 'widget') f.widgets.push(e.form || 'nút liên hệ');
+      });
+    } catch { /* bỏ qua */ }
+  }
+  // (6) Cuộc gọi tổng đài khớp phiên của IP
+  if (sids.length && hasT(db, 'calls')) {
+    try {
+      inSids((ph2) => `SELECT session_id sid, status, duration, started_at FROM calls WHERE session_id IN (${ph2})`, (c) => {
+        const ip = sidIp.get(c.sid); let x = callsBy.get(ip); if (!x) callsBy.set(ip, (x = { n: 0, answered: 0, missed: 0, sec: 0, last: 0 }));
+        x.n++; if (c.status === 'answered') x.answered++; else if (c.status === 'missed') x.missed++; x.sec += Number(c.duration) || 0; x.last = Math.max(x.last, c.started_at || 0);
+      });
+    } catch { /* bỏ qua */ }
+  }
+  // (7) Chuyển đổi của IP đã gửi lên Google Ads chưa
+  const upBy = new Map();
+  try {
+    for (const c of db.prepare(`SELECT ip, gclid, gbraid, wbraid, suspicious, uploaded_to_ads up, upload_error err FROM conversions WHERE ip IN (${ph}) AND created_at >= ?`).all(...ips, since)) {
+      let u = upBy.get(c.ip); if (!u) upBy.set(c.ip, (u = { sent: 0, wait: 0, skip: 0, held: 0, notAds: 0, why: [] }));
+      if (c.suspicious) u.held++;
+      else if (!(c.gclid || c.gbraid || c.wbraid)) u.notAds++;
+      else if (c.up === 1) u.sent++;
+      else if (c.up === 2) { u.skip++; u.why.push(SKIP_REASON(c.err)); }
+      else { u.wait++; if (c.err) u.why.push(SKIP_REASON(c.err)); }
+    }
+  } catch { /* bỏ qua */ }
+  // (8) Chặn thật trên Google Ads
+  const gb = ctx.gblocks || googleBlocks(db);
   for (const r of rows) {
     const list = by.get(r.ip) || [];
     // Gộp lý do cùng loại (khác số), hiện câu gốc gần nhất cho dễ đọc
@@ -223,6 +291,22 @@ function enrich(db, rows, since, geo, area = () => null, ctx = {}) {
     r.reasons = top(all.map(reasonKey), 3).map((x) => ({ text: sample.get(x.k) || x.k, n: x.n }));
     r.camps = top(list.map((x) => x.camp || (x.gclid ? x.utm_campaign : null)), 2).map((x) => ({ name: x.k, n: x.n }));
     r.keywords = top(list.map((x) => x.kw), 3).map((x) => ({ text: x.k, n: x.n }));
+    r.adGroups = top(list.map((x) => x.agn), 2).map((x) => ({ name: x.k, n: x.n }));
+    r.matchTypes = top(list.map((x) => (x.mt ? MATCH_VI[x.mt] || x.mt : null)), 3).map((x) => ({ name: x.k, n: x.n }));
+    r.ads = top(list.map((x) => x.adid), 2).map((x) => ({ id: x.k, title: adTitle.get(String(x.k)) || '', n: x.n }));
+    // Từ khóa trên link (utm_term) — chỉ hiện khi khác từ khóa Google trả
+    const kws = new Set(r.keywords.map((k) => lc(k.text)));
+    r.terms = top(list.map((x) => cleanTerm(x.term)).filter((t) => t && !kws.has(lc(t))), 3).map((x) => ({ text: x.k, n: x.n }));
+    const fm = forms.get(r.ip);
+    r.form = fm ? { start: fm.start, submit: fm.submit, abandon: fm.abandon, fields: top(fm.fields, 3).map((x) => ({ name: x.k, n: x.n })), widgets: top(fm.widgets, 3).map((x) => ({ name: x.k, n: x.n })) } : null;
+    r.calls = callsBy.get(r.ip) || null;
+    const up = upBy.get(r.ip);
+    r.convUpload = up ? { sent: up.sent, wait: up.wait, skip: up.skip, held: up.held, notAds: up.notAds, why: top(up.why, 2).map((x) => ({ text: x.k, n: x.n })) } : null;
+    const gc = gb.byIp.get(r.ip) || [];
+    r.gblock = { synced: gb.synced, at: gb.at, account: gb.account.has(r.ip),
+      camps: gc.map((id) => ({ id, name: gb.camps.get(id)?.name || id, used: gb.camps.get(id)?.n || 0 })).slice(0, 6), nCamps: gc.length,
+      // Hệ thống ghi đã chặn nhưng danh sách lấy từ Google chưa có IP này
+      missing: gb.synced && ['pushed'].includes(ctx.flags?.get(r.ip)?.status) && !gc.length && !gb.account.has(r.ip) };
     r.sources = top(list.map((x) => CHANNEL[channelOf(x)] || 'Khác'), 3).map((x) => ({ name: x.k, n: x.n }));
     r.scroll = list.length ? Math.round(list.reduce((a, x) => a + Math.min(100, x.scroll), 0) / list.length) : 0;
     r.acts = list.length ? Math.round(list.reduce((a, x) => a + x.acts, 0) / list.length) : 0;
@@ -276,12 +360,12 @@ const UA = (ua) => {
   const bot = /bot|crawl|spider|headless|lighthouse|python|curl|wget|phantom/i.test(ua);
   return { browser, os, bot };
 };
-export async function ipDetail(db, ip, { days = 30, geo = null, now = Date.now() } = {}) {
+export async function ipDetail(db, ip, { days = 30, geo = null, threshold = 60, now = Date.now() } = {}) {
   // Bấm Chi tiết: IP chưa có vị trí thì tra ngay (1 lượt)
   if (geo && !geo.get([String(ip)]).get(String(ip))?.checked_at) { try { await geo.lookup([String(ip)]); } catch { /* bỏ qua */ } }
   days = Math.min(90, Math.max(1, Number(days) || 30));
   const since = now - days * D;
-  const list = db.prepare(`SELECT s.*, g.campaign_name camp, g.keyword kw FROM sessions s LEFT JOIN gclid_map g ON g.gclid = s.gclid
+  const list = db.prepare(`SELECT s.*, g.campaign_name camp, g.keyword kw, g.ad_group_name agn, g.match_type mt FROM sessions s LEFT JOIN gclid_map g ON g.gclid = s.gclid
     WHERE s.ip = ? AND s.started_at >= ? ORDER BY s.started_at`).all(String(ip), since);
   const hours = Array(24).fill(0), vnH = (ms) => new Date(ms + 7 * 3600_000).getUTCHours();
   for (const x of list) hours[vnH(x.started_at)]++;
@@ -290,6 +374,27 @@ export async function ipDetail(db, ip, { days = 30, geo = null, now = Date.now()
   const uas = list.map((x) => UA(x.user_agent));
   const path = (u) => { try { return new URL(u).pathname || '/'; } catch { return String(u || '').replace(/^https?:\/\/[^/]+/, '').split('?')[0] || '/'; } };
   const g = geo ? geo.get([String(ip)]).get(String(ip)) : null;
+  // (5) Diễn biến theo ngày: lượt vào, click QC, click QC nghi ảo
+  const th = Number(threshold) || 60, dayMap = new Map(), vnD = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+  for (const x of list) {
+    const k = vnD(x.started_at); let o = dayMap.get(k); if (!o) dayMap.set(k, (o = { date: k, visits: 0, ad: new Set(), sus: new Set() }));
+    o.visits++; const ck = x.gclid || x.gbraid || x.wbraid; if (ck) { o.ad.add(ck); if ((x.fraud_score || 0) >= th) o.sus.add(ck); }
+  }
+  const daily = [];
+  if (list.length) for (let t = Date.parse(vnD(list[0].started_at)); t <= Date.parse(vnD(now)); t += D) { const k = new Date(t).toISOString().slice(0, 10), o = dayMap.get(k); daily.push({ date: k, visits: o?.visits || 0, ad: o?.ad.size || 0, suspect: o?.sus.size || 0 }); }
+  // (4) Từng phiên gần nhất: trang đã xem + thời gian từng trang, form, chuyển đổi, cuộc gọi
+  const recent = list.slice(-30).reverse(), ids = recent.map((x) => x.id), ph = ids.map(() => '?').join(',');
+  const pagesBy = new Map(), evBy = new Map(), convS = new Map(), callS = new Map();
+  const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  if (ids.length) {
+    try { for (const r of db.prepare(`SELECT sid, url, duration_ms, max_scroll FROM pages WHERE sid IN (${ph}) ORDER BY rowid`).all(...ids)) push(pagesBy, r.sid, { path: path(r.url), sec: Math.round(Math.min(r.duration_ms || 0, 1800000) / 1000), scroll: r.max_scroll || 0 }); } catch { /* bỏ qua */ }
+    if (hasT(db, 'page_events')) try { for (const r of db.prepare(`SELECT sid, name, form, field FROM page_events WHERE sid IN (${ph}) ORDER BY at`).all(...ids)) push(evBy, r.sid, { name: r.name, form: r.form || '', field: r.field || '' }); } catch { /* bỏ qua */ }
+    try { for (const r of db.prepare(`SELECT session_id sid, name, suspicious, uploaded_to_ads up, upload_error err, gclid FROM conversions WHERE session_id IN (${ph})`).all(...ids)) push(convS, r.sid, { name: r.name, held: !!r.suspicious, up: r.up, err: r.err ? SKIP_REASON(r.err) : '', ads: !!r.gclid }); } catch { /* bỏ qua */ }
+    if (hasT(db, 'calls')) try { for (const r of db.prepare(`SELECT session_id sid, status, duration FROM calls WHERE session_id IN (${ph})`).all(...ids)) push(callS, r.sid, { status: r.status, sec: r.duration || 0 }); } catch { /* bỏ qua */ }
+  }
+  const sessions = recent.map((x) => ({ at: x.started_at, ad: !!(x.gclid || x.gbraid || x.wbraid), camp: x.camp || '', kw: x.kw || '', adGroup: x.agn || '', match: x.mt ? MATCH_VI[x.mt] || x.mt : '',
+    term: cleanTerm(x.utm_term), score: x.fraud_score || 0, sec: Math.round(Math.min(x.duration_ms || 0, 1800000) / 1000), scroll: x.max_scroll || 0, device: DEV[x.device] || x.device || '',
+    landing: path(x.landing_url), pages: (pagesBy.get(x.id) || []).slice(0, 15), events: (evBy.get(x.id) || []).slice(0, 12), conv: convS.get(x.id) || [], calls: callS.get(x.id) || [] }));
   return {
     ip: String(ip), days, visits: list.length, activeDays: days2.size,
     firstPage: list[0] ? path(list[0].landing_url) : '', landings: top(list.map((x) => path(x.landing_url)), 5).map((x) => ({ path: x.k, n: x.n })),
@@ -300,7 +405,7 @@ export async function ipDetail(db, ip, { days = 30, geo = null, now = Date.now()
     timezones: top(list.map((x) => x.timezone), 3).map((x) => ({ name: x.k, n: x.n, foreign: x.k && !/Asia\/(Ho_Chi_Minh|Saigon|Bangkok|Jakarta)/.test(x.k) })),
     languages: top(list.map((x) => x.language), 3).map((x) => ({ name: x.k, n: x.n, foreign: x.k && !/^(vi|en)/i.test(x.k) })),
     keywords: top(list.map((x) => x.kw), 5).map((x) => ({ text: x.k, n: x.n })), camps: top(list.map((x) => x.camp), 3).map((x) => ({ name: x.k, n: x.n })),
-    geo: g ? geoOut(g) : null,
+    geo: g ? geoOut(g) : null, daily, sessions, more: Math.max(0, list.length - recent.length),
     geoStatus: geo?.status() || null,
   };
 }
@@ -315,8 +420,8 @@ const JS_SORTS = new Map([
   ['place', (r) => (r.geo ? [r.geo.region || r.geo.city, r.geo.country].filter(Boolean).join(', ') : '')], ['gap', (r) => r.clickGapSec],
 ]);
 const NUMS = ['minVisits', 'minAd', 'minSuspect', 'minScore', 'minAvgSec', 'maxAvgSec', 'maxScroll', 'maxActs', 'minCost', 'minBurst', 'maxGapSec', 'minSameIps', 'minRangeIps', 'minConv'];
-const TEXTS = ['camp', 'kw', 'reason', 'place', 'isp', 'source'];
-const FLAGS = ['vpn', 'proxy', 'tor', 'hosting', 'mobile4g', 'abuser', 'outarea', 'foreign', 'vn', 'bot', 'shared', 'lead', 'nolead', 'group', 'noconv', 'nogeo'];
+const TEXTS = ['camp', 'kw', 'reason', 'place', 'isp', 'source', 'adgroup', 'match'];
+const FLAGS = ['vpn', 'proxy', 'tor', 'hosting', 'mobile4g', 'abuser', 'outarea', 'foreign', 'vn', 'bot', 'shared', 'lead', 'nolead', 'group', 'noconv', 'nogeo', 'formstart', 'formabandon', 'formnosubmit', 'called', 'gblocked', 'gmissing', 'gaccount', 'convheld', 'convsent'];
 const lc = (x) => String(x || '').normalize('NFC').toLowerCase();
 function cleanAdv(a) {
   if (!a || typeof a !== 'object') return null;
@@ -347,10 +452,15 @@ function advMatch(r, A) {
   if (A.source && !has((r.sources || []).map((x) => x.name), A.source)) return false;
   if (A.place && !(r.geo && has([r.geo.city, r.geo.region, r.geo.country], A.place))) return false;
   if (A.isp && !(r.geo && has([r.geo.isp, r.geo.asn], A.isp))) return false;
+  if (A.adgroup && !has((r.adGroups || []).map((x) => x.name), A.adgroup)) return false;
+  if (A.match && !has((r.matchTypes || []).map((x) => x.name), A.match)) return false;
   for (const f of A.flags || []) {
     const g = r.geo || {};
     const ok = { vpn: g.vpn, proxy: g.proxy, tor: g.tor, hosting: g.hosting, mobile4g: g.mobile, abuser: g.abuser, outarea: g.outArea, foreign: g.foreign, vn: r.geo && !g.foreign,
-      bot: r.bot, shared: r.shared > 0, lead: !!r.lead, nolead: !r.lead, group: !!r.sameDevice?.group, noconv: !r.conv, nogeo: !r.geo }[f];
+      bot: r.bot, shared: r.shared > 0, lead: !!r.lead, nolead: !r.lead, group: !!r.sameDevice?.group, noconv: !r.conv, nogeo: !r.geo,
+      formstart: (r.form?.start || 0) > 0, formabandon: (r.form?.abandon || 0) > 0, formnosubmit: (r.form?.start || 0) > 0 && !r.form?.submit, called: (r.calls?.n || 0) > 0,
+      gblocked: (r.gblock?.nCamps || 0) > 0 || !!r.gblock?.account, gmissing: !!r.gblock?.missing, gaccount: !!r.gblock?.account,
+      convheld: (r.convUpload?.held || 0) + (r.convUpload?.skip || 0) > 0, convsent: (r.convUpload?.sent || 0) > 0 }[f];
     if (!ok) return false;
   }
   return true;
