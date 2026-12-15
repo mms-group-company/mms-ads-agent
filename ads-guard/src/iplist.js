@@ -1,6 +1,8 @@
 // Danh sách TOÀN BỘ IP truy cập website (Chống click ảo → Danh sách IP):
 // mỗi IP 1 dòng với số lượt vào, click quảng cáo, nghi ảo, điểm cao nhất, thiết bị, thời gian ở lại, chuyển đổi,
 // tiền ước tính và trạng thái chặn (Ads Guard / trên Google Ads). Lọc, sắp xếp, tải CSV.
+import { FLAG_JOIN } from './fraud.js';
+
 const D = 86_400_000;
 const AD = '(s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)';
 const SORTS = {
@@ -21,13 +23,13 @@ export function ipList(db, { days = 7, q = '', filter = 'all', sort = 'last', li
   const convSql = `(SELECT COUNT(*) FROM conversions c WHERE c.ip = s.ip AND c.created_at >= ${Number(since)} AND c.suspicious = 0)`;
   const base = `SELECT s.ip,
       COUNT(*) visits, SUM(CASE WHEN ${AD} THEN 1 ELSE 0 END) ad_clicks,
-      SUM(CASE WHEN ${AD} AND s.fraud_score >= ${th} THEN 1 ELSE 0 END) suspect, -- chỉ click QUẢNG CÁO nghi ảo (cùng cách đếm với "Click quảng cáo nghi ảo")
+      SUM(CASE WHEN ${AD} AND (s.fraud_score >= ${th} OR f.ip IS NOT NULL) THEN 1 ELSE 0 END) suspect, -- click QUẢNG CÁO nghi ảo: điểm ≥ ngưỡng HOẶC IP bị gắn cờ (cùng cách đếm với thẻ "Click quảng cáo nghi ảo")
       MAX(s.fraud_score) max_score, COUNT(DISTINCT s.visitor_id) visitors,
       GROUP_CONCAT(DISTINCT COALESCE(s.device, '')) devices,
       MIN(s.started_at) first_at, MAX(COALESCE(s.last_seen_at, s.started_at)) last_at,
       AVG(MIN(COALESCE(s.duration_ms, 0), 1800000)) avg_ms, SUM(COALESCE(s.pageviews, 0)) pageviews,
       MAX(s.webdriver) bot, ${convSql} conv
-    FROM sessions s WHERE ${where.join(' AND ')} GROUP BY s.ip`;
+    FROM sessions s ${FLAG_JOIN()} WHERE ${where.join(' AND ')} GROUP BY s.ip`;
   const full = `SELECT * FROM (${base}) t ${having ? `WHERE ${having}` : ''}`;
   const sql = filter === 'blocked' ? full : `${full} ORDER BY ${SORTS[sort] || SORTS.last} LIMIT ? OFFSET ?`;
   let rows = filter === 'blocked' ? db.prepare(full).all(...args) : db.prepare(sql).all(...args, limit, offset);

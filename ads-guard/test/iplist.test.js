@@ -19,7 +19,7 @@ test('Gộp theo IP: lượt vào, click QC, nghi ảo, chuyển đổi, trạng
   const d = ipList(db, { days: 7, threshold: 60, now });
   assert.equal(d.total.ips, 2);
   const a = d.rows.find((r) => r.ip === '1.2.3.4');
-  assert.equal(a.visits, 2); assert.equal(a.adClicks, 2); assert.equal(a.suspect, 1); assert.equal(a.maxScore, 80);
+  assert.equal(a.visits, 2); assert.equal(a.adClicks, 2); assert.equal(a.suspect, 2); // IP đã bị chặn → mọi click QC của IP tính nghi ảo (như thẻ Click quảng cáo nghi ảo) assert.equal(a.maxScore, 80);
   assert.equal(a.visitors, 2); assert.equal(a.estCost, 20000); assert.equal(a.status.key, 'blocked');
   assert.equal(d.rows.find((r) => r.ip === '5.6.7.8').conv, 1);
   assert.deepEqual(ipList(db, { days: 7, filter: 'suspect', now }).rows.map((r) => r.ip), ['1.2.3.4']);
