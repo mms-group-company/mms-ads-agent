@@ -66,7 +66,13 @@
     try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
     var state = { preset: opts.preset || 'last30', from: '', to: '', cmp: '' };
     // opts.once: dùng khoảng này cho lần mở này (link từ trang khác), không ghi đè lựa chọn đã lưu
-    if (opts.once) state = { preset: opts.once, from: '', to: '', cmp: '' };
+    // Link sâu từ trang khác (vd. Việc cần làm): ?from=YYYY-MM-DD&to=YYYY-MM-DD[&cmp=prev] hoặc ?range=last30 — dùng cho lần mở này, không lưu
+    var qs = null; try { qs = new URLSearchParams(location.search); } catch (e) { qs = null; }
+    var isD = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ''); };
+    var qCmp = qs && opts.compare && ['prev', 'year'].indexOf(qs.get('cmp')) >= 0 ? qs.get('cmp') : '';
+    if (qs && isD(qs.get('from')) && isD(qs.get('to'))) state = { preset: '', from: qs.get('from') <= qs.get('to') ? qs.get('from') : qs.get('to'), to: qs.get('from') <= qs.get('to') ? qs.get('to') : qs.get('from'), cmp: qCmp };
+    else if (qs && PRESETS.some(function (x) { return x[0] === qs.get('range'); })) state = { preset: qs.get('range'), from: '', to: '', cmp: qCmp };
+    else if (opts.once) state = { preset: opts.once, from: '', to: '', cmp: '' };
     else if (saved && (saved.preset || (saved.from && saved.to))) state = { preset: saved.preset || '', from: saved.from || '', to: saved.to || '', cmp: opts.compare ? (saved.cmp || '') : '' };
     // opts.includeToday: "7/14/30/90 ngày qua" tính cả hôm nay (trang khách liên hệ, chuyển đổi: khách mới hôm nay phải hiện ngay)
     var ROLL = { last7: 7, last14: 14, last30: 30, last90: 90 };

@@ -165,7 +165,9 @@ export function makePmax({ db, settings, api = g, isApi = () => true }) {
       detail: `${weak[0].name}: ${weak[0].issues.join('; ')}. Nhóm tài sản đủ tiêu đề, mô tả, ảnh, video thật thì Google phân phối tốt hơn, rẻ hơn.`, href, cta: 'Xem nhóm tài sản' });
     for (const a of R.aimax) if (a.ai.cost >= 300_000 && a.keyword.cpa && (a.ai.cpa == null || a.ai.cpa > a.keyword.cpa * 1.5)) out.push({ key: 'aimax_cpa', level: 'warning', perm: 'optimize.view',
       title: `AI Max "${a.name}": phần AI tự mở rộng ${a.ai.cpa == null ? `tốn ${money(a.ai.cost)} mà chưa ra chuyển đổi` : `có CPA ${money(a.ai.cpa)}, gấp ${Math.round(a.ai.cpa / a.keyword.cpa * 10) / 10} lần từ khóa của bạn`}`,
-      detail: `Từ khóa của bạn: CPA ${money(a.keyword.cpa)}. Cách sửa: thêm phủ định cho cụm từ AI Max lãng phí (nút bên cạnh ở mục AI Max), hoặc tắt "khớp cụm từ tìm kiếm" ở nhóm quảng cáo kém, hoặc tắt AI Max cho chiến dịch này.`, href, cta: 'Xem AI Max' });
+      detail: `Từ khóa của bạn: CPA ${money(a.keyword.cpa)}. Cách sửa: thêm phủ định cho cụm từ AI Max lãng phí (nút bên cạnh ở mục AI Max), hoặc tắt "khớp cụm từ tìm kiếm" ở nhóm quảng cáo kém, hoặc tắt AI Max cho chiến dịch này.`,
+      // Tiền chi thêm so với nếu phần AI có CPA bằng từ khóa của bạn
+      loss: Math.round(a.ai.cpa == null ? a.ai.cost : a.ai.cost * (1 - a.keyword.cpa / a.ai.cpa)), lossKind: 'loss', lossNote: 'chi thêm so với CPA từ khóa của bạn (kỳ số liệu AI Max)', href, cta: 'Xem AI Max' });
     if (R.aiWaste.length) out.push({ key: 'aimax_terms', level: 'info', perm: 'optimize.view', n: R.aiWaste.length, title: `AI Max: ${R.aiWaste.length} cụm từ AI tự mở rộng không ra chuyển đổi`,
       detail: `Ví dụ: "${R.aiWaste.slice(0, 3).map((t) => t.term).join('", "')}". Thêm phủ định chính xác để AI Max ngừng chạy các lượt tìm này.`, href, cta: 'Xem cụm từ' });
     return out;

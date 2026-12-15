@@ -72,10 +72,14 @@ export function makeBudget({ db, settings, send = null, dashUrl = () => '' }) {
     const needDaily = Math.max(0, (p.monthly - toYesterday) / remaining);
     const status = ratio > 1 + p.tolerance / 100 ? 'over' : ratio < 1 - p.tolerance / 100 ? 'under' : 'ok';
     let advice = '';
-    if (status === 'over') advice = `Để không vượt ${money(p.monthly)}, mỗi ngày còn lại chỉ nên tiêu khoảng ${money(needDaily)} (đang tiêu ~${money(runRate)}/ngày). Giảm tổng ngân sách ngày các chiến dịch xuống khoảng ${money(needDaily)}${out.dailyBudgets ? ` (hiện ${money(out.dailyBudgets)})` : ''}, ưu tiên giảm chiến dịch CPA cao.`;
+    // Ngân sách ngày cộng lại cao hơn hẳn mức đang tiêu → ngân sách chưa phải là giới hạn: hạ đều theo tỉ lệ sẽ không làm giảm chi
+    const loose = out.dailyBudgets > runRate * 1.5 && runRate > 0;
+    if (status === 'over') advice = `Để không vượt ${money(p.monthly)}, mỗi ngày còn lại chỉ nên tiêu khoảng ${money(needDaily)} (đang tiêu ~${money(runRate)}/ngày). `
+      + (loose ? `Ngân sách ngày hiện cho phép tới ${money(out.dailyBudgets)} nên chưa chặn được chi tiêu — cần đặt lại ngân sách từng chiến dịch theo mức đang tiêu thực tế, tổng khoảng ${money(needDaily)}, giảm mạnh hơn ở chiến dịch CPA cao.`
+        : `Giảm tổng ngân sách ngày các chiến dịch xuống khoảng ${money(needDaily)}${out.dailyBudgets ? ` (hiện ${money(out.dailyBudgets)})` : ''}, ưu tiên giảm chiến dịch CPA cao.`);
     else if (status === 'under') advice = `Đang tiêu chậm: để dùng hết ${money(p.monthly)}, mỗi ngày còn lại cần tiêu khoảng ${money(needDaily)} (đang tiêu ~${money(runRate)}/ngày). Có thể tăng ngân sách chiến dịch đang ra lead tốt — xem phần Mô phỏng bên dưới.`;
     else advice = `Đúng tiến độ. Mỗi ngày còn lại tiêu khoảng ${money(needDaily)} là vừa ${money(p.monthly)}.`;
-    return { ...out, status, ideal: Math.round(ideal), ratio, diff: Math.round(forecast - p.monthly), needDaily: Math.round(needDaily), spentPct: spent / p.monthly, advice };
+    return { ...out, status, ideal: Math.round(ideal), ratio, diff: Math.round(forecast - p.monthly), needDaily: Math.round(needDaily), spentPct: spent / p.monthly, advice, loose, remaining, toYesterday: Math.round(toYesterday) };
   }
 
   // Báo Telegram 1 lần/ngày (sau 10h) khi lệch kế hoạch; từ ngày 3 của tháng để có đủ số liệu

@@ -1,5 +1,7 @@
 // "Việc cần làm hôm nay": gom mọi thứ cần người xử lý thành 1 danh sách, việc gấp nhất lên đầu.
-// Mỗi việc: { key, level: critical|warning|info, title, detail, href, cta, perm, n }
+// Mỗi việc: { key, level: critical|warning|info, title, detail, href, cta, perm, n, loss?, lossKind?, lossNote?, cause? }
+//   loss: số tiền (₫, quy về 30 ngày) việc này đang làm mất / đặt vào rủi ro — để xếp "Theo tiền" và "Hôm nay"
+//   lossKind: 'loss' (đang mất thật) | 'risk' (tiền đang được tối ưu theo tín hiệu sai) · cause: khóa nguyên nhân chung để gom việc
 // Chỉ đọc dữ liệu đã có — không gọi Google, không gửi gì ra ngoài.
 import { anomalies } from './api.js';
 import { healthSummary } from './monitor.js';
@@ -7,6 +9,9 @@ import { wastedTerms } from './terms.js';
 import { toRange } from './range.js';
 
 const LEVEL = { critical: 0, warning: 1, info: 2 };
+// Link sâu giữ đúng khoảng ngày của số liệu (trang có bộ chọn ngày đọc ?from=&to= / ?range=)
+const dayLink = (path, date, hash) => `${path}?from=${date}&to=${date}&cmp=prev${hash ? '#' + hash : ''}`;
+const last30 = (href) => { const [p, h] = String(href).split('#'); return `${p}${p.includes('?') ? '&' : '?'}range=last30${h ? '#' + h : ''}`; };
 const nf = new Intl.NumberFormat('vi-VN');
 const money = (v) => nf.format(Math.round(v || 0)) + ' ₫';
 const ago = (ms, now) => {
@@ -25,15 +30,19 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
     // 1. Quảng cáo bất thường hôm qua (Google Ads)
     // Nhiều chiến dịch cùng "Chuyển đổi giảm" → gộp 1 việc (thường cùng 1 nguyên nhân: tracking / mục tiêu chuyển đổi)
     const an = safe(() => anomalies(db), []), drops = an.filter((a) => /Chuyển đổi giảm/.test(a.msg));
+    const dd = (d) => d.split('-').reverse().join('/');
     if (drops.length >= 2) {
-      add({ key: 'anomaly', level: drops.some((a) => a.level === 'critical') ? 'critical' : drops[0].level, perm: 'optimize.view',
+      add({ key: 'anomaly', level: drops.some((a) => a.level === 'critical') ? 'critical' : drops[0].level, perm: 'optimize.view', cause: 'conv',
         title: `Chuyển đổi giảm ở ${drops.length} chiến dịch: ${drops.map((a) => `${a.campaign} (${(a.msg.match(/giảm\s*(\d+%)/) || [])[1] || 'giảm'})`).join(', ')} — kiểm tra tracking`,
-        detail: `Số liệu ngày ${drops[0].date.split('-').reverse().join('/')}. Nhiều chiến dịch giảm cùng lúc thường do một nguyên nhân chung (thẻ chuyển đổi, mục tiêu chuyển đổi bị đổi), không phải do từng chiến dịch.`,
-        href: '/kpi#vi-sao', cta: 'Xem nguyên nhân' });
+        detail: `Số liệu ngày ${dd(drops[0].date)}. Nhiều chiến dịch giảm cùng lúc thường do một nguyên nhân chung (thẻ chuyển đổi, mục tiêu chuyển đổi bị đổi), không phải do từng chiến dịch.`,
+        loss: drops.reduce((s, a) => s + (a.loss || 0), 0) * 30, lossKind: 'loss', lossNote: 'giá trị chuyển đổi mất nếu kéo dài 30 ngày',
+        campaigns: drops.map((a) => a.campaign), date: drops[0].date, href: dayLink('/kpi', drops[0].date, 'vi-sao'), cta: 'Xem nguyên nhân' });
     }
     for (const a of (drops.length >= 2 ? an.filter((x) => !drops.includes(x)) : an)) {
-      add({ key: 'anomaly', level: a.level, perm: 'optimize.view', title: `${a.campaign}: ${a.msg}`, detail: `Số liệu ngày ${a.date.split('-').reverse().join('/')}`,
-        href: /CPA|Chuyển đổi giảm/.test(a.msg) ? '/kpi#vi-sao' : '/optimize#bien-dong', cta: /CPA|Chuyển đổi giảm/.test(a.msg) ? 'Xem nguyên nhân' : 'Xem chi tiết' });
+      const why = /CPA|Chuyển đổi giảm/.test(a.msg);
+      add({ key: 'anomaly', level: a.level, perm: 'optimize.view', title: `${a.campaign}: ${a.msg}`, detail: `Số liệu ngày ${dd(a.date)} (so với trung bình 7 ngày trước đó)`,
+        ...(why ? { cause: 'conv' } : {}), ...(a.loss ? { loss: a.loss * 30, lossKind: 'loss', lossNote: /CPA/.test(a.msg) ? 'chi thêm so với CPA thường, nếu kéo dài 30 ngày' : 'giá trị chuyển đổi mất nếu kéo dài 30 ngày' } : {}),
+        campaigns: [a.campaign], date: a.date, href: why ? dayLink('/kpi', a.date, 'vi-sao') : dayLink('/optimize', a.date, 'bien-dong'), cta: why ? 'Xem nguyên nhân' : 'Xem chi tiết' });
     }
 
     // 2. Website / tracking hỏng
@@ -42,7 +51,8 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
       const down = h.sites.filter((s) => !s.up);
       if (h.on && down.length) add({ key: 'site_down', level: 'critical', perm: 'dashboard.view', n: down.length, title: down.length === 1 ? `Website không truy cập được: ${down[0].url}` : `${down.length} trang website không truy cập được`,
         detail: `Lỗi từ ${ago(Math.min(...down.map((s) => s.since || now)), now)} trước. Quảng cáo vẫn tiêu tiền vào trang lỗi.`, href: '/#healthCard', cta: 'Kiểm tra' });
-      for (const i of h.issues) add({ key: 'tracking', level: i.level === 'critical' ? 'critical' : 'warning', perm: 'dashboard.view', title: i.title, detail: i.msg, href: '/#healthCard', cta: 'Xem cách sửa' });
+      for (const i of h.issues) add({ key: 'tracking', level: i.level === 'critical' ? 'critical' : 'warning', perm: 'dashboard.view', title: i.title, detail: i.msg, href: '/#healthCard', cta: 'Xem cách sửa',
+        ...(/chuyển đổi/i.test(i.title) ? { cause: 'conv' } : {}) });
     }
 
     // 3. Quảng cáo bị từ chối / link quảng cáo lỗi
@@ -65,18 +75,21 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
       detail: waitD >= 3 ? 'Đề xuất để lâu sẽ cũ dần, tiền vẫn tiêu vào chỗ lãng phí. Đọc lý do từng cái rồi Duyệt hoặc Bỏ qua — chuyên gia xử lý trong ngày.' : 'Hệ thống đã phân tích và đề xuất. Duyệt thì Google Ads tự áp dụng.', href: '/optimize#quy-tac', cta: 'Duyệt' });
 
     // 6. Ngân sách tháng lệch kế hoạch
+    // 6b. Ngân sách ngày cộng lại vượt xa kế hoạch tháng: không có "trần" — chỉ một ngày tăng đột biến là vượt kế hoạch.
+    //     Cùng lúc vượt kế hoạch tháng → gộp thành 1 việc (cùng một nguyên nhân: ngân sách ngày đặt quá cao)
     const pace = safe(() => budget?.pacing(now), null);
+    const perDay = pace?.plan?.monthly && pace.daysInMonth ? pace.plan.monthly / pace.daysInMonth : 0;
+    const noCap = perDay && pace.dailyBudgets > perDay * 3;
+    const capText = noCap ? `Ngân sách ngày các chiến dịch cộng lại ${money(pace.dailyBudgets)} — gấp ${Math.round(pace.dailyBudgets / perDay)} lần mức kế hoạch (${money(perDay)}/ngày), Google được phép tiêu tới mức đó mỗi ngày (có ngày gấp đôi).` : '';
     if (pace && (pace.status === 'over' || pace.status === 'under')) add({ key: 'budget', level: pace.status === 'over' ? 'warning' : 'info', perm: 'optimize.view',
-      title: pace.status === 'over' ? `Dự kiến chi ${money(pace.forecast)} tháng này, vượt kế hoạch ${money(pace.plan?.monthly)} khoảng ${money(pace.diff)}` : `Dự kiến chi ${money(pace.forecast)} tháng này, thấp hơn kế hoạch ${money(pace.plan?.monthly)} khoảng ${money(-pace.diff)}`, detail: pace.advice, href: '/optimize#ngan-sach', cta: 'Chỉnh ngân sách' });
-
-    // 6b. Ngân sách ngày cộng lại vượt xa kế hoạch tháng: không có "trần" — chỉ một ngày tăng đột biến là vượt kế hoạch
-    if (pace?.plan?.monthly && pace.dailyBudgets) {
-      const perDay = pace.plan.monthly / pace.daysInMonth;
-      if (pace.dailyBudgets > perDay * 3) add({ key: 'budget_cap', level: 'warning', perm: 'optimize.view',
-        title: `Ngân sách ngày các chiến dịch cộng lại ${money(pace.dailyBudgets)} — gấp ${Math.round(pace.dailyBudgets / perDay)} lần mức kế hoạch (${money(perDay)}/ngày)`,
-        detail: `Google được phép tiêu tới ${money(pace.dailyBudgets)} mỗi ngày (và có ngày gấp đôi). Đặt "Trần chi tiêu cả tài khoản/ngày" ở quy tắc Tiêu vượt ngân sách ngày, hoặc hạ ngân sách ngày các chiến dịch cho sát kế hoạch.`,
-        href: '/optimize#quy-tac', cta: 'Đặt trần chi tiêu' });
-    }
+      title: pace.status === 'over' ? `Dự kiến chi ${money(pace.forecast)} tháng này, vượt kế hoạch ${money(pace.plan?.monthly)} khoảng ${money(pace.diff)}` : `Dự kiến chi ${money(pace.forecast)} tháng này, thấp hơn kế hoạch ${money(pace.plan?.monthly)} khoảng ${money(-pace.diff)}`,
+      detail: [pace.advice, pace.status === 'over' && noCap ? `${capText} Nên đặt "Trần chi tiêu cả tài khoản/ngày" ở Tối ưu → Quy tắc để chặn ngày tiêu đột biến.` : ''].filter(Boolean).join(' '),
+      ...(pace.status === 'over' ? { loss: pace.diff, lossKind: 'loss', lossNote: 'vượt kế hoạch tháng này' } : {}), cause: 'budget',
+      href: '/optimize#ngan-sach', cta: 'Chỉnh ngân sách' });
+    else if (noCap) add({ key: 'budget_cap', level: 'warning', perm: 'optimize.view', cause: 'budget',
+      title: `Ngân sách ngày các chiến dịch cộng lại ${money(pace.dailyBudgets)} — gấp ${Math.round(pace.dailyBudgets / perDay)} lần mức kế hoạch (${money(perDay)}/ngày)`,
+      detail: `Google được phép tiêu tới ${money(pace.dailyBudgets)} mỗi ngày (và có ngày gấp đôi). Đặt "Trần chi tiêu cả tài khoản/ngày" ở quy tắc Tiêu vượt ngân sách ngày, hoặc hạ ngân sách ngày các chiến dịch cho sát kế hoạch.`,
+      href: '/optimize#quy-tac', cta: 'Đặt trần chi tiêu' });
 
     // 7. IP nghi click ảo chờ duyệt
     const flags = safe(() => db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n, 0);
@@ -85,7 +98,7 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
     // 8. Cụm từ tìm kiếm lãng phí
     const w = safe(() => wastedTerms(db, 30), null);
     if (w?.terms?.length && w.totalWasted > 0) add({ key: 'waste', level: 'info', perm: 'dashboard.view', n: w.terms.length, title: `${w.terms.length} cụm từ tìm kiếm tốn ${money(w.totalWasted)} mà không ra khách`,
-      detail: 'Thêm làm từ khóa phủ định để ngừng trả tiền cho các lượt tìm này.', href: '/#wasteCard', cta: 'Phủ định' });
+      detail: 'Thêm làm từ khóa phủ định để ngừng trả tiền cho các lượt tìm này.', loss: w.totalWasted, lossKind: 'loss', lossNote: 'tiền vào cụm từ không ra khách / 30 ngày', href: '/#wasteCard', cta: 'Phủ định' });
 
     // 9. Điểm chất lượng tụt
     const qs = safe(() => adsplus?.qsDrops() || [], []);
@@ -134,14 +147,17 @@ export function makeToday({ db, budget = null, adHealth = null, adsplus = null, 
     if (ads && ads.cost > 0 && web >= 5 && ads.conv >= web * 3 && ads.conv - web >= 20) {
       out.push({ key: 'conv_inflated', level: 'critical', perm: 'dashboard.view', title: `Google báo ${nf.format(Math.round(ads.conv))} chuyển đổi nhưng website chỉ có ${web} liên hệ từ quảng cáo`,
         detail: `CPA Google báo ${money(ads.cost / ads.conv)} — chi phí thật mỗi liên hệ ≈ ${money(ads.cost / web)}. Thường do đặt "xem chỉ đường", "ghé website", "tương tác khác" làm chuyển đổi CHÍNH → Google tối ưu để có những hành động đó chứ không phải khách liên hệ. Cách sửa: Ads nâng cao → Chẩn đoán chuyển đổi → bấm "Đổi thành Hành động phụ" cho các hành động đó (hoặc tự làm trong Google Ads → Mục tiêu → Chuyển đổi); chỉ giữ form / gọi / Zalo và chuyển đổi Ads Guard đẩy về là "Chính".`,
-        href: '/measure#doi-chieu', cta: 'Sửa bằng 1 nút' });
+        loss: Math.round(ads.cost), lossKind: 'risk', lossNote: 'chi tiêu 30 ngày đang được Google tối ưu theo chuyển đổi phụ', cause: 'conv-goal',
+        href: last30('/measure#doi-chieu'), cta: 'Sửa bằng 1 nút' });
     }
     // 12b. Google đếm gấp nhiều lần KHÁCH THẬT (dù khớp lượt bấm trên web): Smart Bidding học từ lượt bấm Zalo / gọi chứ không từ khách
     const leads30 = safe(() => db.prepare("SELECT COUNT(*) n FROM leads WHERE created_at >= ? AND quality IN ('ok','suspect') AND status != 'junk'").get(t30).n, 0);
-    if (ads && ads.cost > 0 && leads30 >= 1 && ads.conv >= 20 && ads.conv >= leads30 * 5 && !out.some((x) => x.key === 'conv_inflated')) {
+    // Chỉ khi bật "Dùng số liệu khách hàng (lead)": trạng thái khách chưa đầy đủ thì số khách thật không đáng tin để kết luận
+    if (useLeads() && ads && ads.cost > 0 && leads30 >= 1 && ads.conv >= 20 && ads.conv >= leads30 * 5 && !out.some((x) => x.key === 'conv_inflated')) {
       out.push({ key: 'conv_vs_leads', level: 'critical', perm: 'dashboard.view', title: `Google đếm ${nf.format(Math.round(ads.conv))} chuyển đổi nhưng chỉ có ${leads30} khách thật trong 30 ngày (gấp ${Math.round(ads.conv / leads30)} lần)`,
         detail: `CPA Google báo ${money(ads.cost / ads.conv)}, chi phí thật mỗi khách ≈ ${money(ads.cost / leads30)}. Lượt bấm Zalo / gọi đang được tính là chuyển đổi CHÍNH nên Smart Bidding tìm người hay bấm, không tìm người mua. Cách sửa: đặt các lượt bấm làm chuyển đổi PHỤ; bật Giá trị chuyển đổi theo chất lượng lead (Chuyển đổi → Giá trị) và gửi Đơn chốt về Google Ads (Cài đặt) để Google học theo khách thật.`,
-        href: '/convert#gia-tri', cta: 'Bật giá trị theo chất lượng' });
+        loss: Math.round(ads.cost), lossKind: 'risk', lossNote: 'chi tiêu 30 ngày Smart Bidding đang tối ưu theo lượt bấm, không theo khách', cause: 'conv-goal',
+        href: last30('/convert#gia-tri'), cta: 'Bật giá trị theo chất lượng' });
     }
     // 13. Lợi nhuận nhập vào có vẻ sai → mọi đánh giá CPA tối đa đều lệch
     const C = safe(() => setup?.calc(), null);

@@ -108,6 +108,11 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     // Việc cần làm: 1 danh sách, lọc Gấp, việc được giao bấm Xong, hoãn 7 ngày rồi hiện lại
     await page.goto(base + pre + '/coach');
     await page.waitForSelector('#list .it');
+    // Mặc định "Hôm nay": tối đa 5 việc/nhóm, đúng 1 nút chính
+    assert.equal(await page.locator('#flt [data-f="today"]').getAttribute('aria-pressed'), 'true');
+    assert.ok((await page.locator('#list > .it').count()) <= 5);
+    assert.ok((await page.locator('#list .primary').count()) <= 1, 'chỉ 1 nút chính');
+    await page.click('#flt [data-f="all"]');
     const tasksN = () => page.locator('#list .it:has-text("Việc được giao")').count();
     assert.equal(await tasksN(), 2);
     await page.click('#flt [data-f="critical"]');
@@ -115,8 +120,24 @@ test('[UI] menu gọn: 8 nhóm cho khách + 3 mục agency; trang cùng nhóm th
     await page.click('#flt [data-f="all"]');
     await page.locator('#list .it:has-text("Gọi lại khách cũ") [data-a="done"]').click();
     await page.waitForFunction(() => ![...document.querySelectorAll('#list .it')].some((x) => /Gọi lại khách cũ/.test(x.textContent)));
-    const first = (await page.locator('#list .it:not(:has-text("Việc được giao")) .t').first().innerText()).trim();
-    await page.locator('#list .it:not(:has-text("Việc được giao")) [data-a="snooze"]').first().click();
+    // Việc Gấp: Hoãn → bắt ghi lý do, ẩn rồi vẫn được nhắc ở đầu danh sách
+    const crit = page.locator('#list > .it.critical:not(:has-text("Việc được giao"))').first();
+    if (await crit.count()) {
+      const ct = (await crit.locator('.t').first().innerText()).trim();
+      await crit.locator(':scope > .acts [data-a="snooze"]').click();
+      await crit.locator('[data-a="hideGo"]').click();
+      await page.waitForSelector('#toast:has-text("lý do")');
+      await crit.locator('.asg textarea').fill('Đã kiểm tra với khách');
+      await crit.locator('[data-a="hideGo"]').click();
+      await page.waitForSelector('#hidCrit .hidcrit');
+      assert.match(await page.locator('#hidCrit').innerText(), /Đã kiểm tra với khách/);
+      assert.ok((await page.locator('#hidCrit').innerText()).includes(ct));
+      await page.locator('#hidCrit [data-unhide]').first().click();
+      await page.waitForFunction(() => !document.querySelector('#hidCrit .hidcrit'));
+    }
+    const plain = '#list .it:not(.critical):not(.grp-it):not(:has-text("Việc được giao"))';
+    const first = (await page.locator(plain + ' .t').first().innerText()).trim();
+    await page.locator(plain + ' [data-a="snooze"]').first().click();
     await page.waitForSelector('#unhide');
     assert.ok(!(await page.locator('#list .it .t').allInnerTexts()).some((t) => t.trim() === first), 'đã hoãn');
     await page.click('#unhide');
@@ -260,7 +281,19 @@ test('Việc cần làm (/api/actions): 1 danh sách mọi nguồn, lọc quyề
   assert.equal(new Set(D.items.map((x) => x.title.toLowerCase())).size, D.items.length, 'không trùng tiêu đề');
   const L = { critical: 0, warning: 1, info: 2 };
   assert.deepEqual(D.items.map((x) => L[x.level]), D.items.map((x) => L[x.level]).sort(), 'gấp lên trước');
-  const x = D.items.find((i) => i.src !== 'task');
+  // Việc Gấp: phải ghi lý do, chỉ ẩn 7 ngày, vẫn được báo trong hiddenItems
+  const c = D.items.find((i) => i.src !== 'task' && i.level === 'critical');
+  if (c) {
+    assert.equal((await req(owner, pre + '/api/actions/hide', { id: c.id, days: 30 })).status, 400, 'việc Gấp không ghi lý do → từ chối');
+    const r = await (await req(owner, pre + '/api/actions/hide', { id: c.id, days: 30, reason: 'Khách bảo trì web' })).json();
+    assert.equal(r.days, 7, 'việc Gấp ẩn tối đa 7 ngày');
+    const DC = await (await req(owner, pre + '/api/actions')).json();
+    assert.ok(!DC.items.some((i) => i.id === c.id));
+    assert.deepEqual(DC.hiddenItems.map((h) => [h.id, h.reason]), [[c.id, 'Khách bảo trì web']]);
+    assert.equal(DC.counts.hiddenCritical, 1);
+    assert.equal((await req(owner, pre + '/api/actions/unhide-all', {})).status, 200);
+  }
+  const x = D.items.find((i) => i.src !== 'task' && i.level !== 'critical');
   assert.equal((await req(sale, pre + '/api/actions/hide', { id: x.id, days: 7 })).status, 403, 'sale không hoãn việc chung');
   assert.equal((await req(owner, pre + '/api/actions/hide', { id: x.id, days: 3 })).status, 400);
   assert.equal((await req(owner, pre + '/api/actions/hide', { id: x.id, days: 30 })).status, 200);

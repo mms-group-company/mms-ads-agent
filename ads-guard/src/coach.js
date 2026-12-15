@@ -67,8 +67,13 @@ export function makeCoach({ db, settings, today, siteAudit = () => null, telegra
     by.ads.score = Math.round(Object.entries(ADS_AREAS).reduce((x, [k, wt]) => x + Math.max(0, area[k]) * wt, 0) / aw);
     by.ads.areas = Object.fromEntries(Object.keys(ADS_AREAS).map((k) => [k, Math.max(0, area[k])]));
     // Còn lỗi gấp (đo lường hỏng, web sập, QC bị từ chối…) thì tối đa 59 — số liệu khác không đáng tin tới khi sửa
-    const crit = items.filter((x) => x.level === 'critical' && PART_OF[x.key]);
+    // Chỉ tính lỗi gấp thuộc phần đang được chấm (tắt dữ liệu lead → phần Chăm sóc khách không chấm, lỗi của nó không giới hạn điểm)
+    const crit = items.filter((x) => x.level === 'critical' && by[PART_OF[x.key]]);
     const wsum = parts.reduce((s, p) => s + p.weight, 0);
+    // Tỉ trọng hiển thị: quy về tổng 100% theo các phần đang chấm (bỏ phần Chăm sóc khách thì 30/50/10 → 33/56/11)
+    // (làm tròn kiểu "phần dư lớn nhất" để tổng luôn đúng 100)
+    const shares = (() => { const raw = parts.map((p) => p.weight * 100 / wsum), fl = raw.map(Math.floor); let left = 100 - fl.reduce((a, b) => a + b, 0);
+      raw.map((r, i) => [r - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { fl[i]++; left--; } }); return Object.fromEntries(parts.map((p, i) => [p.key, fl[i]])); })();
     const raw = Math.round(parts.reduce((s, p) => s + p.score * p.weight, 0) / wsum), score = crit.length ? Math.min(59, raw) : raw;
     const week = weekOf(t);
     db.prepare('INSERT OR REPLACE INTO health_weekly (week, score, parts, at) VALUES (?, ?, ?, ?)').run(week, score, JSON.stringify(parts.map((p) => [p.key, p.score])), t);
@@ -76,7 +81,8 @@ export function makeCoach({ db, settings, today, siteAudit = () => null, telegra
     const prev = hist.filter((h) => h.week < week).at(-1);
     const worst = [...parts].sort((a, b) => (a.score - b.score) || (b.weight - a.weight))[0];
     return { score, grade: score >= 80 ? 'Tốt' : score >= 60 ? 'Cần cải thiện' : 'Yếu', delta: prev ? score - prev.score : null, prevWeek: prev?.week || null,
-      parts: parts.map(({ key, label, weight, why, score: s, minus, areas }) => ({ key, label, weight, why, score: s, minus, ...(areas ? { areas } : {}) })), history: hist,
+      parts: parts.map(({ key, label, weight, why, score: s, minus, areas }) => ({ key, label, weight, share: shares[key], why, score: s, minus, ...(areas ? { areas } : {}) })), history: hist,
+      skipped: PARTS.filter((p) => !by[p.key]).map((p) => ({ key: p.key, label: p.label, reason: p.key === 'sales' ? 'Đang tắt "Dùng số liệu khách hàng (lead)"' : '' })),
       capped: crit.length && raw > 59 ? raw : null,
       text: crit.length && raw > 59 ? `Còn ${crit.length} lỗi gấp (${crit[0].title}) — điểm bị giới hạn 59 tới khi sửa, vì số liệu khác không đáng tin.` : worst.score < 100 ? `Kéo điểm xuống nhiều nhất: ${worst.label} (${worst.score}/100) — ${worst.minus[0]?.title || worst.why}.` : 'Không có điểm trừ — giữ nhịp kiểm tra hằng tuần.' };
   }

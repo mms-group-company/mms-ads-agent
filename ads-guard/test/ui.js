@@ -19,7 +19,8 @@ export function loadChromium(t) {
 export async function uiRun(t, fn) {
   const chromium = loadChromium(t);
   if (!chromium) return;
-  const browser = await chromium.launch(), pages = [];
+  // UI_CHROME=<đường dẫn> → dùng Chrome có sẵn trên máy (không cần tải trình duyệt của Playwright)
+  const browser = await chromium.launch(process.env.UI_CHROME ? { executablePath: process.env.UI_CHROME } : {}), pages = [];
   const newPage = async (opts) => { const p = await browser.newPage(opts); pages.push(p); return p; };
   try { await fn(newPage); } catch (e) {
     const dir = process.env.UI_ARTIFACTS;
