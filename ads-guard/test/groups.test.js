@@ -112,8 +112,10 @@ test('[UI] Nhóm nghi cùng một người: hiện nhóm, mở chi tiết, bấm
     const errs = []; page.on('pageerror', (e) => errs.push(e.message));
     await page.goto(base + '/protect#sGroups', { waitUntil: 'networkidle' });
     await page.waitForSelector('#gOut details.grp');
-    await page.locator('#gOut details.grp summary').first().click();
-    assert.match(await page.locator('#gOut details.grp').first().innerText(), /4 IP · 4 ngày/);
+    // Chọn đúng nhóm của dữ liệu mẫu (có IP 10.1.1.2) — không dựa vào thứ tự: test khác có thể thêm nhóm điểm cao hơn
+    const grp = page.locator('#gOut details.grp', { has: page.locator('[data-ip="10.1.1.2"]') }).first();
+    await grp.locator('summary').click();
+    assert.match(await grp.innerText(), /4 IP · \d+ ngày/); // số ngày phụ thuộc giờ chạy test (giờ máy trình duyệt ≠ giờ VN)
     await page.locator('#gOut [data-ip="10.1.1.2"]').click();
     await page.waitForSelector('.rp-steps li');
     assert.equal(await page.inputValue('#rpIp'), '10.1.1.2');
