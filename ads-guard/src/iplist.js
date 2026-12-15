@@ -1,7 +1,7 @@
 // Danh sách TOÀN BỘ IP truy cập website (Chống click ảo → Danh sách IP):
 // mỗi IP 1 dòng với số lượt vào, click quảng cáo, nghi ảo, điểm cao nhất, thiết bị, thời gian ở lại, chuyển đổi,
 // tiền ước tính và trạng thái chặn (Ads Guard / trên Google Ads). Lọc, sắp xếp, tải CSV.
-import { FLAG_JOIN } from './fraud.js';
+import { FLAG_JOIN, CLICK_KEY } from './fraud.js';
 
 const D = 86_400_000;
 const AD = '(s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)';
@@ -22,8 +22,8 @@ export function ipList(db, { days = 7, q = '', filter = 'all', sort = 'last', li
   // Chuyển đổi theo IP trong kỳ (không tính chuyển đổi bị đánh dấu nghi ảo)
   const convSql = `(SELECT COUNT(*) FROM conversions c WHERE c.ip = s.ip AND c.created_at >= ${Number(since)} AND c.suspicious = 0)`;
   const base = `SELECT s.ip,
-      COUNT(*) visits, SUM(CASE WHEN ${AD} THEN 1 ELSE 0 END) ad_clicks,
-      SUM(CASE WHEN ${AD} AND (s.fraud_score >= ${th} OR f.ip IS NOT NULL) THEN 1 ELSE 0 END) suspect, -- click QUẢNG CÁO nghi ảo: điểm ≥ ngưỡng HOẶC IP bị gắn cờ (cùng cách đếm với thẻ "Click quảng cáo nghi ảo")
+      COUNT(*) visits, COUNT(DISTINCT ${CLICK_KEY()}) ad_clicks, -- 1 click QC = 1 mã gclid (tải lại trang không tính thêm)
+      COUNT(DISTINCT CASE WHEN s.fraud_score >= ${th} OR f.ip IS NOT NULL THEN ${CLICK_KEY()} END) suspect, -- click QUẢNG CÁO nghi ảo: điểm ≥ ngưỡng HOẶC IP bị gắn cờ (cùng cách đếm với thẻ "Click quảng cáo nghi ảo")
       MAX(s.fraud_score) max_score, COUNT(DISTINCT s.visitor_id) visitors,
       GROUP_CONCAT(DISTINCT COALESCE(s.device, '')) devices,
       MIN(s.started_at) first_at, MAX(COALESCE(s.last_seen_at, s.started_at)) last_at,
