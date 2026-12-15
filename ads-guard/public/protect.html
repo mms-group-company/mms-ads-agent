@@ -109,6 +109,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
   .ip-det td { background: var(--soft); }
   .iptbl td:first-child { min-width: 230px; }
   .ip-act { flex-wrap: nowrap; }
+  .ipk { text-align: left; cursor: pointer; font: inherit; color: inherit; background: var(--soft); border-radius: 8px; padding: 10px 12px; border: 1px solid transparent; min-height: 0; }
+  .ipk:hover { border-color: var(--line); }
+  .ipk.on { border-color: var(--accent); }
   @media (min-width: 761px) { .ip-grid { position: sticky; left: 12px; max-width: min(1100px, calc(100vw - 340px)); } }
   .ip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 20px; font-size: 13px; }
   .ip-grid .l { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
@@ -151,7 +154,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <p class="small muted">Mọi IP vào website (mã theo dõi Ads Guard ghi lại), mỗi IP một dòng: số lượt vào, click quảng cáo, lượt nghi ảo, điểm, thiết bị, thời gian ở lại, chuyển đổi và trạng thái chặn. Bấm <b>Xem phiên</b> để mở dòng thời gian từng lượt; <b>Chặn</b> để chặn IP trên Google Ads.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap">
       <select id="ipDays" aria-label="Khoảng thời gian"><option value="1">Hôm nay & hôm qua</option><option value="7" selected>7 ngày qua</option><option value="30">30 ngày qua</option><option value="90">90 ngày qua</option></select>
-      <select id="ipFilter" aria-label="Lọc IP"><option value="all">Mọi IP</option><option value="ad">Có click quảng cáo</option><option value="suspect">Có click QC nghi ảo</option><option value="conv">Có chuyển đổi</option><option value="blocked">Đang chặn</option><option value="clean">Không nghi ngờ</option></select>
+      <select id="ipFilter" aria-label="Lọc IP"><option value="all">Mọi IP</option><option value="ad">Có click quảng cáo</option><option value="suspect">Có click QC nghi ảo</option><option value="conv">Có chuyển đổi</option><option value="blocked">Đang chặn</option><option value="clean">Không nghi ngờ</option><option value="outarea">Ngoài vùng quảng cáo</option><option value="foreign">Ngoài Việt Nam</option><option value="risky">VPN / Proxy / Máy chủ</option><option value="abuser">IP có tiền sử lạm dụng</option><option value="mobile4g">Mạng di động 4G</option></select>
       <select id="ipSort" aria-label="Sắp xếp"><option value="last">Mới nhất</option><option value="visits">Nhiều lượt vào</option><option value="ad">Nhiều click quảng cáo</option><option value="suspect">Nhiều click QC nghi ảo</option><option value="score">Điểm cao nhất</option><option value="conv">Nhiều chuyển đổi</option></select>
       <input id="ipQ" type="search" placeholder="Tìm IP, ví dụ 113.161" aria-label="Tìm IP" style="flex:1;min-width:160px">
       <a id="ipCsv" class="btn sm" href="#" download>⬇ Tải CSV</a>
@@ -598,13 +601,17 @@ async function ipLoad(more = false) {
   const t = d.total;
   $('#ipSum').innerHTML = `<div class="kpi"><div class="l">Số IP</div><div class="v">${num(t.ips)}</div></div><div class="kpi"><div class="l">Lượt vào</div><div class="v">${num(t.visits)}</div></div>
     <div class="kpi"><div class="l">Click quảng cáo</div><div class="v">${num(t.adClicks)}</div><div class="small muted">giá click TB ${money(d.cpc)}</div></div>
-    <div class="kpi"><div class="l">Click QC nghi ảo (điểm ≥ ${d.threshold})</div><div class="v">${num(t.suspect)}</div></div>`;
+    <div class="kpi"><div class="l">Click QC nghi ảo (điểm ≥ ${d.threshold})</div><div class="v">${num(t.suspect)}</div></div>`
+    + (d.geoSum ? [['outarea', 'Ngoài vùng quảng cáo'], ['foreign', 'Ngoài Việt Nam'], ['risky', 'VPN / Proxy / Máy chủ'], ['abuser', 'IP có tiền sử lạm dụng']].map(([k, l]) => { const x = d.geoSum[k];
+      return `<button type="button" class="kpi ipk${$('#ipFilter').value === k ? ' on' : ''}" data-ipf="${k}" title="Bấm để lọc"><div class="l">${l}</div><div class="v">${num(x.ips)} IP</div><div class="small muted">${num(x.ad)} click QC${x.ad ? ` ≈ ${money(x.cost)}` : ''}</div></button>`; }).join('')
+      + `<div class="small muted" style="grid-column:1/-1">Đã tra vị trí ${num(d.geoSum.checked)}/${num(d.geoSum.total)} IP trong kỳ (ưu tiên IP có click quảng cáo; IP khác tra khi bấm Chi tiết).</div>` : '');
   $('#ipOut').innerHTML = IPL.rows.length ? `<div class="tbl"><table class="iptbl"><thead><tr><th>IP · vị trí · nhà mạng</th><th class="num">Lượt vào</th><th class="num">Click QC</th><th class="num">QC nghi ảo</th><th class="num" title="Điểm click ảo cao nhất của IP (mọi lượt vào, kể cả không qua quảng cáo)">Điểm cao nhất</th><th>Lý do nghi ảo</th><th>Nguồn · chiến dịch · từ khóa</th><th>Thiết bị</th><th class="num" title="Thời gian ở lại trung bình · độ sâu cuộn trang · số lần rê chuột / chạm / gõ / bấm mỗi lượt">Tương tác</th><th class="num">Chuyển đổi</th><th class="num">Tiền click ước tính</th><th>Lần cuối</th></tr></thead><tbody>${IPL.rows.map(ipRow).join('')}</tbody></table></div>`
     : UI.empty({ icon: '📋', title: 'Không có IP nào khớp bộ lọc', text: 'Thử chọn khoảng thời gian dài hơn hoặc bỏ bớt bộ lọc.' });
   ipGeoNote(d.geo);
   $('#ipMore').hidden = !(d.rows.length === 200 && IPL.offset < (t.ips || 0));
 }
-const GEO_FLAGS = (g) => [g.vpn && ['VPN', 'b-red'], g.proxy && ['Proxy', 'b-red'], g.tor && ['Tor', 'b-red'], g.hosting && ['Máy chủ / cloud', 'b-amber']].filter(Boolean);
+const GEO_FLAGS = (g) => [g.outArea && ['Ngoài vùng QC', 'b-red', 'Tỉnh/thành của IP không thuộc vùng nhắm của chiến dịch đã bấm'], g.vpn && ['VPN', 'b-red'], g.proxy && ['Proxy', 'b-red'], g.tor && ['Tor', 'b-red'], g.hosting && ['Máy chủ / cloud', 'b-amber'], g.abuser && ['Tiền sử lạm dụng', 'b-red', 'IP từng bị báo spam / tấn công ở nơi khác'], g.mobile && ['Mạng 4G', 'b-muted', 'Mạng di động: nhiều người có thể dùng chung IP này — chặn dễ chặn nhầm khách']].filter(Boolean);
+const FLAG_HTML = (g) => GEO_FLAGS(g).map(([t, c, tip]) => ` <span class="badge ${c}"${tip ? ` title="${tip}"` : ''}>${t}</span>`).join('');
 function ipRow(r) {
   const d = IPL.d, g = r.geo;
   const geoTxt = g ? [[g.city, g.region].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') || g.country, g.isp].filter(Boolean).join(' · ') : '';
@@ -612,12 +619,12 @@ function ipRow(r) {
     ...(r.camps || []).map((x) => `<span class="muted">CD:</span> ${esc(x.name)}`), ...(r.keywords || []).map((x) => `<span class="muted">🔑</span> ${esc(x.text)}`)].join('<br>');
   return `<tr data-ipr="${esc(r.ip)}">
       <td><b>${esc(r.ip)}</b>${r.bot ? ' <span class="badge b-red" title="Trình duyệt tự động">bot</span>' : ''}${r.shared ? ` <span class="badge b-muted" title="IP dùng chung (4G / wifi công ty): ${r.shared} thiết bị">dùng chung</span>` : ''}${r.status.text ? ` <span class="badge ${ST_CLS[r.status.key] || 'b-muted'}">${esc(r.status.text)}</span>` : ''}
-        ${g ? `<div class="small">${esc(geoTxt)}${GEO_FLAGS(g).map(([t, c]) => ` <span class="badge ${c}">${t}</span>`).join('')}</div>` : ''}
+        ${g ? `<div class="small">${g.foreign ? '🌐 ' : ''}${esc(geoTxt)}${g.foreign && g.country ? ` (${esc(g.country)})` : ''}${FLAG_HTML(g)}</div>` : ''}
         ${r.lead ? `<div class="small" style="color:var(--green)">👤 Đã để lại thông tin: ${esc(r.lead.name || 'khách')}${r.lead.phone ? ' · ' + esc(r.lead.phone) : ''}</div>` : ''}
         ${r.visitors > 1 ? `<div class="small muted">${r.visitors} thiết bị/trình duyệt</div>` : ''}
         ${r.range && r.range.ips > 1 ? `<div class="small"><a href="#" data-iprange="${esc(r.range.cidr)}" title="Lọc các IP cùng dải">Dải ${esc(r.range.cidr)}: ${num(r.range.ips)} IP</a></div>` : ''}
         <div class="ip-act"><button type="button" class="sm" data-ipd="${esc(r.ip)}" aria-expanded="false">Chi tiết</button><button type="button" class="sm" data-ipv="${esc(r.ip)}">Xem phiên</button>${r.status.key !== 'blocked' ? `<button type="button" class="sm" data-ipb="${esc(r.ip)}"${r.conv || r.lead ? ' title="IP này có chuyển đổi / đã để lại thông tin — cân nhắc kỹ trước khi chặn"' : ''}>Chặn</button>` : ''}</div></td>
-      <td class="num">${num(r.visits)}</td><td class="num">${num(r.adClicks)}</td>
+      <td class="num">${num(r.visits)}</td><td class="num">${num(r.adClicks)}${r.burst10m >= 2 ? `<div class="small" style="color:var(--red)" title="Số click quảng cáo nhiều nhất trong 10 phút">⚡ ${r.burst10m} click/10 phút</div>` : ''}${r.clickGapSec != null && r.adClicks > 1 ? `<div class="small muted" title="Khoảng cách ngắn nhất giữa 2 lần click quảng cáo">cách ≥ ${gapTxt(r.clickGapSec)}</div>` : ''}</td>
       <td class="num">${r.suspect ? `<b style="color:var(--red)">${num(r.suspect)}</b>` : '0'}</td>
       <td class="num"><span class="badge ${r.maxScore >= d.threshold ? 'b-red' : r.maxScore >= d.threshold / 2 ? 'b-amber' : 'b-muted'}">${r.maxScore}</span></td>
       <td class="small wrap">${(r.reasons || []).map((x) => `${esc(x.text)}${x.n > 1 ? ` <span class="muted">×${x.n}</span>` : ''}`).join('<br>') || '<span class="muted">–</span>'}</td>
@@ -627,6 +634,7 @@ function ipRow(r) {
       <td class="num">${r.conv ? `<b style="color:var(--green)">${num(r.conv)}</b>` : '0'}</td>
       <td class="num">${r.adClicks ? money(r.estCost) : '–'}</td><td class="small">${dt(r.lastAt)}</td></tr>`;
 }
+const gapTxt = (sec) => sec < 60 ? `${sec} giây` : sec < 3600 ? `${Math.round(sec / 60)} phút` : sec < 86400 ? `${Math.round(sec / 3600)} giờ` : `${Math.round(sec / 86400)} ngày`;
 const HOURS = (h) => `<div class="ip-hours" aria-label="Số lượt vào theo giờ">${h.map((n, i) => `<span title="${i}h: ${n} lượt" style="height:${n ? 6 + Math.round(30 * n / Math.max(...h)) : 2}px${n ? '' : ';opacity:.25'}"></span>`).join('')}</div><div class="ip-hl small muted"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>`;
 const LIST = (arr, f) => (arr || []).length ? arr.map(f).join(' · ') : '<span class="muted">không rõ</span>';
 async function ipDetailShow(btn) {
@@ -637,7 +645,7 @@ async function ipDetailShow(btn) {
   const x = await api(`/api/protect/ip-detail?ip=${encodeURIComponent(btn.dataset.ipd)}&days=${Math.max(30, Number($('#ipDays').value))}`);
   const g = x.geo;
   row.querySelector('td').innerHTML = `<div class="ip-grid">
-    <div><div class="l">Vị trí · nhà mạng</div>${g ? `${esc([g.city, g.region, g.country].filter(Boolean).join(', ') || 'không rõ')}<br>${esc(g.isp || '')} ${esc(g.asn || '')}${GEO_FLAGS(g).map(([t, c]) => ` <span class="badge ${c}">${t}</span>`).join('')}${!GEO_FLAGS(g).length ? ' <span class="badge b-muted">Mạng thường (không VPN / máy chủ)</span>' : ''}` : `<span class="muted">${x.geoStatus?.configured ? 'Đang tra, mở lại sau ít phút' : 'Chưa bật tra IP (xem cuối bảng)'}</span>`}</div>
+    <div><div class="l">Vị trí · nhà mạng</div>${g ? `${esc([g.city, g.region, g.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') || 'không rõ')}<br>${esc(g.isp || '')} ${esc(g.asn || '')}${FLAG_HTML(g)}${!GEO_FLAGS(g).length ? ' <span class="badge b-muted">Mạng thường (không VPN / máy chủ)</span>' : ''}` : `<span class="muted">${x.geoStatus?.configured ? 'Đang tra, mở lại sau ít phút' : 'Chưa bật tra IP (xem cuối bảng)'}</span>`}</div>
     <div><div class="l">${x.days} ngày qua</div>${num(x.visits)} lượt vào trong ${num(x.activeDays)} ngày · ${num(x.pageviews)} trang đã xem</div>
     <div><div class="l">Trang vào đầu tiên</div>${esc(x.firstPage || '–')}${x.landings.length > 1 ? `<div class="small muted">Các trang vào: ${LIST(x.landings, (l) => `${esc(l.path)} (${l.n})`)}</div>` : ''}</div>
     <div><div class="l">Khung giờ hay vào ${x.regular ? '<span class="badge b-red">đều đặn — dấu hiệu cố ý</span>' : ''}</div>${HOURS(x.hours)}<div class="small">${LIST(x.peak, (p) => `${p.h}h (${p.n} lượt)`)}</div></div>
@@ -661,6 +669,7 @@ let ipT = null;
 ['ipDays', 'ipFilter', 'ipSort'].forEach((id) => $('#' + id).addEventListener('change', () => ipLoad().catch((e) => toast(e.message))));
 $('#ipQ').addEventListener('input', () => { clearTimeout(ipT); ipT = setTimeout(() => ipLoad().catch((e) => toast(e.message)), 350); });
 $('#ipMore').addEventListener('click', (e) => busy(e.target, () => ipLoad(true)));
+$('#ipSum').addEventListener('click', (e) => { const k = e.target.closest('[data-ipf]'); if (!k) return; $('#ipFilter').value = $('#ipFilter').value === k.dataset.ipf ? 'all' : k.dataset.ipf; ipLoad().catch((er) => toast(er.message)); });
 $('#sIps').addEventListener('submit', (e) => {
   if (e.target.id !== 'ipGeoForm') return; e.preventDefault();
   busy(e.target.querySelector('button'), async () => { const r = await api('/api/protect/ipgeo', { key: $('#ipGeoKey').value }); toast(r.message); await ipLoad(); });

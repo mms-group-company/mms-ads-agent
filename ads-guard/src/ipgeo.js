@@ -8,6 +8,8 @@ const PRIVATE = /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::
 export function makeIpGeo({ db, settings, fetchImpl = (...a) => fetch(...a), now = () => Date.now() }) {
   db.exec(`CREATE TABLE IF NOT EXISTS ip_geo (ip TEXT PRIMARY KEY, country TEXT, region TEXT, city TEXT, isp TEXT, asn TEXT,
     is_vpn INTEGER DEFAULT 0, is_proxy INTEGER DEFAULT 0, is_datacenter INTEGER DEFAULT 0, is_tor INTEGER DEFAULT 0, checked_at INTEGER)`);
+  // Mạng di động (4G, nhiều người dùng chung IP) và IP có tiền sử lạm dụng — NULL = bản tra cũ chưa có
+  for (const c of ['is_mobile', 'is_abuser']) { try { db.exec(`ALTER TABLE ip_geo ADD COLUMN ${c} INTEGER`); } catch { /* đã có */ } }
   const key = () => String(settings.get('ipapi.key') || '').trim();
   const usage = () => { try { const u = JSON.parse(settings.get('ipapi.usage') || '{}'); return u.day === day() ? u : { day: day(), n: 0 }; } catch { return { day: day(), n: 0 }; } };
   const day = () => new Date(now()).toISOString().slice(0, 10); // ipapi.is tính hạn mức theo ngày UTC
@@ -16,23 +18,24 @@ export function makeIpGeo({ db, settings, fetchImpl = (...a) => fetch(...a), now
 
   function get(ips) {
     const out = new Map(); if (!ips.length) return out;
-    const st = db.prepare('SELECT * FROM ip_geo WHERE ip = ?');
-    for (const ip of ips) { const r = st.get(ip); if (r) out.set(ip, r); }
+    const u = [...new Set(ips)];
+    for (let i = 0; i < u.length; i += 500) { const part = u.slice(i, i + 500); for (const r of db.prepare(`SELECT * FROM ip_geo WHERE ip IN (${part.map(() => '?').join(',')})`).all(...part)) out.set(r.ip, r); }
     return out;
   }
   const toRow = (ip, d) => ({
     ip, country: d?.location?.country || d?.country || '', region: d?.location?.state || d?.region || '', city: d?.location?.city || d?.city || '',
     isp: (typeof d?.company === 'object' ? d?.company?.name : d?.company) || (typeof d?.asn === 'object' ? d?.asn?.org : d?.asn) || '',
     asn: typeof d?.asn === 'object' && d?.asn?.asn ? `AS${d.asn.asn}` : '',
-    is_vpn: d?.is_vpn ? 1 : 0, is_proxy: d?.is_proxy ? 1 : 0, is_datacenter: d?.is_datacenter ? 1 : 0, is_tor: d?.is_tor ? 1 : 0, checked_at: now(),
+    is_vpn: d?.is_vpn ? 1 : 0, is_proxy: d?.is_proxy ? 1 : 0, is_datacenter: d?.is_datacenter ? 1 : 0, is_tor: d?.is_tor ? 1 : 0,
+    is_mobile: d?.is_mobile ? 1 : 0, is_abuser: d?.is_abuser ? 1 : 0, checked_at: now(),
   });
-  const save = db.prepare(`INSERT OR REPLACE INTO ip_geo (ip, country, region, city, isp, asn, is_vpn, is_proxy, is_datacenter, is_tor, checked_at)
-    VALUES (@ip, @country, @region, @city, @isp, @asn, @is_vpn, @is_proxy, @is_datacenter, @is_tor, @checked_at)`);
+  const save = db.prepare(`INSERT OR REPLACE INTO ip_geo (ip, country, region, city, isp, asn, is_vpn, is_proxy, is_datacenter, is_tor, is_mobile, is_abuser, checked_at)
+    VALUES (@ip, @country, @region, @city, @isp, @asn, @is_vpn, @is_proxy, @is_datacenter, @is_tor, @is_mobile, @is_abuser, @checked_at)`);
 
   // Tra các IP chưa có / đã cũ (chạy nền, không chặn trang). Trả về số IP đã tra.
   async function lookup(ips) {
     const k = key(); if (!k) return 0;
-    const fresh = get(ips), need = [...new Set(ips)].filter((ip) => ip && !PRIVATE.test(ip) && !(fresh.get(ip)?.checked_at > now() - TTL));
+    const fresh = get(ips), need = [...new Set(ips)].filter((ip) => ip && !PRIVATE.test(ip) && !(fresh.get(ip)?.checked_at > now() - TTL && fresh.get(ip)?.is_mobile != null));
     const u = usage(), room = LIMIT() - u.n; if (!need.length || room <= 0) return 0;
     const batch = need.slice(0, Math.min(100, room));
     try {

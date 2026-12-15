@@ -32,9 +32,10 @@ export function ipList(db, { geo = null, days = 7, q = '', filter = 'all', sort 
       MAX(s.webdriver) bot, ${convSql} conv
     FROM sessions s ${FLAG_JOIN()} WHERE ${where.join(' AND ')} GROUP BY s.ip`;
   const full = `SELECT * FROM (${base}) t ${having ? `WHERE ${having}` : ''}`;
-  const sql = filter === 'blocked' ? full : `${full} ORDER BY ${SORTS[sort] || SORTS.last} LIMIT ? OFFSET ?`;
-  let rows = filter === 'blocked' ? db.prepare(full).all(...args) : db.prepare(sql).all(...args, limit, offset);
-  const total = filter === 'blocked' ? null : db.prepare(`SELECT COUNT(*) n, SUM(visits) v, SUM(ad_clicks) a, SUM(suspect) s FROM (${full})`).get(...args);
+  const inJs = filter === 'blocked' || GEO_FILTERS.has(filter); // lọc theo dữ liệu ngoài SQL (trạng thái chặn, vị trí IP)
+  const sql = inJs ? `${full} ORDER BY ${SORTS[sort] || SORTS.last}` : `${full} ORDER BY ${SORTS[sort] || SORTS.last} LIMIT ? OFFSET ?`;
+  let rows = inJs ? db.prepare(sql).all(...args) : db.prepare(sql).all(...args, limit, offset);
+  const total = inJs ? null : db.prepare(`SELECT COUNT(*) n, SUM(visits) v, SUM(ad_clicks) a, SUM(suspect) s FROM (${full})`).get(...args);
 
   // Trạng thái: Ads Guard đã chặn / chờ duyệt / đã bỏ qua; đang chặn trên Google Ads (IP hoặc dải /24 chứa IP)
   const flags = new Map(); try { for (const f of db.prepare('SELECT ip, status, score, shared, auto FROM ip_flags').all()) flags.set(f.ip, f); } catch { /* chưa có bảng */ }
@@ -56,42 +57,97 @@ export function ipList(db, { geo = null, days = 7, q = '', filter = 'all', sort 
     firstAt: r.first_at, lastAt: r.last_at, avgSec: Math.round((r.avg_ms || 0) / 1000), pageviews: r.pageviews, bot: !!r.bot,
     conv: r.conv, estCost: Math.round(r.ad_clicks * cpc), shared: flags.get(r.ip)?.shared || 0, status: statusOf(r.ip),
   }));
+  // Vị trí IP (đệm ipapi) + ngoài vùng quảng cáo: tính cho MỌI IP trong kỳ để lọc và đếm tổng
+  const area = areaChecker(db, since);
+  const geoAll = geo ? geoFacts(db, geo, since, area, cpc) : null;
   if (filter === 'blocked') rows = rows.filter((r) => r.status.key === 'blocked');
+  if (GEO_FILTERS.has(filter)) rows = rows.filter((r) => { const f = geoAll?.byIp.get(r.ip); return f && f[filter]; });
   // Thông số thêm cho các dòng đang trả về (≤ vài trăm IP): lý do, chiến dịch/từ khóa, nguồn, tương tác, lead, dải /24, vị trí/nhà mạng
-  const page = filter === 'blocked' ? [...rows].sort((a, b) => b.lastAt - a.lastAt).slice(offset, offset + limit) : rows;
-  enrich(db, page, since, geo);
-  if (filter === 'blocked') {
+  const page = inJs ? rows.slice(offset, offset + limit) : rows;
+  enrich(db, page, since, geo, area);
+  const geoSum = geoAll ? geoAll.sum : null;
+  if (inJs) {
     const t = { n: rows.length, v: rows.reduce((a, r) => a + r.visits, 0), a: rows.reduce((a, r) => a + r.adClicks, 0), s: rows.reduce((a, r) => a + r.suspect, 0) };
-    return { days, cpc: Math.round(cpc), threshold: th, total: { ips: t.n, visits: t.v, adClicks: t.a, suspect: t.s }, rows: page, geo: geo?.status() || null };
+    return { days, cpc: Math.round(cpc), threshold: th, total: { ips: t.n, visits: t.v, adClicks: t.a, suspect: t.s }, geoSum, rows: page, geo: geo?.status() || null };
   }
-  return { days, cpc: Math.round(cpc), threshold: th, total: { ips: total.n || 0, visits: total.v || 0, adClicks: total.a || 0, suspect: total.s || 0 }, rows, geo: geo?.status() || null };
+  return { days, cpc: Math.round(cpc), threshold: th, total: { ips: total.n || 0, visits: total.v || 0, adClicks: total.a || 0, suspect: total.s || 0 }, geoSum, rows, geo: geo?.status() || null };
+}
+
+// ---------- Vị trí IP: ngoài Việt Nam, VPN / proxy / máy chủ, ngoài vùng quảng cáo ----------
+const GEO_FILTERS = new Set(['foreign', 'risky', 'outarea', 'mobile4g', 'abuser']);
+const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+  .replace(/\(.*?\)/g, ' ').replace(/\b(city|province|thanh pho|tinh|tp\.?|capital)\b/g, ' ').replace(/[^a-z0-9]+/g, '');
+const isVN = (c) => /viet ?nam/i.test(String(c || ''));
+// Vùng quảng cáo nhắm của từng chiến dịch: lấy từ "vị trí thật của người bấm" Google trả (trong vùng / ngoài vùng)
+function areaChecker(db, since) {
+  const by = new Map();
+  try {
+    const from = new Date(since - 30 * D + 7 * 3600_000).toISOString().slice(0, 10); // thêm 30 ngày để đủ vùng
+    for (const r of db.prepare("SELECT campaign_id, dim, key FROM ads_seg_daily WHERE dim IN ('loc_in','loc_out') AND date >= ? AND clicks > 0 GROUP BY 1,2,3").all(from)) {
+      let c = by.get(r.campaign_id); if (!c) by.set(r.campaign_id, (c = { inn: new Set(), out: new Set() }));
+      (r.dim === 'loc_in' ? c.inn : c.out).add(norm(r.key));
+    }
+  } catch { /* chưa đồng bộ vị trí */ }
+  const match = (set, reg) => [...set].some((k) => k && reg && (k === reg || k.includes(reg) || reg.includes(k)));
+  // true = ngoài vùng; null = không đủ dữ liệu
+  return (campaignIds, g) => {
+    if (!g || !campaignIds.length) return null;
+    const reg = norm(g.region || g.city);
+    for (const cid of campaignIds) {
+      const c = by.get(String(cid)); if (!c) continue;
+      if (!isVN(g.country) && !match(c.inn, norm(g.country))) return true;    // chiến dịch nhắm Việt Nam mà click từ nước ngoài
+      if (match(c.out, reg) && !match(c.inn, reg)) return true;            // Google cũng ghi click ngoài vùng từ tỉnh này
+      if (c.inn.size >= 1 && c.inn.size <= 8 && reg && !match(c.inn, reg)) return true; // chiến dịch chỉ nhắm vài tỉnh
+    }
+    return false;
+  };
+}
+function geoFacts(db, geo, since, area, cpc) {
+  const ads = db.prepare(`SELECT s.ip, COUNT(DISTINCT ${CLICK_KEY()}) ad, GROUP_CONCAT(DISTINCT g.campaign_id) camps FROM sessions s LEFT JOIN gclid_map g ON g.gclid = s.gclid
+    WHERE s.started_at >= ? AND s.ip IS NOT NULL AND s.ip != '' GROUP BY s.ip`).all(since);
+  const cache = geo.get(ads.map((r) => r.ip)), byIp = new Map();
+  const sum = { checked: 0, foreign: { ips: 0, ad: 0 }, risky: { ips: 0, ad: 0 }, outarea: { ips: 0, ad: 0 }, mobile4g: { ips: 0, ad: 0 }, abuser: { ips: 0, ad: 0 } };
+  for (const r of ads) {
+    const x = cache.get(r.ip); if (!x) continue;
+    sum.checked++;
+    const f = { foreign: !!x.country && !isVN(x.country), risky: !!(x.is_vpn || x.is_proxy || x.is_tor || x.is_datacenter), mobile4g: !!x.is_mobile, abuser: !!x.is_abuser,
+      outarea: r.ad > 0 && area(String(r.camps || '').split(',').filter(Boolean), x) === true };
+    byIp.set(r.ip, f);
+    for (const k of Object.keys(f)) if (f[k]) { sum[k].ips++; sum[k].ad += r.ad; }
+  }
+  for (const k of ['foreign', 'risky', 'outarea', 'mobile4g', 'abuser']) sum[k].cost = Math.round(sum[k].ad * cpc);
+  sum.total = ads.length;
+  return { byIp, sum };
 }
 
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const vnTime = (ms) => (ms ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ') : '');
 export function ipListCsv(d) {
-  const head = ['IP', 'Lượt vào', 'Click quảng cáo', 'Click QC nghi ảo', 'Điểm cao nhất', 'Số thiết bị/trình duyệt', 'Thiết bị', 'Ở lại TB (giây)', 'Số trang xem', 'Chuyển đổi', 'Tiền click QC ước tính (đ)', 'Lần đầu', 'Lần cuối', 'Trạng thái', 'Trình duyệt tự động', 'Lý do nghi ảo', 'Nguồn', 'Chiến dịch', 'Từ khóa', 'Cuộn TB (%)', 'Thao tác TB', 'Lead (tên · SĐT)', 'Dải IP', 'Số IP cùng dải', 'Tỉnh/thành', 'Nhà mạng', 'VPN/Proxy/Máy chủ'];
+  const head = ['IP', 'Lượt vào', 'Click quảng cáo', 'Click QC nghi ảo', 'Điểm cao nhất', 'Số thiết bị/trình duyệt', 'Thiết bị', 'Ở lại TB (giây)', 'Số trang xem', 'Chuyển đổi', 'Tiền click QC ước tính (đ)', 'Lần đầu', 'Lần cuối', 'Trạng thái', 'Trình duyệt tự động', 'Lý do nghi ảo', 'Nguồn', 'Chiến dịch', 'Từ khóa', 'Cuộn TB (%)', 'Thao tác TB', 'Lead (tên · SĐT)', 'Dải IP', 'Số IP cùng dải', 'Tỉnh/thành', 'Nhà mạng', 'VPN/Proxy/Máy chủ', 'Quốc gia', 'Ngoài vùng quảng cáo', 'Mạng di động 4G', 'IP có tiền sử lạm dụng', 'Khoảng cách ngắn nhất giữa 2 click QC (giây)', 'Số click QC nhiều nhất trong 10 phút'];
   const lines = d.rows.map((r) => [r.ip, r.visits, r.adClicks, r.suspect, r.maxScore, r.visitors, r.devices.join(' / '), r.avgSec, r.pageviews, r.conv, r.estCost, vnTime(r.firstAt), vnTime(r.lastAt), r.status.text, r.bot ? 'Có' : '',
     (r.reasons || []).map((x) => `${x.text} ×${x.n}`).join('; '), (r.sources || []).map((x) => x.name).join('; '), (r.camps || []).map((x) => x.name).join('; '),
     (r.keywords || []).map((x) => x.text).join('; '), r.scroll ?? '', r.acts ?? '', r.lead ? [r.lead.name, r.lead.phone].filter(Boolean).join(' · ') : '',
     r.range?.cidr || '', r.range?.ips || '', r.geo ? [r.geo.city, r.geo.region].filter(Boolean).join(', ') : '', r.geo?.isp || '',
-    r.geo ? [r.geo.vpn && 'VPN', r.geo.proxy && 'Proxy', r.geo.tor && 'Tor', r.geo.hosting && 'Máy chủ'].filter(Boolean).join(', ') : ''].map(csvCell).join(','));
+    r.geo ? [r.geo.vpn && 'VPN', r.geo.proxy && 'Proxy', r.geo.tor && 'Tor', r.geo.hosting && 'Máy chủ'].filter(Boolean).join(', ') : '',
+    r.geo?.country || '', r.geo?.outArea ? 'Có' : '', r.geo?.mobile ? 'Có' : '', r.geo?.abuser ? 'Có' : '', r.clickGapSec ?? '', r.burst10m || ''].map(csvCell).join(','));
   return '﻿' + [head.join(','), ...lines].join('\n');
 }
 
 // ---------- Thông số thêm cho từng IP ----------
+const geoOut = (x) => ({ city: x.city, region: x.region, country: x.country, isp: x.isp, asn: x.asn, vpn: !!x.is_vpn, proxy: !!x.is_proxy, hosting: !!x.is_datacenter, tor: !!x.is_tor,
+  mobile: !!x.is_mobile, abuser: !!x.is_abuser, foreign: !!x.country && !/viet ?nam/i.test(x.country) });
 const top = (arr, n = 3) => { const m = new Map(); for (const x of arr) if (x) m.set(x, (m.get(x) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, c]) => ({ k, n: c })); };
 const range24 = (ip) => (ip.includes(':') ? ip.split(':').slice(0, 4).join(':') + '::/64' : ip.split('.').slice(0, 3).join('.') + '.0/24');
 const parseJ = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
 // Bỏ phần số cụ thể trong lý do để gộp ("Ở lại 2 giây" + "Ở lại 3 giây" → 1 loại)
 const reasonKey = (r) => String(r).replace(/\(.*?\)/g, '').replace(/\d+([.,]\d+)?\s*(giây|lần|%|phút|IP|click|lượt)?/g, '#').replace(/\s+/g, ' ').trim();
 
-function enrich(db, rows, since, geo) {
+function enrich(db, rows, since, geo, area = () => null) {
   if (!rows.length) return;
   const ips = rows.map((r) => r.ip), ph = ips.map(() => '?').join(',');
   const sess = db.prepare(`SELECT s.ip, s.fraud_reasons, s.gclid, s.gbraid, s.wbraid, s.utm_source, s.utm_medium, s.referrer, s.landing_url,
       COALESCE(s.max_scroll, 0) scroll, COALESCE(s.mouse_moves, 0) + COALESCE(s.touches, 0) + COALESCE(s.key_presses, 0) + COALESCE(s.clicks, 0) acts,
-      g.campaign_name camp, g.keyword kw, s.utm_campaign
+      g.campaign_name camp, g.campaign_id cid, g.keyword kw, s.utm_campaign, s.started_at
     FROM sessions s LEFT JOIN gclid_map g ON g.gclid = s.gclid WHERE s.started_at >= ? AND s.ip IN (${ph})`).all(since, ...ips);
   const by = new Map(); for (const x of sess) { if (!by.has(x.ip)) by.set(x.ip, []); by.get(x.ip).push(x); }
   // Lead đã để lại thông tin từ IP này (mọi thời gian) — tránh chặn nhầm khách
@@ -117,9 +173,18 @@ function enrich(db, rows, since, geo) {
     const l = leads.get(r.ip); r.lead = l ? { name: l.name || '', phone: l.phone || '', status: l.status, at: l.created_at } : null;
     r.range = { cidr: range24(r.ip), ips: ranges.get(range24(r.ip)) || 1 };
     const x = g.get(r.ip);
-    r.geo = x ? { city: x.city, region: x.region, country: x.country, isp: x.isp, asn: x.asn, vpn: !!x.is_vpn, proxy: !!x.is_proxy, hosting: !!x.is_datacenter, tor: !!x.is_tor } : null;
+    r.geo = x ? geoOut(x) : null;
+    // Ngoài vùng quảng cáo: tỉnh/thành của IP không nằm trong vùng nhắm của chiến dịch đã bấm
+    if (r.geo) r.geo.outArea = area([...new Set(list.map((y) => y.cid).filter(Boolean))], x) === true;
+    // Click quảng cáo dồn dập: khoảng cách ngắn nhất giữa 2 click QC và số click nhiều nhất trong 10 phút
+    const at = [...new Set(list.filter((y) => y.gclid || y.gbraid || y.wbraid).map((y) => y.started_at))].sort((a2, b2) => a2 - b2);
+    let gap = null, burst = at.length ? 1 : 0;
+    for (let i = 1; i < at.length; i++) { const d2 = at[i] - at[i - 1]; if (gap == null || d2 < gap) gap = d2; }
+    for (let i = 0, j = 0; i < at.length; i++) { while (at[i] - at[j] > 600_000) j++; burst = Math.max(burst, i - j + 1); }
+    r.clickGapSec = gap == null ? null : Math.round(gap / 1000); r.burst10m = burst;
   }
-  if (geo) geo.warm(ips.filter((ip) => !g.has(ip)));
+  // Tra vị trí: ưu tiên IP có click quảng cáo / nghi ảo / bot (IP vào tự nhiên chỉ tra khi bấm Chi tiết) — tiết kiệm lượt tra/ngày
+  if (geo) geo.warm(rows.filter((r) => (r.adClicks > 0 || r.suspect > 0 || r.bot) && (!g.has(r.ip) || g.get(r.ip).is_mobile == null)).map((r) => r.ip));
 }
 
 // ---------- Chi tiết 1 IP (mở rộng dòng) ----------
@@ -130,7 +195,9 @@ const UA = (ua) => {
   const bot = /bot|crawl|spider|headless|lighthouse|python|curl|wget|phantom/i.test(ua);
   return { browser, os, bot };
 };
-export function ipDetail(db, ip, { days = 30, geo = null, now = Date.now() } = {}) {
+export async function ipDetail(db, ip, { days = 30, geo = null, now = Date.now() } = {}) {
+  // Bấm Chi tiết: IP chưa có vị trí thì tra ngay (1 lượt)
+  if (geo && !geo.get([String(ip)]).get(String(ip))?.checked_at) { try { await geo.lookup([String(ip)]); } catch { /* bỏ qua */ } }
   days = Math.min(90, Math.max(1, Number(days) || 30));
   const since = now - days * D;
   const list = db.prepare(`SELECT s.*, g.campaign_name camp, g.keyword kw FROM sessions s LEFT JOIN gclid_map g ON g.gclid = s.gclid
@@ -152,7 +219,7 @@ export function ipDetail(db, ip, { days = 30, geo = null, now = Date.now() } = {
     timezones: top(list.map((x) => x.timezone), 3).map((x) => ({ name: x.k, n: x.n, foreign: x.k && !/Asia\/(Ho_Chi_Minh|Saigon|Bangkok|Jakarta)/.test(x.k) })),
     languages: top(list.map((x) => x.language), 3).map((x) => ({ name: x.k, n: x.n, foreign: x.k && !/^(vi|en)/i.test(x.k) })),
     keywords: top(list.map((x) => x.kw), 5).map((x) => ({ text: x.k, n: x.n })), camps: top(list.map((x) => x.camp), 3).map((x) => ({ name: x.k, n: x.n })),
-    geo: g ? { city: g.city, region: g.region, country: g.country, isp: g.isp, asn: g.asn, vpn: !!g.is_vpn, proxy: !!g.is_proxy, hosting: !!g.is_datacenter, tor: !!g.is_tor } : null,
+    geo: g ? geoOut(g) : null,
     geoStatus: geo?.status() || null,
   };
 }

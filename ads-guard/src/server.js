@@ -1093,7 +1093,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-truy-cap-${d.days}-ngay.csv"` });
             return res.end(ipListCsv(d)), true;
           }
-          if (req.method === 'GET' && p === '/ip-detail') return json(res, 200, ipDetail(db, String(q.get('ip') || '').slice(0, 45), { days: q.get('days'), geo: ipGeo }));
+          if (req.method === 'GET' && p === '/ip-detail') return json(res, 200, await ipDetail(db, String(q.get('ip') || '').slice(0, 45), { days: q.get('days'), geo: ipGeo }));
           // Dịch vụ tra IP (ipapi.is): key dùng chung cả agency — chỉ Chủ agency / Quản lý đổi được
           if (p === '/ipgeo') {
             if (req.method === 'GET') return json(res, 200, ipGeo.status());
