@@ -20,7 +20,8 @@ import { makeAdsMore } from './adsmore.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
-import { onAdsVersionDetected, adsQuotaStatus, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime } from './google.js';
+import { onAdsVersionDetected, adsQuotaStatus, adsGovernor, setAdsGovernor, onAdsQuota, gateError, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime } from './google.js';
+import { adsCtx, isGateError, gateHttpStatus, openGovernor, tokenKeyOf } from './adsquota.js';
 import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
@@ -158,6 +159,32 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     notify: (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : null) });
   if (background && !monitorFetch) mcc.start();
 
+  // ---- Hạn mức Google Ads: danh sách tài khoản (chia hạn mức theo ngày PT), dọn sổ cái, cảnh báo 1 lần / lần chuyển trạng thái ----
+  const adsCids = () => {
+    const out = [];
+    for (const e of clients.all()) { const w = e.ws; if (!w) continue; try { w.run(() => { if (enabled.ads) out.push(config.ads.customerId); }); } catch { /* */ } }
+    return out;
+  };
+  const refreshCids = () => { try { adsGovernor().registerCids(adsCids()); } catch (e) { console.error('[ads-quota] cids', e.message); } };
+  refreshCids();
+  const agencyNotify = (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : null);
+  onAdsQuota((st) => { Promise.resolve(agencyNotify(`⛔ <b>Google Ads API tạm ngừng</b> (${st.kind === 'daily_quota' ? 'hết hạn mức ngày của Google' : 'Google báo hết hạn mức'}). Tự thử lại lúc ${st.retryAtVn || st.untilVn || '?'}. Số liệu đã lưu vẫn xem được.`)).catch(() => {}); });
+  let lastQuotaBlocked = null;
+  const quotaWatch = () => {
+    try {
+      const gov = adsGovernor(), tk = tokenKeyOf(rootSettings.get('ads.developerToken') || config.ads.developerToken);
+      if (!gov.available) return;
+      gov.sweep();
+      refreshCids();
+      const hit = gov.crossedThreshold(tk);
+      if (hit) Promise.resolve(agencyNotify(`⚠️ Hạn mức Google Ads (do MMS ghi nhận) đã dùng ${hit.pct}% ngân sách nội bộ hôm nay (${hit.used}/${hit.cap} operation, ngưỡng ${hit.threshold}%). Việc nền ít quan trọng sẽ được hoãn trước.`)).catch(() => {});
+      const st = gov.status(tk);
+      if (lastQuotaBlocked && !st.blocked) Promise.resolve(agencyNotify('✅ Google Ads API đã gọi lại được bình thường.')).catch(() => {});
+      lastQuotaBlocked = st.blocked;
+    } catch (e) { console.error('[ads-quota] watch', e.message); }
+  };
+  if (background && !monitorFetch) { const h = setInterval(quotaWatch, 5 * 60_000); h.unref(); }
+
   // 12. Bán phần mềm: tự đăng ký, dùng thử, gói, thanh toán VNPay / MoMo / chuyển khoản
   const saas = makeSaas({ rootDb: db, rootSettings, clients, auth, notify: (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : null) });
   const platform = makePlatform({ clients, saas });
@@ -223,6 +250,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   }
   const cvJson = (req, res, code, obj) => json(res, code, req.user && !can(req.user, 'leads.view') ? maskPii(obj) : obj);
   const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
+  const quotaBody = (e) => ({ error: e.message, message: e.message, code: e.code, reason: e.reasonCode || null, scope: e.scope || null, retryAt: e.retryAtIso || null, retryAtVn: e.retryAtVn || null });
 
   async function readBody(req, limit = 16_384) {
     let size = 0; const chunks = [];
@@ -265,7 +293,8 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     securityHeaders(req, res);
     try {
       // ----- Dùng chung: Telegram, báo cáo khách hàng, quản lý agency -----
-      if (raw.pathname === '/healthz') return json(res, 200, { ok: true });
+      // Máy chủ sống = 200 (để nền tảng không khởi động lại vòng lặp); sổ cái hạn mức hỏng → báo rõ, Google Ads tự chặn (fail closed)
+      if (raw.pathname === '/healthz') return json(res, 200, { ok: true, adsQuota: adsGovernor().available ? 'ok' : 'unavailable' });
       if (raw.pathname === '/tg/webhook' && req.method === 'POST') {
         // people: khách tự nhận tin qua link (t.me/<bot>?start=<mã>) — mã → dự án; /stop → bỏ khỏi mọi dự án
         const people = {
@@ -408,8 +437,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         if (!cm[2]) { res.writeHead(302, { location: ws.prefix + '/' }); return res.end(); }
         url = new URL(cm[2] + raw.search, 'http://x');
       }
-      return await ws.run(() => handleWs(ws, req, res, url));
+      // Yêu cầu của người dùng = lệnh xem trực tiếp (P1, chờ tối đa 10 giây). Mức ưu tiên do máy chủ đặt, không lấy từ yêu cầu.
+      return await adsCtx.run({ bucket: 'P1', interactive: true, tenant: ws.id }, () => ws.run(() => handleWs(ws, req, res, url)));
     } catch (e) {
+      // Cổng hạn mức Google Ads chặn → trả 429 / 503 có mã + giờ thử lại, không giả thành công
+      if (isGateError(e) && !res.headersSent) return json(res, gateHttpStatus(e.code), quotaBody(e));
       console.error(e);
       if (!res.headersSent) return json(res, 400, { error: 'bad request' });
     }
@@ -1572,10 +1604,20 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         return json(res, 200, await actions.addNegatives(b.items.slice(0, 200)));
       }
       // Hạn mức Google Ads API: đang bị ngừng tới mấy giờ, hôm nay đã gọi bao nhiêu lệnh, loại nào tốn nhất
-      if (req.method === 'GET' && url.pathname === '/api/ads-quota') return json(res, 200, adsQuotaStatus());
+      // Hạn mức Google Ads API (chỉ Chủ agency / quyền Hệ thống — xem roles.js): usage do MMS ghi nhận, KHÔNG gọi Google
+      if (req.method === 'GET' && url.pathname === '/api/ads-quota') { res.setHeader('cache-control', 'no-store'); return json(res, 200, adsQuotaStatus({ admin: true })); }
+      // Quản trị nhập số operation đã dùng (đã xác minh trong Trung tâm API) để bật lại token mới / sau mất sổ cái — có ghi nhật ký
+      if (req.method === 'POST' && url.pathname === '/api/ads-quota/baseline') {
+        res.setHeader('cache-control', 'no-store');
+        const b = JSON.parse(await readBody(req, 4_000) || '{}');
+        try {
+          const r = adsGovernor().seedBaseline({ tokenKey: tokenKeyOf(config.ads.developerToken), usedOps: Number(b.usedOps), actor: req.user?.name || 'owner', note: String(b.note || '') });
+          return json(res, 200, { ok: true, ...r });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
       if (req.method === 'POST' && url.pathname === '/api/sync') {
         if (!enabled.oauth) return json(res, 400, { message: 'Chưa đăng nhập Google — vào Cài đặt để kết nối' });
-        await sync(db);
+        await sync(db, { force: true }); // làm mới tay: bỏ qua nhịp giãn, vẫn qua cổng hạn mức
         return json(res, 200, { ok: true, message: 'Đồng bộ xong' });
       }
       return json(res, 404, { error: 'not found' });
@@ -1590,6 +1632,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // 1 yêu cầu lỗi lọt khỏi try (promise bị từ chối không ai bắt) không được làm sập máy chủ của mọi khách hàng
   process.on('unhandledRejection', (e) => console.error('[unhandledRejection]', e));
   const db = openDb();
+  // Sổ cái hạn mức Google Ads mở + kiểm tra TRƯỚC khi chạy việc nền; lỗi → chặn Google Ads (GA4 / Search Console vẫn chạy)
+  const quotaGov = openGovernor({ rootDbPath: db.path });
+  setAdsGovernor(quotaGov);
   const server = createServer(db, { autoSync: true });
   server.listen(config.port, () => {
     console.log(`ads-guard chạy tại http://localhost:${config.port}`);
@@ -1604,6 +1649,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`[${sig}] Đang tắt máy chủ…`);
     const finish = () => {
       for (const ws of server.clients.live.values()) { try { ws.close(); } catch { /* đã đóng */ } }
+      try { quotaGov.close(); } catch { /* đã đóng */ } // ghi marker sổ cái rồi đóng, trước DB gốc
       try { db.close(); } catch { /* đã đóng */ }
       process.exit(0);
     };

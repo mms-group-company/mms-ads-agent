@@ -1,7 +1,9 @@
 // Kết nối Google Ads API, GA4 Data API, Search Console API bằng REST + OAuth refresh token.
 // Không cần thư viện ngoài.
 import { inScope, ipScoped } from './scope.js';
-import { config } from './config.js';
+import crypto from 'node:crypto';
+import { config, tenantStore, DEFAULT_ADS_VERSION } from './config.js';
+import * as Q from './adsquota.js';
 import { normalizeIp, validIpOrCidr } from './fraud.js';
 import { changeLog, changeActor } from './adschange.js';
 import { userIdentifiers } from './hashid.js';
@@ -137,63 +139,83 @@ async function accessToken() {
   return tokenCache.token;
 }
 
-// ---------- Hạn mức Google Ads API (theo developer token, dùng chung mọi khách hàng trong app) ----------
-// Google trả 429 / RESOURCE_EXHAUSTED kèm "Retry in N seconds" khi token đã hết hạn mức trong ngày (reset 0h giờ Thái Bình Dương).
-// Trước đây app vẫn gọi tiếp mọi việc chạy nền (và thử lại 2 lần mỗi lệnh) → tốn thêm, lỗi rải khắp các trang.
-// Nay: chờ dài (> 30 giây) → ngắt mọi lệnh tới Google Ads tới đúng giờ Google cho phép, báo rõ giờ mở lại; đếm số lệnh mỗi ngày.
+// ---------- Hạn mức Google Ads API: MỌI lệnh tới googleads.googleapis.com đi qua bộ điều phối (adsquota.js) ----------
+// Sổ cái dùng chung mọi tiến trình trên máy (bền qua khởi động lại). Trước mỗi lần gửi (kể cả thử lại, dò phiên bản) phải được cấp vé;
+// Google báo hết hạn mức → ghi ngắt vào sổ cái (không rút ngắn), mọi tiến trình cùng ngừng tới đúng giờ, sau đó chỉ 1 lệnh đọc thăm dò.
 const ADS_HOST = 'googleads.googleapis.com';
-const isAds = (url) => url.includes(ADS_HOST);
-let adsQuota = { until: 0, since: 0, reason: '', day: '', calls: 0, byKind: {}, blockedCalls: 0 };
+const isAds = (url) => { try { return new URL(url).hostname === ADS_HOST; } catch { return false; } };
+let governor = null;
 let quotaListener = () => {};
 export function onAdsQuota(fn) { quotaListener = fn; }
-export function _resetAdsQuota() { adsQuota = { until: 0, since: 0, reason: '', day: '', calls: 0, byKind: {}, blockedCalls: 0 }; }
-// Ngày tính hạn mức của Google = ngày theo giờ Thái Bình Dương (America/Los_Angeles: UTC−8 mùa đông, UTC−7 mùa hè)
-const PT_FMT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-function ptOffsetMs(ms) {
-  const p = Object.fromEntries(PT_FMT.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+// Gắn sổ cái thật (server.js / sync.js khởi tạo trước khi chạy việc nền)
+export function setAdsGovernor(gov) { governor = gov; }
+export function adsGovernor() {
+  if (governor) return governor;
+  // Chỉ khi chạy test (node --test) hoặc bật rõ ràng mới dùng sổ cái tạm trong bộ nhớ; còn lại: chặn (không dự phòng RAM)
+  if (process.env.NODE_TEST_CONTEXT || process.env.ADS_QUOTA_ALLOW_MEMORY === '1') {
+    governor = Q.createGovernor({ store: Q.openQuotaStore({ memory: true }), policy: Q.testPolicy(), trustNewTokens: true });
+  } else governor = Q.unavailableGovernor('Chưa khởi tạo sổ cái hạn mức Google Ads');
+  return governor;
 }
-const ptDay = (ms) => new Date(ms + ptOffsetMs(ms)).toISOString().slice(0, 10);
-export function nextPtMidnight(ms) {
-  const d = new Date(ms + ptOffsetMs(ms)); d.setUTCHours(24, 0, 0, 0);
-  const guess = d.getTime() - ptOffsetMs(ms);
-  return d.getTime() - ptOffsetMs(guess); // ngày đổi giờ mùa hè / đông: lấy độ lệch tại đúng nửa đêm
-}
-const vnClock = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(11, 16);
-function adsKind(url, body) {
-  const q = typeof body?.query === 'string' ? /\bFROM\s+([a-z_]+)/i.exec(body.query)?.[1] : null;
-  if (q) return q.toLowerCase();
-  return (/\/customers\/\d+\/?([A-Za-z]+(?::[A-Za-z]+)?)|\/([A-Za-z]+:[A-Za-z]+)/.exec(url) || []).slice(1).find(Boolean) || 'khác';
-}
-function countAds(url, body, now) {
-  const day = ptDay(now);
-  if (adsQuota.day !== day) { adsQuota.day = day; adsQuota.calls = 0; adsQuota.byKind = {}; adsQuota.blockedCalls = 0; }
-  adsQuota.calls++;
-  const k = adsKind(url, body); adsQuota.byKind[k] = (adsQuota.byKind[k] || 0) + 1;
-}
-// Số giây Google bảo chờ: "Retry in 2703 seconds" trong lời báo, quotaErrorDetails.retryDelay "2703s", hoặc header Retry-After
+export function _resetAdsQuota() { try { if (governor?.store?.memory) governor.close(); } catch { /* */ } governor = null; inflightReads.clear(); }
+export const nextPtMidnight = Q.nextPtMidnight;
+const vnClock = Q.vnClock;
+// Số giây Google bảo chờ (giữ cho tương thích): "Retry in 2703 seconds", retryDelay "2703s" / "2.5s", RetryInfo, header Retry-After
 export function quotaRetrySeconds(text, res) {
-  const m = /Retry in (\d+) seconds?/i.exec(text) || /"retryDelay"\s*:\s*"(\d+)(?:\.\d+)?s"/.exec(text);
-  if (m) return Number(m[1]);
-  const ra = Number(res?.headers?.get?.('retry-after'));
-  return Number.isFinite(ra) && ra > 0 ? ra : null;
+  const f = Q.parseQuotaFailure(429, text, res?.headers);
+  if (f?.retryMs != null) return Math.ceil(f.retryMs / 1000);
+  const m = /Retry in (\d+(?:\.\d+)?) seconds?/i.exec(text) || /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(text);
+  if (m) return Math.ceil(Number(m[1]));
+  const ra = Q.retryAfterMs(res?.headers);
+  return ra != null && ra > 0 ? Math.ceil(ra / 1000) : null;
 }
-const isQuota = (status, text) => status === 429 || /RESOURCE_EXHAUSTED/.test(text);
-function quotaError() {
-  return new GoogleError(`Google Ads API đã hết hạn mức gọi trong ngày của developer token. App tạm ngừng gọi Google Ads tới ${vnClock(adsQuota.until)} (giờ VN) rồi tự chạy lại; số liệu đã lưu vẫn xem được. Muốn tăng hạn mức: xin nâng mức truy cập (Basic / Standard) trong Trung tâm API của MCC.`,
-    { code: 'ADS_QUOTA', fixUrl: 'https://ads.google.com/aw/apicenter', raw: adsQuota.reason });
+const devTokenKey = (t = config.ads.developerToken) => Q.tokenKeyOf(t);
+export function adsQuotaStatus(opts = {}) { return adsGovernor().status(devTokenKey(), { admin: !!opts.admin }); }
+export function adsQuotaGovernorStatus(devToken, opts) { return adsGovernor().status(devTokenKey(devToken), opts); }
+
+// Lỗi cổng → GoogleError có mã, giờ mở lại (ISO + giờ VN), phạm vi. Không kèm nội dung thô của Google.
+const FIX_API = 'https://ads.google.com/aw/apicenter';
+export function gateError(d) {
+  const at = d.retryAt || null, vn = at ? vnClock(at) : null, full = at ? Q.vnFull(at) : null;
+  const cidScope = /^cid:(\d+)/.exec(d.scope || '')?.[1];
+  let msg;
+  switch (d.code) {
+    case 'ADS_QUOTA':
+      msg = d.reasonCode === 'DAILY_QUOTA'
+        ? `Google Ads API đã hết hạn mức gọi trong ngày của developer token. App tạm ngừng gọi Google Ads tới ${vn} (giờ VN) rồi tự chạy lại; số liệu đã lưu vẫn xem được. Muốn tăng hạn mức: xin nâng mức truy cập (Basic / Standard) trong Trung tâm API của MCC.`
+        : `Google Ads API báo hết hạn mức gọi${cidScope ? ` cho tài khoản ${cidScope}` : ' của developer token'} (Google chưa nói rõ là hạn mức ngày). App tạm ngừng gọi Google Ads tới ${vn} (giờ VN), sau đó thử 1 lệnh đọc trước rồi mới chạy lại; số liệu đã lưu vẫn xem được.`;
+      break;
+    case 'ADS_RATE_LIMIT':
+      msg = `Google Ads đang giới hạn tần suất gọi${d.reasonCode === 'QUEUE_FULL' ? ' (hàng chờ đầy)' : ''}. Thử lại sau ${full || 'ít phút'}.`; break;
+    case 'ADS_QUOTA_BUDGET':
+      msg = d.reasonCode === 'TIER_UNVERIFIED'
+        ? 'Chưa bật gọi Google Ads thật: quản trị cần xác minh mức truy cập developer token trong Trung tâm API (MCC) rồi đặt GOOGLE_ADS_DAILY_LIMIT. Số liệu đã lưu vẫn xem được.'
+        : `Đã dùng hết ngân sách gọi Google Ads nội bộ của MMS cho ${d.scope === 'global' ? 'hôm nay' : 'nhóm việc / tài khoản này hôm nay'} (giới hạn an toàn của MMS, không phải Google). Tự chạy lại lúc ${full}.`;
+      break;
+    case 'ADS_QUOTA_DEFERRED':
+      msg = d.reasonCode === 'LEDGER_LOST'
+        ? `Sổ cái hạn mức Google Ads bị mất / khôi phục bản cũ — tạm ngừng gọi Google Ads tới ${full} để không gọi vượt hạn mức (quản trị có thể nhập số đã dùng đã xác minh).`
+        : `Developer token chưa có số liệu đã dùng trong kỳ — tạm ngừng gọi Google Ads tới ${full} (kỳ reset của Google) hoặc tới khi quản trị nhập số đã dùng đã xác minh.`;
+      break;
+    default:
+      msg = 'Sổ cái hạn mức Google Ads không dùng được — tạm ngừng gọi Google Ads. Báo kỹ thuật kiểm tra ổ lưu dữ liệu.';
+  }
+  return Object.assign(new GoogleError(msg, { code: d.code, fixUrl: d.code === 'ADS_QUOTA' || d.reasonCode === 'TIER_UNVERIFIED' ? FIX_API : null, raw: String(d.reason || '').slice(0, 200) }),
+    { retryAt: at, retryAtIso: at ? new Date(at).toISOString() : null, retryAtVn: full, untilVn: vn, scope: d.scope || null, reasonCode: d.reasonCode || null, gate: true });
 }
-export function adsQuotaStatus(now = Date.now()) {
-  const blocked = now < adsQuota.until;
-  return { blocked, until: blocked ? adsQuota.until : null, untilVn: blocked ? vnClock(adsQuota.until) : null, since: adsQuota.since || null, reason: adsQuota.reason || null,
-    day: adsQuota.day || ptDay(now), calls: adsQuota.day === ptDay(now) ? adsQuota.calls : 0, blockedCalls: adsQuota.day === ptDay(now) ? adsQuota.blockedCalls : 0,
-    top: Object.entries(adsQuota.day === ptDay(now) ? adsQuota.byKind : {}).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([kind, n]) => ({ kind, n })) };
+export const isAdsGateError = Q.isGateError;
+
+// Gom lệnh đọc giống hệt nhau đang chạy cùng lúc trong 1 tiến trình (singleflight, không lưu đệm sau khi xong).
+// Khoá gồm developer token, tài khoản OAuth, CID, login CID, URL (có phiên bản) và nguyên văn truy vấn. Không gom dữ liệu có thông tin cá nhân.
+const inflightReads = new Map();
+const NO_SHARE = /\bFROM\s+(click_view|lead_form_submission_data|local_services_lead|call_view)\b/i;
+function readKey(url, body, headers, tokenKey) {
+  return crypto.createHash('sha256').update(JSON.stringify([tokenKey, Q.credKeyOf(config.google.clientId, config.google.refreshToken), url, headers['login-customer-id'] || '', body ?? null])).digest('hex');
 }
 
 async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
+  if (isAds(url)) return adsFetch(url, body, extraHeaders, method, { versionRetried: retried });
   const m0 = method || (body === undefined ? 'GET' : 'POST'), readOnly = READ_ONLY(url, m0);
-  const ads = isAds(url);
-  if (ads && Date.now() < adsQuota.until) { adsQuota.blockedCalls++; throw quotaError(); }
   let res, text;
   for (let attempt = 0; ; attempt++) {
     const more = attempt < retryDelays.length;
@@ -204,24 +226,9 @@ async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       text = await res.text();
-      if (ads) countAds(url, body, Date.now());
     } catch (e) {
       if (more && readOnly && e?.code === 'NETWORK') { await sleep(retryWait(null, attempt)); continue; }
       throw e;
-    }
-    if (ads && isQuota(res.status, text)) {
-      const wait = quotaRetrySeconds(text, res);
-      const daily = /quota.*(day|daily)|DAILY/i.test(text);
-      // Chờ dài hoặc hết hạn mức ngày → không thử lại, ngắt mọi lệnh tới giờ Google cho phép
-      if (daily || (wait != null && wait * 1000 > 30_000)) {
-        const now = Date.now();
-        const was = now < adsQuota.until;
-        adsQuota.until = Math.max(adsQuota.until, wait != null ? now + wait * 1000 : nextPtMidnight(now));
-        if (!was) adsQuota.since = now;
-        adsQuota.reason = String(text).replace(/\s+/g, ' ').slice(0, 300);
-        if (!was) { console.error(`[google-ads] Hết hạn mức API — ngừng gọi tới ${vnClock(adsQuota.until)} giờ VN (${adsQuota.calls} lệnh hôm nay)`); try { quotaListener(adsQuotaStatus(now)); } catch {} }
-        throw quotaError();
-      }
     }
     const busy = res.status === 429 || (res.status === 400 && /RESOURCE_EXHAUSTED/.test(text) && !/quota.*(day|daily)|DAILY/i.test(text));
     const transient = [500, 502, 503, 504].includes(res.status);
@@ -230,12 +237,91 @@ async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
   }
   let j; try { j = JSON.parse(text); } catch { j = text; }
   if (!res.ok) {
-    // Phiên bản Google Ads API đã bị Google ngừng → tự dò bản mới nhất rồi thử lại 1 lần
+    const ge = friendly(res.status, j, text, url), er = Array.isArray(j) ? j[0]?.error : j?.error;
+    throw Object.assign(ge, { details: Array.isArray(er?.details) ? er.details : null, status: res.status });
+  }
+  return j;
+}
+
+// Đường DUY NHẤT tới Google Ads API. Ảnh chụp danh tính (token, CID, khách hàng, mục đích) lấy TRƯỚC mọi await.
+async function adsFetch(url, body, extraHeaders = {}, method, opts = {}) {
+  const m0 = method || (body === undefined ? 'GET' : 'POST');
+  const devToken = extraHeaders['developer-token'] ?? config.ads.developerToken;
+  const tokenKey = devTokenKey(devToken);
+  const ctx = Q.currentPurpose();
+  const op = Q.isAdsRead(url, m0) ? 'read' : 'write';
+  const base = {
+    tokenKey, cid: /\/customers\/(\d+)/.exec(url)?.[1] || null, tenant: tenantStore.getStore()?.id ?? 0, op,
+    bucket: opts.bucket || Q.bucketFor({ op, url, body, ctx }), kind: opts.kind || Q.adsKind(url, body), ops: Q.estimateOps(url, body),
+    service: Q.serviceOf(url), interactive: !!ctx?.interactive, acct: ctx?.acct === 'agency' ? 'agency' : null,
+  };
+  if (op === 'read' && !opts.noShare && !(typeof body?.query === 'string' && NO_SHARE.test(body.query))) {
+    const key = readKey(url, body, extraHeaders, tokenKey);
+    const cur = inflightReads.get(key);
+    if (cur) { adsGovernor().countCacheHit(base); return structuredClone(await cur); }
+    const p = adsSend(url, body, extraHeaders, m0, base, opts);
+    inflightReads.set(key, p);
+    try { return structuredClone(await p); } finally { if (inflightReads.get(key) === p) inflightReads.delete(key); }
+  }
+  return adsSend(url, body, extraHeaders, m0, base, opts);
+}
+
+async function adsSend(url, body, extraHeaders, m0, base, opts) {
+  const gov = adsGovernor();
+  const readOnly = READ_ONLY(url, m0);
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  let res, text;
+  for (let attempt = 0; ; attempt++) {
+    const more = !opts.noRetry && attempt < retryDelays.length;
+    const bearer = await accessToken(); // lấy token OAuth TRƯỚC cổng cuối, để giữa cấp vé và gửi không có chờ mạng nào khác
+    let lease;
+    try { lease = await gov.acquire({ ...base, attempt }, { signal: opts.signal }); }
+    catch (d) { if (d?.deny) throw gateError(d); throw d; }
+    try {
+      res = await netFetch(url, { method: m0, headers: { authorization: `Bearer ${bearer}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...extraHeaders }, body: payload });
+      try { text = await res.text(); }
+      catch (e) { throw new GoogleError(`Máy chủ Google không phản hồi (${ADS_HOST}). Thử lại sau ít phút.`, { code: 'NETWORK', raw: e.message }); }
+    } catch (e) {
+      gov.complete(lease, { outcome: 'unknown' }); // có thể đã tới Google → giữ nguyên số đã ghi nợ, không hoàn
+      if (more && readOnly && e?.code === 'NETWORK') { await sleep(retryWait(null, attempt)); continue; }
+      throw e;
+    }
+    const qf = res.ok ? null : Q.parseQuotaFailure(res.status, text, res.headers, { url });
+    if (qf && qf.type !== 'too_large') {
+      gov.complete(lease, { outcome: 'quota', status: res.status });
+      const now = Date.now();
+      const scope = qf.scope === 'cid' && base.cid ? `cid:${base.cid}` : qf.scope === 'service' && qf.service ? `svc:${qf.service}` : 'token';
+      if (qf.type === 'daily' || qf.type === 'quota') {
+        const until = qf.type === 'daily' ? Math.max(nextPtMidnight(now), now + (qf.retryMs || 0)) : now + qf.retryMs;
+        const r = gov.recordBlock({ tokenKey: base.tokenKey, scope, untilMs: until, reasonCode: qf.reasonCode, reason: qf.reason, daily: qf.type === 'daily', needsProbe: true });
+        if (r.transition) {
+          console.error(`[google-ads] Google báo hết hạn mức (${qf.reasonCode}, phạm vi ${scope}) — ngừng gọi tới ${vnClock(r.until)} giờ VN`);
+          try { quotaListener(adsGovernor().status(base.tokenKey)); } catch { /* */ }
+        }
+        throw gateError({ code: 'ADS_QUOTA', reasonCode: qf.reasonCode, scope, retryAt: r.until, reason: qf.reason });
+      }
+      // Giới hạn ngắn / không rõ: ghi thời gian chờ chung (mọi tiến trình cùng chờ), rồi thử lại qua cổng nếu còn lượt.
+      // Lệnh ghi bị 429 = Google từ chối trước khi áp dụng → được thử lại như chính sách cũ.
+      const hint = retryWait(res, attempt);
+      const wait = Math.max(qf.retryMs ?? 0, hint) + (hint > 0 ? Math.floor(Math.random() * Math.min(1000, hint / 4)) : 0);
+      const cool = gov.recordBlock({ tokenKey: base.tokenKey, scope, untilMs: now + wait, reasonCode: qf.retryMs != null ? 'SHORT_RETRY' : 'RATE_UNKNOWN', reason: qf.reason, needsProbe: false });
+      if (more) continue;
+      throw gateError({ code: 'ADS_RATE_LIMIT', reasonCode: 'GOOGLE_RATE', scope, retryAt: cool.until || now + wait, reason: qf.reason });
+    }
+    const transient = [500, 502, 503, 504].includes(res.status);
+    const reachable = res.status < 500 && res.status !== 401 && res.status !== 403;
+    gov.complete(lease, { outcome: res.ok ? 'success' : 'failure', status: res.status, reachable });
+    if (more && transient && readOnly) { await sleep(retryWait(res, attempt)); continue; }
+    break;
+  }
+  let j; try { j = JSON.parse(text); } catch { j = text; }
+  if (!res.ok) {
+    // Phiên bản Google Ads API đã bị Google ngừng → dò có giới hạn (qua cổng) rồi thử lại 1 lần
     const m = /^https:\/\/googleads\.googleapis\.com\/(v\d+)\//.exec(url);
-    if (m && !retried && (res.status === 404 || /UNSUPPORTED_VERSION|version.*(deprecated|sunset|no longer)/i.test(text))) {
+    if (m && !opts.versionRetried && (res.status === 404 || /UNSUPPORTED_VERSION|version.*(deprecated|sunset|no longer)/i.test(text))) {
       const v = await detectAdsVersion();
-      if (v && v !== m[1]) return gfetch(url.replace(`/${m[1]}/`, `/${v}/`), body, extraHeaders, method, true);
-      if (res.status === 404) throw new GoogleError(`Phiên bản Google Ads API ${m[1]} không còn hoạt động và không dò được bản mới. Báo kỹ thuật cập nhật.`, { code: 'ADS_VERSION', raw: text.slice(0, 300) });
+      if (v && v !== m[1]) return adsFetch(url.replace(`/${m[1]}/`, `/${v}/`), body, extraHeaders, m0, { ...opts, versionRetried: true });
+      if (res.status === 404) throw Object.assign(new GoogleError(`Phiên bản Google Ads API ${m[1]} không còn hoạt động và không dò được bản mới. Báo kỹ thuật cập nhật.`, { code: 'ADS_VERSION', raw: text.slice(0, 300) }), { status: 404 });
     }
     // Giữ chi tiết lỗi của Google (vị trí từng lỗi trong lệnh) để ánh xạ về đúng mục trên biểu mẫu
     const ge = friendly(res.status, j, text, url), er = Array.isArray(j) ? j[0]?.error : j?.error;
@@ -244,35 +330,43 @@ async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
   return j;
 }
 
-// ---------- Tự dò phiên bản Google Ads API ----------
+// Lỗi "phụ" được phép bỏ qua (cột / tính năng không có ở tài khoản này). Lỗi cổng hạn mức, mất mạng, đăng nhập, máy chủ Google
+// thì KHÔNG được biến thành [] / null — phải báo lên để không ghi đè dữ liệu cũ bằng dữ liệu rỗng.
+const HARD = new Set(['ADS_QUOTA', 'ADS_RATE_LIMIT', 'ADS_QUOTA_BUDGET', 'ADS_QUOTA_DEFERRED', 'ADS_QUOTA_STORE_UNAVAILABLE', 'NETWORK', 'REAUTH', 'BAD_CLIENT', 'DEV_TOKEN_INVALID', 'DEV_TOKEN_TEST', 'API_DISABLED', 'ADS_VERSION']);
+export const isHardAdsError = (e) => !!e && (HARD.has(e.code) || (Number(e.status) >= 500));
+export const soft = (fallback) => (e) => { if (isHardAdsError(e)) throw e; return typeof fallback === 'function' ? fallback(e) : fallback; };
+
+// ---------- Tự dò phiên bản Google Ads API (có giới hạn) ----------
+// Tối đa 3 bản ứng viên, gửi LẦN LƯỢT qua cổng hạn mức; chỉ 2xx mới tính là bản dùng được (429 / 401 / 403 / 5xx không phải);
+// 1 lần dò / token / 10 phút dùng chung mọi tiến trình; đang bị ngắt hạn mức thì không dò.
 let versionListener = () => {};
 export function onAdsVersionDetected(fn) { versionListener = fn; }
 let detecting = null;
 export function detectAdsVersion() {
   if (!detecting) {
     detecting = (async () => {
-      const cur = Number(config.ads.apiVersion.slice(1)) || 20;
-      const tries = [];
-      for (let n = cur + 12; n >= Math.max(20, cur - 2); n--) tries.push(n);
-      const token = await accessToken();
-      const ok = await Promise.all(tries.map(async (n) => {
-        try {
-          const r = await fetch(`https://googleads.googleapis.com/v${n}/customers:listAccessibleCustomers`, {
-            headers: { authorization: `Bearer ${token}`, 'developer-token': config.ads.developerToken }, signal: AbortSignal.timeout(30_000),
-          });
-          return r.status !== 404;
-        } catch { return false; }
-      }));
-      const idx = ok.indexOf(true);
-      if (idx < 0) return null;
-      const v = `v${tries[idx]}`;
-      if (v !== config.ads.apiVersion) {
-        console.log(`[google-ads] Đổi phiên bản API ${config.ads.apiVersion} → ${v}`);
-        config.ads.apiVersion = v;
-        versionListener(v);
+      const gov = adsGovernor(), tk = devTokenKey();
+      const job = `version_probe:${tk}`;
+      if (!gov.tryJob(job, { leaseMs: 120_000, minIntervalMs: 10 * 60_000 })) return null;
+      let found = null;
+      try {
+        const cur = config.ads.apiVersion, n = Number(String(cur).slice(1)) || 20;
+        const cands = [...new Set([DEFAULT_ADS_VERSION, `v${n + 1}`, `v${n + 2}`])].filter((v) => v !== cur).slice(0, 3);
+        for (const v of cands) {
+          try {
+            await adsFetch(`https://${ADS_HOST}/${v}/customers:listAccessibleCustomers`, undefined, { 'developer-token': config.ads.developerToken }, 'GET',
+              { bucket: 'P3', kind: 'version_probe', versionRetried: true, noRetry: true, noShare: true });
+            found = v; break;
+          } catch (e) { if (e?.status === 404) continue; break; } // lỗi khác (hạn mức, đăng nhập, máy chủ) → dừng, không coi là thành công
+        }
+      } finally { try { gov.finishJob(job, { ok: !!found }); } catch { /* */ } }
+      if (found && found !== config.ads.apiVersion) {
+        console.log(`[google-ads] Đổi phiên bản API ${config.ads.apiVersion} → ${found}`);
+        config.ads.apiVersion = found;
+        versionListener(found);
       }
-      return v;
-    })().finally(() => { setTimeout(() => { detecting = null; }, 60_000); });
+      return found;
+    })().finally(() => { detecting = null; });
   }
   return detecting;
 }
@@ -323,7 +417,7 @@ export async function fetchAdsDaily(from, to) {
 const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 export async function fetchInvoiceCredits(months = 3, now = Date.now()) {
   let setups;
-  try { setups = await adsQuery("SELECT billing_setup.id FROM billing_setup WHERE billing_setup.status = 'APPROVED'"); } catch { return null; }
+  try { setups = await adsQuery("SELECT billing_setup.id FROM billing_setup WHERE billing_setup.status = 'APPROVED'"); } catch (e) { soft(null)(e); return null; }
   if (!setups.length) return null;
   const out = [], ym = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
   const mIdx = (x) => (typeof x === 'number' ? x : MONTHS.indexOf(String(x)) + 1);
@@ -334,7 +428,7 @@ export async function fetchInvoiceCredits(months = 3, now = Date.now()) {
       const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
       let res;
       try { res = await gfetch(`${adsBase()}/invoices?billingSetup=${encodeURIComponent(bs)}&issueYear=${y}&issueMonth=${MONTHS[m - 1]}`, undefined, adsHeaders()); }
-      catch (e) { if (k === 0) return null; continue; } // không có hoá đơn hàng tháng
+      catch (e) { soft(null)(e); if (k === 0) return null; continue; } // không có hoá đơn hàng tháng
       for (const inv of res?.invoices || []) {
         const sums = inv.invalidActivitySummaries || [];
         if (sums.length) for (const x of sums) {
@@ -397,7 +491,7 @@ export async function fetchAdsUserLocations(from, to) {
   const q = (seg) => adsQuery(`SELECT segments.date, campaign.id, campaign.name, user_location_view.targeting_location, user_location_view.country_criterion_id${seg ? ', segments.geo_target_province' : ''}, ${MSEL}
     FROM user_location_view WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.impressions > 0`);
   let rows, byProv = true;
-  try { rows = await q(true); } catch { rows = await q(false); byProv = false; }
+  try { rows = await q(true); } catch (e) { soft(null)(e); rows = await q(false); byProv = false; }
   const geoOf = (r) => (byProv && r.segments?.geoTargetProvince) || `geoTargetConstants/${r.userLocationView?.countryCriterionId || ''}`;
   const names = await geoNames(rows.map(geoOf));
   return rows.map((r) => ({ date: r.segments.date, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
@@ -417,7 +511,7 @@ export async function fetchConversionGoals() {
   const acct = await adsQuery('SELECT customer_conversion_goal.category, customer_conversion_goal.origin, customer_conversion_goal.biddable FROM customer_conversion_goal');
   let camp = [];
   try { camp = await adsQuery(`SELECT campaign.id, campaign.name, campaign_conversion_goal.category, campaign_conversion_goal.origin, campaign_conversion_goal.biddable
-    FROM campaign_conversion_goal WHERE campaign.status = 'ENABLED'`); } catch { /* bản API cũ */ }
+    FROM campaign_conversion_goal WHERE campaign.status = 'ENABLED'`); } catch (e) { soft(null)(e); /* bản API cũ */ }
   return { account: acct.map((r) => ({ category: r.customerConversionGoal.category, origin: r.customerConversionGoal.origin, biddable: !!r.customerConversionGoal.biddable })),
     campaigns: camp.map((r) => ({ campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, category: r.campaignConversionGoal.category, origin: r.campaignConversionGoal.origin, biddable: !!r.campaignConversionGoal.biddable })) };
 }
@@ -461,7 +555,7 @@ export async function fetchAudiencePerf(from, to) {
       const names = new Map((await adsQuery(`SELECT user_interest.user_interest_id, user_interest.name FROM user_interest WHERE user_interest.user_interest_id IN (${ids.join(',')})`))
         .map((r) => [String(r.userInterest.userInterestId), r.userInterest.name]));
       for (const x of out) { const id = /::(\d+)$/.exec(x.name)?.[1]; if (id && names.get(id)) x.name = names.get(id); }
-    } catch { /* giữ tên gốc */ }
+    } catch (e) { soft(null)(e); /* giữ tên gốc */ }
   }
   return out;
 }
@@ -489,7 +583,7 @@ export async function fetchPaidOrganic(from, to) {
 // Display / YouTube: từ khóa hiển thị, chủ đề, video
 export async function fetchDisplayTargets(from, to) {
   const W = `segments.date BETWEEN '${from}' AND '${to}' AND metrics.impressions > 0`, out = { keywords: [], topics: [], videos: [] }, err = [];
-  const run = async (k, fn) => { try { out[k] = await fn(); } catch (e) { err.push(`${k}: ${e.message}`); } };
+  const run = async (k, fn) => { try { out[k] = await fn(); } catch (e) { if (isHardAdsError(e)) throw e; err.push(`${k}: ${e.message}`); } };
   await run('keywords', async () => (await adsQuery(`SELECT campaign.id, campaign.name, ad_group_criterion.keyword.text, ${BASE_M} FROM display_keyword_view WHERE ${W} ORDER BY metrics.cost_micros DESC LIMIT 1000`))
     .filter((r) => inScope(r.campaign.id)).map((r) => ({ campaign: r.campaign.name, name: r.adGroupCriterion?.keyword?.text || '', ...mm(r.metrics) })));
   await run('topics', async () => (await adsQuery(`SELECT campaign.id, campaign.name, ad_group_criterion.topic.path, ${BASE_M} FROM topic_view WHERE ${W} ORDER BY metrics.cost_micros DESC LIMIT 1000`))
@@ -526,7 +620,7 @@ export async function fetchAdsConvDaily(from, to) {
 }
 // 📍 Tài khoản đã liên kết Google Business Profile (tiện ích vị trí) chưa — thiếu thì quảng cáo không hiện trên Google Maps
 export async function fetchLocationLink() {
-  const rows = await adsQuery("SELECT asset_set.id, asset_set.type, asset_set.status FROM customer_asset_set WHERE asset_set.type IN ('LOCATION_SYNC', 'BUSINESS_PROFILE_DYNAMIC_LOCATION_GROUP') AND customer_asset_set.status = 'ENABLED'").catch(() => null);
+  const rows = await adsQuery("SELECT asset_set.id, asset_set.type, asset_set.status FROM customer_asset_set WHERE asset_set.type IN ('LOCATION_SYNC', 'BUSINESS_PROFILE_DYNAMIC_LOCATION_GROUP') AND customer_asset_set.status = 'ENABLED'").catch(soft(null));
   return rows == null ? null : { linked: rows.length > 0, sets: rows.length };
 }
 
@@ -539,7 +633,7 @@ export async function fetchConversionActions() {
     FROM conversion_action WHERE conversion_action.status != 'REMOVED'`);
   const stats = await adsQuery(`
     SELECT segments.conversion_action, metrics.all_conversions, metrics.conversions
-    FROM customer WHERE segments.date DURING LAST_30_DAYS`).catch(() => []);
+    FROM customer WHERE segments.date DURING LAST_30_DAYS`).catch(soft([]));
   const by = new Map(stats.map((r) => [String(r.segments.conversionAction || '').split('/').pop(), r.metrics]));
   return acts.map((r) => { const c = r.conversionAction, m = by.get(String(c.id)) || {}; return { id: String(c.id), name: c.name, status: c.status, type: c.type, category: c.category,
     primary: c.primaryForGoal ? 1 : 0, counting: c.countingType, lookback: Number(c.clickThroughLookbackWindowDays || 0), in_conv: c.includeInConversionsMetric ? 1 : 0, origin: c.origin || '',
@@ -564,7 +658,7 @@ export async function fetchTrackingSettings() {
   try {
     const e = (await adsQuery(`SELECT customer.conversion_tracking_setting.enhanced_conversions_for_leads_enabled FROM customer`))[0]?.customer?.conversionTrackingSetting || {};
     if (e.enhancedConversionsForLeadsEnabled != null) ecl = !!e.enhancedConversionsForLeadsEnabled;
-  } catch { /* Google không còn cho đọc cột này */ }
+  } catch (e) { soft(null)(e); /* Google không còn cho đọc cột này */ }
   return { autoTagging: !!r.autoTaggingEnabled, ecl, terms: t.acceptedCustomerDataTerms == null ? null : !!t.acceptedCustomerDataTerms };
 }
 
@@ -917,7 +1011,7 @@ export async function listAdsAccounts() {
     try {
       [info] = await adsQuery('SELECT customer.id, customer.descriptive_name, customer.manager, customer.test_account, customer.currency_code FROM customer LIMIT 1', { customerId: id, loginCustomerId: id });
     } catch (e) {
-      if (['DEV_TOKEN_TEST', 'DEV_TOKEN_INVALID', 'API_DISABLED'].includes(e.code)) throw e;
+      if (['DEV_TOKEN_TEST', 'DEV_TOKEN_INVALID', 'API_DISABLED'].includes(e.code) || isHardAdsError(e)) throw e;
       continue; // tài khoản bị hủy/không truy cập được
     }
     const c = info?.customer;
@@ -927,7 +1021,7 @@ export async function listAdsAccounts() {
       continue;
     }
     const children = await adsQuery(`SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status, customer_client.test_account, customer_client.currency_code
-      FROM customer_client WHERE customer_client.level <= 3 AND customer_client.manager = FALSE AND customer_client.status = 'ENABLED'`, { customerId: id, loginCustomerId: id }).catch(() => []);
+      FROM customer_client WHERE customer_client.level <= 3 AND customer_client.manager = FALSE AND customer_client.status = 'ENABLED'`, { customerId: id, loginCustomerId: id }).catch(soft([]));
     for (const ch of children) {
       const cc = ch.customerClient, cid = String(cc.id);
       if (!seen.has(cid)) seen.set(cid, { id: cid, name: cc.descriptiveName || cid, loginCustomerId: id, via: c.descriptiveName || id, test: !!cc.testAccount, currency: cc.currencyCode });
@@ -1162,7 +1256,7 @@ export async function fetchInventory({ daily = true } = {}) {
       out.placements.push({ placement: v.placement, type: v.placementType, name: v.displayName, target_url: v.targetUrl, campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
         channel: 'PERFORMANCE_MAX', impressions: Number(r.metrics.impressions || 0), clicks: 0, cost: 0, conversions: 0 });
     }
-  } catch { /* tài khoản không có PMax */ }
+  } catch (e) { soft(null)(e); /* tài khoản không có PMax */ }
   out.geo = await fetchGeo();
   return out;
 }
@@ -1173,7 +1267,7 @@ async function fetchGeo() {
   const q = (seg) => adsQuery(`SELECT campaign.id, campaign.name, geographic_view.country_criterion_id${seg ? ', segments.geo_target_province' : ''},
       metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
     FROM geographic_view WHERE ${RANGE30()} AND geographic_view.location_type = 'LOCATION_OF_PRESENCE' AND metrics.impressions > 0`);
-  try { rows = await q(true); } catch { rows = await q(false); byProvince = false; }
+  try { rows = await q(true); } catch (e) { soft(null)(e); rows = await q(false); byProvince = false; }
   const list = rows.map((r) => {
     const country = String(r.geographicView.countryCriterionId || '');
     const geo = (byProvince && r.segments?.geoTargetProvince) || `geoTargetConstants/${country}`;
@@ -1367,7 +1461,7 @@ export async function fetchAssetLabels() {
     FROM ad_group_ad_asset_view WHERE segments.date DURING LAST_30_DAYS AND ad_group_ad_asset_view.field_type IN ('HEADLINE', 'DESCRIPTION')
       AND ad_group_ad_asset_view.enabled = TRUE AND ad_group_ad.status = 'ENABLED' AND campaign.status = 'ENABLED' AND ad_group.status = 'ENABLED'`;
   let rows, labeled = true;
-  try { rows = await adsQuery(sel(true)); } catch { rows = await adsQuery(sel(false)); labeled = false; } // phiên bản API mới có thể đã bỏ nhãn
+  try { rows = await adsQuery(sel(true)); } catch (e) { soft(null)(e); rows = await adsQuery(sel(false)); labeled = false; } // phiên bản API mới có thể đã bỏ nhãn
   return rows.filter((r) => inScope(r.campaign.id) && r.asset?.textAsset?.text).map((r) => ({ campaign_id: String(r.campaign.id), campaign_name: r.campaign.name,
     ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name, ad_id: String(r.adGroupAd?.ad?.id || ''), final_url: r.adGroupAd?.ad?.finalUrls?.[0] || '',
     field: r.adGroupAdAssetView.fieldType, text: r.asset.textAsset.text, label: labeled ? (r.adGroupAdAssetView.performanceLabel || '') : '',
@@ -1432,12 +1526,12 @@ export async function fetchOfflineUploadDiagnostics() {
   const client = await adsQuery(`SELECT offline_conversion_upload_client_summary.client, offline_conversion_upload_client_summary.status,
       offline_conversion_upload_client_summary.total_event_count, offline_conversion_upload_client_summary.successful_event_count,
       offline_conversion_upload_client_summary.success_rate, offline_conversion_upload_client_summary.last_upload_date_time, offline_conversion_upload_client_summary.alerts
-    FROM offline_conversion_upload_client_summary`).catch(() => []);
+    FROM offline_conversion_upload_client_summary`).catch(soft([]));
   const actions = await adsQuery(`SELECT offline_conversion_upload_conversion_action_summary.conversion_action_name, offline_conversion_upload_conversion_action_summary.client,
       offline_conversion_upload_conversion_action_summary.status, offline_conversion_upload_conversion_action_summary.total_event_count,
       offline_conversion_upload_conversion_action_summary.successful_event_count, offline_conversion_upload_conversion_action_summary.last_upload_date_time,
       offline_conversion_upload_conversion_action_summary.alerts
-    FROM offline_conversion_upload_conversion_action_summary`).catch(() => []);
+    FROM offline_conversion_upload_conversion_action_summary`).catch(soft([]));
   return {
     clients: client.map((r) => { const s = r.offlineConversionUploadClientSummary; return { client: s.client, status: s.status, total: Number(s.totalEventCount || 0),
       ok: Number(s.successfulEventCount || 0), rate: Number(s.successRate || 0), last: s.lastUploadDateTime || '', alerts: alerts(s.alerts) }; }),
@@ -1479,11 +1573,11 @@ export async function listMccClients() {
   const seen = new Map();
   for (const id of ids.slice(0, 30)) {
     let info;
-    try { [info] = await adsQuery('SELECT customer.id, customer.descriptive_name, customer.manager, customer.status, customer.currency_code FROM customer LIMIT 1', { customerId: id, loginCustomerId: id }); } catch { continue; }
+    try { [info] = await adsQuery('SELECT customer.id, customer.descriptive_name, customer.manager, customer.status, customer.currency_code FROM customer LIMIT 1', { customerId: id, loginCustomerId: id }); } catch (e) { soft(null)(e); continue; }
     const c = info?.customer; if (!c) continue;
     if (!c.manager) { if (!seen.has(id)) seen.set(id, { id, name: c.descriptiveName || id, login: id, via: '', status: c.status || 'ENABLED', currency: c.currencyCode }); continue; }
     const kids = await adsQuery(`SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status, customer_client.currency_code
-      FROM customer_client WHERE customer_client.level <= 3 AND customer_client.manager = FALSE`, { customerId: id, loginCustomerId: id }).catch(() => []);
+      FROM customer_client WHERE customer_client.level <= 3 AND customer_client.manager = FALSE`, { customerId: id, loginCustomerId: id }).catch(soft([]));
     for (const k of kids) { const cc = k.customerClient, cid = String(cc.id);
       if (!seen.has(cid)) seen.set(cid, { id: cid, name: cc.descriptiveName || cid, login: id, via: c.descriptiveName || id, status: cc.status || 'ENABLED', currency: cc.currencyCode }); }
   }
@@ -1493,16 +1587,16 @@ export async function fetchAccountHealth(acc) {
   const o = { customerId: acc.id, loginCustomerId: acc.login };
   const daily = await adsQuery(`SELECT segments.date, metrics.cost_micros, metrics.conversions, metrics.clicks FROM customer WHERE segments.date DURING LAST_7_DAYS`, o);
   const camps = await adsQuery(`SELECT campaign.id, campaign_budget.amount_micros, campaign_budget.explicitly_shared, campaign_budget.id FROM campaign
-    WHERE campaign.status = 'ENABLED' AND campaign.serving_status = 'SERVING'`, o).catch(() => []);
+    WHERE campaign.status = 'ENABLED' AND campaign.serving_status = 'SERVING'`, o).catch(soft([]));
   const budgets = new Map(); for (const c of camps) if (c.campaignBudget) budgets.set(String(c.campaignBudget.id), micros(c.campaignBudget.amountMicros));
   const dis = await adsQuery(`SELECT ad_group_ad.ad.id FROM ad_group_ad WHERE ad_group_ad.policy_summary.approval_status = 'DISAPPROVED'
-    AND ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`, o).catch(() => []);
+    AND ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`, o).catch(soft([]));
   const abBase = `account_budget.status, account_budget.approved_spending_limit_micros, account_budget.approved_spending_limit_type,
     account_budget.amount_served_micros, account_budget.approved_end_date_time, account_budget.approved_end_time_type`;
   // Lấy thêm ngày bắt đầu + hạn mức ĐÃ ĐIỀU CHỈNH (gồm các lần nạp / điều chỉnh); lỗi thì lùi về câu truy vấn cũ
   const ab = await adsQuery(`SELECT ${abBase}, account_budget.approved_start_date_time, account_budget.adjusted_spending_limit_micros,
     account_budget.adjusted_spending_limit_type FROM account_budget WHERE account_budget.status = 'APPROVED'`, o)
-    .catch(() => adsQuery(`SELECT ${abBase} FROM account_budget WHERE account_budget.status = 'APPROVED'`, o)).catch(() => []);
+    .catch(soft(() => adsQuery(`SELECT ${abBase} FROM account_budget WHERE account_budget.status = 'APPROVED'`, o))).catch(soft([]));
   const days = daily.map((r) => ({ date: r.segments.date, cost: micros(r.metrics.costMicros), conv: Number(r.metrics.conversions || 0), clicks: Number(r.metrics.clicks || 0) })).sort((a, b) => a.date.localeCompare(b.date));
   return { days, campaigns: camps.length, dailyBudget: [...budgets.values()].reduce((s, v) => s + v, 0), disapproved: dis.length,
     accountBudget: pickAccountBudget(ab.map((r) => r.accountBudget).filter(Boolean)) };
@@ -1541,7 +1635,7 @@ export async function fetchRecommendations() {
     recommendation.keyword_recommendation.keyword.match_type`;
   let rows;
   try { rows = await adsQuery(`SELECT ${rich} FROM recommendation WHERE recommendation.dismissed = FALSE`); }
-  catch { rows = await adsQuery(`SELECT ${base} FROM recommendation WHERE recommendation.dismissed = FALSE`); }
+  catch (e) { soft(null)(e); rows = await adsQuery(`SELECT ${base} FROM recommendation WHERE recommendation.dismissed = FALSE`); }
   return rows.filter((r) => !r.recommendation.campaign || inScope(r.recommendation.campaign)).map((r) => { const x = r.recommendation, im = x.impact || {}, bm = im.baseMetrics || {}, pm = im.potentialMetrics || {};
     const cb = x.campaignBudgetRecommendation, kw = x.keywordRecommendation?.keyword;
     return { rn: x.resourceName, type: x.type, campaign_id: String(x.campaign || '').split('/').pop(), ad_group_id: String(x.adGroup || '').split('/').pop(),
@@ -1612,7 +1706,7 @@ export async function fetchExperiment(rn) {
     let m = { impressions: 0, clicks: 0, cost: 0, conv: 0 };
     if (camp && out.start && out.start <= today) {
       const rows = await adsQuery(`SELECT metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign
-        WHERE campaign.resource_name = ${quoteGaql(camp)} AND segments.date BETWEEN '${out.start}' AND '${today}'`).catch(() => []);
+        WHERE campaign.resource_name = ${quoteGaql(camp)} AND segments.date BETWEEN '${out.start}' AND '${today}'`).catch(soft([]));
       for (const r of rows) { m.impressions += Number(r.metrics.impressions || 0); m.clicks += Number(r.metrics.clicks || 0); m.cost += micros(r.metrics.costMicros); m.conv += Number(r.metrics.conversions || 0); }
     }
     out.arms.push({ control: !!a.experimentArm.control, campaign: camp, campaign_id: camp.split('/').pop(), split: Number(a.experimentArm.trafficSplit || 0), ...m });
@@ -1881,7 +1975,7 @@ export async function removeCampaignNegatives(items) {
 const PMAX = "campaign.advertising_channel_type = 'PERFORMANCE_MAX'";
 const between = (from, to) => `segments.date BETWEEN '${from}' AND '${to}'`;
 const mOf = (m = {}) => ({ impressions: Number(m.impressions || 0), clicks: Number(m.clicks || 0), cost: micros(m.costMicros), conversions: Number(m.conversions || 0), value: Number(m.conversionsValue || 0) });
-const tryQ = async (q) => { try { return await adsQuery(q); } catch { return null; } };
+const tryQ = async (q) => { try { return await adsQuery(q); } catch (e) { soft(null)(e); return null; } };
 
 // Chi tiêu PMax theo kênh: Tìm kiếm, YouTube, Hiển thị (CONTENT), Gmail, Discover, Maps…
 export async function fetchPmaxChannels(from, to) {

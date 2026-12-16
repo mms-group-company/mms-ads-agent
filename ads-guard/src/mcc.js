@@ -4,6 +4,8 @@
 // Chỉ chủ agency / quản lý được giao toàn bộ khách mới xem được. Khách dùng thử (Script) không bao giờ thấy.
 import { config, enabled } from './config.js';
 import * as g from './google.js';
+import { isHardAdsError } from './google.js';
+import { withAdsPurpose } from './adsquota.js';
 
 const DAY = 86400_000;
 const vnDate = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
@@ -95,12 +97,21 @@ export function makeMcc({ rootDb, rootSettings, clients, root, auth, api = g, no
     if (running) return running;
     running = (async () => {
       if (!ready()) throw new Error('Cần đăng nhập Google + Developer token ở 👔 Điều hành → 🔑 Kết nối chung trước.');
-      const accs = await root.run(() => api.listMccClients());
+      // Quét MCC = P3, tính vào phần riêng của agency (nằm trong P3), không ăn vào phần của từng tài khoản khách
+      const P3 = (fn) => withAdsPurpose({ bucket: 'P3', acct: 'agency', job: 'mcc' }, fn);
+      const accs = await P3(() => root.run(() => api.listMccClients()));
       const st = rootDb.prepare('INSERT OR REPLACE INTO mcc_accounts VALUES (?,?,?,?,?,?,?,?,?,?)');
       const fresh = [];
+      let deferred = null; // hạn mức / mạng / đăng nhập: dừng quét, GIỮ số liệu cũ của tài khoản chưa quét được
       for (const a of accs.slice(0, 150)) {
         let h = null, err = null;
-        if (a.status === 'ENABLED') { try { h = await root.run(() => api.fetchAccountHealth(a)); } catch (e) { err = String(e.message).slice(0, 300); } }
+        if (a.status === 'ENABLED' && !deferred) { try { h = await P3(() => root.run(() => api.fetchAccountHealth(a))); } catch (e) { if (isHardAdsError(e)) deferred = e; else err = String(e.message).slice(0, 300); } }
+        if (deferred && a.status === 'ENABLED') {
+          const old = rootDb.prepare('SELECT issues FROM mcc_accounts WHERE id = ?').get(a.id);
+          if (!old) st.run(a.id, a.name, a.login, a.via || '', a.status, a.currency || '', 'null', '[]', 'Chưa quét được: tạm hoãn vì hạn mức Google Ads', now());
+          fresh.push({ ...a, issues: [] }); // không báo lại vấn đề cũ, không xoá
+          continue;
+        }
         const issues = assessAccount(a, h, now());
         st.run(a.id, a.name, a.login, a.via || '', a.status, a.currency || '', JSON.stringify(h), JSON.stringify(issues), err, now());
         fresh.push({ ...a, issues });
@@ -114,7 +125,8 @@ export function makeMcc({ rootDb, rootSettings, clients, root, auth, api = g, no
       for (const k of Object.keys(sent)) if (sent[k] < vnDate(now() - 7 * DAY)) delete sent[k];
       // Có tài khoản sắp cạn / đã cạn hạn mức → quét lại mỗi giờ thay vì 6 giờ
       const urgent = fresh.some((a) => a.issues.some((i) => i.level === 'red' && BUDGET_KEYS.has(i.key)));
-      rootSettings.set({ _mccAlerted: JSON.stringify(sent), _mccAt: String(now()), _mccError: '', _mccUrgent: urgent ? '1' : '' });
+      // Quét dở (bị hoãn) → không ghi mốc "đã quét xong", lần sau quét tiếp
+      rootSettings.set({ _mccAlerted: JSON.stringify(sent), ...(deferred ? { _mccError: `Quét dở: ${String(deferred.message).slice(0, 250)}` } : { _mccAt: String(now()), _mccError: '' }), _mccUrgent: urgent ? '1' : '' });
       if (news.length && notify) await Promise.resolve(notify(`🏢 <b>Tài khoản Google Ads cần xử lý</b>\n${news.slice(0, 15).join('\n')}${news.length > 15 ? `\n… và ${news.length - 15} vấn đề khác` : ''}\nXem: /mcc`)).catch(() => {});
       return fresh.length;
     })().catch((e) => { rootSettings.set({ _mccError: String(e.message).slice(0, 300) }); throw e; }).finally(() => { running = null; });

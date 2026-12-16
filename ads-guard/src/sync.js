@@ -5,6 +5,8 @@ import { config, enabled } from './config.js';
 import { saveInventory, inventoryAt } from './inventory.js';
 import { openDb } from './db.js';
 import * as g from './google.js';
+import { withAdsPurpose } from './adsquota.js';
+import { createHash } from 'node:crypto';
 import { makeRefunds } from './refunds.js';
 import { readValues, valueFor, wantValue, wonValue, marginOf } from './values.js';
 import { userIdentifiers } from './hashid.js';
@@ -17,14 +19,50 @@ import { syncMore, moreDue } from './adsmore.js';
 const ymd = (d) => d.toISOString().slice(0, 10);
 const daysAgo = (n) => ymd(new Date(Date.now() + 7 * 3600_000 - n * 86400_000));
 
-function log(db, source, ok, message) {
+function log(db, source, ok, message, { quiet = false } = {}) {
   db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run(source, ok ? 1 : 0, String(message).slice(0, 1000), Date.now());
-  console.log(`[sync] ${source}: ${ok ? 'OK' : 'LỖI'} — ${message}`);
+  if (!quiet) console.log(`[sync] ${source}: ${ok ? 'OK' : 'LỖI'} — ${message}`);
 }
 
+// Nhóm ưu tiên hạn mức Google Ads của từng bước (do máy chủ quyết, xem adsquota.js):
+// P0 đẩy chuyển đổi / điều chỉnh giá trị / đơn chốt (kể cả lệnh đọc phụ thuộc); P2 báo cáo cốt lõi; P3 báo cáo nặng / tra lại / hoá đơn.
+export const STEP_BUCKET = {
+  google_ads: 'P2', search_terms: 'P2', impression_share: 'P2', inventory: 'P2', changes: 'P2', ads_device: 'P2', conversion_actions: 'P2',
+  ads_conv_daily: 'P2', location_link: 'P2', tracking_settings: 'P2', click_view: 'P2',
+  ads_deep: 'P3', ads_more: 'P3', click_view_backfill: 'P3', google_refunds: 'P3',
+  offline_conversions: 'P0', value_restate: 'P0', won_leads: 'P0',
+};
+// Nhịp đồng bộ từng phần (đề xuất pilot): số liệu chiến dịch, click → từ khóa (hôm nay), lịch sử thay đổi, đẩy chuyển đổi: MỖI lượt (60 phút);
+// phần ít thay đổi giãn ra. Mốc "lần thành công gần nhất" lưu trong DB (bền qua khởi động lại); bị hoãn / lỗi thì KHÔNG dời mốc → lượt sau làm lại.
+// Làm mới tay (/api/sync) bỏ qua nhịp này nhưng vẫn qua cổng hạn mức. SYNC_CADENCE=off → tắt (mọi phần chạy mỗi lượt như cũ).
+const HOUR = 3600_000;
+export const STEP_EVERY = {
+  search_terms: 4 * HOUR, impression_share: 4 * HOUR, ads_device: 4 * HOUR, ads_conv_daily: 4 * HOUR, inventory: 2 * HOUR,
+  conversion_actions: 12 * HOUR, tracking_settings: 12 * HOUR, location_link: 24 * HOUR, click_view_yday: 6 * HOUR,
+};
+const cadenceOn = () => process.env.SYNC_CADENCE !== 'off';
+const lastOkAt = (db, k) => Number(db.prepare('SELECT value FROM settings WHERE key = ?').get(`_syncAt:${k}`)?.value || 0);
+const markOk = (db, k, t = Date.now()) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(`_syncAt:${k}`, String(t), t);
+export function stepDue(db, k, now = Date.now(), force = false) {
+  if (force || !cadenceOn() || !STEP_EVERY[k]) return true;
+  try { return now - lastOkAt(db, k) >= STEP_EVERY[k]; } catch { return true; }
+}
+const runState = new WeakMap();
+// Cổng Google Ads đóng cho CẢ token (Google ngắt, hết ngân sách tổng, chưa có số liệu nền, sổ cái lỗi) → các bước Google Ads sau
+// trong lượt này được hoãn luôn (không gọi Google, không ghi "thành công", hàng chờ chuyển đổi giữ nguyên); GA4 / Search Console vẫn chạy.
+const tokenWide = (e) => g.isAdsGateError(e) && (['token', 'global', 'store'].includes(e.scope) || e.code === 'ADS_QUOTA_DEFERRED');
 async function step(db, source, isOn, fn) {
   if (!isOn) return;
-  try { log(db, source, true, await fn()); } catch (e) { log(db, source, false, e.message); }
+  const bucket = STEP_BUCKET[source], rs = runState.get(db);
+  if (!stepDue(db, source, Date.now(), rs?.force)) return; // chưa tới nhịp: giữ số liệu cũ, không ghi nhật ký
+  if (bucket && rs?.adsStop) { rs.skipped++; log(db, source, false, `Tạm hoãn: ${rs.adsStop.message}`, { quiet: true }); return; }
+  try {
+    log(db, source, true, await (bucket ? withAdsPurpose({ bucket, job: source }, fn) : fn()));
+    if (STEP_EVERY[source]) markOk(db, source);
+  } catch (e) {
+    if (bucket && rs && tokenWide(e)) rs.adsStop = e;
+    log(db, source, false, g.isAdsGateError(e) ? `Tạm hoãn: ${e.message}` : e.message);
+  }
 }
 
 // Chuyển đổi / đơn chốt đẩy lỗi vì CẤU HÌNH (đăng nhập Google hết hạn, chưa bật API, thiếu quyền, Google bắt buộc Data Manager)
@@ -195,9 +233,24 @@ const running = new Map(); // mỗi khách hàng (DB) 1 khóa
 // Việc thêm của từng khách hàng sau khi lấy dữ liệu (ví dụ lưu nhật ký thay đổi) — workspace gắn vào
 export const syncHooks = new WeakMap();
 // Không chạy chồng 2 lượt đồng bộ cùng lúc
-export function runSync(db) {
-  if (!running.has(db)) running.set(db, doSync(db).finally(() => running.delete(db)));
+export function runSync(db, { force = false } = {}) {
+  if (!running.has(db)) running.set(db, guarded(db, force).finally(() => running.delete(db)));
   return running.get(db);
+}
+// Không chạy chồng cùng 1 dự án giữa các tiến trình (máy chủ + `npm run sync -- --once`): giữ khoá việc trong sổ cái hạn mức
+async function guarded(db, force = false) {
+  const file = db.path && db.path !== ':memory:' ? db.path : null;
+  const gov = file ? g.adsGovernor() : null;
+  const key = file ? `sync:${createHash('sha256').update(String(file)).digest('hex').slice(0, 16)}` : null;
+  if (gov?.available && !gov.tryJob(key, { leaseMs: 30 * 60_000 })) { console.log('[sync] Bỏ qua: lượt đồng bộ của dự án này đang chạy ở tiến trình khác'); return; }
+  const rs = { adsStop: null, skipped: 0, force };
+  runState.set(db, rs);
+  let ok = false;
+  try { await doSync(db); ok = !rs.adsStop; } finally {
+    runState.delete(db);
+    if (rs.skipped) console.log(`[sync] Tạm hoãn ${rs.skipped} bước Google Ads: ${rs.adsStop?.code}${rs.adsStop?.retryAtVn ? ` tới ${rs.adsStop.retryAtVn}` : ''}`);
+    if (gov?.available) { try { gov.finishJob(key, { ok }); } catch { /* */ } }
+  }
 }
 
 async function doSync(db) {
@@ -248,10 +301,13 @@ async function doSync(db) {
   await step(db, 'location_link', enabled.ads, async () => { const x = await g.fetchLocationLink(); saveLocationLink(db, x); return x ? (x.linked ? 'Đã liên kết Google Business Profile' : 'Chưa liên kết Google Business Profile') : 'Không đọc được tiện ích vị trí'; });
   await step(db, 'tracking_settings', enabled.ads, async () => { saveAdsTracking(db, await g.fetchTrackingSettings()); return 'Cài đặt đo lường'; });
 
+  // Click → từ khóa: hôm nay mỗi lượt; hôm qua 6 giờ / lần (đối soát click về muộn)
   await step(db, 'click_view', enabled.ads, async () => {
-    const rows = [...await g.fetchClickView(daysAgo(0)), ...await g.fetchClickView(daysAgo(1))];
+    const yday = stepDue(db, 'click_view_yday', Date.now(), runState.get(db)?.force);
+    const rows = [...await g.fetchClickView(daysAgo(0)), ...(yday ? await g.fetchClickView(daysAgo(1)) : [])];
     saveGclidMap(db, rows);
-    return `${rows.length} click (GCLID → từ khóa)`;
+    if (yday) markOk(db, 'click_view_yday');
+    return `${rows.length} click (GCLID → từ khóa)${yday ? '' : ' — hôm nay'}`;
   });
   // Tra lại từ khóa cho khách gửi form vài ngày sau khi bấm quảng cáo (tối đa 90 ngày, mỗi lượt 10 ngày)
   await step(db, 'click_view_backfill', enabled.ads && missingClickDays(db).length > 0, async () => {
@@ -399,16 +455,26 @@ function failures(res, field = 'conversions') {
 }
 
 // Luôn chạy vòng lặp; mỗi lượt tự kiểm tra đã kết nối chưa (cài đặt có thể đổi trên trang quản trị)
+// Lệch giờ cố định theo dự án / tài khoản (0–10 phút, SYNC_STAGGER_MS) để 10+ dự án không cùng gọi Google một lúc khi khởi động / mỗi giờ
+export function syncStagger(key, max = Number(process.env.SYNC_STAGGER_MS ?? 600_000)) {
+  if (!(max > 0)) return 0;
+  return parseInt(createHash('sha256').update(String(key || '')).digest('hex').slice(0, 8), 16) % max;
+}
 export function startSyncLoop(db) {
   const tick = () => { if (enabled.oauth) runSync(db).catch((e) => console.error('[sync]', e)); };
-  const a = setTimeout(tick, 5000), b = setInterval(tick, config.syncIntervalMinutes * 60_000);
-  a.unref(); b.unref();
-  return [a, b];
+  const off = syncStagger(`${config.ads.customerId || ''}|${db.path || ''}`);
+  let b = null;
+  const a = setTimeout(() => { tick(); b = setInterval(tick, config.syncIntervalMinutes * 60_000); b.unref(); }, 5000 + off);
+  a.unref();
+  return [{ stop() { clearTimeout(a); if (b) clearInterval(b); } }];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const db = openDb();
+  // Dùng CHUNG sổ cái hạn mức với máy chủ (cùng file ads-quota.db) — không có sổ cái thì không gọi Google Ads
+  const gov = (await import('./adsquota.js')).openGovernor({ rootDbPath: db.path });
+  g.setAdsGovernor(gov);
   (await import('./settings.js')).makeSettings(db);
   if (!enabled.oauth) console.log('Chưa cấu hình GOOGLE_CLIENT_ID / SECRET / REFRESH_TOKEN trong .env');
-  await runSync(db);
+  try { await runSync(db); } finally { gov.close(); db.close(); }
 }

@@ -23,12 +23,15 @@ export function saveLeadForms(db, rows, now = Date.now()) {
 
 export async function syncMore(db, g, from, to, now = Date.now()) {
   const snap = getJ(db, '_adsMore') || {}, out = [], err = [];
-  const run = async (label, fn) => { try { out.push(`${label}: ${await fn()}`); } catch (e) { err.push(`${label}: ${e.message}`); } };
+  let hard = null; // lỗi hạn mức / mạng / đăng nhập: không đánh dấu đã đồng bộ, lần sau làm lại
+  const run = async (label, fn) => { try { out.push(`${label}: ${await fn()}`); } catch (e) { if (g.isHardAdsError?.(e)) hard = hard || e; err.push(`${label}: ${e.message}`); } };
   await run('tệp đối tượng', async () => (snap.audiences = await g.fetchAudiencePerf(from, to)).length);
   await run('trang đích', async () => (snap.landing = await g.fetchAdsLandingPages(from, to)).length);
   await run('quảng cáo × tự nhiên', async () => (snap.paidOrganic = await g.fetchPaidOrganic(from, to)).length);
   await run('Display / YouTube', async () => { const d = await g.fetchDisplayTargets(from, to); snap.display = d; return d.keywords.length + d.topics.length + d.videos.length; });
   await run('Lead Form', async () => saveLeadForms(db, await g.fetchLeadForms(from), now));
+  // Bị hoãn (hạn mức / mạng): giữ phần đã lấy được nhưng KHÔNG đổi mốc thời gian / khoảng ngày của bản chụp, không đánh dấu đã xong
+  if (hard) { snap.errors = err; setJ(db, '_adsMore', snap); throw hard; }
   snap.from = from; snap.to = to; snap.at = now; snap.errors = err;
   setJ(db, '_adsMore', snap);
   mark(db, now);

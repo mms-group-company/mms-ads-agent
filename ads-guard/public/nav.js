@@ -317,7 +317,21 @@
     }
     var perms = me.perms || [];
     // Google Ads API hết hạn mức trong ngày → app đang tạm ngừng gọi Google Ads, nói rõ giờ tự chạy lại
-    if (me.adsQuota && me.adsQuota.blocked) notes.push(['warn', 'Google Ads API đã hết hạn mức gọi hôm nay. App tạm ngừng lấy số liệu / đẩy lệnh Google Ads tới <b>' + e(me.adsQuota.untilVn) + '</b> rồi tự chạy lại; số liệu đã lưu vẫn xem được.']);
+    // Phân biệt: Google ngắt (hạn mức ngày / tạm thời), ngân sách nội bộ MMS, chờ kỳ reset, sổ cái lỗi. Không hứa chạy lại sớm hơn giờ được phép.
+    if (me.adsQuota && me.adsQuota.blocked) {
+      var aq = me.adsQuota, at = aq.retryAtVn ? '<b>' + e(aq.retryAtVn) + '</b>' : (aq.untilVn ? '<b>' + e(aq.untilVn) + '</b> (giờ VN)' : '');
+      var qmsg = {
+        daily_quota: 'Google Ads API đã hết hạn mức gọi hôm nay (Google báo). App tạm ngừng lấy số liệu / đẩy lệnh Google Ads tới ' + at + ' rồi tự chạy lại',
+        google_quota: 'Google Ads API báo hết hạn mức gọi (tạm thời). App tạm ngừng gọi Google Ads tới ' + at + ', sau đó thử lại từng bước',
+        google_rate: 'Google Ads đang giới hạn tần suất gọi. App tự thử lại sau ' + at,
+        local_budget: 'Đã dùng hết ngân sách gọi Google Ads nội bộ của MMS hôm nay (giới hạn an toàn, không phải Google). Tự chạy lại lúc ' + at,
+        onboarding: 'Đang chờ kỳ hạn mức mới của Google Ads để bắt đầu gọi an toàn — tự chạy lúc ' + at,
+        ledger_lost: 'Sổ cái hạn mức Google Ads cần kiểm tra — tạm ngừng gọi Google Ads tới ' + at,
+        tier_unverified: 'Chưa bật gọi Google Ads thật: quản trị cần xác minh mức truy cập developer token',
+        store_unavailable: 'Sổ cái hạn mức Google Ads đang lỗi — tạm ngừng gọi Google Ads, đã báo kỹ thuật'
+      }[aq.kind] || ('Google Ads API tạm ngừng gọi' + (at ? ' tới ' + at : ''));
+      notes.push(['warn', qmsg + '; số liệu đã lưu vẫn xem được (có thể chưa mới nhất).']);
+    }
     if (inWs && perms.indexOf('ads.edit') < 0 && perms.indexOf('convert.edit') < 0 && perms.indexOf('leads.edit') < 0) notes.push(['ro', 'Chế độ chỉ xem: bạn xem được mọi số liệu; các nút thay đổi đã được ẩn.']);
     notes.reverse().forEach(function (n) { var d = doc.createElement('div'); d.className = 'ag-note ' + n[0]; d.setAttribute('role', 'status'); d.innerHTML = n[1]; doc.body.insertBefore(d, shell.nextSibling); });
 

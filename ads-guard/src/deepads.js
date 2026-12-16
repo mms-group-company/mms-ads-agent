@@ -54,13 +54,15 @@ export function markDeep(db, now = Date.now()) {
 // Đồng bộ (gọi từ sync.js). g = google.js. Mỗi phần lỗi riêng không chặn phần khác.
 export async function syncDeep(db, g, from, to) {
   const out = [], err = [];
-  const run = async (label, fn) => { try { out.push(`${label}: ${await fn()}`); } catch (e) { err.push(`${label}: ${e.message}`); } };
+  let hard = null; // lỗi hạn mức / mạng / đăng nhập: không đánh dấu đã đồng bộ, lần sau làm lại
+  const run = async (label, fn) => { try { out.push(`${label}: ${await fn()}`); } catch (e) { if (g.isHardAdsError?.(e)) hard = hard || e; err.push(`${label}: ${e.message}`); } };
   await run('giờ', async () => saveSegments(db, await g.fetchAdsHourly(from, to), [['hour', from, to]]));
   await run('tuổi & giới tính', async () => saveSegments(db, await g.fetchAdsDemographics(from, to), [['age', from, to], ['gender', from, to]]));
   await run('vị trí thật', async () => saveSegments(db, await g.fetchAdsUserLocations(from, to), [['loc_in', from, to], ['loc_out', from, to]]));
   await run('cuộc gọi', async () => saveCalls(db, await g.fetchAdsCalls(from)));
   await run('mục tiêu chuyển đổi', async () => { const x = await g.fetchConversionGoals(); saveGoals(db, x); return x.account.length; });
   await run('giả lập', async () => { const x = await g.fetchCampaignSimulations(); saveSims(db, x); return x.length; });
+  if (hard) throw hard;
   markDeep(db);
   if (err.length && !out.length) throw new Error(err.join(' · '));
   return out.join(' · ') + (err.length ? ' · LỖI ' + err.join(' · ') : '');
