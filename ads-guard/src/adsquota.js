@@ -4,7 +4,8 @@
 //   dùng chung 1 file. Không hỗ trợ nhiều máy / nhiều bản sao: muốn chạy ngang cần kho dùng chung có giao dịch (Postgres) — xem
 //   docs/ads-quota-governor.md.
 // - Mỗi lệnh HTTP tới Google Ads API (kể cả thử lại, dò phiên bản) phải được "cấp vé" trong 1 giao dịch BEGIN IMMEDIATE:
-//   kiểm tra cầu dao (Google đã ngắt / chờ thăm dò), giới hạn tốc độ & số lệnh đang chạy, hạn mức ngày (tổng / nhóm ưu tiên / tài khoản),
+//   kiểm tra cầu dao (Google đã ngắt / chờ thăm dò), giới hạn tốc độ & số lệnh đang chạy, hạn mức cửa sổ trượt 24 giờ theo dự án GCP
+//   (tổng / nhóm ưu tiên / tài khoản),
 //   rồi GHI NỢ số operation ước tính và COMMIT trước khi gửi. Không giữ giao dịch qua await / mạng.
 // - Không có dự phòng bằng RAM: sổ cái hỏng / không ghi được → mọi lệnh Google Ads bị từ chối (ADS_QUOTA_STORE_UNAVAILABLE),
 //   GA4 / Search Console / Data Manager không bị ảnh hưởng (không đi qua cổng này).
@@ -14,7 +15,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+// Google tính hạn mức "operation / ngày" theo GOOGLE CLOUD PROJECT (dự án chứa OAuth client), trên CỬA SỔ TRƯỢT 24 GIỜ
+// (không reset lúc 0h PT). Nguồn: developers.google.com/google-ads/api/docs/best-practices/quotas + access-levels.
+// → Khoá sổ cái = dự án GCP (lấy từ số đầu của OAuth client ID "<số dự án>-xxx.apps.googleusercontent.com"); ngân sách = tổng
+//   operation đã cấp vé trong 24 giờ gần nhất (ô 1 phút, tính bảo thủ: ô chỉ hết hạn khi CẢ phút đã quá 24 giờ).
+export const SLOT_MS = 60_000;
+export const DEFAULT_WINDOW_MS = 24 * 3600_000;
 export const BUCKETS = ['P0', 'P1', 'P2', 'P3'];
 const RANK = { P0: 0, P1: 1, P2: 2, P3: 3 };
 export const BUCKET_LABEL = {
@@ -54,6 +61,20 @@ const ID_SALT = 'mms-ads-quota/v1';
 const hmac = (v) => crypto.createHmac('sha256', ID_SALT).update(String(v)).digest('hex');
 export const tokenKeyOf = (devToken) => (devToken ? 'tk_' + hmac(devToken).slice(0, 24) : 'tk_none');
 export const credKeyOf = (clientId, refreshToken) => 'cr_' + hmac(`${clientId || ''}\n${refreshToken || ''}`).slice(0, 16);
+// Số dự án Google Cloud trong OAuth client ID (dạng "123456789012-abc.apps.googleusercontent.com"); không đọc được → null
+export function gcpProjectOf(clientId) {
+  const m = /^(\d{5,20})-[a-z0-9]+\.apps\.googleusercontent\.com$/i.exec(String(clientId || '').trim());
+  return m ? m[1] : null;
+}
+// Khoá hạn mức: theo dự án GCP (đúng cách Google tính). Không đọc được số dự án → theo OAuth client; không có client → theo developer token (cũ).
+// Nhiều developer token / nhiều khách dùng CHUNG 1 OAuth client (cùng dự án GCP) → dùng chung 1 sổ, không cộng dồn hạn mức.
+export function quotaKeyOf({ clientId = '', devToken = '' } = {}) {
+  const p = gcpProjectOf(clientId);
+  if (p) return 'gp_' + hmac(`gcp:${p}`).slice(0, 24);
+  if (clientId) return 'gc_' + hmac(`client:${String(clientId).trim()}`).slice(0, 24);
+  return tokenKeyOf(devToken);
+}
+export const quotaScopeOf = (key) => (String(key).startsWith('gp_') ? 'gcp_project' : String(key).startsWith('gc_') ? 'oauth_client' : 'developer_token');
 export const shortKey = (k) => (k ? String(k).slice(0, 7) + '…' : '');
 
 // ---------------- Chính sách (chỉ quản trị đặt qua biến môi trường) ----------------
@@ -92,7 +113,10 @@ export function loadPolicy(env = process.env) {
   const p = {
     unlimited: false, tierVerified, dailyLimit: tierVerified ? dailyLimit : null, utilization, cap, pct,
     buckets: tierVerified ? partition(cap, pct) : partition(0, pct),
-    agencyPct: Math.min(100, Math.max(0, num(env.ADS_QUOTA_AGENCY_PCT, 6))), // MCC / không rõ tài khoản: nằm TRONG P3
+    agencyPct: Math.min(100, Math.max(0, num(env.ADS_QUOTA_AGENCY_PCT, 6))),
+    // Bước báo cáo PHỤ (soft) chỉ được dùng tới softPct% phần nhóm / tài khoản; phần còn lại giữ cho bước lõi (số liệu chiến dịch,
+    // click → từ khóa hôm nay, lịch sử thay đổi). Đo với hạn mức Explorer 2.880: không có dự trữ này, số liệu chiến dịch trễ tới ~6 giờ.
+    softPct: Math.min(100, Math.max(10, num(env.ADS_QUOTA_SOFT_PCT, 60))), // MCC / không rõ tài khoản: nằm TRONG P3
     accountCaps: env.ADS_QUOTA_ACCOUNT_CAPS !== '0',
     accountWeights: parseWeights(env.ADS_QUOTA_ACCOUNT_WEIGHTS),
     maxInflightToken: Math.max(1, num(env.ADS_QUOTA_MAX_INFLIGHT_TOKEN, 2)),
@@ -103,6 +127,8 @@ export function loadPolicy(env = process.env) {
     queueMax: Math.max(1, num(env.ADS_QUOTA_QUEUE_MAX, 100)),
     interactiveWaitMs: Math.max(0, num(env.ADS_QUOTA_INTERACTIVE_WAIT_MS, 10_000)),
     backgroundWaitMs: Math.max(0, num(env.ADS_QUOTA_BACKGROUND_WAIT_MS, 120_000)),
+    windowMs: Math.max(3600_000, num(env.ADS_QUOTA_WINDOW_HOURS, 24) * 3600_000), // cửa sổ trượt của Google (mặc định 24 giờ)
+    dailyNoHintMs: Math.max(60_000, num(env.ADS_QUOTA_DAILY_NO_HINT_MIN, 60) * 60_000), // Google báo hết hạn mức ngày mà không nói chờ bao lâu → chờ rồi thăm dò
     leaseMs: 135_000,              // > thời gian chờ tối đa của 1 lệnh (120 giây, gồm cả đọc thân trả lời)
     probeLeaseMs: 60_000,
     probeFailCooldownMs: 60_000,   // thăm dò lỗi mạng / đăng nhập → chờ an toàn rồi mới thăm dò lại
@@ -111,7 +137,7 @@ export function loadPolicy(env = process.env) {
     reservationRetentionDays: Math.min(30, Math.max(14, num(env.ADS_QUOTA_RESERVATION_RETENTION_DAYS, 21))),
     alertThresholds: String(env.ADS_QUOTA_ALERT_THRESHOLDS || '70,85,95').split(',').map(Number).filter((x) => x > 0 && x < 100).sort((a, b) => a - b),
   };
-  p.version = crypto.createHash('sha256').update(JSON.stringify([p.dailyLimit, p.utilization, p.pct, p.agencyPct, p.accountCaps, p.accountWeights])).digest('hex').slice(0, 12);
+  p.version = crypto.createHash('sha256').update(JSON.stringify([p.dailyLimit, p.utilization, p.pct, p.agencyPct, p.accountCaps, p.accountWeights, p.windowMs])).digest('hex').slice(0, 12);
   return p;
 }
 // Chính sách cho test: không giới hạn, không giãn cách (mỗi test tự đặt khi cần)
@@ -234,6 +260,25 @@ const MIGRATIONS = [
    CREATE TABLE IF NOT EXISTS quota_alloc_snapshot (token_key TEXT NOT NULL, pt_day TEXT NOT NULL, config_version TEXT, cids_json TEXT NOT NULL, created_at_ms INTEGER, PRIMARY KEY (token_key, pt_day));
    CREATE TABLE IF NOT EXISTS quota_job_state (job_key TEXT PRIMARY KEY, last_attempt_ms INTEGER, last_success_ms INTEGER, next_eligible_ms INTEGER, lease_until_ms INTEGER NOT NULL DEFAULT 0, lease_owner TEXT, note TEXT);
    CREATE TABLE IF NOT EXISTS quota_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER, actor TEXT, action TEXT, detail TEXT);`,
+  // v2: cửa sổ trượt 24 giờ (ô 1 phút) thay cho tổng theo ngày PT. quota_usage_agg (v1) không còn dùng để quyết định.
+  (db, t) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS quota_window (token_key TEXT NOT NULL, slot_ms INTEGER NOT NULL, bucket TEXT NOT NULL, acct TEXT NOT NULL, ops INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (token_key, slot_ms, bucket, acct));
+      CREATE INDEX IF NOT EXISTS idx_qw_slot ON quota_window(token_key, slot_ms);
+      CREATE INDEX IF NOT EXISTS idx_qw_bucket ON quota_window(token_key, bucket, acct, slot_ms);`);
+    // Chuyển số đã dùng của sổ v1: mỗi vé cấp trong 24 giờ (+1 ô) gần nhất → đúng ô phút của nó; số quản trị đã nhập (seed_baseline) → ô lúc nhập
+    const from = t - DEFAULT_WINDOW_MS - SLOT_MS;
+    const add = db.prepare(`INSERT INTO quota_window (token_key, slot_ms, bucket, acct, ops) VALUES (?,?,?,?,?)
+      ON CONFLICT(token_key, slot_ms, bucket, acct) DO UPDATE SET ops = ops + excluded.ops`);
+    for (const r of db.prepare('SELECT token_key, created_at_ms, bucket, acct, estimated_ops FROM quota_reservation WHERE created_at_ms > ?').all(from)) {
+      add.run(r.token_key, Math.floor(r.created_at_ms / SLOT_MS) * SLOT_MS, r.bucket || 'P3', r.acct || 'agency', r.estimated_ops || 0);
+    }
+    for (const a of db.prepare("SELECT at_ms, detail FROM quota_audit WHERE action = 'seed_baseline' AND at_ms > ?").all(from)) {
+      let d = null; try { d = JSON.parse(a.detail); } catch { /* */ }
+      const tk = db.prepare("SELECT token_key FROM quota_token_known WHERE substr(token_key, 1, 7) = ? LIMIT 1").get(String(d?.token || '').replace('…', ''))?.token_key;
+      if (tk && d?.added > 0) add.run(tk, Math.floor(a.at_ms / SLOT_MS) * SLOT_MS, 'EXT', 'EXT', d.added);
+    }
+  },
 ];
 
 const isBusy = (e) => /SQLITE_BUSY|database is locked|SQLITE_LOCKED/i.test(String(e?.message || e?.errstr || e?.code || ''));
@@ -277,7 +322,7 @@ export function openQuotaStore({ file = null, memory = false, now = () => Date.n
     for (let v = cur + 1; v <= SCHEMA_VERSION; v++) {
       db.exec('BEGIN IMMEDIATE');
       try {
-        db.exec(MIGRATIONS[v]);
+        if (typeof MIGRATIONS[v] === 'function') MIGRATIONS[v](db, now()); else db.exec(MIGRATIONS[v]);
         db.prepare("INSERT INTO quota_meta (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(v));
         db.exec('COMMIT');
       } catch (e) { try { db.exec('ROLLBACK'); } catch { /* */ } throw e; }
@@ -295,15 +340,16 @@ export function openQuotaStore({ file = null, memory = false, now = () => Date.n
       if (!memory && marker?.install) {
         if (!existed) loss = 'LEDGER_MISSING';
         else if (marker.install !== install) loss = 'LEDGER_REPLACED';
-        else if (marker.day === ptDay(t)) {
-          for (const [tk, ops] of Object.entries(marker.totals || {})) {
-            const have = db.prepare("SELECT ops FROM quota_usage_agg WHERE token_key = ? AND pt_day = ? AND bucket = '*' AND acct = '*'").get(tk, marker.day)?.ops || 0;
-            if (have < ops) { loss = 'LEDGER_REGRESSED'; break; }
+        else if (marker.at && t - marker.at < DEFAULT_WINDOW_MS + SLOT_MS) {
+          // Khôi phục bản sao lưu cũ (dù khác ngày PT): số trong cửa sổ 24 giờ tính tới lúc ghi marker phải ≥ số marker đã ghi
+          const win = db.prepare('SELECT COALESCE(SUM(ops), 0) n FROM quota_window WHERE token_key = ? AND slot_ms > ? AND slot_ms <= ?');
+          for (const [tk, ops] of Object.entries(marker.win || marker.totals || {})) {
+            if (win.get(tk, marker.at - DEFAULT_WINDOW_MS - SLOT_MS, marker.at).n < ops) { loss = 'LEDGER_REGRESSED'; break; }
           }
         }
       }
       if (loss) {
-        const until = nextPtMidnight(t);
+        const until = t + DEFAULT_WINDOW_MS; // không biết đã dùng bao nhiêu trong 24 giờ qua → chờ hết 1 cửa sổ
         db.prepare("INSERT INTO quota_meta (key, value) VALUES ('loss', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ reason: loss, until, at: t }));
         db.prepare("UPDATE quota_token_known SET mode = 'loss', eligible_from_ms = MAX(eligible_from_ms, ?), updated_at_ms = ?").run(until, t);
         db.prepare('INSERT INTO quota_audit (at_ms, actor, action, detail) VALUES (?,?,?,?)').run(t, 'system', 'ledger_loss', JSON.stringify({ reason: loss, until }));
@@ -311,8 +357,9 @@ export function openQuotaStore({ file = null, memory = false, now = () => Date.n
       db.prepare("INSERT INTO quota_meta (key, value) VALUES ('opened_at_ms', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(t)); // kiểm tra ghi được
       db.exec('COMMIT');
     } catch (e) { try { db.exec('ROLLBACK'); } catch { /* */ } throw e; }
-    if (loss) console.error(`[ads-quota] Sổ cái hạn mức: ${loss} — tạm ngừng gọi Google Ads tới kỳ reset PT kế tiếp (hoặc quản trị nhập số đã dùng đã xác minh)`);
-    return { db, file: memory ? null : file, memory, install, loss };
+    if (loss) console.error(`[ads-quota] Sổ cái hạn mức: ${loss} — tạm ngừng gọi Google Ads 24 giờ (cửa sổ trượt của Google), hoặc tới khi quản trị nhập số đã dùng đã xác minh`);
+    let ino = null; try { ino = memory ? null : fs.statSync(file).ino; } catch { /* */ }
+    return { db, file: memory ? null : file, memory, install, loss, ino };
   } catch (e) { try { db.close(); } catch { /* */ } throw e; }
 }
 
@@ -335,8 +382,6 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     inflightCid: S("SELECT COUNT(*) n FROM quota_reservation WHERE token_key = ? AND customer_key = ? AND state = 'inflight' AND lease_until_ms > ?"),
     rate: S('SELECT next_allowed_ms FROM quota_rate_state WHERE scope_key = ?'),
     rateSet: S('INSERT INTO quota_rate_state (scope_key, next_allowed_ms, updated_at_ms) VALUES (?,?,?) ON CONFLICT(scope_key) DO UPDATE SET next_allowed_ms = MAX(next_allowed_ms, excluded.next_allowed_ms), updated_at_ms = excluded.updated_at_ms'),
-    agg: S('SELECT ops FROM quota_usage_agg WHERE token_key = ? AND pt_day = ? AND bucket = ? AND acct = ?'),
-    aggAdd: S('INSERT INTO quota_usage_agg (token_key, pt_day, bucket, acct, ops) VALUES (?,?,?,?,?) ON CONFLICT(token_key, pt_day, bucket, acct) DO UPDATE SET ops = ops + excluded.ops'),
     usage: S(`INSERT INTO quota_usage_daily (token_key, pt_day, bucket, customer_key, tenant_key, kind, requests_dispatched, estimated_ops, blocked_requests, retries, ok, failed, unknown, cache_hits)
       VALUES (:tk,:day,:bucket,:cid,:tenant,:kind,:req,:ops,:blocked,:retries,:ok,:failed,:unknown,:hits)
       ON CONFLICT(token_key, pt_day, bucket, customer_key, tenant_key, kind) DO UPDATE SET requests_dispatched = requests_dispatched + excluded.requests_dispatched,
@@ -350,7 +395,44 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     snapIns: S('INSERT OR IGNORE INTO quota_alloc_snapshot (token_key, pt_day, config_version, cids_json, created_at_ms) VALUES (?,?,?,?,?)'),
     cids: S('SELECT cid FROM quota_cids ORDER BY cid'),
     audit: S('INSERT INTO quota_audit (at_ms, actor, action, detail) VALUES (?,?,?,?)'),
+    winTot: S('SELECT COALESCE(SUM(ops), 0) n FROM quota_window WHERE token_key = ? AND slot_ms > ?'),
+    winBkt: S('SELECT COALESCE(SUM(ops), 0) n FROM quota_window WHERE token_key = ? AND bucket = ? AND slot_ms > ?'),
+    winAcct: S('SELECT COALESCE(SUM(ops), 0) n FROM quota_window WHERE token_key = ? AND bucket = ? AND acct = ? AND slot_ms > ?'),
+    winAdd: S(`INSERT INTO quota_window (token_key, slot_ms, bucket, acct, ops) VALUES (?,?,?,?,?)
+      ON CONFLICT(token_key, slot_ms, bucket, acct) DO UPDATE SET ops = ops + excluded.ops`),
   };
+  // ---- Cửa sổ trượt 24 giờ ----
+  const W = policy.windowMs || DEFAULT_WINDOW_MS;
+  const slotOf = (t) => Math.floor(t / SLOT_MS) * SLOT_MS;
+  const winFrom = (t) => t - W - SLOT_MS; // ô s còn tính khi s + 1 phút + 24 giờ > t (bảo thủ: hết hạn muộn nhất)
+  function used(tk, t, bucket = null, acct = null) {
+    if (acct) return st.winAcct.get(tk, bucket, acct, winFrom(t)).n;
+    if (bucket) return st.winBkt.get(tk, bucket, winFrom(t)).n;
+    return st.winTot.get(tk, winFrom(t)).n;
+  }
+  // Lúc sớm nhất đủ operation cũ ra khỏi cửa sổ để lệnh `need` op lọt vào hạn mức `cap`
+  function releaseAt(tk, t, need, cap, bucket = null, acct = null) {
+    if (!Number.isFinite(cap)) return t;
+    if (need > cap) return t + W;
+    const rows = S(`SELECT slot_ms, SUM(ops) ops FROM quota_window WHERE token_key = ? AND slot_ms > ?${bucket ? ' AND bucket = ?' : ''}${acct ? ' AND acct = ?' : ''}
+      GROUP BY slot_ms ORDER BY slot_ms`).all(tk, winFrom(t), ...(bucket ? [bucket] : []), ...(acct ? [acct] : []));
+    let u = rows.reduce((a, r) => a + r.ops, 0);
+    if (u + need <= cap) return t;
+    for (const r of rows) { u -= r.ops; if (u + need <= cap) return r.slot_ms + SLOT_MS + W; }
+    return t + W;
+  }
+  // ---- Sổ cái bị xoá / thay file khi đang chạy → ngừng (không ghi tiếp vào inode đã mất) ----
+  let broken = null;
+  function verifyStore() {
+    if (broken || store.memory || !store.file) return !broken;
+    try {
+      const ino = fs.statSync(store.file).ino;
+      if (store.ino != null && ino !== store.ino) broken = 'File sổ cái hạn mức đã bị thay khi đang chạy';
+      else if (S("SELECT value FROM quota_meta WHERE key = 'install_id'").get()?.value !== store.install) broken = 'Sổ cái hạn mức không còn đúng bản đã mở';
+    } catch (e) { broken = `Sổ cái hạn mức không còn trên ổ đĩa (${e.code || e.message})`; }
+    if (broken) log.error?.(`[ads-quota] ${broken} — ngừng mọi lệnh Google Ads tới khi khởi động lại`);
+    return !broken;
+  }
   const lossMeta = () => { try { return JSON.parse(S("SELECT value FROM quota_meta WHERE key = 'loss'").get()?.value || 'null'); } catch { return null; } };
 
   function tx(fn) {
@@ -389,15 +471,28 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     let k = st.known.get(req.tokenKey);
     if (!k) {
       const loss = lossMeta();
-      const mode = trustNewTokens ? 'active' : (loss && loss.until > t ? 'loss' : 'onboarding');
-      const elig = mode === 'active' ? 0 : nextPtMidnight(t);
+      let mode = trustNewTokens ? 'active' : (loss && loss.until > t ? 'loss' : 'onboarding');
+      let elig = mode === 'active' ? 0 : t + W; // cửa sổ trượt: không biết đã dùng bao nhiêu trong 24 giờ qua → chờ đủ 24 giờ
+      // Chuyển từ sổ theo developer token (bản trước) sang sổ theo dự án GCP: kế thừa số đã dùng trong cửa sổ + cầu dao đang ngắt
+      const lk = req.legacyKey && req.legacyKey !== req.tokenKey ? st.known.get(req.legacyKey) : null;
+      if (lk && mode !== 'loss') {
+        const active = lk.mode === 'active' || lk.eligible_from_ms <= t;
+        mode = active ? 'active' : lk.mode;
+        elig = active ? 0 : Math.max(lk.eligible_from_ms, (lk.first_seen_ms || t) + W);
+        S(`INSERT INTO quota_window (token_key, slot_ms, bucket, acct, ops) SELECT ?, slot_ms, bucket, acct, ops FROM quota_window WHERE token_key = ? AND slot_ms > ?
+          ON CONFLICT(token_key, slot_ms, bucket, acct) DO UPDATE SET ops = ops + excluded.ops`).run(req.tokenKey, req.legacyKey, winFrom(t));
+        S(`INSERT OR IGNORE INTO quota_token_state (token_key, scope, block_until_ms, since_ms, reason_code, reason, daily, generation, stage, probe_owner, probe_lease_until_ms, alerted_gen, updated_at_ms)
+          SELECT ?, scope, block_until_ms, since_ms, reason_code, reason, daily, generation, CASE WHEN stage = 'HALF_OPEN' THEN 'OPEN' ELSE stage END, NULL, 0, alerted_gen, ?
+          FROM quota_token_state WHERE token_key = ? AND (block_until_ms > ? OR stage != 'CLOSED')`).run(req.tokenKey, t, req.legacyKey, t);
+        st.audit.run(t, 'system', 'inherit_legacy', JSON.stringify({ from: shortKey(req.legacyKey), to: shortKey(req.tokenKey), mode, used: used(req.tokenKey, t) }));
+      }
       st.knownIns.run(req.tokenKey, t, mode, elig, t);
-      st.audit.run(t, 'system', 'token_seen', JSON.stringify({ token: shortKey(req.tokenKey), mode, eligibleFrom: iso(elig) }));
+      st.audit.run(t, 'system', 'token_seen', JSON.stringify({ token: shortKey(req.tokenKey), scope: quotaScopeOf(req.tokenKey), mode, eligibleFrom: iso(elig) }));
       k = { mode, eligible_from_ms: elig };
     }
     if (k.mode !== 'active') {
       if (t < k.eligible_from_ms) return gate('ADS_QUOTA_DEFERRED', { reasonCode: k.mode === 'loss' ? 'LEDGER_LOST' : 'ONBOARDING', scope: 'token', retryAt: k.eligible_from_ms,
-        reason: k.mode === 'loss' ? 'Sổ cái hạn mức bị mất / khôi phục bản cũ — chờ kỳ reset để không gọi vượt hạn mức' : 'Developer token chưa có số liệu đã dùng trong kỳ — chờ kỳ reset PT kế tiếp hoặc quản trị nhập số đã dùng' });
+        reason: k.mode === 'loss' ? 'Sổ cái hạn mức bị mất / khôi phục bản cũ — chờ hết cửa sổ 24 giờ để không gọi vượt hạn mức' : 'Dự án Google Cloud chưa có số liệu đã dùng trong 24 giờ qua — chờ đủ 24 giờ hoặc quản trị nhập số đã dùng' });
       st.knownSet.run('active', k.eligible_from_ms, t, req.tokenKey);
     }
     // Cầu dao
@@ -413,7 +508,8 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
       }
       if (c.stage !== 'CLOSED') {
         if (c.probe_owner && c.probe_lease_until_ms > t) return { wait: 250, waitKind: 'probe', scope: sc, retryAt: c.probe_lease_until_ms, reasonCode: 'HALF_OPEN' };
-        if (req.op !== 'read') return { wait: 500, waitKind: 'probe', scope: sc, retryAt: t + 500, reasonCode: 'HALF_OPEN_WRITE' };
+        // Lệnh ghi không được làm thăm dò; KHÔNG chờ (có thể không có lệnh đọc nào tới để thăm dò) → hoãn ngay, bên gọi giữ trong hàng chờ
+        if (req.op !== 'read') return gate('ADS_RATE_LIMIT', { reasonCode: 'AWAIT_PROBE', scope: sc, retryAt: t + 60_000, counted: true, reason: 'Chờ 1 lệnh đọc thăm dò sau khi Google ngắt — lệnh ghi chưa gửi' });
         probes.push(sc);
       }
     }
@@ -425,18 +521,20 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     if (req.cid) { const n2 = st.rate.get(`cid:${req.tokenKey}:${req.cid}`)?.next_allowed_ms || 0; if (n2 > t) return { wait: n2 - t, waitKind: 'cid' }; }
     if (req.service) { const n3 = st.rate.get(`svc:${req.tokenKey}:${req.service}:${req.cid || ''}`)?.next_allowed_ms || 0; if (n3 > t) return { wait: n3 - t, waitKind: 'cid' }; }
     // Hạn mức ngày (tổng / nhóm / tài khoản) — kiểm đồng thời trong cùng giao dịch, không ngoại lệ (kể cả làm mới tay, quản trị, thăm dò)
+    // Hạn mức trên CỬA SỔ TRƯỢT 24 giờ (tổng / nhóm / tài khoản); giờ thử lại = lúc đủ operation cũ ra khỏi cửa sổ
     let acct = 'agency';
     if (!policy.unlimited) {
-      const reset = nextPtMidnight(t);
-      const total = st.agg.get(req.tokenKey, day, '*', '*')?.ops || 0;
-      if (total + req.ops > policy.cap) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'GLOBAL_CAP', scope: 'global', retryAt: reset, counted: true, reason: `Đã dùng ${total}/${policy.cap} operation ngân sách nội bộ hôm nay` });
-      const bused = st.agg.get(req.tokenKey, day, req.bucket, '*')?.ops || 0;
-      if (bused + req.ops > policy.buckets[req.bucket]) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'BUCKET_CAP', scope: `bucket:${req.bucket}`, retryAt: reset, counted: true, reason: `Nhóm ${req.bucket} đã dùng ${bused}/${policy.buckets[req.bucket]}` });
-      const snapCids = snapshot(req.tokenKey, day, t);
+      const tk = req.tokenKey;
+      const total = used(tk, t);
+      if (total + req.ops > policy.cap) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'GLOBAL_CAP', scope: 'global', retryAt: releaseAt(tk, t, req.ops, policy.cap), counted: true, reason: `Đã dùng ${total}/${policy.cap} operation ngân sách nội bộ trong 24 giờ gần nhất` });
+      const sk = req.soft ? (policy.softPct ?? 100) / 100 : 1;
+      const bcap = Math.floor(policy.buckets[req.bucket] * sk), bused = used(tk, t, req.bucket);
+      if (bused + req.ops > bcap) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'BUCKET_CAP', scope: `bucket:${req.bucket}`, retryAt: releaseAt(tk, t, req.ops, bcap, req.bucket), counted: true, reason: `Nhóm ${req.bucket} đã dùng ${bused}/${bcap} trong 24 giờ gần nhất` });
+      const snapCids = snapshot(tk, day, t);
       acct = req.acct === 'agency' ? 'agency' : acctOf(snapCids, req.cid);
       if (policy.accountCaps) {
-        const cap = acctCap(req.bucket, acct, snapCids), aused = st.agg.get(req.tokenKey, day, req.bucket, acct)?.ops || 0;
-        if (aused + req.ops > cap) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'ACCOUNT_CAP', scope: `account:${req.bucket}`, retryAt: reset, counted: true, reason: `Tài khoản đã dùng ${aused}/${cap} trong nhóm ${req.bucket}` });
+        const cap = Math.floor(acctCap(req.bucket, acct, snapCids) * sk), aused = used(tk, t, req.bucket, acct);
+        if (aused + req.ops > cap) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'ACCOUNT_CAP', scope: `account:${req.bucket}`, retryAt: releaseAt(tk, t, req.ops, cap, req.bucket, acct), counted: true, reason: `Tài khoản đã dùng ${aused}/${cap} trong nhóm ${req.bucket} (24 giờ gần nhất)` });
       }
     } else if (req.cid) acct = String(req.cid);
     return { ok: true, probes, acct };
@@ -446,9 +544,10 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     st.usage.run({ tk: req.tokenKey, day, bucket: req.bucket, cid: req.cid || '-', tenant: String(req.tenant ?? '-'), kind: req.kind || 'khác', req: 0, ops: 0, blocked: 1, retries: 0, ok: 0, failed: 0, unknown: 0, hits: 0 });
   }
 
-  let admits = 0;
+  let admits = 0, lastMarker = 0;
   function admitSync(req) {
     const t = now(), day = ptDay(t);
+    if ((admits % 25 === 0 && !verifyStore()) || broken) return gate('ADS_QUOTA_STORE_UNAVAILABLE', { reasonCode: 'STORE_LOST', scope: 'store', reason: broken });
     let r;
     try {
       r = tx(() => {
@@ -457,9 +556,7 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
         if (!d.ok) return d;
         const id = req.requestId || crypto.randomUUID();
         st.resIns.run(id, req.tokenKey, day, req.cid || '-', String(req.tenant ?? '-'), req.bucket, d.acct, req.kind || 'khác', req.op, req.ops, req.attempt || 0, d.probes.length ? 1 : 0, t + policy.leaseMs, me, t);
-        st.aggAdd.run(req.tokenKey, day, '*', '*', req.ops);
-        st.aggAdd.run(req.tokenKey, day, req.bucket, '*', req.ops);
-        st.aggAdd.run(req.tokenKey, day, req.bucket, d.acct, req.ops);
+        st.winAdd.run(req.tokenKey, slotOf(t), req.bucket, d.acct, req.ops);
         st.usage.run({ tk: req.tokenKey, day, bucket: req.bucket, cid: req.cid || '-', tenant: String(req.tenant ?? '-'), kind: req.kind || 'khác', req: 1, ops: req.ops, blocked: 0, retries: req.attempt ? 1 : 0, ok: 0, failed: 0, unknown: 0, hits: 0 });
         if (policy.spacingTokenMs) st.rateSet.run(`tok:${req.tokenKey}`, t + policy.spacingTokenMs, t);
         if (req.cid && policy.spacingCidMs) st.rateSet.run(`cid:${req.tokenKey}:${req.cid}`, t + policy.spacingCidMs, t);
@@ -472,7 +569,7 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
       log.error?.('[ads-quota] lỗi sổ cái:', e.message);
       return gate('ADS_QUOTA_STORE_UNAVAILABLE', { reasonCode: 'STORE_ERROR', scope: 'store', reason: 'Sổ cái hạn mức đang lỗi — không gửi lệnh Google Ads' });
     }
-    if (r.ok && ++admits % 50 === 0) writeMarker();
+    if (r.ok && (++admits % 20 === 0 || t - lastMarker > 60_000)) writeMarker();
     return r;
   }
 
@@ -618,35 +715,45 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     });
   }
 
-  // Quản trị nhập số operation đã dùng (đã xác minh trong Trung tâm API) → bật lại token ngay, có ghi nhật ký
+  // Quản trị nhập số operation đã dùng trong 24 GIỜ GẦN NHẤT của dự án GCP (đọc ở Google Cloud Console → APIs & Services → Google Ads API
+  // → Quotas / Metrics, gồm cả app khác dùng chung dự án) → bật lại ngay, có ghi nhật ký. Số nhập được đặt BẢO THỦ ở thời điểm nhập:
+  // chỉ ra khỏi cửa sổ sau đúng 24 giờ (thực tế các lệnh đó cũ hơn nên ra sớm hơn — app chỉ chặn dư, không gọi vượt).
   function seedBaseline({ tokenKey, usedOps, actor, note = '' }) {
     if (!(Number.isInteger(usedOps) && usedOps >= 0)) throw new Error('usedOps phải là số nguyên ≥ 0');
     if (!actor) throw new Error('Cần người thực hiện');
+    if (!tokenKey) throw new Error('Thiếu khoá hạn mức (dự án Google Cloud)');
+    if (Number.isFinite(policy.dailyLimit) && policy.dailyLimit > 0 && usedOps > policy.dailyLimit) throw new Error(`usedOps (${usedOps}) lớn hơn hạn mức Google đã cấu hình (${policy.dailyLimit}) — kiểm tra lại số đọc trong Cloud Console`);
     const t = now(), day = ptDay(t);
     return txRetry(() => {
-      const cur = st.agg.get(tokenKey, day, '*', '*')?.ops || 0;
+      const cur = used(tokenKey, t);
       const add = Math.max(0, usedOps - cur); // không bao giờ giảm số đã ghi
-      if (add) { st.aggAdd.run(tokenKey, day, '*', '*', add); st.aggAdd.run(tokenKey, day, 'EXT', '*', add); }
+      if (add) st.winAdd.run(tokenKey, slotOf(t), 'EXT', 'EXT', add);
       if (st.known.get(tokenKey)) st.knownSet.run('active', 0, t, tokenKey);
       else st.knownIns.run(tokenKey, t, 'active', 0, t);
-      st.audit.run(t, String(actor).slice(0, 80), 'seed_baseline', JSON.stringify({ token: shortKey(tokenKey), day, usedOps, added: add, note: SAFE(note) }));
-      return { day, before: cur, after: cur + add };
+      st.audit.run(t, String(actor).slice(0, 80), 'seed_baseline', JSON.stringify({ token: shortKey(tokenKey), scope: quotaScopeOf(tokenKey), day, window: '24h', usedOps, added: add, note: SAFE(note) }));
+      return { day, window: '24h', before: cur, after: cur + add, expiresAt: add ? iso(slotOf(t) + SLOT_MS + W) : null };
     });
   }
 
+  // Marker cạnh sổ cái: tổng cửa sổ 24 giờ của từng khoá lúc ghi → mở lại phát hiện mất / khôi phục bản cũ (kể cả khác ngày PT).
+  // Ghi bền: file tạm + fsync + rename + fsync thư mục (mất điện giữa chừng không để lại marker rỗng / nửa vời).
   function writeMarker() {
-    if (store.memory || !store.file) return;
+    if (store.memory || !store.file || broken) return;
     try {
-      const t = now(), day = ptDay(t);
-      const totals = Object.fromEntries(S("SELECT token_key, ops FROM quota_usage_agg WHERE pt_day = ? AND bucket = '*' AND acct = '*'").all(day).map((r) => [r.token_key, r.ops]));
+      const t = now();
+      const win = Object.fromEntries(S('SELECT token_key, SUM(ops) ops FROM quota_window WHERE slot_ms > ? AND slot_ms <= ? GROUP BY token_key').all(winFrom(t), t).map((r) => [r.token_key, r.ops]));
       const tmp = markerPath(store.file) + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify({ install: store.install, day, totals, at: t }), { mode: 0o600 });
+      const fd = fs.openSync(tmp, 'w', 0o600);
+      try { fs.writeSync(fd, JSON.stringify({ v: 2, install: store.install, day: ptDay(t), win, at: t })); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
       fs.renameSync(tmp, markerPath(store.file));
+      try { const dfd = fs.openSync(path.dirname(store.file), 'r'); try { fs.fsyncSync(dfd); } finally { fs.closeSync(dfd); } } catch { /* hệ thống tệp không hỗ trợ fsync thư mục */ }
+      lastMarker = t;
     } catch (e) { log.error?.('[ads-quota] không ghi được marker:', e.message); }
   }
 
   // Dọn: vé quá hạn (giữ nguyên số đã ghi nợ), lịch sử quá hạn lưu (không xoá ngày hiện tại / vé đang chạy / ngắt còn hiệu lực)
   function sweep() {
+    if (!verifyStore()) return;
     const t = now(), today = ptDay(t);
     const cutDay = ptDay(t - policy.retentionDays * 86400_000);
     const cutRes = t - policy.reservationRetentionDays * 86400_000;
@@ -656,6 +763,7 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
       S('DELETE FROM quota_usage_daily WHERE pt_day < ? AND pt_day != ?').run(cutDay, today);
       S('DELETE FROM quota_usage_agg WHERE pt_day < ? AND pt_day != ?').run(cutDay, today);
       S('DELETE FROM quota_alloc_snapshot WHERE pt_day < ? AND pt_day != ?').run(cutDay, today);
+      S('DELETE FROM quota_window WHERE slot_ms <= ?').run(t - 2 * W - SLOT_MS); // giữ 2 cửa sổ (đối chiếu marker / xem lại)
       S('DELETE FROM quota_audit WHERE at_ms < ?').run(t - 365 * 86400_000);
     });
     writeMarker();
@@ -669,7 +777,7 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     const known = st.known.get(tokenKey);
     const sum = S(`SELECT COALESCE(SUM(requests_dispatched),0) req, COALESCE(SUM(estimated_ops),0) ops, COALESCE(SUM(blocked_requests),0) blocked, COALESCE(SUM(retries),0) retries,
       COALESCE(SUM(ok),0) ok, COALESCE(SUM(failed),0) failed, COALESCE(SUM(unknown),0) unknown, COALESCE(SUM(cache_hits),0) hits FROM quota_usage_daily WHERE token_key = ? AND pt_day = ?`).get(tokenKey, day);
-    const used = st.agg.get(tokenKey, day, '*', '*')?.ops || 0;
+    const usedNow = used(tokenKey, t);
     const top = S('SELECT kind, SUM(requests_dispatched) n FROM quota_usage_daily WHERE token_key = ? AND pt_day = ? GROUP BY kind HAVING n > 0 ORDER BY n DESC, kind LIMIT 12').all(tokenKey, day)
       .map((r) => ({ kind: r.kind, n: r.n }));
     const inflight = st.inflightTok.get(tokenKey, t).n;
@@ -679,19 +787,26 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     if (!policy.unlimited && !policy.tierVerified) { kind = 'tier_unverified'; reasonCode = 'TIER_UNVERIFIED'; scope = 'global'; reason = 'Chưa xác minh mức truy cập developer token'; }
     else if (known && known.mode !== 'active' && known.eligible_from_ms > t) { kind = known.mode === 'loss' ? 'ledger_lost' : 'onboarding'; until = known.eligible_from_ms; reasonCode = known.mode === 'loss' ? 'LEDGER_LOST' : 'ONBOARDING'; scope = 'token'; }
     else if (tokCirc && tokCirc.block_until_ms > t) { kind = tokCirc.daily ? 'daily_quota' : (tokCirc.reason_code === 'SHORT_RETRY' || tokCirc.reason_code === 'RATE_UNKNOWN' ? 'google_rate' : 'google_quota'); until = tokCirc.block_until_ms; since = tokCirc.since_ms; reason = tokCirc.reason; reasonCode = tokCirc.reason_code; scope = 'token'; }
-    else if (cap != null && used >= cap) { kind = 'local_budget'; until = nextPtMidnight(t); reasonCode = 'GLOBAL_CAP'; scope = 'global'; }
+    else if (cap != null && usedNow >= cap) { kind = 'local_budget'; until = releaseAt(tokenKey, t, 1, cap); reasonCode = 'GLOBAL_CAP'; scope = 'global'; }
+    if (broken) { kind = 'store_unavailable'; reasonCode = 'STORE_LOST'; scope = 'store'; reason = broken; until = null; }
     const blocked = !!kind;
     const out = {
       blocked, until: blocked ? until : null, untilVn: blocked && until ? vnClock(until) : null, since: since || tokCirc?.since_ms || null, reason: reason || tokCirc?.reason || null,
       day, calls: sum.req, blockedCalls: sum.blocked, top,
       // Mới (không phải số chính xác của Google — là "usage do MMS ghi nhận")
       source: 'mms_ledger', kind, reasonCode, scope, retryAt: blocked && until ? iso(until) : null, retryAtVn: blocked && until ? vnFull(until) : null,
-      tierVerified: !!policy.tierVerified, dailyLimit: policy.dailyLimit ?? null, utilization: policy.utilization, cap, usedOps: used,
-      remainingOps: cap != null ? Math.max(0, cap - used) : null, usedPct: cap ? Math.round((used / cap) * 1000) / 10 : null,
+      tierVerified: !!policy.tierVerified, dailyLimit: policy.dailyLimit ?? null, utilization: policy.utilization, cap, usedOps: usedNow,
+      remainingOps: cap != null ? Math.max(0, cap - usedNow) : null, usedPct: cap ? Math.round((usedNow / cap) * 1000) / 10 : null,
+      // Hạn mức của Google: theo dự án Google Cloud, cửa sổ trượt 24 giờ (usedOps = operation đã cấp vé trong 24 giờ gần nhất)
+      quotaScope: quotaScopeOf(tokenKey), window: 'rolling_24h', windowHours: W / 3600_000,
       requests: sum.req, estimatedOps: sum.ops, retries: sum.retries, deferred: sum.blocked, outcomes: { ok: sum.ok, failed: sum.failed, unknown: sum.unknown },
       cacheHits: sum.hits, cacheHitRatio: sum.req + sum.hits ? Math.round((sum.hits / (sum.req + sum.hits)) * 1000) / 1000 : 0,
-      inflight, queued: queues.get(tokenKey)?.size || 0, stage: tokCirc?.stage || 'CLOSED', policyVersion: policy.version, resetAt: iso(nextPtMidnight(t)), resetAtVn: vnFull(nextPtMidnight(t)),
-      buckets: Object.fromEntries(BUCKETS.map((b) => [b, { cap: Number.isFinite(policy.buckets[b]) ? policy.buckets[b] : null, used: st.agg.get(tokenKey, day, b, '*')?.ops || 0 }])),
+      inflight, queued: queues.get(tokenKey)?.size || 0, stage: tokCirc?.stage || 'CLOSED', policyVersion: policy.version,
+      // Không có giờ "reset": operation cũ nhất ra khỏi cửa sổ lúc nextReleaseAt (kèm số op được nhả)
+      ...(() => { const r = S('SELECT slot_ms, SUM(ops) ops FROM quota_window WHERE token_key = ? AND slot_ms > ? GROUP BY slot_ms ORDER BY slot_ms LIMIT 1').get(tokenKey, winFrom(t));
+        const at = r ? r.slot_ms + SLOT_MS + W : null; return { nextReleaseAt: iso(at), nextReleaseAtVn: at ? vnFull(at) : null, nextReleaseOps: r?.ops || 0 }; })(),
+      buckets: Object.fromEntries(BUCKETS.map((b) => [b, { cap: Number.isFinite(policy.buckets[b]) ? policy.buckets[b] : null, used: used(tokenKey, t, b) }])),
+      externalOps: used(tokenKey, t, 'EXT'),
     };
     if (admin) {
       out.token = shortKey(tokenKey);
@@ -707,28 +822,35 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     return out;
   }
 
-  // Phần trăm đã dùng vừa vượt ngưỡng cảnh báo nào (mỗi ngưỡng 1 lần / ngày) — để gửi 1 thông báo, không spam
+  // Phần trăm đã dùng (cửa sổ 24 giờ) vừa vượt ngưỡng cảnh báo nào — mỗi ngưỡng báo 1 lần, chỉ báo lại sau khi đã xuống dưới ngưỡng thấp nhất
   function crossedThreshold(tokenKey) {
     if (!Number.isFinite(policy.cap) || !policy.cap) return null;
-    const t = now(), day = ptDay(t);
+    const t = now();
     const r = tx(() => {
-      const used = st.agg.get(tokenKey, day, '*', '*')?.ops || 0, pct = (used / policy.cap) * 100;
-      const key = `alert:${tokenKey}:${day}`;
-      const last = Number(S('SELECT note FROM quota_job_state WHERE job_key = ?').get(key)?.note || 0);
+      const u = used(tokenKey, t), pct = (u / policy.cap) * 100;
+      const key = `alert:${tokenKey}`;
+      let last = Number(S('SELECT note FROM quota_job_state WHERE job_key = ?').get(key)?.note || 0);
+      if (last && pct < (policy.alertThresholds[0] ?? 0)) last = 0;
       const hit = policy.alertThresholds.filter((x) => pct >= x && x > last).pop();
-      if (!hit) return null;
-      S('INSERT INTO quota_job_state (job_key, note) VALUES (?,?) ON CONFLICT(job_key) DO UPDATE SET note = excluded.note').run(key, String(hit));
-      return { pct: Math.round(pct), threshold: hit, used, cap: policy.cap };
+      if (hit || last === 0) S('INSERT INTO quota_job_state (job_key, note) VALUES (?,?) ON CONFLICT(job_key) DO UPDATE SET note = excluded.note').run(key, String(hit || 0));
+      return hit ? { pct: Math.round(pct), threshold: hit, used: u, cap: policy.cap } : null;
     });
     return r && !r.busy ? r : null;
   }
+  const knownKeys = () => S('SELECT token_key FROM quota_token_known ORDER BY token_key').all().map((r) => r.token_key);
 
   function countCacheHit(req) { const t = now(); try { tx(() => st.usage.run({ tk: req.tokenKey, day: ptDay(t), bucket: req.bucket, cid: req.cid || '-', tenant: String(req.tenant ?? '-'), kind: req.kind || 'khác', req: 0, ops: 0, blocked: 0, retries: 0, ok: 0, failed: 0, unknown: 0, hits: 1 })); } catch { /* */ } }
 
   return {
-    owner: me, policy, store, available: true,
-    admitSync, acquire, complete, recordBlock, backoff, status, seedBaseline, registerCids, sweep, tryJob, finishJob, jobState, crossedThreshold, countCacheHit,
-    close() { try { writeMarker(); } catch { /* */ } try { db.close(); } catch { /* */ } },
+    owner: me, policy, store,
+    get available() { return !broken; },
+    admitSync, acquire, complete, recordBlock, backoff, status, seedBaseline, registerCids, sweep, tryJob, finishJob, jobState, crossedThreshold, countCacheHit, knownKeys, verifyStore,
+    close() {
+      try { writeMarker(); } catch { /* */ }
+      // Gộp WAL vào file chính khi tắt êm → sao lưu / sao chép file đơn lẻ không thiếu dữ liệu mới
+      if (!store.memory && !broken) { try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* tiến trình khác đang đọc */ } }
+      try { db.close(); } catch { /* */ }
+    },
   };
 }
 
@@ -741,6 +863,7 @@ export function unavailableGovernor(reason = 'Sổ cái hạn mức không dùng
     status: () => ({ blocked: true, until: null, untilVn: null, since: null, reason: g.reason, day: ptDay(Date.now()), calls: 0, blockedCalls: 0, top: [],
       source: 'mms_ledger', kind: 'store_unavailable', reasonCode: 'STORE_UNAVAILABLE', scope: 'store', retryAt: null, cap: null, usedOps: null, remainingOps: null }),
     seedBaseline() { throw new Error(g.reason); }, registerCids() {}, sweep() {}, tryJob: () => false, finishJob() {}, jobState: () => null, crossedThreshold: () => null, countCacheHit() {},
+    knownKeys: () => [], verifyStore: () => false,
     close() {},
   };
 }

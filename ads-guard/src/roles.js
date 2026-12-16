@@ -55,7 +55,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/web-audit') return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/summary' || p === '/api/analytics' || p === '/api/analytics.csv') return 'dashboard.view';
   if (p === '/api/web/deep' || p === '/api/web/realtime') return 'dashboard.view';
-  if (p === '/api/web/inspect') return 'optimize.view'; // gọi Google kiểm tra 1 URL (tính vào hạn mức ngày)
+  if (p === '/api/web/inspect') return 'optimize.view'; // gọi Google kiểm tra 1 URL (tính vào hạn mức Search Console)
   if (p === '/api/ads/deep/goals' || p === '/api/ads/deep/sims' || p === '/api/ads/more') return 'dashboard.view';
   if (p === '/api/ui/ev') return 'login'; // sự kiện dùng app ẩn danh (giai đoạn 5) — ai đăng nhập cũng ghi
   if (p === '/api/today') return 'login'; // tự lọc theo quyền từng việc
@@ -104,7 +104,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/zrot' || p.startsWith('/api/zrot/')) return GET ? 'convert.view' : 'convert.edit';
   if (p.startsWith('/api/zalo')) return 'settings';
   if (p === '/api/start') return 'dashboard.view';
-  if (p === '/api/ads-quota' || p.startsWith('/api/ads-quota/')) return 'system'; // hạn mức toàn token: chỉ Chủ agency / Hệ thống
+  if (p === '/api/ads-quota' || p.startsWith('/api/ads-quota/')) return 'system'; // hạn mức toàn dự án Google Cloud: chỉ Chủ agency / Hệ thống
   if (p.startsWith('/api/settings') || p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p.startsWith('/api/telegram/') || p === '/api/script-key/rotate') return 'settings';
   return 'system';
 }

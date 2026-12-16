@@ -146,7 +146,8 @@ test('T05 — cầu dao: ngắt dài cần thăm dò; chỉ 1 lệnh ĐỌC thă
   const d = g.admitSync(R());
   assert.equal(d.code, 'ADS_QUOTA'); assert.equal(d.retryAt, clock.t + 2800_000);
   clock.t += 2800_001;
-  assert.equal(g.admitSync(R({ op: 'write', bucket: 'P0' })).reasonCode, 'HALF_OPEN_WRITE', 'lệnh ghi không được làm thăm dò');
+  const w = g.admitSync(R({ op: 'write', bucket: 'P0' }));
+  assert.deepEqual([w.code, w.reasonCode], ['ADS_RATE_LIMIT', 'AWAIT_PROBE'], 'lệnh ghi không được làm thăm dò — hoãn ngay (không chờ lệnh đọc có thể không tới)');
   const probe = g.admitSync(R());
   assert.ok(probe.ok); assert.deepEqual(probe.lease.probe, ['token']);
   assert.equal(g.admitSync(R({ cid: '222' })).waitKind, 'probe', 'lệnh khác chờ thăm dò');
@@ -241,19 +242,19 @@ test('T07 — ngày PT: nửa đêm thường và 2 lần đổi giờ (VN 15:00
   clock.t = Date.parse('2026-12-16T08:00:05Z');
   g.complete(d.lease, { outcome: 'success' });
   const st = g.status(TK, { admin: true });
-  assert.equal(st.day, '2026-12-16'); assert.equal(st.usedOps, 0, 'ngày mới bắt đầu từ 0');
+  assert.equal(st.day, '2026-12-16'); assert.equal(st.usedOps, 5, 'cửa sổ trượt 24 giờ: qua 0h PT KHÔNG reset về 0');
   const prev = st.history.find((h) => h.day === '2026-12-15');
-  assert.equal(prev.ops, 5, 'lịch sử ngày trước còn nguyên, không xoá');
+  assert.equal(prev.ops, 5, 'thống kê theo ngày (báo cáo) vẫn tính ngày cấp vé, không xoá');
   // Đồng hồ lùi: không cấp vé lần 2 cho cùng yêu cầu, không âm
   clock.t -= 10_000;
   assert.ok(g.status(TK).usedOps >= 0);
 });
 
-test('T15 — token mới / cài mới: hoãn tới kỳ reset PT (không tự bật), quản trị nhập số đã dùng → bật lại có nhật ký; đổi token không xoá sổ token cũ', () => {
+test('T15 — dự án GCP mới / cài mới: hoãn ĐỦ 24 giờ (cửa sổ trượt, không phải 0h PT), quản trị nhập số đã dùng → bật lại có nhật ký; đổi token không xoá sổ token cũ', () => {
   const { g, clock, db } = mk({ trust: false, t0: Date.parse('2026-12-16T10:00:00Z') });
   const d = g.admitSync(R());
   assert.equal(d.code, 'ADS_QUOTA_DEFERRED'); assert.equal(d.reasonCode, 'ONBOARDING');
-  assert.equal(new Date(d.retryAt).toISOString(), '2026-12-17T08:00:00.000Z');
+  assert.equal(new Date(d.retryAt).toISOString(), '2026-12-17T10:00:00.000Z', 'chờ đủ 24 giờ từ lúc thấy lần đầu (không phải 0h PT = 08:00Z)');
   assert.equal(g.status(TK).kind, 'onboarding');
   assert.throws(() => g.seedBaseline({ tokenKey: TK, usedOps: -1, actor: 'x' }));
   assert.throws(() => g.seedBaseline({ tokenKey: TK, usedOps: 10 }), /người thực hiện/);
@@ -267,8 +268,10 @@ test('T15 — token mới / cài mới: hoãn tới kỳ reset PT (không tự b
   const T2 = Q.tokenKeyOf('NEW');
   assert.equal(g.admitSync(R({ tokenKey: T2 })).code, 'ADS_QUOTA_DEFERRED');
   assert.equal(g.status(TK).usedOps, 121);
-  // Qua kỳ reset → tự bật
+  // 0h PT không mở khoá (Google không reset lúc 0h PT); đủ 24 giờ → tự bật
   clock.t = Date.parse('2026-12-17T08:00:01Z');
+  assert.equal(g.admitSync(R({ tokenKey: T2 })).code, 'ADS_QUOTA_DEFERRED');
+  clock.t = Date.parse('2026-12-17T10:00:01Z');
   assert.ok(g.admitSync(R({ tokenKey: T2 })).ok);
 });
 

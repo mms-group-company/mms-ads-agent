@@ -21,7 +21,9 @@ function run(args) {
     p.on('close', (code) => { const line = o.trim().split('\n').filter(Boolean).pop(); try { resolve({ code, ...JSON.parse(line) }); } catch { reject(new Error(`worker lỗi (${code}): ${e || o}`)); } });
   });
 }
-const TK = Q.tokenKeyOf('DEV');
+// Khoá hạn mức = dự án GCP / OAuth client (worker dùng clientId 'c', developer token 'DEV')
+const TK = Q.quotaKeyOf({ clientId: 'c', devToken: 'DEV' });
+const winSum = (db, tk, bucket = null) => db.prepare(`SELECT COALESCE(SUM(ops), 0) n FROM quota_window WHERE token_key = ?${bucket ? ' AND bucket = ?' : ''}`).get(tk, ...(bucket ? [bucket] : [])).n;
 
 test('T02 — 2 tiến trình × 50 người gọi tranh vé trên cùng file, cap = 10: tối đa 10 vé, không mất số, tổng khớp mọi chiều', async () => {
   const file = tmp();
@@ -34,9 +36,8 @@ test('T02 — 2 tiến trình × 50 người gọi tranh vé trên cùng file, c
   assert.equal(a.other + b.other, 0);
   const s = Q.openQuotaStore({ file });
   const day = Q.ptDay(Date.now());
-  const agg = (b2, acct) => s.db.prepare('SELECT ops FROM quota_usage_agg WHERE token_key = ? AND pt_day = ? AND bucket = ? AND acct = ?').get(TK, day, b2, acct)?.ops || 0;
-  assert.equal(agg('*', '*'), 10);
-  assert.equal(agg('P2', '*'), 10);
+  assert.equal(winSum(s.db, TK), 10, 'cửa sổ 24 giờ: đúng 10 op');
+  assert.equal(winSum(s.db, TK, 'P2'), 10);
   const u = s.db.prepare('SELECT SUM(requests_dispatched) r, SUM(estimated_ops) o, SUM(blocked_requests) bl, SUM(ok) k FROM quota_usage_daily WHERE token_key = ? AND pt_day = ?').get(TK, day);
   assert.deepEqual({ ...u }, { r: 10, o: 10, bl: 90, k: 10 });
   const byCid = s.db.prepare("SELECT SUM(estimated_ops) o FROM quota_usage_daily WHERE token_key = ? AND pt_day = ? GROUP BY customer_key").all(TK, day).reduce((x, r) => x + r.o, 0);
@@ -57,7 +58,7 @@ test('T01 — tiến trình A nhận 429 "Retry in 2703 seconds" rồi thoát; t
   assert.deepEqual([B.res.read, B.res.write], ['ADS_QUOTA', 'ADS_QUOTA']);
   assert.equal(B.res.version, 'ok', 'dò phiên bản không chạy (không đổi phiên bản) khi đang bị ngắt');
   assert.equal(B.res.status.blocked, true);
-  assert.equal(B.res.status.calls, 1, 'giữ số lệnh đã gửi trong ngày PT');
+  assert.equal(B.res.status.calls, 1, 'giữ số lệnh đã gửi (thống kê theo ngày PT)');
   assert.ok(B.res.status.blockedCalls >= 2, 'đếm lệnh bị chặn');
   assert.ok(B.res.status.until >= Date.now() + 2600_000);
   // Sau hạn: 3 tiến trình… ở đây 1 tiến trình C với nhiều lệnh đọc khác nhau cùng lúc + 1 lệnh ghi: lệnh đầu tiên là thăm dò đọc, chạy MỘT MÌNH
@@ -99,8 +100,7 @@ test('T04 — tiến trình chết sau khi cấp vé: số đã ghi nợ còn ng
   const s = Q.openQuotaStore({ file });
   let t = Date.now();
   const g = Q.createGovernor({ store: s, policy: Q.testPolicy({ maxInflightToken: 1, leaseMs: 135_000 }), trustNewTokens: true, now: () => t });
-  const day = Q.ptDay(t);
-  assert.equal(s.db.prepare("SELECT ops FROM quota_usage_agg WHERE token_key = ? AND pt_day = ? AND bucket = '*' AND acct = '*'").get(TK, day).ops, 3);
+  assert.equal(winSum(s.db, TK), 3);
   const req = { tokenKey: TK, cid: '111', bucket: 'P2', kind: 'x', op: 'read', ops: 1 };
   assert.equal(g.admitSync(req).waitKind, 'token', 'vé của tiến trình đã chết vẫn tính là đang chạy tới khi hết hạn');
   t += 136_000;
@@ -109,6 +109,6 @@ test('T04 — tiến trình chết sau khi cấp vé: số đã ghi nợ còn ng
   g.complete(d.lease, { outcome: 'success' });
   g.sweep();
   assert.equal(s.db.prepare("SELECT state FROM quota_reservation WHERE estimated_ops = 3").get().state, 'expired');
-  assert.equal(s.db.prepare("SELECT ops FROM quota_usage_agg WHERE token_key = ? AND pt_day = ? AND bucket = '*' AND acct = '*'").get(TK, day).ops, 4, 'không hoàn credit của vé chết');
+  assert.equal(winSum(s.db, TK), 4, 'không hoàn credit của vé chết');
   g.close();
 });

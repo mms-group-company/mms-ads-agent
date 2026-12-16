@@ -19,9 +19,13 @@ import { syncMore, moreDue } from './adsmore.js';
 const ymd = (d) => d.toISOString().slice(0, 10);
 const daysAgo = (n) => ymd(new Date(Date.now() + 7 * 3600_000 - n * 86400_000));
 
+// sync_log.ok: 1 = thành công, 0 = lỗi, 2 = TẠM HOÃN vì cổng hạn mức (không gọi Google, dữ liệu cũ giữ nguyên, tự chạy lại) — không phải lỗi.
+// Mọi chỗ đọc "lỗi" dùng ok = 0, "thành công gần nhất" dùng ok = 1 → bước bị hoãn không còn hiện là lỗi đồng bộ.
+export const SYNC_DEFERRED = 2;
 function log(db, source, ok, message, { quiet = false } = {}) {
-  db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run(source, ok ? 1 : 0, String(message).slice(0, 1000), Date.now());
-  if (!quiet) console.log(`[sync] ${source}: ${ok ? 'OK' : 'LỖI'} — ${message}`);
+  const v = ok === SYNC_DEFERRED ? SYNC_DEFERRED : ok ? 1 : 0;
+  db.prepare('INSERT INTO sync_log (source, ok, message, at) VALUES (?,?,?,?)').run(source, v, String(message).slice(0, 1000), Date.now());
+  if (!quiet) console.log(`[sync] ${source}: ${v === 1 ? 'OK' : v === SYNC_DEFERRED ? 'TẠM HOÃN' : 'LỖI'} — ${message}`);
 }
 
 // Nhóm ưu tiên hạn mức Google Ads của từng bước (do máy chủ quyết, xem adsquota.js):
@@ -40,6 +44,9 @@ export const STEP_EVERY = {
   search_terms: 4 * HOUR, impression_share: 4 * HOUR, ads_device: 4 * HOUR, ads_conv_daily: 4 * HOUR, inventory: 2 * HOUR,
   conversion_actions: 12 * HOUR, tracking_settings: 12 * HOUR, location_link: 24 * HOUR, click_view_yday: 6 * HOUR,
 };
+// Bước LÕI: được dùng hết phần hạn mức của tài khoản. Các bước báo cáo P2/P3 khác là "phụ" (soft): chỉ dùng tới ADS_QUOTA_SOFT_PCT
+// (mặc định 60%) → khi hạn mức chật (Explorer 2.880), số liệu chiến dịch / click / thay đổi vẫn cập nhật mỗi giờ, phần phụ giãn ra.
+export const CORE_STEPS = new Set(['google_ads', 'click_view', 'changes']);
 const cadenceOn = () => process.env.SYNC_CADENCE !== 'off';
 const lastOkAt = (db, k) => Number(db.prepare('SELECT value FROM settings WHERE key = ?').get(`_syncAt:${k}`)?.value || 0);
 const markOk = (db, k, t = Date.now()) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(`_syncAt:${k}`, String(t), t);
@@ -50,18 +57,24 @@ export function stepDue(db, k, now = Date.now(), force = false) {
 const runState = new WeakMap();
 // Cổng Google Ads đóng cho CẢ token (Google ngắt, hết ngân sách tổng, chưa có số liệu nền, sổ cái lỗi) → các bước Google Ads sau
 // trong lượt này được hoãn luôn (không gọi Google, không ghi "thành công", hàng chờ chuyển đổi giữ nguyên); GA4 / Search Console vẫn chạy.
-const tokenWide = (e) => g.isAdsGateError(e) && (['token', 'global', 'store'].includes(e.scope) || e.code === 'ADS_QUOTA_DEFERRED');
+// AWAIT_PROBE (lệnh ghi chờ 1 lệnh đọc thăm dò) KHÔNG dừng lượt: chính các bước đọc phía sau làm thăm dò để mở lại (nếu dừng → kẹt mãi).
+const tokenWide = (e) => g.isAdsGateError(e) && e.reasonCode !== 'AWAIT_PROBE' && (['token', 'global', 'store'].includes(e.scope) || e.code === 'ADS_QUOTA_DEFERRED');
+// Chặn THẬT cho mọi nhóm (Google đang ngắt cả dự án, sổ cái lỗi, chờ số liệu nền, chưa xác minh mức truy cập). Hết ngân sách nhóm P2/P3
+// hay tổng do việc nền ăn KHÔNG được làm hoãn nhóm P0 (đẩy chuyển đổi có phần hạn mức riêng — cổng tự quyết từng lệnh).
+const hardStop = (e) => g.isAdsGateError(e) && (e.code === 'ADS_QUOTA_STORE_UNAVAILABLE' || e.code === 'ADS_QUOTA_DEFERRED' || e.reasonCode === 'TIER_UNVERIFIED'
+  || (e.code === 'ADS_QUOTA' && e.scope === 'token'));
 async function step(db, source, isOn, fn) {
   if (!isOn) return;
   const bucket = STEP_BUCKET[source], rs = runState.get(db);
   if (!stepDue(db, source, Date.now(), rs?.force)) return; // chưa tới nhịp: giữ số liệu cũ, không ghi nhật ký
-  if (bucket && rs?.adsStop) { rs.skipped++; log(db, source, false, `Tạm hoãn: ${rs.adsStop.message}`, { quiet: true }); return; }
+  if (bucket && rs?.adsStop && (bucket !== 'P0' || hardStop(rs.adsStop))) { rs.skipped++; log(db, source, SYNC_DEFERRED, `Tạm hoãn: ${rs.adsStop.message}`, { quiet: true }); return; }
   try {
-    log(db, source, true, await (bucket ? withAdsPurpose({ bucket, job: source }, fn) : fn()));
+    log(db, source, true, await (bucket ? withAdsPurpose({ bucket, job: source, soft: bucket !== 'P0' && !CORE_STEPS.has(source) }, fn) : fn()));
     if (STEP_EVERY[source]) markOk(db, source);
   } catch (e) {
     if (bucket && rs && tokenWide(e)) rs.adsStop = e;
-    log(db, source, false, g.isAdsGateError(e) ? `Tạm hoãn: ${e.message}` : e.message);
+    if (bucket === 'P0' && rs && g.isAdsGateError(e) && !hardStop(e)) rs.p0Retry = true;
+    log(db, source, g.isAdsGateError(e) ? SYNC_DEFERRED : false, g.isAdsGateError(e) ? `Tạm hoãn: ${e.message}` : e.message);
   }
 }
 
@@ -257,6 +270,9 @@ async function doSync(db) {
   const from = daysAgo(30), to = daysAgo(0);
   const hooks = syncHooks.get(db) || {}, onChanges = hooks.onChanges;
 
+  // Nhóm P0 trước: chuyển đổi / điều chỉnh giá trị / đơn chốt không phải chờ báo cáo nặng của lượt này
+  await runConversionPush(db);
+
   await step(db, 'google_ads', enabled.ads, async () => {
     const rows = await g.fetchAdsDaily(from, to);
     const st = db.prepare(`INSERT OR REPLACE INTO ads_daily VALUES (:date,:campaign_id,:campaign_name,:channel,:status,:impressions,:clicks,:cost,:conversions,:conv_value,:invalid_clicks,:budget)`);
@@ -356,12 +372,35 @@ async function doSync(db) {
     return `${days.length} ngày, ${qs.length} từ khóa, ${qd} dòng từ khóa/ngày`;
   });
 
+  // P0 bị hoãn ở đầu lượt (vd. chờ lệnh đọc thăm dò sau khi Google ngắt) → thử lại sau khi các bước đọc đã chạy
+  const rs0 = runState.get(db);
+  if (rs0?.p0Retry && !rs0.adsStop) { rs0.p0Retry = false; await runConversionPush(db); }
+  // Search Console & GA4 chi tiết + kiểm tra index — tối đa 1 lần / 6 giờ
+  await step(db, 'web_deep', (enabled.gsc || enabled.ga4) && webDeepDue(db), () => syncWebDeep(db, g, { gsc: enabled.gsc, ga4: enabled.ga4 }, daysAgo(28), daysAgo(1)));
+}
+
+// ---- Hàng chờ chuyển đổi (nhóm P0): đẩy chuyển đổi, điều chỉnh giá trị, đơn chốt ----
+// Chạy ĐẦU MỖI lượt đồng bộ (trước báo cáo nặng) và có vòng riêng mỗi CONV_PUSH_MINUTES phút (mặc định 15) — không phải chờ lượt giờ,
+// không bị việc nền P2/P3 hết ngân sách làm hoãn. Mỗi dự án 1 khoá trong tiến trình + khoá việc dùng chung giữa tiến trình (sổ cái).
+// Bị cổng hạn mức chặn → dòng giữ nguyên trạng thái "chưa gửi" (không đánh dấu lỗi), lượt sau gửi lại.
+const pushing = new Map();
+export function runConversionPush(db) {
+  if (!pushing.has(db)) pushing.set(db, pushGuarded(db).finally(() => pushing.delete(db)));
+  return pushing.get(db);
+}
+async function pushGuarded(db) {
+  if (!(enabled.offlineConversions || (enabled.ads && !!config.ads.wonConversionAction))) return;
+  const file = db.path && db.path !== ':memory:' ? db.path : null;
+  const gov = file ? g.adsGovernor() : null;
+  const key = file ? `conv:${createHash('sha256').update(String(file)).digest('hex').slice(0, 16)}` : null;
+  if (gov?.available && !gov.tryJob(key, { leaseMs: 10 * 60_000 })) return;
+  try { await pushConversions(db); } finally { if (gov?.available) { try { gov.finishJob(key, { ok: true }); } catch { /* */ } } }
+}
+async function pushConversions(db) {
   // Lần trước lỗi vì cấu hình (đăng nhập hết hạn, chưa bật API, phải dùng Data Manager…) → đưa lại vào hàng chờ, tự gửi khi đã sửa
   if (enabled.offlineConversions || (enabled.ads && !!config.ads.wonConversionAction)) {
     try { requeueFixableUploads(db); } catch (e) { console.error('[sync] requeue', e.message); }
   }
-  // Search Console & GA4 chi tiết + kiểm tra index — tối đa 1 lần / 6 giờ
-  await step(db, 'web_deep', (enabled.gsc || enabled.ga4) && webDeepDue(db), () => syncWebDeep(db, g, { gsc: enabled.gsc, ga4: enabled.ga4 }, daysAgo(28), daysAgo(1)));
   await step(db, 'offline_conversions', enabled.offlineConversions, async () => {
     const vc = readValues({ get: (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null });
     // Bật Enhanced Conversions for Leads → gửi cả chuyển đổi KHÔNG có gclid nếu lead có email / SĐT (Google khớp bằng chuỗi đã băm)
@@ -466,7 +505,11 @@ export function startSyncLoop(db) {
   let b = null;
   const a = setTimeout(() => { tick(); b = setInterval(tick, config.syncIntervalMinutes * 60_000); b.unref(); }, 5000 + off);
   a.unref();
-  return [{ stop() { clearTimeout(a); if (b) clearInterval(b); } }];
+  // Hàng chờ chuyển đổi P0: vòng riêng (mặc định 15 phút, CONV_PUSH_MINUTES=0 để tắt) — chuyển đổi mới không phải chờ lượt đồng bộ giờ
+  const every = Number(process.env.CONV_PUSH_MINUTES ?? 15);
+  const c = every > 0 ? setInterval(() => { if (enabled.oauth) runConversionPush(db).catch((e) => console.error('[sync] conv', e)); }, every * 60_000) : null;
+  c?.unref();
+  return [{ stop() { clearTimeout(a); if (b) clearInterval(b); if (c) clearInterval(c); } }];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

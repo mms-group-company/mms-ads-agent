@@ -71,6 +71,8 @@ export function dataHealth(entry, now = Date.now()) {
         src.mode = 'api';
         if (L.last && !L.last.ok) { src.status = 'error'; src.error = safeError(L.last.message); src.fix = P.status; }
         else if (!L.ok) { src.status = 'missing'; src.detail = 'Đã cài Google Ads API nhưng chưa đồng bộ lần nào'; src.fix = P.status; }
+        // sync_log.ok = 2: tạm hoãn vì cổng hạn mức (không phải lỗi) — giữ trạng thái theo độ mới của số liệu, chỉ ghi chú
+        if (L.last?.ok === 2) { src.deferred = true; src.deferredReason = safeError(L.last.message); }
       } else {
         const sc = ws.adsScript?.status?.() || {};
         src.mode = 'script';
@@ -83,6 +85,7 @@ export function dataHealth(entry, now = Date.now()) {
         else if (latest < twoDaysAgo) { src.status = 'stale'; src.detail = `Số liệu chỉ có đến ngày ${latest.split('-').reverse().join('/')}`; src.fix = P.status; }
         else src.detail = `Số liệu đến ngày ${latest.split('-').reverse().join('/')}`;
       } else if (!src.detail && latest) src.detail = `Số liệu cũ đến ngày ${latest.split('-').reverse().join('/')}`;
+      if (src.deferred && src.status !== 'error') src.detail = `${src.detail ? src.detail + ' · ' : ''}Đang tạm hoãn lấy số liệu mới vì hạn mức Google Ads API — tự chạy lại, số liệu đã lưu vẫn dùng được`;
       src.dataUntil = latest;
       sources.push(src);
     }
@@ -124,6 +127,7 @@ export function dataHealth(entry, now = Date.now()) {
         const rejected = one('SELECT COUNT(*) n FROM conversions WHERE uploaded_to_ads = -1 AND created_at > ?', now - 7 * DAY)?.n || 0;
         src.lastSyncAt = L.ok?.at || null;
         if (L.last && !L.last.ok) { src.status = 'error'; src.error = safeError(L.last.message); src.detail = 'Lần đẩy gần nhất bị lỗi'; src.fix = P.conversions; }
+        else if (L.last?.ok === 2 && (!L.ok || now - L.ok.at > 2 * DAY)) { src.status = 'stale'; src.deferred = true; src.detail = 'Đẩy chuyển đổi đang tạm hoãn vì hạn mức Google Ads API — chuyển đổi vẫn trong hàng chờ, tự gửi lại'; src.fix = P.conversions; }
         else if (rejected) { src.status = 'error'; src.error = `${rejected} chuyển đổi bị Google từ chối trong 7 ngày`; src.detail = 'Google từ chối một phần chuyển đổi'; src.fix = P.conversions; }
         else if (!L.ok) { src.status = 'missing'; src.detail = 'Đã cài nhưng chưa đẩy lần nào'; src.fix = P.conversions; }
         else if (now - L.ok.at > 2 * DAY) { src.status = 'stale'; src.detail = `Đẩy thành công lần cuối ${ago(L.ok.at, now)}`; src.fix = P.conversions; }

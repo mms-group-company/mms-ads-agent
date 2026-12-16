@@ -68,12 +68,13 @@ test('429 chờ ngắn (vài giây) vẫn thử lại như cũ, không ngắt', 
   assert.equal(g.adsQuotaStatus().blocked, false);
 });
 
-test('Hết hạn mức theo ngày không kèm số giây → ngắt tới 0h giờ Thái Bình Dương (15:00 VN mùa đông, 14:00 VN mùa hè)', async () => {
+test('Hết hạn mức theo ngày không kèm số giây → ngắt 60 phút rồi thăm dò (hạn mức Google là cửa sổ trượt 24 giờ, KHÔNG reset 0h PT)', async () => {
   mock(() => [400, { error: { code: 400, status: 'RESOURCE_EXHAUSTED', message: 'Daily quota exhausted' } }]);
   await assert.rejects(g.adsQuery('SELECT campaign.id FROM campaign'), (e) => e.code === 'ADS_QUOTA');
   const st = g.adsQuotaStatus();
-  assert.equal(st.until, g.nextPtMidnight(st.since));
-  assert.ok(['14:00', '15:00'].includes(st.untilVn), st.untilVn);
+  assert.equal(st.kind, 'daily_quota');
+  assert.equal(st.until - st.since, 60 * 60_000, 'ADS_QUOTA_DAILY_NO_HINT_MIN = 60');
+  // Hàm 0h PT vẫn giữ cho thống kê theo ngày
   // 14/12 (giờ mùa đông PST) → 08:00 UTC = 15:00 VN; tháng 7 (PDT) → 07:00 UTC = 14:00 VN
   assert.equal(new Date(g.nextPtMidnight(Date.parse('2026-12-14T07:15:24Z'))).toISOString(), '2026-12-14T08:00:00.000Z');
   assert.equal(new Date(g.nextPtMidnight(Date.parse('2026-07-14T10:00:00Z'))).toISOString(), '2026-07-15T07:00:00.000Z');

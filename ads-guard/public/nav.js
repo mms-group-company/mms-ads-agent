@@ -316,16 +316,16 @@
         ' <a href="' + e(B) + '/subscribe">' + (k === 'paid' ? 'Gia hạn' : 'Chọn gói & thanh toán') + ' →</a>']);
     }
     var perms = me.perms || [];
-    // Google Ads API hết hạn mức trong ngày → app đang tạm ngừng gọi Google Ads, nói rõ giờ tự chạy lại
-    // Phân biệt: Google ngắt (hạn mức ngày / tạm thời), ngân sách nội bộ MMS, chờ kỳ reset, sổ cái lỗi. Không hứa chạy lại sớm hơn giờ được phép.
+    // Google Ads API hết hạn mức (Google tính theo dự án Google Cloud, cửa sổ trượt 24 giờ) → app tạm ngừng gọi Google Ads, nói rõ giờ tự chạy lại
+    // Phân biệt: Google ngắt (hạn mức 24 giờ / tạm thời), ngân sách nội bộ MMS, chờ đủ 24 giờ, sổ cái lỗi. Không hứa chạy lại sớm hơn giờ được phép.
     if (me.adsQuota && me.adsQuota.blocked) {
       var aq = me.adsQuota, at = aq.retryAtVn ? '<b>' + e(aq.retryAtVn) + '</b>' : (aq.untilVn ? '<b>' + e(aq.untilVn) + '</b> (giờ VN)' : '');
       var qmsg = {
-        daily_quota: 'Google Ads API đã hết hạn mức gọi hôm nay (Google báo). App tạm ngừng lấy số liệu / đẩy lệnh Google Ads tới ' + at + ' rồi tự chạy lại',
+        daily_quota: 'Google Ads API đã hết hạn mức gọi trong 24 giờ gần nhất (Google báo). App tạm ngừng lấy số liệu / đẩy lệnh Google Ads tới ' + at + ' rồi tự chạy lại',
         google_quota: 'Google Ads API báo hết hạn mức gọi (tạm thời). App tạm ngừng gọi Google Ads tới ' + at + ', sau đó thử lại từng bước',
         google_rate: 'Google Ads đang giới hạn tần suất gọi. App tự thử lại sau ' + at,
-        local_budget: 'Đã dùng hết ngân sách gọi Google Ads nội bộ của MMS hôm nay (giới hạn an toàn, không phải Google). Tự chạy lại lúc ' + at,
-        onboarding: 'Đang chờ kỳ hạn mức mới của Google Ads để bắt đầu gọi an toàn — tự chạy lúc ' + at,
+        local_budget: 'Đã dùng hết ngân sách gọi Google Ads nội bộ của MMS trong 24 giờ gần nhất (giới hạn an toàn, không phải Google). Tự chạy lại lúc ' + at,
+        onboarding: 'Đang chờ đủ 24 giờ (chưa biết số đã dùng của dự án Google Cloud) để bắt đầu gọi an toàn — tự chạy lúc ' + at,
         ledger_lost: 'Sổ cái hạn mức Google Ads cần kiểm tra — tạm ngừng gọi Google Ads tới ' + at,
         tier_unverified: 'Chưa bật gọi Google Ads thật: quản trị cần xác minh mức truy cập developer token',
         store_unavailable: 'Sổ cái hạn mức Google Ads đang lỗi — tạm ngừng gọi Google Ads, đã báo kỹ thuật'
