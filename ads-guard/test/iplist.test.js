@@ -138,7 +138,9 @@ test('Sắp xếp tăng / giảm theo cột (SQL và cột tính thêm)', () => 
 });
 
 test('Nhóm QC, kiểu khớp, mẫu QC, utm_term, form, cuộc gọi, gửi chuyển đổi, chặn thật trên Google; chi tiết theo ngày + từng phiên', async () => {
-  const db = openDb(':memory:'), now = Date.now(), today = new Date(now + 7 * 3600e3).toISOString().slice(0, 10);
+  // Phiên mẫu cách now 2 giờ: chạy lúc 0h–3h giờ VN thì phiên rơi sang hôm qua → lùi now về 23h hôm trước để cùng 1 ngày VN
+  const t0 = Date.now(), vnH = new Date(t0 + 7 * 3600e3).getUTCHours();
+  const db = openDb(':memory:'), now = vnH < 3 ? t0 - (vnH + 1) * 3600e3 : t0, today = new Date(now + 7 * 3600e3).toISOString().slice(0, 10);
   const ins = db.prepare('INSERT INTO sessions (id, visitor_id, ip, gclid, utm_term, started_at, last_seen_at, duration_ms, fraud_score, device, landing_url) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
   ins.run('s1', 'v1', '1.1.1.1', 'G1', 'giá rẻ', now - 7200e3, now - 7100e3, 40000, 10, 'mobile', 'https://x.vn/a?gclid=G1');
   ins.run('s2', 'v1', '1.1.1.1', 'G2', '{keyword}', now - 3600e3, now - 3500e3, 3000, 90, 'mobile', 'https://x.vn/b');
