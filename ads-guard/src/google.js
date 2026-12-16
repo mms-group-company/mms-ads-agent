@@ -1497,13 +1497,38 @@ export async function fetchAccountHealth(acc) {
   const budgets = new Map(); for (const c of camps) if (c.campaignBudget) budgets.set(String(c.campaignBudget.id), micros(c.campaignBudget.amountMicros));
   const dis = await adsQuery(`SELECT ad_group_ad.ad.id FROM ad_group_ad WHERE ad_group_ad.policy_summary.approval_status = 'DISAPPROVED'
     AND ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`, o).catch(() => []);
-  const ab = await adsQuery(`SELECT account_budget.status, account_budget.approved_spending_limit_micros, account_budget.approved_spending_limit_type,
-    account_budget.amount_served_micros, account_budget.approved_end_date_time, account_budget.approved_end_time_type FROM account_budget WHERE account_budget.status = 'APPROVED'`, o).catch(() => []);
+  const abBase = `account_budget.status, account_budget.approved_spending_limit_micros, account_budget.approved_spending_limit_type,
+    account_budget.amount_served_micros, account_budget.approved_end_date_time, account_budget.approved_end_time_type`;
+  // Lấy thêm ngày bắt đầu + hạn mức ĐÃ ĐIỀU CHỈNH (gồm các lần nạp / điều chỉnh); lỗi thì lùi về câu truy vấn cũ
+  const ab = await adsQuery(`SELECT ${abBase}, account_budget.approved_start_date_time, account_budget.adjusted_spending_limit_micros,
+    account_budget.adjusted_spending_limit_type FROM account_budget WHERE account_budget.status = 'APPROVED'`, o)
+    .catch(() => adsQuery(`SELECT ${abBase} FROM account_budget WHERE account_budget.status = 'APPROVED'`, o)).catch(() => []);
   const days = daily.map((r) => ({ date: r.segments.date, cost: micros(r.metrics.costMicros), conv: Number(r.metrics.conversions || 0), clicks: Number(r.metrics.clicks || 0) })).sort((a, b) => a.date.localeCompare(b.date));
-  const b = ab.map((r) => r.accountBudget).find((x) => x) || null;
   return { days, campaigns: camps.length, dailyBudget: [...budgets.values()].reduce((s, v) => s + v, 0), disapproved: dis.length,
-    accountBudget: b ? { limit: b.approvedSpendingLimitType === 'INFINITE' ? null : micros(b.approvedSpendingLimitMicros), served: micros(b.amountServedMicros),
-      end: b.approvedEndTimeType === 'FOREVER' ? null : (b.approvedEndDateTime || null) } : null };
+    accountBudget: pickAccountBudget(ab.map((r) => r.accountBudget).filter(Boolean)) };
+}
+
+// Một tài khoản có thể có NHIỀU ngân sách tài khoản "APPROVED" (cũ đã hết hạn, đang chạy, sắp tới).
+// Trước đây lấy đại cái đầu tiên → hay đọc nhầm ngân sách cũ đã hết hạn → "Hạn mức còn 0 ₫ / 991 ₫" sai.
+// Chọn: đang hiệu lực → sắp bắt đầu → (không có) báo "đã hết hạn" kèm ngày hết.
+const vnMs = (s) => (s ? Date.parse(String(s).replace(' ', 'T') + '+07:00') : NaN);
+export function pickAccountBudget(list, t = Date.now()) {
+  if (!list.length) return null; // không có ngân sách tài khoản = thanh toán tự động / không giới hạn
+  const norm = (b) => {
+    const adjInf = b.adjustedSpendingLimitType === 'INFINITE', apprInf = b.approvedSpendingLimitType === 'INFINITE';
+    const raw = b.adjustedSpendingLimitMicros ?? b.approvedSpendingLimitMicros;
+    const limit = (b.adjustedSpendingLimitMicros != null ? adjInf : apprInf) ? null : raw == null ? undefined : micros(raw);
+    const end = b.approvedEndTimeType === 'FOREVER' ? null : (b.approvedEndDateTime || null);
+    return { limit, served: micros(b.amountServedMicros), start: b.approvedStartDateTime || null, end };
+  };
+  const all = list.map(norm);
+  const startMs = (b) => (b.start ? vnMs(b.start) : -Infinity), endMs = (b) => (b.end ? vnMs(b.end) : Infinity);
+  const active = all.filter((b) => startMs(b) <= t && endMs(b) > t).sort((a, b) => startMs(b) - startMs(a))[0];
+  if (active) return active.limit === undefined ? { ...active, limit: null, unknown: true } : active;
+  const upcoming = all.filter((b) => startMs(b) > t).sort((a, b) => startMs(a) - startMs(b))[0];
+  if (upcoming) return { ...upcoming, limit: upcoming.limit ?? null, upcoming: true };
+  const last = all.sort((a, b) => endMs(b) - endMs(a))[0];
+  return { limit: last.limit ?? null, served: last.served, start: last.start, end: last.end, expired: true };
 }
 
 // 9. Gợi ý của Google (Recommendations)

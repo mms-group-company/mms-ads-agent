@@ -89,6 +89,13 @@
   .acc { border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
   .acc + .acc { margin-top: 10px; } .acc.red { border-left-color: var(--red); } .acc.amber { border-left-color: var(--amber); } .acc.off { border-left-color: var(--line); opacity: .7; }
   .acc .top { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; align-items: baseline; }
+  .bud { display: grid; gap: 4px; font-size: 13px; }
+  .bud .bar { height: 8px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+  .bud .bar i { display: block; height: 100%; background: var(--green); border-radius: 999px; }
+  .bud.amber .bar i { background: var(--amber); } .bud.red .bar i { background: var(--red); }
+  .bud .meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); } .bud .meta b { color: var(--text); }
+  .kpi.click { cursor: pointer; } .kpi.on { outline: 2px solid var(--accent); }
+  details.closed { margin-top: 12px; } details.closed summary { color: var(--muted); padding: 6px 0; }
   .facts { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); } .facts b { color: var(--text); }
 </style>
 </head>
@@ -102,10 +109,11 @@
 </header>
 <main>
   <div class="card">
-    <div class="note">Tự nhận mọi tài khoản mà đăng nhập Google của agency quản lý (kể cả qua MCC). Hệ thống quét 6 giờ / lần và báo Telegram khi có vấn đề đỏ: tài khoản bị tạm ngưng, quảng cáo bị từ chối, 2 ngày không tiêu tiền, hạn mức tài khoản sắp hết.<br>
+    <div class="note">Tự nhận mọi tài khoản mà đăng nhập Google của agency quản lý (kể cả qua MCC). Hệ thống quét 6 giờ / lần (<b>mỗi giờ</b> khi có tài khoản sắp cạn hạn mức) và báo Telegram khi có vấn đề đỏ: tài khoản bị tạm ngưng, quảng cáo bị từ chối, 2 ngày không tiêu tiền, hạn mức tài khoản sắp hết.<br>
     <span class="small">Lưu ý: Google Ads API không cho xem thẻ thanh toán. Nếu thẻ lỗi, hệ thống nhận ra qua dấu hiệu "có chiến dịch bật mà không tiêu tiền".</span></div>
     <div class="mt-3" id="sum"></div>
-    <div class="row small my-2"><input id="flt" aria-label="Lọc theo tên / mã tài khoản" placeholder="Lọc theo tên / mã tài khoản…"><label><input type="checkbox" id="onlyIssue"> Chỉ tài khoản có vấn đề</label><label><input type="checkbox" id="onlyNew"> Chỉ tài khoản chưa có dự án</label></div>
+    <div class="row small my-2"><input id="flt" aria-label="Lọc theo tên / mã tài khoản" placeholder="Lọc theo tên / mã tài khoản…"><label><input type="checkbox" id="onlyIssue"> Chỉ tài khoản có vấn đề</label><label><input type="checkbox" id="onlyNew"> Chỉ tài khoản chưa có dự án</label><label><input type="checkbox" id="onlyBudget"> Chỉ tài khoản sắp hết / hết hạn mức</label>
+      <select id="sort" aria-label="Sắp xếp"><option value="sev">Sắp xếp: mức độ vấn đề</option><option value="runway">Sắp xếp: sắp hết hạn mức trước</option><option value="cost">Sắp xếp: chi 7 ngày cao nhất</option></select></div>
     <div id="list"><div class="empty">Đang tải…</div></div>
   </div>
 </main>
@@ -124,24 +132,51 @@ function render() {
   $('#sum').innerHTML = (!V.ready ? '<div class="lvl warn">Cần đăng nhập Google + nhập Developer token ở 👔 Điều hành → 🔑 Kết nối chung trước.</div>' : '')
     + (V.error ? `<div class="lvl bad">Lần quét gần nhất lỗi: ${esc(V.error)}</div>` : '')
     + `<div class="kpis"><div class="kpi"><div class="l">Tài khoản</div><div class="v">${num(s.accounts)}</div></div><div class="kpi"><div class="l">Cần xử lý ngay</div><div class="v ${s.red ? 'down' : ''}">${num(s.red)}</div></div>
-      <div class="kpi"><div class="l">Cần xem</div><div class="v">${num(s.amber)}</div></div><div class="kpi"><div class="l">Chưa có dự án</div><div class="v">${num(s.noProject)}</div></div>
-      <div class="kpi"><div class="l">Tổng chi 7 ngày</div><div class="v">${money(s.cost7)}</div></div></div><div class="muted small">Quét lần cuối: ${dt(V.at)}</div>`;
-  const q = $('#flt').value.trim().toLowerCase(), oi = $('#onlyIssue').checked, on = $('#onlyNew').checked;
-  const rows = V.rows.filter((r) => (!q || (r.name + ' ' + r.id).toLowerCase().includes(q)) && (!oi || r.issues.length) && (!on || (!r.projects.length && r.status === 'ENABLED')));
-  $('#list').innerHTML = !V.rows.length ? '<div class="empty">Chưa quét. Bấm "🔄 Quét lại".</div>' : !rows.length ? '<div class="empty">Không có tài khoản nào khớp.</div>' : rows.map((r) => {
+      <div class="kpi"><div class="l">Cần xem</div><div class="v">${num(s.amber)}</div></div>
+      <div class="kpi click ${$('#onlyBudget').checked ? 'on' : ''}" id="kBudget" title="Bấm để lọc"><div class="l">Sắp hết / hết hạn mức</div><div class="v ${s.budgetLow ? 'down' : ''}">${num(s.budgetLow || 0)}</div></div><div class="kpi"><div class="l">Chưa có dự án</div><div class="v">${num(s.noProject)}</div></div>
+      <div class="kpi"><div class="l">Tổng chi 7 ngày</div><div class="v">${money(s.cost7)}</div></div></div><div class="muted small">Quét lần cuối: ${dt(V.at)}${V.urgent ? ' · đang quét lại mỗi giờ vì có tài khoản sắp cạn hạn mức' : ''}${s.closed ? ` · ${num(s.closed)} tài khoản đã huỷ/đóng không tính` : ''}</div>`;
+  const q = $('#flt').value.trim().toLowerCase(), oi = $('#onlyIssue').checked, on = $('#onlyNew').checked, ob = $('#onlyBudget').checked;
+  const isBud = (r) => r.issues.some((i) => BK.has(i.key));
+  const all = V.rows.filter((r) => (!q || (r.name + ' ' + r.id).toLowerCase().includes(q)) && (!oi || r.issues.length) && (!on || (!r.projects.length && r.status === 'ENABLED')) && (!ob || isBud(r)));
+  const sort = $('#sort').value;
+  if (sort === 'runway') all.sort((a, b) => runKey(a) - runKey(b) || b.cost7 - a.cost7);
+  else if (sort === 'cost') all.sort((a, b) => b.cost7 - a.cost7);
+  const closed = all.filter((r) => r.status === 'CANCELED' || r.status === 'CLOSED'), rows = all.filter((r) => !closed.includes(r));
+  $('#list').innerHTML = !V.rows.length ? '<div class="empty">Chưa quét. Bấm "🔄 Quét lại".</div>' : !all.length ? '<div class="empty">Không có tài khoản nào khớp.</div>' : rows.map(card).join('')
+    + (closed.length ? `<details class="closed"><summary>Tài khoản đã huỷ / đóng (${closed.length})</summary>${closed.map(card).join('')}</details>` : '');
+}
+const BK = new Set(['budget_out', 'budget_low', 'budget_expired', 'budget_end']);
+// Khóa sắp xếp "sắp hết hạn mức": đã hết = -1, còn N ngày = N, không giới hạn / không rõ = vô cùng
+function runKey(r) { const b = r.budget; if (!b) return 1e9; if (b.kind === 'expired' || (b.kind === 'limit' && b.remain <= 0)) return -1; return b.kind === 'limit' && b.days != null ? b.days : 1e8; }
+const runText = (d) => d < 1 ? `${Math.max(1, Math.round(d * 24))} giờ` : d < 10 ? `${nf.format(Math.floor(d * 10) / 10)} ngày` : `${Math.floor(d)} ngày`;
+const clk = (ms) => new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+function budgetBox(r) {
+  const b = r.budget; if (!b) return '';
+  const end = b.end ? ` · hết hạn <b>${esc(String(b.end).slice(0, 10).split('-').reverse().join('/'))}</b>` : '';
+  if (b.kind === 'none') return '<div class="bud"><div class="meta"><span>Hạn mức: <b>không có ngân sách tài khoản</b> (thanh toán tự động, không giới hạn)</span></div></div>';
+  if (b.kind === 'unlimited') return `<div class="bud"><div class="meta"><span>Hạn mức: <b>không giới hạn</b></span><span>Đã chi <b>${money(b.served)}</b></span>${end}</div></div>`;
+  if (b.kind === 'unknown') return '<div class="bud"><div class="meta"><span>Hạn mức: <b>không đọc được</b> từ Google — kiểm tra trong Google Ads → Thanh toán</span></div></div>';
+  if (b.kind === 'expired') return `<div class="bud red"><div class="meta"><span>Ngân sách tài khoản <b>đã hết hạn</b>${b.end ? ' ngày ' + esc(String(b.end).slice(0, 10)) : ''} — chưa có ngân sách mới</span></div></div>`;
+  if (b.kind === 'upcoming') return `<div class="bud amber"><div class="meta"><span>Ngân sách tài khoản <b>chưa bắt đầu</b> (từ ${esc(String(b.start || '').slice(0, 10))})${b.limit != null ? ' · hạn mức ' + money(b.limit) : ''}</span></div></div>`;
+  const pct = b.limit > 0 ? Math.min(100, Math.max(0, b.served / b.limit * 100)) : 100;
+  const lv = b.remain <= 0 || (b.days != null && b.days < 3) ? 'red' : b.days != null && b.days < 7 ? 'amber' : '';
+  const left = b.remain <= 0 ? '<b>đã hết</b>' : b.days == null ? 'không tiêu tiền gần đây' : `≈ <b>${runText(b.days)}</b> chạy · dự kiến hết <b>${clk(b.runOutMs)}</b>`;
+  return `<div class="bud ${lv}"><div class="meta"><span>Hạn mức còn <b>${money(Math.max(0, b.remain))}</b> / ${money(b.limit)}</span><span>${left}</span>${b.rate ? `<span>Tiêu ~<b>${money(b.rate)}</b>/ngày${b.basis === 'budget' ? ' (theo ngân sách ngày)' : ''}</span>` : ''}${end}</div>
+    <div class="bar" role="progressbar" aria-label="Đã dùng hạn mức" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
+}
+function card(r) {
     const cls = r.status !== 'ENABLED' && r.status !== 'SUSPENDED' ? 'off' : r.issues.some((i) => i.level === 'red') ? 'red' : r.issues.length ? 'amber' : '';
     const id = r.id.replace(/(\d{3})(\d{3})(\d+)/, '$1-$2-$3');
-    const ab = r.accountBudget && r.accountBudget.limit != null ? ` · Hạn mức còn <b>${money(r.accountBudget.limit - r.accountBudget.served)}</b>` : '';
     return `<div class="acc ${cls}"><div class="top"><div><b>${esc(r.name)}</b> <span class="muted small">${id}${r.via ? ' · qua ' + esc(r.via) : ''}</span> ${ST[r.status] || ''}</div>
       <div class="row">${r.projects.length ? r.projects.map((p) => `<a href="${esc(p.href)}"><button class="sm">📂 ${esc(p.name)}</button></a>`).join('') : r.status === 'ENABLED' ? `<button class="sm primary" data-new="${esc(r.id)}" data-name="${esc(r.name)}">➕ Tạo dự án</button>` : ''}</div></div>
-      ${r.status === 'ENABLED' ? `<div class="facts"><span>Chi 7 ngày <b>${money(r.cost7)}</b></span><span>Hôm qua <b>${money(r.yesterday)}</b></span><span>Ngân sách ngày <b>${money(r.dailyBudget)}</b></span><span>Chuyển đổi 7 ngày <b>${num(r.conv7)}</b></span><span>Chiến dịch đang chạy <b>${num(r.campaigns)}</b></span>${ab}</div>` : ''}
+      ${r.status === 'ENABLED' ? `<div class="facts"><span>Chi 7 ngày <b>${money(r.cost7)}</b></span><span>Hôm qua <b>${money(r.yesterday)}</b></span><span>Ngân sách ngày <b>${money(r.dailyBudget)}</b></span><span>Chuyển đổi 7 ngày <b>${num(r.conv7)}</b></span><span>Chiến dịch đang chạy <b>${num(r.campaigns)}</b></span></div>${budgetBox(r)}` : ''}
       ${r.error ? `<div class="lvl warn">Không đọc được số liệu: ${esc(r.error)}</div>` : ''}
       ${r.issues.map((i) => `<div class="lvl ${i.level === 'red' ? 'bad' : 'warn'}"><b>${esc(i.text)}</b><div>👉 ${esc(i.fix)}</div></div>`).join('')}</div>`;
-  }).join('');
 }
 async function load() { V = await api('/api/mcc'); render(); if (!V.at && V.ready) $('#scan').click(); }
 $('#scan').addEventListener('click', (e) => busy(e.target, async () => { e.target.textContent = '⏳ Đang quét…'; try { V = await api('/api/mcc/refresh', {}); render(); toast(`Đã quét ${V.rows.length} tài khoản`); } finally { e.target.textContent = '🔄 Quét lại'; } }));
-['#flt', '#onlyIssue', '#onlyNew'].forEach((s) => $(s).addEventListener(s === '#flt' ? 'input' : 'change', () => V && render()));
+['#flt', '#onlyIssue', '#onlyNew', '#onlyBudget', '#sort'].forEach((s) => $(s).addEventListener(s === '#flt' ? 'input' : 'change', () => V && render()));
+$('#sum').addEventListener('click', (e) => { if (e.target.closest('#kBudget')) { $('#onlyBudget').checked = !$('#onlyBudget').checked; render(); } });
 $('#list').addEventListener('click', (e) => { const id = e.target.dataset.new; if (id) busy(e.target, async () => {
   const name = prompt('Tên dự án (thường là tên website / khách hàng):', e.target.dataset.name); if (!name) return;
   const website = prompt('Website của dự án (để gắn mã theo dõi, có thể bỏ trống):', '') || '';
