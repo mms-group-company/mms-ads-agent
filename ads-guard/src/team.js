@@ -108,7 +108,7 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
     if (req.method === 'POST' && req.headers.origin && req.headers.origin !== publicBaseUrl(req)) return json(res, 403, { error: 'origin' }), true;
     try {
       if (p === '/team' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(pages.team()); return true; }
-      if (p === '/api/me' && req.method === 'GET') { const q = adsQuotaStatus(); return json(res, 200, { ...meInfo(u, url.searchParams.get('ws') || ''), home: home(u), ...(q.blocked ? { adsQuota: { blocked: true, untilVn: q.untilVn } } : {}) }), true; }
+      if (p === '/api/me' && req.method === 'GET') { const q = adsQuotaStatus(); return json(res, 200, { ...meInfo(u, url.searchParams.get('ws') || ''), home: home(u), ...(q.blocked ? { adsQuota: { blocked: true, kind: q.kind, untilVn: q.untilVn, retryAt: q.retryAt, retryAtVn: q.retryAtVn || null } } : {}) }), true; }
       if (p === '/api/me/password' && req.method === 'POST') {
         const b = await readJson(req);
         const nu = auth.changeOwnPassword(u, b.current, b.password);

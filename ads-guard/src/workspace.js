@@ -11,6 +11,7 @@ import { makeAdsScript } from './adsScript.js';
 import { makeLeads } from './leads.js';
 import { makeMonitor } from './monitor.js';
 import { startSyncLoop, syncHooks } from './sync.js';
+import { withAdsPurpose } from './adsquota.js';
 import { makeRules } from './rules.js';
 import { makeCompetitors } from './competitors.js';
 import { makeAi } from './ai.js';
@@ -177,7 +178,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     if (background) {
       every(30_000, () => collector.sweep());
       every(10 * 60_000, () => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); });
-      every(10 * 60_000, () => protect.tick().catch((e) => console.error('[protect]', e.message)));
+      every(10 * 60_000, () => withAdsPurpose({ bucket: 'P0', job: 'protect' }, () => protect.tick()).catch((e) => console.error('[protect]', e.message))); // chặn IP đã được phép = P0
       // Dọn dữ liệu lỗi (IP máy chủ trung gian, bản sinh đôi) ngay sau khi khởi động, không chờ vòng 10 phút đầu
       { const h = setTimeout(() => protect.repairNow().catch((e) => console.error('[edge]', e.message)), 30_000); h.unref?.(); }
       every(10 * 60_000, () => rules.tick().catch((e) => console.error('[rules]', e.message)));
@@ -196,7 +197,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(10 * 60_000, () => convCheck.tick().catch((e) => console.error('[convCheck]', e.message)));
       every(60 * 60_000, () => measureCheck.run().catch((e) => console.error('[measureCheck]', e.message)));
       every(30 * 60_000, () => setup.remind().catch((e) => console.error('[setup]', e.message)));
-      every(5 * 60_000, () => Promise.resolve(run(() => searchDrafts.tick())).catch((e) => console.error('[searchDrafts]', e.message)));
+      every(5 * 60_000, () => Promise.resolve(run(() => withAdsPurpose({ bucket: 'P1', job: 'searchDrafts' }, () => searchDrafts.tick()))).catch((e) => console.error('[searchDrafts]', e.message))); // tạo bản nháp đã duyệt (PAUSED) = P1
       every(30 * 60_000, () => coach.remind().catch((e) => console.error('[coach]', e.message)));
       every(60 * 60_000, () => convList.weekly().catch((e) => console.error('[convWeekly]', e.message)));
       every(60 * 60_000, () => run(() => adsplus.tick()).catch((e) => console.error('[adsplus]', e.message)));
@@ -215,7 +216,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
       coach, convCheck, zaloRot, zaloAds, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, internal, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
-      close() { for (const t of timers) clearInterval(t); if (id) try { db.close(); } catch { /* đã đóng */ } },
+      close() { for (const t of timers) { if (t && typeof t.stop === 'function') t.stop(); else clearInterval(t); } if (id) try { db.close(); } catch { /* đã đóng */ } },
     };
     return ws;
   });

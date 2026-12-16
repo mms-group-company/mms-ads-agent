@@ -59,6 +59,10 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
 - Màn hình đồng ý OAuth loại *External* phải **Publish app**, nếu không Google tự thu hồi đăng nhập sau 7 ngày.
 - Bật 4 API: Google Ads API, Google Analytics Data API, Google Analytics Admin API, Google Search Console API.
 - Developer token Google Ads mức *Test* chỉ dùng với tài khoản test; xin *Basic access* trong Trung tâm API (MCC).
+- **Hạn mức Google Ads API:** mọi lệnh tới Google Ads đi qua 1 sổ cái dùng chung (`ads-quota.db` cạnh `DB_PATH`, cùng volume).
+  Phải đặt `GOOGLE_ADS_DAILY_LIMIT` = hạn mức ngày đã xác minh trong Trung tâm API (Explorer 2880, Basic 15000) thì app mới gọi Google Ads thật;
+  app chỉ dùng 80% (`GOOGLE_ADS_QUOTA_UTILIZATION`), chia ưu tiên P0 đẩy chuyển đổi / chặn IP → P3 báo cáo nặng. Chỉ chạy 1 máy (SQLite).
+  Thiết kế + runbook kích hoạt / sao lưu / rollback: [docs/ads-quota-governor.md](docs/ads-quota-governor.md).
 - **Chưa có developer token?** Dùng *Google Ads Script* (Cài đặt → mục 5 → Cách 1): dán mã do hệ thống sinh vào Google Ads → Tập lệnh, chạy hàng giờ.
   Script gửi số liệu chiến dịch về dashboard và tự chặn các IP đã duyệt. (Không đẩy được chuyển đổi offline — cần API.)
 - Chạy sau proxy (Railway, Nginx…) cần `TRUST_PROXY=true` để Redirect URI là `https://`. Có thể ép bằng biến `PUBLIC_URL`.
@@ -970,7 +974,9 @@ Rồi `certbot --nginx -d track.ten-mien-cua-sep.vn`. Sao lưu định kỳ thư
 | GET | `/oauth/start`, `/oauth/callback` | Đăng nhập Google |
 | GET | `/api/discover/ga4` \| `gsc` \| `ads` \| `conversions` | Tự liệt kê tài khoản |
 | POST | `/api/flags/:ip/approve` \| `reject` \| `reset` | Duyệt chặn / bỏ qua / xem lại IP |
-| POST | `/api/sync` | Đồng bộ Google ngay |
+| POST | `/api/sync` | Đồng bộ Google ngay (bỏ qua nhịp giãn, vẫn qua cổng hạn mức) |
+| GET | `/api/ads-quota` | Hạn mức Google Ads do MMS ghi nhận (chỉ Chủ agency; không gọi Google) |
+| POST | `/api/ads-quota/baseline` | Nhập số operation đã dùng đã xác minh `{usedOps, note}` (chỉ Chủ agency, có nhật ký) |
 | GET/POST | `/api/clients`, `/api/clients/:id` | Danh sách / thêm / sửa khách hàng (cần đăng nhập) |
 | POST | `/api/clients/:id/send-report` | Gửi báo cáo ngay (`{"period":"week"\|"month"}`) |
 | GET | `/r/:token?p=week\|month\|last7\|last30` | Trang báo cáo cho khách (công khai theo link bí mật) |

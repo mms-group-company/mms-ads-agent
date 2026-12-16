@@ -104,6 +104,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/zrot' || p.startsWith('/api/zrot/')) return GET ? 'convert.view' : 'convert.edit';
   if (p.startsWith('/api/zalo')) return 'settings';
   if (p === '/api/start') return 'dashboard.view';
+  if (p === '/api/ads-quota' || p.startsWith('/api/ads-quota/')) return 'system'; // hạn mức toàn token: chỉ Chủ agency / Hệ thống
   if (p.startsWith('/api/settings') || p.startsWith('/api/discover/') || p.startsWith('/api/ads/') || p.startsWith('/api/telegram/') || p === '/api/script-key/rotate') return 'settings';
   return 'system';
 }
