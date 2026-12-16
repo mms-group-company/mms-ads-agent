@@ -1087,14 +1087,16 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           // Danh sách toàn bộ IP truy cập: lọc / sắp xếp / tải CSV / chặn 1 IP
           if (req.method === 'GET' && (p === '/ips' || p === '/ips.csv')) {
             let adv = null; try { adv = JSON.parse(q.get('adv') || 'null'); } catch { adv = null; }
-            const o = { adv, days: q.get('days'), q: q.get('q') || '', filter: q.get('filter') || 'all', sort: q.get('sort') || 'last', dir: q.get('dir') || '', threshold: config.fraudThreshold,
+            // Khoảng thời gian kiểu Google Ads (?from=&to=), tối đa 366 ngày; link cũ ?days=N vẫn chạy
+            const range = q.get('from') ? rangeFromQuery(q, { def: 7, maxDays: 366 }) : null;
+            const o = { range, adv, days: q.get('days'), q: q.get('q') || '', filter: q.get('filter') || 'all', sort: q.get('sort') || 'last', dir: q.get('dir') || '', threshold: config.fraudThreshold,
               limit: p === '/ips.csv' ? 5000 : q.get('limit'), offset: p === '/ips.csv' ? 0 : q.get('offset') };
             const d = ipList(db, { ...o, geo: ipGeo, expiry: (() => { try { const c = pr.cfg(); return { days: c.expiryDays || 0, sharedDays: c.sharedExpiryDays || 0 }; } catch { return null; } })() });
             if (p === '/ips') return json(res, 200, d);
-            res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-truy-cap-${d.days}-ngay.csv"` });
+            res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-truy-cap-${d.from && d.to ? d.from + "_" + d.to : d.days + "-ngay"}.csv"` });
             return res.end(ipListCsv(d)), true;
           }
-          if (req.method === 'GET' && p === '/ip-detail') return json(res, 200, await ipDetail(db, String(q.get('ip') || '').slice(0, 45), { days: q.get('days'), geo: ipGeo, threshold: config.fraudThreshold }));
+          if (req.method === 'GET' && p === '/ip-detail') return json(res, 200, await ipDetail(db, String(q.get('ip') || '').slice(0, 45), { range: q.get('from') ? rangeFromQuery(q, { def: 30, maxDays: 366 }) : null, days: q.get('days'), geo: ipGeo, threshold: config.fraudThreshold }));
           // Dịch vụ tra IP (ipapi.is): key dùng chung cả agency — chỉ Chủ agency / Quản lý đổi được
           if (p === '/ipgeo') {
             if (req.method === 'GET') return json(res, 200, ipGeo.status());

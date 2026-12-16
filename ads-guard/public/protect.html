@@ -109,6 +109,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
   .ip-det td { background: var(--soft); }
   .iptbl td:first-child { min-width: 230px; }
   .ip-act { flex-wrap: nowrap; }
+  /* Ô chọn ngày nằm đầu hàng → bảng chọn mở sang phải (không chui dưới menu trái) */
+  @media (min-width: 641px) { #ipRange .agr-pop { left: 0; right: auto; } }
   .ip-days { display: flex; align-items: flex-end; gap: 2px; height: 48px; max-width: 100%; }
   .ip-days > span { flex: 1; display: flex; align-items: flex-end; gap: 1px; min-width: 3px; height: 100%; }
   .ip-days i { flex: 1; display: block; border-radius: 2px 2px 0 0; }
@@ -175,7 +177,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <h2 style="margin:0 0 4px">Danh sách IP truy cập</h2>
     <p class="small muted">Mọi IP vào website (mã theo dõi Ads Guard ghi lại), mỗi IP một dòng: số lượt vào, click quảng cáo, lượt nghi ảo, điểm, thiết bị, thời gian ở lại, chuyển đổi và trạng thái chặn. Bấm <b>Xem phiên</b> để mở dòng thời gian từng lượt; <b>Chặn</b> để chặn IP trên Google Ads.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap">
-      <select id="ipDays" aria-label="Khoảng thời gian"><option value="1">Hôm nay & hôm qua</option><option value="7" selected>7 ngày qua</option><option value="30">30 ngày qua</option><option value="90">90 ngày qua</option></select>
+      <div id="ipRange" title="Khoảng thời gian (giống Google Ads): chọn mốc có sẵn hoặc từ ngày – đến ngày"></div>
       <select id="ipFilter" aria-label="Lọc IP"><option value="all">Mọi IP</option><option value="ad">Có click quảng cáo</option><option value="suspect">Có click QC nghi ảo</option><option value="conv">Có chuyển đổi</option><option value="blocked">Đang chặn</option><option value="clean">Không nghi ngờ</option><option value="outarea">Ngoài vùng quảng cáo</option><option value="foreign">Ngoài Việt Nam</option><option value="risky">VPN / Proxy / Máy chủ</option><option value="abuser">IP có tiền sử lạm dụng</option><option value="mobile4g">Mạng di động 4G</option></select>
       <select id="ipSort" aria-label="Sắp xếp"><option value="last">Mới nhất</option><option value="visits">Nhiều lượt vào</option><option value="ad">Nhiều click quảng cáo</option><option value="suspect">Nhiều click QC nghi ảo</option><option value="score">Điểm cao nhất</option><option value="conv">Nhiều chuyển đổi</option><option value="cost">Tốn tiền nhất</option><option value="burst">Click dồn dập nhất</option><option value="same">Nhiều IP cùng thiết bị</option><option value="range">Dải IP đông nhất</option><option value="dwell">Ở lại ngắn nhất</option></select>
       <input id="ipQ" type="search" placeholder="Tìm IP, ví dụ 113.161" aria-label="Tìm IP" style="flex:1;min-width:160px">
@@ -389,6 +391,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
   </section>
 </main>
 <div id="toast"></div>
+<script src="/range.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -668,7 +671,11 @@ function ipAdv() {
   const fl = [...f.querySelectorAll('input[name=flags]:checked')].map((x) => x.value); if (fl.length) o.flags = fl;
   return Object.keys(o).length ? o : null;
 }
-const ipQs = () => { const a = ipAdv(); return `days=${$('#ipDays').value}&filter=${$('#ipFilter').value}&sort=${$('#ipSort').value}${IPL.dir ? '&dir=' + IPL.dir : ''}&q=${encodeURIComponent($('#ipQ').value.trim())}${a ? '&adv=' + encodeURIComponent(JSON.stringify(a)) : ''}`; };
+// Khoảng thời gian kiểu Google Ads (mốc có sẵn + lịch từ ngày – đến ngày), tính cả hôm nay để thấy click mới ngay
+let IPR = null;
+const ipRange = () => { if (!IPR) IPR = AGRange.mount($('#ipRange'), { key: 'ips', preset: 'last7', includeToday: true, onChange: () => { IPL.opts = false; ipLoad().catch((e) => toast(e.message)); } }); return IPR; };
+ipRange();
+const ipQs = () => { const a = ipAdv(); return `${ipRange().query()}&filter=${$('#ipFilter').value}&sort=${$('#ipSort').value}${IPL.dir ? '&dir=' + IPL.dir : ''}&q=${encodeURIComponent($('#ipQ').value.trim())}${a ? '&adv=' + encodeURIComponent(JSON.stringify(a)) : ''}`; };
 const IP_PRESETS = {
   fraud: { minAd: 1, maxAvgSec: 10, maxActs: 2, flags: ['noconv', 'nolead'] },
   burst: { minBurst: 3 },
@@ -784,11 +791,13 @@ async function ipDetailShow(btn) {
   if (next?.classList.contains('ip-det')) { next.remove(); btn.setAttribute('aria-expanded', 'false'); btn.textContent = 'Chi tiết'; return; }
   btn.setAttribute('aria-expanded', 'true'); btn.textContent = 'Thu gọn';
   const row = document.createElement('tr'); row.className = 'ip-det'; row.innerHTML = `<td colspan="12"><div class="small muted">Đang tải…</div></td>`; tr.after(row);
-  const x = await api(`/api/protect/ip-detail?ip=${encodeURIComponent(btn.dataset.ipd)}&days=${Math.max(30, Number($('#ipDays').value))}`);
+  // Chi tiết theo đúng khoảng đang chọn; khoảng ngắn hơn 30 ngày thì lùi ngày bắt đầu cho đủ 30 ngày để thấy thói quen của IP
+  const v = ipRange().value(), from30 = new Date(Date.parse(v.to + 'T00:00:00Z') - 29 * 86400000).toISOString().slice(0, 10);
+  const x = await api(`/api/protect/ip-detail?ip=${encodeURIComponent(btn.dataset.ipd)}&from=${v.from < from30 ? v.from : from30}&to=${v.to}`);
   const g = x.geo;
   row.querySelector('td').innerHTML = `<div class="ip-grid">
     <div><div class="l">Vị trí · nhà mạng</div>${g ? `${esc([g.city, g.region, g.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') || 'không rõ')}<br>${esc(g.isp || '')} ${esc(g.asn || '')}${FLAG_HTML(g)}${!GEO_FLAGS(g).length ? ' <span class="badge b-muted">Mạng thường (không VPN / máy chủ)</span>' : ''}` : `<span class="muted">${x.geoStatus?.configured ? 'Đang tra, mở lại sau ít phút' : 'Chưa bật tra IP (xem cuối bảng)'}</span>`}</div>
-    <div><div class="l">${x.days} ngày qua</div>${num(x.visits)} lượt vào trong ${num(x.activeDays)} ngày · ${num(x.pageviews)} trang đã xem</div>
+    <div><div class="l">${x.from ? `${x.from.split('-').reverse().join('/')} – ${x.to.split('-').reverse().join('/')} (${x.days} ngày)` : x.days + ' ngày qua'}</div>${num(x.visits)} lượt vào trong ${num(x.activeDays)} ngày · ${num(x.pageviews)} trang đã xem</div>
     <div><div class="l">Trang vào đầu tiên</div>${esc(x.firstPage || '–')}${x.landings.length > 1 ? `<div class="small muted">Các trang vào: ${LIST(x.landings, (l) => `${esc(l.path)} (${l.n})`)}</div>` : ''}</div>
     <div><div class="l">Khung giờ hay vào ${x.regular ? '<span class="badge b-red">đều đặn — dấu hiệu cố ý</span>' : ''}</div>${HOURS(x.hours)}<div class="small">${LIST(x.peak, (p) => `${p.h}h (${p.n} lượt)`)}</div></div>
     <div><div class="l">Trình duyệt · hệ điều hành</div>${LIST(x.browsers, (b) => `${esc(b.name)} (${b.n})`)}${x.uaBot ? ' <span class="badge b-red">dấu hiệu bot trong trình duyệt</span>' : ''}</div>
@@ -835,7 +844,7 @@ function ipGeoNote(st) {
       <form class="row" id="ipGeoForm"><input id="ipGeoKey" type="password" autocomplete="off" aria-label="API key ipapi.is" placeholder="API key ipapi.is" style="flex:1;min-width:220px"><button type="submit" class="sm">Lưu key</button></form></details>`;
 }
 let ipT = null;
-['ipDays', 'ipFilter', 'ipSort'].forEach((id) => $('#' + id).addEventListener('change', () => { if (id === 'ipSort') IPL.dir = ''; ipLoad().catch((e) => toast(e.message)); }));
+['ipFilter', 'ipSort'].forEach((id) => $('#' + id).addEventListener('change', () => { if (id === 'ipSort') IPL.dir = ''; ipLoad().catch((e) => toast(e.message)); }));
 $('#ipQ').addEventListener('input', () => { clearTimeout(ipT); ipT = setTimeout(() => ipLoad().catch((e) => toast(e.message)), 350); });
 $('#ipMore').addEventListener('click', (e) => busy(e.target, () => ipLoad(true)));
 $('#ipAdvForm').addEventListener('submit', (e) => { e.preventDefault(); ipLoad().catch((er) => toast(er.message)); });

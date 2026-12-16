@@ -185,3 +185,24 @@ test('Nhóm QC, kiểu khớp, mẫu QC, utm_term, form, cuộc gọi, gửi chu
   assert.deepEqual(s1.pages.map((p) => [p.path, p.sec]), [['/a', 20], ['/c', 15]]);
   assert.equal(s1.events.length, 3); assert.equal(s1.calls.length, 2); assert.equal(s1.conv[0].up, 1); assert.equal(s1.match, 'Rộng');
 });
+
+test('Lọc theo khoảng ngày tùy ý (từ ngày – đến ngày, giờ VN) cho danh sách, CSV và chi tiết', async () => {
+  const { makeRange } = await import('../src/range.js');
+  const db = openDb(':memory:'), now = Date.parse('2026-12-16T03:00:00Z');                   // 10:00 16/12 giờ VN
+  const at = (d, h = 9) => Date.parse(`${d}T${String(h).padStart(2, '0')}:00:00+07:00`);
+  const ins = db.prepare('INSERT INTO sessions (id, visitor_id, ip, gclid, started_at, last_seen_at) VALUES (?,?,?,?,?,?)');
+  ins.run('a', 'v1', '1.1.1.1', 'G1', at('2026-12-01'), at('2026-12-01'));
+  ins.run('b', 'v1', '1.1.1.1', 'G2', at('2026-12-10'), at('2026-12-10'));
+  ins.run('c', 'v2', '2.2.2.2', null, at('2026-12-02', 23), at('2026-12-02', 23));            // 23h ngày 2 (giờ VN) vẫn thuộc ngày 2
+  ins.run('d', 'v3', '3.3.3.3', null, at('2026-12-03', 0), at('2026-12-03', 0));
+  db.prepare("INSERT INTO conversions (session_id, ip, name, created_at, suspicious) VALUES ('b', '1.1.1.1', 'form_submit', ?, 0)").run(at('2026-12-10'));
+  const d = ipList(db, { range: makeRange('2026-12-01', '2026-12-02'), now });
+  assert.deepEqual(d.rows.map((r) => r.ip).sort(), ['1.1.1.1', '2.2.2.2']);
+  const a = d.rows.find((r) => r.ip === '1.1.1.1');
+  assert.deepEqual([a.visits, a.adClicks, a.conv], [1, 1, 0]);                               // lượt ngày 10 và chuyển đổi ngày 10 nằm ngoài khoảng
+  assert.deepEqual([d.from, d.to, d.days], ['2026-12-01', '2026-12-02', 2]);
+  assert.equal(ipList(db, { range: makeRange('2026-12-03', '2026-12-10'), now }).rows.length, 2);
+  const x = await ipDetail(db, '1.1.1.1', { range: makeRange('2026-12-01', '2026-12-05'), now });
+  assert.equal(x.visits, 1); assert.equal(x.daily.length, 5); assert.equal(x.daily[0].date, '2026-12-01');
+  assert.equal(ipList(db, { days: 30, now }).rows.length, 3);                                  // kiểu cũ ?days= vẫn chạy
+});
