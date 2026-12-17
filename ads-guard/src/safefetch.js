@@ -11,8 +11,16 @@ const PRIVATE = makeCidrMatcher(['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '12
   '192.168.0.0/16', '198.18.0.0/15', '224.0.0.0/4', '240.0.0.0/4', '::/128', '::1/128', 'fc00::/7', 'fe80::/10', 'ff00::/8']);
 const isPrivateIp = (ip) => { const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip); return PRIVATE(v4 ? v4[1] : ip); };
 
+// Phân giải DNS mặc định. Khi chạy `node --test` (NODE_TEST_CONTEXT): mọi tên miền → 1 IP công khai dành cho thử nghiệm
+// (198.51.100.0/24, RFC 5737) để test không phụ thuộc DNS thật của máy chạy (CI có thể trỏ tên miền giả về IP nội bộ).
+// Test cần thử DNS khác thì truyền lookup riêng hoặc gọi _setLookup.
+const realLookup = (h) => dns.lookup(h, { all: true, verbatim: true });
+const testLookup = async () => [{ address: '198.51.100.10', family: 4 }];
+let defaultLookup = process.env.NODE_TEST_CONTEXT ? testLookup : realLookup;
+export const _setLookup = (fn) => { defaultLookup = fn || realLookup; };
+
 // Tên miền có trỏ về IP nội bộ không. Không phân giải được (máy không có DNS / tên không tồn tại) → để fetch tự báo lỗi.
-export async function resolvesPublic(u, lookup = (h) => dns.lookup(h, { all: true, verbatim: true })) {
+export async function resolvesPublic(u, lookup = (h) => defaultLookup(h)) {
   let host; try { host = new URL(u).hostname.replace(/^\[|\]$/g, ''); } catch { return false; }
   if (net.isIP(host)) return !isPrivateIp(host);
   let addrs;
