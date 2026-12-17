@@ -267,7 +267,9 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_qw_slot ON quota_window(token_key, slot_ms);
       CREATE INDEX IF NOT EXISTS idx_qw_bucket ON quota_window(token_key, bucket, acct, slot_ms);`);
     // Chuyển số đã dùng của sổ v1: mỗi vé cấp trong 24 giờ (+1 ô) gần nhất → đúng ô phút của nó; số quản trị đã nhập (seed_baseline) → ô lúc nhập
-    const from = t - DEFAULT_WINDOW_MS - SLOT_MS;
+    // Chép 2 cửa sổ: marker v1 (tổng cả ngày PT tới lúc ghi) có thể cũ hơn lúc nâng cấp → chép thiếu sẽ báo nhầm "mất sổ".
+    // Ô cũ hơn 24 giờ không tính vào số đang dùng (truy vấn chỉ lấy 24 giờ gần nhất), sweep tự dọn sau 2 cửa sổ.
+    const from = t - 2 * DEFAULT_WINDOW_MS - SLOT_MS;
     const add = db.prepare(`INSERT INTO quota_window (token_key, slot_ms, bucket, acct, ops) VALUES (?,?,?,?,?)
       ON CONFLICT(token_key, slot_ms, bucket, acct) DO UPDATE SET ops = ops + excluded.ops`);
     for (const r of db.prepare('SELECT token_key, created_at_ms, bucket, acct, estimated_ops FROM quota_reservation WHERE created_at_ms > ?').all(from)) {

@@ -5,6 +5,8 @@
 // Ra danh sách việc cần sửa xếp theo trọng số; có API key AI thì gợi ý viết lại title / mô tả / H1 / dàn ý.
 import { claudeJson, estimateUsd } from './ai.js';
 import { config } from './config.js';
+import { safeFetch } from './safefetch.js';
+import { publicUrl } from './adHealth.js';
 
 const DAY = 86400_000;
 const PSI = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed';
@@ -525,7 +527,7 @@ export function makeSeo200({ db, settings, fetchImpl = (...a) => fetch(...a), ai
 
   async function get(url, { ua = UA, redirect = 'manual', timeout = 20_000, method = 'GET', text = true, max = 3_000_000 } = {}) {
     const t0 = Date.now();
-    const r = await fetchImpl(url, { method, redirect, signal: AbortSignal.timeout(timeout), headers: { 'user-agent': ua, accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' } });
+    const r = await safeFetch(url, { method, signal: AbortSignal.timeout(timeout), headers: { 'user-agent': ua, accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' } }, fetchImpl, { follow: redirect === 'follow' });
     const ms = Date.now() - t0;
     const headers = {}; r.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
     const body = text && method !== 'HEAD' ? (await r.text()).slice(0, max) : '';
@@ -767,6 +769,7 @@ export function makeSeo200({ db, settings, fetchImpl = (...a) => fetch(...a), ai
   // Trang theo dõi: chấm lại tự động mỗi tuần (seokw.tick), tối đa 5 trang
   function setMonitor(url, keyword = '', on = true, by = '') {
     if (!on) { db.prepare('DELETE FROM seo_monitor WHERE url = ?').run(url); return; }
+    if (!publicUrl(url)) throw new Error('Nhập địa chỉ trang công khai, vd https://tenmien.vn/trang');
     if (db.prepare('SELECT COUNT(*) n FROM seo_monitor').get().n >= 5 && !db.prepare('SELECT 1 FROM seo_monitor WHERE url = ?').get(url)) throw new Error('Theo dõi tối đa 5 trang — bỏ bớt trang cũ trước');
     db.prepare('INSERT OR REPLACE INTO seo_monitor (url, keyword, added_at, by_name) VALUES (?,?,?,?)').run(url, String(keyword || '').slice(0, 120), Date.now(), String(by || '').slice(0, 60));
   }

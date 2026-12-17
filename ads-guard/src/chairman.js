@@ -8,6 +8,7 @@
 // - Đèn: đỏ = có rủi ro cần quyết, vàng = cần để ý, xanh = ổn, xám = thiếu dữ liệu.
 import { dataHealth, errorHealth, safeError } from './datahealth.js';
 import { canApprove, levelText } from './approvals.js';
+import { can } from './roles.js';
 
 const DAY = 86400_000, VN = 7 * 3600_000;
 const vnDate = (ms) => new Date(ms + VN).toISOString().slice(0, 10);
@@ -253,6 +254,11 @@ export function makeChairman({ rootDb, rootSettings, clients, exec, assets = nul
     const entry = visible(req).find((e) => Number(e.row.id) === Number(clientId));
     if (!entry) throw new Error('Không thấy dự án này');
     const u = req.user || {};
+    // Đề xuất KHÔNG gắn cấp duyệt (tạm dừng, ngân sách, từ khóa…) là việc của người được sửa quảng cáo — Chủ tịch chỉ duyệt đề xuất có cấp
+    if (action === 'approve' && !can(u, 'ads.edit')) {
+      const lv = entry.ws.run(() => entry.ws.db.prepare('SELECT level FROM rule_actions WHERE id = ?').get(Number(id))?.level);
+      if (!lv) throw new Error('Đề xuất này không cần Chủ tịch duyệt — người phụ trách quảng cáo sẽ xử lý');
+    }
     return entry.ws.run(() => entry.ws.rules.decide(Number(id), action === 'approve' ? 'approve' : 'reject', now, String(u.name || u.username || 'Chủ tịch').slice(0, 80), { role: u.role }));
   }
 

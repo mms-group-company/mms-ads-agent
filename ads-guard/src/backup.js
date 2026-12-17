@@ -82,8 +82,9 @@ export function copyInto(db, file, { isRoot = false } = {}) {
         if (!cols.length) continue;
         const cl = cols.map(qi).join(', ');
         if (t === 'settings') {
-          db.prepare(`DELETE FROM main.settings WHERE key NOT IN (${ph})`).run(...KEEP_KEYS);
-          db.prepare(`INSERT OR IGNORE INTO main.settings (${cl}) SELECT ${cl} FROM bk.settings WHERE key NOT IN (${ph})`).run(...KEEP_KEYS);
+          // Khóa ký webhook (hookSig.*) không có trong bản sao lưu → giữ khóa đang chạy (xóa đi thì webhook không ký cũng lọt)
+          db.prepare(`DELETE FROM main.settings WHERE key NOT IN (${ph}) AND key NOT LIKE 'hookSig.%'`).run(...KEEP_KEYS);
+          db.prepare(`INSERT OR IGNORE INTO main.settings (${cl}) SELECT ${cl} FROM bk.settings WHERE key NOT IN (${ph}) AND key NOT LIKE 'hookSig.%'`).run(...KEEP_KEYS);
         } else if (t === 'clients') {
           // Danh sách khách hàng: chỉ THÊM khách còn thiếu (máy mới / lỡ xóa), không xóa khách đang có
           if (!isRoot) continue;

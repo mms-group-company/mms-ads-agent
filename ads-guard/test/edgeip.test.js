@@ -26,6 +26,10 @@ test('IP khách sau Cloudflare → edge Railway (DataPacket): lấy CF-Connectin
   assert.equal(pickClientIp({ 'x-forwarded-for': EDGE, 'x-real-ip': VN2 }, '10.0.0.2', on), VN2);
   // Không qua edge / Cloudflare: header CF giả vẫn không được tin (giữ nguyên bảo mật cũ)
   assert.equal(pickClientIp({ 'x-forwarded-for': VN2, 'cf-connecting-ip': '8.8.8.8' }, '10.0.0.2', on), VN2);
+  // Gọi thẳng tên miền Railway (bỏ qua Cloudflare) + tự ghi CF-Connecting-IP = IP người khác → bỏ, lấy X-Real-IP
+  assert.equal(pickClientIp({ 'x-forwarded-for': EDGE, 'x-real-ip': VN2, 'cf-connecting-ip': '8.8.8.8' }, '10.0.0.2', on), VN2);
+  // Đi qua Cloudflare → Railway: X-Real-IP là IP Cloudflare → tin CF-Connecting-IP
+  assert.equal(pickClientIp({ 'x-forwarded-for': EDGE, 'x-real-ip': '162.158.1.2', 'cf-connecting-ip': VN }, '10.0.0.2', on), VN);
   // CF-Connecting-IP là chính IP edge (giả) → bỏ
   assert.equal(pickClientIp({ 'x-forwarded-for': EDGE, 'cf-connecting-ip': EDGE2 }, '10.0.0.2', on), EDGE);
 });

@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import { normalizePhone } from './leads.js';
 import { publicUrl } from './adHealth.js';
+import { resolvesPublic } from './safefetch.js';
 
 const HOUR = 3600_000, DAY = 86400_000;
 const str = (v, n = 200) => String(v ?? '').trim().slice(0, n);
@@ -30,8 +31,10 @@ export function parseMoney(v) {
   if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? Math.round(v) : 0;
   const s = String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd').trim();
   if (!s) return 0;
-  const m = /^(\d+(?:[.,]\d+)?)\s*(tr|trieu|m)\b/.exec(s);
-  if (m) return Math.round(Number(m[1].replace(',', '.')) * 1e6);
+  const b = /^(\d+(?:[.,]\d+)?)\s*(ty|ti)(?:\s*(\d{1,3})\b)?/.exec(s);       // "2 tỷ", "1,5 tỷ", "2ty3" (= 2,3 tỷ)
+  if (b) return Math.round((Number(b[1].replace(',', '.')) + (b[3] ? Number('0.' + b[3]) : 0)) * 1e9);
+  const m = /^(\d+(?:[.,]\d+)?)\s*(tr|trieu|m)(?:\s*(\d{1,3})\b|\b)/.exec(s); // "15tr", "15tr5" (= 15,5 triệu)
+  if (m) return Math.round((Number(m[1].replace(',', '.')) + (m[3] ? Number('0.' + m[3]) : 0)) * 1e6);
   const k = /^(\d+(?:[.,]\d+)?)\s*(k|nghin|ngan)\b/.exec(s);
   if (k) return Math.round(Number(k[1].replace(',', '.')) * 1e3);
   const neg = /^-/.test(s);
@@ -155,6 +158,7 @@ export function makeRevenue({ db, settings, fetchImpl = (...a) => fetch(...a), n
     if (!publicUrl(url)) throw new Error('Link không hợp lệ (phải là link https công khai)');
     let cur = url, r;
     for (let hop = 0; hop < 6; hop++) {
+      if (!(await resolvesPublic(cur))) throw new Error('Link trỏ tới địa chỉ nội bộ — không được phép');
       r = await fetchImpl(cur, { redirect: 'manual', signal: AbortSignal.timeout(30_000), headers: { accept: 'text/csv,*/*' } });
       if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
         const next = new URL(r.headers.get('location'), cur).href;

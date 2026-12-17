@@ -4,6 +4,7 @@
 import { claudeJson, estimateUsd } from './ai.js';
 import { pageKey } from './cro.js';
 import { config } from './config.js';
+import { safeFetch } from './safefetch.js';
 
 const DAY = 86400_000;
 const vnDate = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
@@ -123,7 +124,7 @@ export function makeLpAudit({ db, settings, send = null, dashUrl = () => '', fet
     let html, ms, status;
     try {
       const t0 = Date.now();
-      const r = await fetchImpl(url, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardAudit' } });
+      const r = await safeFetch(url, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardAudit' } }, fetchImpl);
       status = r.status; html = (await r.text()).slice(0, 3_000_000); ms = Date.now() - t0;
       if (!r.ok) throw new Error(`Trang trả về lỗi ${r.status}`);
     } catch (e) {

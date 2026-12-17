@@ -201,8 +201,10 @@ export function makeAdsScript({ db, settings }) {
     }
     if (url.pathname === '/api/ads-script/action-result' && req.method === 'POST') {
       for (const r of Array.isArray(b.results) ? b.results.slice(0, 200) : []) {
-        const row = db.prepare("SELECT status FROM rule_actions WHERE id = ?").get(Number(r.id));
-        if (row?.status === 'approved') rules?.markResult(Number(r.id), !!r.ok, String(r.message || '').slice(0, 500), Date.now(), Array.isArray(r.campaigns) ? r.campaigns.map(String) : null);
+        const row = db.prepare("SELECT status, kind, claimed_by FROM rule_actions WHERE id = ?").get(Number(r.id));
+        // Lệnh tạm dừng Script đã nhận nhưng báo kết quả sau khi hết hạn: chiến dịch ĐÃ dừng thật → vẫn ghi kết quả để tự bật lại
+        const late = row?.status === 'expired' && row.kind === 'pause' && row.claimed_by === 'script';
+        if (row?.status === 'approved' || late) rules?.markResult(Number(r.id), !!r.ok, String(r.message || '').slice(0, 500), Date.now(), Array.isArray(r.campaigns) ? r.campaigns.map(String) : null);
       }
       json(res, 200, { ok: true }); return true;
     }

@@ -251,7 +251,8 @@ export function makeLeads(db, hooks = {}) {
     const rows = list({ days, limit: 100000 }).items;
     const cols = [['created_at', 'Thời gian'], ['name', 'Tên'], ['phone', 'SĐT'], ['email', 'Email'], ['message', 'Nội dung'], ['channel', 'Nguồn'],
       ['campaign', 'Chiến dịch'], ['keyword', 'Từ khóa'], ['quality', 'Chất lượng'], ['status', 'Trạng thái'], ['value', 'Giá trị đơn'], ['note', 'Ghi chú'], ['page_url', 'Trang']];
-    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    // Ô bắt đầu bằng = + - @ (khách tự gõ vào form) → thêm ' để Excel / Sheets không chạy như công thức
+    const cell = (v) => { let x = String(v ?? ''); if (/^[=+\-@\t\r]/.test(x) && !/^-?\d+(\.\d+)?$/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
     const fmt = (r, k) => k === 'created_at' ? new Date(r[k] + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')
       : k === 'status' ? STATUSES[r[k]] : k === 'quality' ? QUALITY[r[k]] : r[k];
     return '﻿' + [cols.map((c) => cell(c[1])).join(','), ...rows.map((r) => cols.map(([k]) => cell(fmt(r, k))).join(','))].join('\r\n');

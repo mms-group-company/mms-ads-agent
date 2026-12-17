@@ -384,10 +384,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (raw.pathname === '/assets' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.assets()); }
           if (raw.pathname === '/api/assets' && req.method === 'GET') return json(res, 200, { ...assets.overview(see), canEdit, projects: clients.all().filter((e) => e.ws && see(e.row.id)).map((e) => ({ id: e.row.id, name: e.row.name || 'Dự án gốc' })) });
           if (req.method === 'POST' && !canEdit) return json(res, 403, { error: 'Chỉ chủ tài khoản hoặc quản lý khách hàng sửa được danh sách tài sản' });
-          if (raw.pathname === '/api/assets' && req.method === 'POST') { const b = JSON.parse(await readBody(req, 65536) || '{}'); if (b.clientId && !see(b.clientId)) return json(res, 403, { error: 'Không có quyền với dự án này' }); assets.save(b); return json(res, 200, assets.overview(see)); }
+          if (raw.pathname === '/api/assets' && req.method === 'POST') { const b = JSON.parse(await readBody(req, 65536) || '{}'); if (b.clientId && !see(b.clientId)) return json(res, 403, { error: 'Không có quyền với dự án này' }); if (b.id && assets.ownerOf(b.id) !== undefined && !see(assets.ownerOf(b.id))) return json(res, 403, { error: 'Không có quyền với tài sản này' }); assets.save(b); return json(res, 200, assets.overview(see)); }
           const dm = /^\/api\/assets\/(\d+)\/delete$/.exec(raw.pathname);
-          if (dm && req.method === 'POST') { assets.remove(dm[1]); return json(res, 200, assets.overview(see)); }
-          if (raw.pathname === '/api/assets/leavers' && req.method === 'POST') { const b = JSON.parse(await readBody(req, 65536) || '{}'); assets.setLeavers(b.leavers); return json(res, 200, assets.overview(see)); }
+          if (dm && req.method === 'POST') { if (assets.ownerOf(dm[1]) !== undefined && !see(assets.ownerOf(dm[1]))) return json(res, 403, { error: 'Không có quyền với tài sản này' }); assets.remove(dm[1]); return json(res, 200, assets.overview(see)); }
+          if (raw.pathname === '/api/assets/leavers' && req.method === 'POST') { if (!['owner', 'superadmin'].includes(u.role)) return json(res, 403, { error: 'Chỉ chủ agency sửa được danh sách người đã nghỉ' }); const b = JSON.parse(await readBody(req, 65536) || '{}'); assets.setLeavers(b.leavers); return json(res, 200, assets.overview(see)); }
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }
       }
@@ -1127,11 +1127,12 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             const o = { range, adv, days: q.get('days'), q: q.get('q') || '', filter: q.get('filter') || 'all', sort: q.get('sort') || 'last', dir: q.get('dir') || '', threshold: config.fraudThreshold,
               limit: p === '/ips.csv' ? 5000 : q.get('limit'), offset: p === '/ips.csv' ? 0 : q.get('offset') };
             const d = ipList(db, { ...o, geo: ipGeo, expiry: (() => { try { const c = pr.cfg(); return { days: c.expiryDays || 0, sharedDays: c.sharedExpiryDays || 0 }; } catch { return null; } })() });
-            if (p === '/ips') return json(res, 200, d);
+            // Vai trò không được xem khách (Chỉ xem, Chủ tịch…) → che tên / SĐT khách tiềm năng gắn với IP
+            if (p === '/ips') return cvJson(req, res, 200, d);
             res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="ip-truy-cap-${d.from && d.to ? d.from + "_" + d.to : d.days + "-ngay"}.csv"` });
-            return res.end(ipListCsv(d)), true;
+            return res.end(ipListCsv(req.user && !can(req.user, 'leads.view') ? maskPii(d) : d)), true;
           }
-          if (req.method === 'GET' && p === '/ip-detail') return json(res, 200, await ipDetail(db, String(q.get('ip') || '').slice(0, 45), { range: q.get('from') ? rangeFromQuery(q, { def: 30, maxDays: 366 }) : null, days: q.get('days'), geo: ipGeo, threshold: config.fraudThreshold }));
+          if (req.method === 'GET' && p === '/ip-detail') return cvJson(req, res, 200, await ipDetail(db, String(q.get('ip') || '').slice(0, 45), { range: q.get('from') ? rangeFromQuery(q, { def: 30, maxDays: 366 }) : null, days: q.get('days'), geo: ipGeo, threshold: config.fraudThreshold }));
           // Dịch vụ tra IP (ipapi.is): key dùng chung cả agency — chỉ Chủ agency / Quản lý đổi được
           if (p === '/ipgeo') {
             if (req.method === 'GET') return json(res, 200, ipGeo.status());

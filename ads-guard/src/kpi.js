@@ -271,7 +271,7 @@ function signalOf(trend) {
 
 export function makeKpi({ db, settings, business = null, channels = null, telegram = null, dashUrl = () => '' }) {
   // Đã từng có tỉ lệ hiển thị (API / Script mới) → thiếu số ở kỳ ngắn là do Google trễ, không phải thiếu kết nối
-  const hasIsData = () => { try { return !!db.prepare('SELECT 1 FROM ads_daily WHERE search_is IS NOT NULL LIMIT 1').get(); } catch { return false; } };
+  const hasIsData = () => { try { return !!db.prepare('SELECT 1 FROM ads_is_daily WHERE search_is IS NOT NULL LIMIT 1').get(); } catch { return false; } };
   const json = (k) => { try { return JSON.parse(settings.get(k) || '{}') || {}; } catch { return {}; } };
   const cvr = makeCvr({ db, brand: () => cfg().brand, goal: () => {
     try { const goals = business?.cfg().goals || {}, ym = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7), key = goals[ym] ? ym : Object.keys(goals).filter((k) => k <= ym).sort().pop(); return key ? Number(goals[key]?.leads) || null : null; } catch { return null; }
