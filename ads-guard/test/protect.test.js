@@ -99,7 +99,7 @@ test('t.js chạy trong trình duyệt giả: thiết bị bị nghi → đánh 
     localStorage: { getItem: (k) => ls[k] ?? null, setItem: (k, v) => { ls[k] = String(v); } },
     navigator: { userAgent: 'x', language: 'vi', sendBeacon: () => true }, screen: { width: 1, height: 1 }, innerWidth: 1, innerHeight: 1, scrollY: 0,
     addEventListener() {}, setTimeout: (f) => 0, setInterval: () => 0, clearInterval() {}, Date, JSON, Math, Intl, URLSearchParams, Blob: class {}, PerformanceObserver: undefined, performance: { getEntriesByType: () => [] },
-    fetch: (u) => Promise.resolve({ json: () => Promise.resolve(/\/v\?/.test(u) ? { b: 1 } : {}) }),
+    fetch: (u) => Promise.resolve({ ok: true, json: () => Promise.resolve(/\/v\?/.test(u) ? { b: 1 } : {}) }),
   };
   win.document = { currentScript: { src: 'https://ag.vn/t.js', getAttribute: () => null }, cookie: '', readyState: 'complete', referrer: '', documentElement: { scrollHeight: 1 }, body: {},
     createElement: () => ({ getContext: () => null, setAttribute() {}, style: {} }), addEventListener() {}, querySelector: () => null, head: { appendChild() {} }, visibilityState: 'visible' };

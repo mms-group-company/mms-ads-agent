@@ -489,7 +489,10 @@ $('#ldApply').onclick = async () => {
 };
 document.addEventListener('click', async (e) => {
   if (e.target.id !== 'ldUndo') return;
-  const { ok, j } = await adsCall({ action: 'undo' }); if (j.ours) showAds(j); toast(ok ? j.message : (j.error || 'Lỗi'));
+  if (!await UI.confirm('Gỡ mẫu theo dõi của Ads Guard khỏi tài khoản Google Ads? Click quảng cáo sẽ không còn được ghi trên máy chủ.')) return;
+  const b = e.target; b.disabled = true;
+  try { const { ok, j } = await adsCall({ action: 'undo' }); if (j.ours) showAds(j); toast(ok ? j.message : (j.error || 'Lỗi')); }
+  catch (x) { toast(x.message); } finally { b.disabled = false; }
 });
 $('#ldCopy').onclick = () => { navigator.clipboard?.writeText($('#ldTpl').value).then(() => toast('Đã chép mẫu theo dõi'), () => { $('#ldTpl').select(); }); };
 $('#ldSave').onclick = async () => { try { await api('/api/protect/landing', { clickHosts: $('#ldHosts').value }); toast('Đã lưu tên miền'); loadLanding(); } catch (e) { toast(e.message); } };

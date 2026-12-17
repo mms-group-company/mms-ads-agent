@@ -262,16 +262,17 @@ function zns() {
     <div class="row mt-2"><input class="zPhone" aria-label="Số điện thoại nhận tin thử" placeholder="Số nhận tin thử" inputmode="tel" style="max-width:200px"><button class="sm zTest" type="button">Gửi tin thử</button>
     ${Z.stats[k] ? `<span class="muted small">30 ngày: ${Z.stats[k].sent} tin đã gửi${Z.stats[k].failed ? `, <b style="color:var(--red)">${Z.stats[k].failed} lỗi</b>` : ''}</span>` : ''}</div></div>`).join('');
   h += `<p class="hint">Tham số: mỗi dòng <code class="k">ten_tham_so = nội dung</code>, dùng được: ${Object.entries(Z.vars).map(([k, v]) => `<code class="k" title="${esc(v)}">{${k}}</code>`).join(' ')}. Tên tham số phải đúng như trong mẫu Zalo.</p>
-    <div class="row"><button class="primary" type="button" id="zSave">Lưu</button>${Z.connected ? '<button class="sm" type="button" id="zOff">Ngắt kết nối Zalo</button>' : ''}</div>`;
+    <div class="row"><button class="primary" type="button" id="znsSave">Lưu</button>${Z.connected ? '<button class="sm" type="button" id="znsOff">Ngắt kết nối Zalo</button>' : ''}</div>`;
   const bad = Z.recent.filter((r) => !r.ok && r.error);
   if (bad.length) h += `<div class="note warn mt-2">Lỗi gần nhất: ${esc(bad[0].error)}</div>`;
   return h;
 }
 const zBody = () => Object.fromEntries(Object.keys(ZK).map((k) => { const b = document.querySelector(`[data-z=${k}]`); return [k, { on: b.querySelector('.zOn').checked, template: b.querySelector('.zTpl').value, params: b.querySelector('.zPar').value }]; }));
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('#zSave, #zOff, .zTest'); if (!t) return;
-  if (t.id === 'zSave') busy(t, async () => { Z = await api('/api/zalo', { appId: $('#zApp').value, secretKey: $('#zSecret').value, refreshToken: $('#zToken').value, ...zBody() }); render(); toast('Đã lưu cài đặt Zalo OA'); });
-  else if (t.id === 'zOff') { if (await UI.confirm('Ngắt kết nối Zalo OA? Sẽ ngừng gửi tin Zalo.')) busy(t, async () => { Z = await api('/api/zalo/disconnect', {}); render(); }); }
+  // id riêng cho mục ZNS: tab Cài đặt chia khách cũng có #zSave / #zOff (ô chọn "ngoài ca") → bấm nhầm thành ngắt kết nối Zalo OA
+  const t = e.target.closest('#znsSave, #znsOff, .zTest'); if (!t) return;
+  if (t.id === 'znsSave') busy(t, async () => { Z = await api('/api/zalo', { appId: $('#zApp').value, secretKey: $('#zSecret').value, refreshToken: $('#zToken').value, ...zBody() }); render(); toast('Đã lưu cài đặt Zalo OA'); });
+  else if (t.id === 'znsOff') { if (await UI.confirm('Ngắt kết nối Zalo OA? Sẽ ngừng gửi tin Zalo.')) busy(t, async () => { Z = await api('/api/zalo/disconnect', {}); render(); }); }
   else { const box = t.closest('[data-z]'); busy(t, async () => { await api('/api/zalo', zBody()); const r = await api('/api/zalo/test', { kind: box.dataset.z, phone: box.querySelector('.zPhone').value }); toast(r.message); }); }
 });
 

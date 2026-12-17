@@ -53,12 +53,16 @@ fetch('/api/auth/status').then((r) => r.json()).then((s) => {
     document.getElementById('p').autocomplete = 'new-password';
   }
 });
+// Chỉ chuyển tới trang CÙNG tên miền: "/\\evil.vn", "/%09/evil.vn" trình duyệt hiểu thành //evil.vn (chuyển hướng mở → trang đăng nhập giả)
+function sameSite(p) {
+  try { const u = new URL(p, location.origin); return u.origin === location.origin ? u.pathname + u.search + u.hash : ''; } catch (e) { return ''; }
+}
 function go() {
   const n = new URLSearchParams(location.search).get('next');
   if (setup) { location.href = '/settings'; return; }
-  if (n && n.startsWith('/') && !n.startsWith('//')) { location.href = n; return; }
+  if (n && sameSite(n)) { location.href = sameSite(n); return; }
   // Không có trang đích → mở trang chủ theo vai trò (với chủ agency: website chính đã chọn)
-  fetch('/api/me').then((r) => r.json()).then((m) => { location.href = m.home && m.home.startsWith('/') && !m.home.startsWith('//') ? m.home : '/'; }).catch(() => { location.href = '/'; });
+  fetch('/api/me').then((r) => r.json()).then((m) => { location.href = (m.home && sameSite(m.home)) || '/'; }).catch(() => { location.href = '/'; });
 }
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault();

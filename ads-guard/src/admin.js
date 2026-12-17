@@ -60,7 +60,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       gsc: { url: config.gscSiteUrl },
       adsScript: { ...adsScript.status(), code: adsScript.code(base) },
       ads: { hasDevToken: !!config.ads.developerToken, devTokenMasked: mask(config.ads.developerToken), customerId: config.ads.customerId, customerName: config.ads.customerName || '', loginCustomerId: config.ads.loginCustomerId, conversionAction: config.ads.conversionAction, wonConversionAction: config.ads.wonConversionAction },
-      tracking: { snippet: `<script src="${base}/t.js" async></script>`, allowedOrigins: config.allowedOrigins.join(', '), sites },
+      tracking: { snippet: `<script>window.adsGuard=window.adsGuard||function(){(adsGuard.q=adsGuard.q||[]).push(arguments)};</script>\n<script src="${base}/t.js" async></script>`, allowedOrigins: config.allowedOrigins.join(', '), sites },
       fraud: { threshold: config.fraudThreshold, whitelist: [...config.whitelistIps].join(', '), timezones: config.expectedTimezones.join(', '), autoApprove: config.autoApproveScore, blockRanges: config.blockRanges },
       telegram: telegram.status(),
       offline: { viaScript: settings.get('offlineViaScript') === '1', name: config.offlineConvName, wonViaScript: settings.get('wonViaScript') === '1', wonName: config.wonConvName },

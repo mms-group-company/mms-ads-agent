@@ -13,7 +13,7 @@
     pct: (x) => (x === null || x === undefined || !isFinite(x) ? '–' : Math.round(x * 100) + '%'),
     esc: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     secs: (s) => (s == null ? '–' : s >= 60 ? Math.floor(s / 60) + ' phút ' + Math.round(s % 60) + 's' : Math.round(s) + 's'),
-    when: (ms) => { if (!ms) return '–'; const d = new Date(ms), p = (x) => String(x).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`; },
+    when: (ms) => { if (!ms) return '–'; const d = new Date(ms + 7 * 3600e3), p = (x) => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`; }, // giờ VN
     delta(cur, prev, lowerBetter) {
       if (cur == null || !prev) return '';
       const d = (cur - prev) / prev; if (Math.abs(d) < 0.005) return '<span class="muted">=</span>';
