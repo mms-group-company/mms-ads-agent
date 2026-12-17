@@ -61,7 +61,7 @@ Tắt tự bắt: `<script src=".../t.js" data-auto="0" async>`.
 - Developer token Google Ads mức *Test* chỉ dùng với tài khoản test; xin *Basic access* trong Trung tâm API (MCC).
 - **Hạn mức Google Ads API:** mọi lệnh tới Google Ads đi qua 1 sổ cái dùng chung (`ads-quota.db` cạnh `DB_PATH`, cùng volume).
   Phải đặt `GOOGLE_ADS_DAILY_LIMIT` = hạn mức đã xác minh trong Trung tâm API (Explorer 2880, Basic 15000 operation / 24 giờ trượt, tính chung cho cả **dự án Google Cloud** của OAuth client) thì app mới gọi Google Ads thật;
-  app chỉ dùng 80% (`GOOGLE_ADS_QUOTA_UTILIZATION`), chia ưu tiên P0 đẩy chuyển đổi / chặn IP → P3 báo cáo nặng. Chỉ chạy 1 máy (SQLite).
+  app dùng tới 95% (`GOOGLE_ADS_QUOTA_UTILIZATION`), mọi việc dùng chung hạn mức; khi gần hết thì báo cáo nặng dừng trước, giữ chỗ cho P0 đẩy chuyển đổi / chặn IP (`ADS_QUOTA_MODE=strict` = chia cứng như bản cũ). Theo dõi ở trang `/ads-quota`. Chỉ chạy 1 máy (SQLite).
   Thiết kế + runbook kích hoạt / sao lưu / rollback: [docs/ads-quota-governor.md](docs/ads-quota-governor.md).
 - **Chưa có developer token?** Dùng *Google Ads Script* (Cài đặt → mục 5 → Cách 1): dán mã do hệ thống sinh vào Google Ads → Tập lệnh, chạy hàng giờ.
   Script gửi số liệu chiến dịch về dashboard và tự chặn các IP đã duyệt. (Không đẩy được chuyển đổi offline — cần API.)

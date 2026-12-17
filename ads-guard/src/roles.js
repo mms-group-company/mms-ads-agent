@@ -122,6 +122,7 @@ export function rootPermFor(method, p) {
   if (p === '/saas' || p.startsWith('/api/saas')) return 'system';
   if (p === '/platform' || p.startsWith('/api/platform')) return 'platform.view';
   if (p === '/billing' || p.startsWith('/api/billing')) return 'system';
+  if (p === '/ads-quota' || p === '/api/ads-quota/accounts') return 'system'; // trang hạn mức Google Ads API (cả dự án Google Cloud)
   if (p === '/clients' || p.startsWith('/api/clients') || p === '/status' || p.startsWith('/api/status') || p === '/audits' || p.startsWith('/api/audits')) return 'clients.manage';
   if (p.startsWith('/api/agency') || p.startsWith('/api/backup') || p.startsWith('/api/users') || p === '/api/audit') return 'system';
   return null; // không phải đường dẫn cấp agency
