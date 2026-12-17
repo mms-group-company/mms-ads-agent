@@ -20,8 +20,8 @@ import { makeAdsMore } from './adsmore.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
-import { onAdsVersionDetected, adsQuotaStatus, adsGovernor, setAdsGovernor, onAdsQuota, gateError, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime } from './google.js';
-import { adsCtx, isGateError, gateHttpStatus, openGovernor, tokenKeyOf } from './adsquota.js';
+import { onAdsVersionDetected, adsQuotaStatus, adsQuotaKey, adsGovernor, setAdsGovernor, onAdsQuota, gateError, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime } from './google.js';
+import { adsCtx, isGateError, gateHttpStatus, openGovernor } from './adsquota.js';
 import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
 import { makeAuth } from './auth.js';
@@ -168,16 +168,19 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   const refreshCids = () => { try { adsGovernor().registerCids(adsCids()); } catch (e) { console.error('[ads-quota] cids', e.message); } };
   refreshCids();
   const agencyNotify = (t) => (root.telegram.agencyEnabled() ? root.run(() => root.telegram.sendAgency(t)) : null);
-  onAdsQuota((st) => { Promise.resolve(agencyNotify(`⛔ <b>Google Ads API tạm ngừng</b> (${st.kind === 'daily_quota' ? 'hết hạn mức ngày của Google' : 'Google báo hết hạn mức'}). Tự thử lại lúc ${st.retryAtVn || st.untilVn || '?'}. Số liệu đã lưu vẫn xem được.`)).catch(() => {}); });
+  onAdsQuota((st) => { Promise.resolve(agencyNotify(`⛔ <b>Google Ads API tạm ngừng</b> (${st.kind === 'daily_quota' ? 'hết hạn mức 24 giờ của dự án Google Cloud' : 'Google báo hết hạn mức'}). Tự thử lại lúc ${st.retryAtVn || st.untilVn || '?'}. Số liệu đã lưu vẫn xem được.`)).catch(() => {}); });
   let lastQuotaBlocked = null;
   const quotaWatch = () => {
     try {
-      const gov = adsGovernor(), tk = tokenKeyOf(rootSettings.get('ads.developerToken') || config.ads.developerToken);
+      // Khoá hạn mức = dự án Google Cloud (cùng cách tính với lệnh gửi và trang /api/ads-quota); khách dùng OAuth client riêng có khoá riêng
+      const gov = adsGovernor(), tk = adsQuotaKey();
       if (!gov.available) return;
       gov.sweep();
       refreshCids();
-      const hit = gov.crossedThreshold(tk);
-      if (hit) Promise.resolve(agencyNotify(`⚠️ Hạn mức Google Ads (do MMS ghi nhận) đã dùng ${hit.pct}% ngân sách nội bộ hôm nay (${hit.used}/${hit.cap} operation, ngưỡng ${hit.threshold}%). Việc nền ít quan trọng sẽ được hoãn trước.`)).catch(() => {});
+      for (const k of new Set([tk, ...gov.knownKeys().filter((x) => !x.startsWith('tk_'))])) {
+        const hit = gov.crossedThreshold(k);
+        if (hit) Promise.resolve(agencyNotify(`⚠️ Hạn mức Google Ads (do MMS ghi nhận) đã dùng ${hit.pct}% ngân sách nội bộ trong 24 giờ gần nhất (${hit.used}/${hit.cap} operation, ngưỡng ${hit.threshold}%). Việc nền ít quan trọng sẽ được hoãn trước.`)).catch(() => {});
+      }
       const st = gov.status(tk);
       if (lastQuotaBlocked && !st.blocked) Promise.resolve(agencyNotify('✅ Google Ads API đã gọi lại được bình thường.')).catch(() => {});
       lastQuotaBlocked = st.blocked;
@@ -1603,7 +1606,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         if (!Array.isArray(b.items) || !b.items.length) return json(res, 400, { message: 'Không có từ nào' });
         return json(res, 200, await actions.addNegatives(b.items.slice(0, 200)));
       }
-      // Hạn mức Google Ads API: đang bị ngừng tới mấy giờ, hôm nay đã gọi bao nhiêu lệnh, loại nào tốn nhất
+      // Hạn mức Google Ads API: đang bị ngừng tới mấy giờ, đã dùng bao nhiêu trong 24 giờ trượt, loại nào tốn nhất
       // Hạn mức Google Ads API (chỉ Chủ agency / quyền Hệ thống — xem roles.js): usage do MMS ghi nhận, KHÔNG gọi Google
       if (req.method === 'GET' && url.pathname === '/api/ads-quota') { res.setHeader('cache-control', 'no-store'); return json(res, 200, adsQuotaStatus({ admin: true })); }
       // Quản trị nhập số operation đã dùng (đã xác minh trong Trung tâm API) để bật lại token mới / sau mất sổ cái — có ghi nhật ký
@@ -1611,7 +1614,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         res.setHeader('cache-control', 'no-store');
         const b = JSON.parse(await readBody(req, 4_000) || '{}');
         try {
-          const r = adsGovernor().seedBaseline({ tokenKey: tokenKeyOf(config.ads.developerToken), usedOps: Number(b.usedOps), actor: req.user?.name || 'owner', note: String(b.note || '') });
+          // Số operation đã dùng trong 24 GIỜ GẦN NHẤT của dự án Google Cloud (đọc trong Cloud Console), cùng khoá với /api/ads-quota
+          if (!/^\d{1,7}$/.test(String(b.usedOps ?? '').trim())) return json(res, 400, { error: 'usedOps phải là số nguyên ≥ 0' });
+          const r = adsGovernor().seedBaseline({ tokenKey: adsQuotaKey(), usedOps: Number(b.usedOps), actor: req.user?.name || 'owner', note: String(b.note || '') });
           return json(res, 200, { ok: true, ...r });
         } catch (e) { return json(res, 400, { error: e.message }); }
       }

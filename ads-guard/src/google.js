@@ -169,9 +169,11 @@ export function quotaRetrySeconds(text, res) {
   const ra = Q.retryAfterMs(res?.headers);
   return ra != null && ra > 0 ? Math.ceil(ra / 1000) : null;
 }
-const devTokenKey = (t = config.ads.developerToken) => Q.tokenKeyOf(t);
-export function adsQuotaStatus(opts = {}) { return adsGovernor().status(devTokenKey(), { admin: !!opts.admin }); }
-export function adsQuotaGovernorStatus(devToken, opts) { return adsGovernor().status(devTokenKey(devToken), opts); }
+const devTokenKey = (t = config.ads.developerToken) => Q.tokenKeyOf(t); // khoá cũ (theo developer token) — chỉ để kế thừa sổ bản trước
+// Khoá hạn mức THẬT của Google: dự án Google Cloud của OAuth client đang dùng (theo ngữ cảnh khách hàng hiện tại)
+export const adsQuotaKey = (devToken = config.ads.developerToken) => Q.quotaKeyOf({ clientId: config.google.clientId, devToken });
+export function adsQuotaStatus(opts = {}) { return adsGovernor().status(adsQuotaKey(), { admin: !!opts.admin }); }
+export function adsQuotaGovernorStatus(devToken, opts) { return adsGovernor().status(adsQuotaKey(devToken), opts); }
 
 // Lỗi cổng → GoogleError có mã, giờ mở lại (ISO + giờ VN), phạm vi. Không kèm nội dung thô của Google.
 const FIX_API = 'https://ads.google.com/aw/apicenter';
@@ -182,20 +184,20 @@ export function gateError(d) {
   switch (d.code) {
     case 'ADS_QUOTA':
       msg = d.reasonCode === 'DAILY_QUOTA'
-        ? `Google Ads API đã hết hạn mức gọi trong ngày của developer token. App tạm ngừng gọi Google Ads tới ${vn} (giờ VN) rồi tự chạy lại; số liệu đã lưu vẫn xem được. Muốn tăng hạn mức: xin nâng mức truy cập (Basic / Standard) trong Trung tâm API của MCC.`
-        : `Google Ads API báo hết hạn mức gọi${cidScope ? ` cho tài khoản ${cidScope}` : ' của developer token'} (Google chưa nói rõ là hạn mức ngày). App tạm ngừng gọi Google Ads tới ${vn} (giờ VN), sau đó thử 1 lệnh đọc trước rồi mới chạy lại; số liệu đã lưu vẫn xem được.`;
+        ? `Google Ads API đã hết hạn mức operation trong 24 giờ gần nhất của dự án Google Cloud. App tạm ngừng gọi Google Ads tới ${vn} (giờ VN), sau đó thử 1 lệnh đọc trước rồi mới chạy lại; số liệu đã lưu vẫn xem được. Muốn tăng hạn mức: xin nâng mức truy cập (Basic / Standard) trong Trung tâm API của MCC.`
+        : `Google Ads API báo hết hạn mức gọi${cidScope ? ` cho tài khoản ${cidScope}` : ' của dự án Google Cloud'} (Google chưa nói rõ là hạn mức ngày). App tạm ngừng gọi Google Ads tới ${vn} (giờ VN), sau đó thử 1 lệnh đọc trước rồi mới chạy lại; số liệu đã lưu vẫn xem được.`;
       break;
     case 'ADS_RATE_LIMIT':
       msg = `Google Ads đang giới hạn tần suất gọi${d.reasonCode === 'QUEUE_FULL' ? ' (hàng chờ đầy)' : ''}. Thử lại sau ${full || 'ít phút'}.`; break;
     case 'ADS_QUOTA_BUDGET':
       msg = d.reasonCode === 'TIER_UNVERIFIED'
         ? 'Chưa bật gọi Google Ads thật: quản trị cần xác minh mức truy cập developer token trong Trung tâm API (MCC) rồi đặt GOOGLE_ADS_DAILY_LIMIT. Số liệu đã lưu vẫn xem được.'
-        : `Đã dùng hết ngân sách gọi Google Ads nội bộ của MMS cho ${d.scope === 'global' ? 'hôm nay' : 'nhóm việc / tài khoản này hôm nay'} (giới hạn an toàn của MMS, không phải Google). Tự chạy lại lúc ${full}.`;
+        : `Đã dùng hết ngân sách gọi Google Ads nội bộ của MMS ${d.scope === 'global' ? 'trong 24 giờ gần nhất' : 'của nhóm việc / tài khoản này trong 24 giờ gần nhất'} (giới hạn an toàn của MMS, không phải Google). Tự chạy lại lúc ${full}, khi các lệnh cũ ra khỏi cửa sổ 24 giờ.`;
       break;
     case 'ADS_QUOTA_DEFERRED':
       msg = d.reasonCode === 'LEDGER_LOST'
-        ? `Sổ cái hạn mức Google Ads bị mất / khôi phục bản cũ — tạm ngừng gọi Google Ads tới ${full} để không gọi vượt hạn mức (quản trị có thể nhập số đã dùng đã xác minh).`
-        : `Developer token chưa có số liệu đã dùng trong kỳ — tạm ngừng gọi Google Ads tới ${full} (kỳ reset của Google) hoặc tới khi quản trị nhập số đã dùng đã xác minh.`;
+        ? `Sổ cái hạn mức Google Ads bị mất / khôi phục bản cũ — tạm ngừng gọi Google Ads tới ${full} (hết cửa sổ 24 giờ) để không gọi vượt hạn mức (quản trị có thể nhập số đã dùng đã xác minh).`
+        : `Dự án Google Cloud chưa có số liệu đã dùng trong 24 giờ qua — tạm ngừng gọi Google Ads tới ${full} hoặc tới khi quản trị nhập số đã dùng đọc trong Google Cloud Console.`;
       break;
     default:
       msg = 'Sổ cái hạn mức Google Ads không dùng được — tạm ngừng gọi Google Ads. Báo kỹ thuật kiểm tra ổ lưu dữ liệu.';
@@ -247,16 +249,16 @@ async function gfetch(url, body, extraHeaders = {}, method, retried = false) {
 async function adsFetch(url, body, extraHeaders = {}, method, opts = {}) {
   const m0 = method || (body === undefined ? 'GET' : 'POST');
   const devToken = extraHeaders['developer-token'] ?? config.ads.developerToken;
-  const tokenKey = devTokenKey(devToken);
+  const tokenKey = adsQuotaKey(devToken), legacyKey = devTokenKey(devToken);
   const ctx = Q.currentPurpose();
   const op = Q.isAdsRead(url, m0) ? 'read' : 'write';
   const base = {
-    tokenKey, cid: /\/customers\/(\d+)/.exec(url)?.[1] || null, tenant: tenantStore.getStore()?.id ?? 0, op,
+    tokenKey, legacyKey, cid: /\/customers\/(\d+)/.exec(url)?.[1] || null, tenant: tenantStore.getStore()?.id ?? 0, op,
     bucket: opts.bucket || Q.bucketFor({ op, url, body, ctx }), kind: opts.kind || Q.adsKind(url, body), ops: Q.estimateOps(url, body),
-    service: Q.serviceOf(url), interactive: !!ctx?.interactive, acct: ctx?.acct === 'agency' ? 'agency' : null,
+    service: Q.serviceOf(url), interactive: !!ctx?.interactive, acct: ctx?.acct === 'agency' ? 'agency' : null, soft: op === 'read' && !!ctx?.soft,
   };
   if (op === 'read' && !opts.noShare && !(typeof body?.query === 'string' && NO_SHARE.test(body.query))) {
-    const key = readKey(url, body, extraHeaders, tokenKey);
+    const key = readKey(url, body, extraHeaders, `${tokenKey}|${legacyKey}`); // khác developer token (dù chung dự án GCP) → không gom
     const cur = inflightReads.get(key);
     if (cur) { adsGovernor().countCacheHit(base); return structuredClone(await cur); }
     const p = adsSend(url, body, extraHeaders, m0, base, opts);
@@ -292,7 +294,8 @@ async function adsSend(url, body, extraHeaders, m0, base, opts) {
       const now = Date.now();
       const scope = qf.scope === 'cid' && base.cid ? `cid:${base.cid}` : qf.scope === 'service' && qf.service ? `svc:${qf.service}` : 'token';
       if (qf.type === 'daily' || qf.type === 'quota') {
-        const until = qf.type === 'daily' ? Math.max(nextPtMidnight(now), now + (qf.retryMs || 0)) : now + qf.retryMs;
+        // Cửa sổ trượt 24 giờ: KHÔNG chờ tới 0h PT. Google nói chờ bao lâu thì chờ đúng vậy; không nói → chờ dailyNoHintMs (mặc định 60 phút) rồi 1 lệnh đọc thăm dò
+        const until = now + (qf.retryMs ?? (qf.type === 'daily' ? gov.policy?.dailyNoHintMs ?? 3600_000 : 0));
         const r = gov.recordBlock({ tokenKey: base.tokenKey, scope, untilMs: until, reasonCode: qf.reasonCode, reason: qf.reason, daily: qf.type === 'daily', needsProbe: true });
         if (r.transition) {
           console.error(`[google-ads] Google báo hết hạn mức (${qf.reasonCode}, phạm vi ${scope}) — ngừng gọi tới ${vnClock(r.until)} giờ VN`);
@@ -345,7 +348,7 @@ let detecting = null;
 export function detectAdsVersion() {
   if (!detecting) {
     detecting = (async () => {
-      const gov = adsGovernor(), tk = devTokenKey();
+      const gov = adsGovernor(), tk = adsQuotaKey();
       const job = `version_probe:${tk}`;
       if (!gov.tryJob(job, { leaseMs: 120_000, minIntervalMs: 10 * 60_000 })) return null;
       let found = null;

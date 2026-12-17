@@ -70,7 +70,7 @@ test('T08 — thử lại cũng tính; lỗi Google không làm giảm số; m�
   await assert.rejects(g.uploadClickConversions([{ id: 1, gclid: 'G', created_at: Date.now(), value: 0 }]), (e) => e.code === 'NETWORK');
   s = status();
   assert.equal(s.estimatedOps, 4, 'lệnh ghi mất mạng: vẫn ghi nợ'); assert.equal(s.outcomes.unknown, 1);
-  g.adsGovernor().recordBlock({ tokenKey: Q.tokenKeyOf('DEV'), untilMs: Date.now() + 3600_000, reasonCode: 'DAILY_QUOTA', daily: true });
+  g.adsGovernor().recordBlock({ tokenKey: g.adsQuotaKey(), untilMs: Date.now() + 3600_000, reasonCode: 'DAILY_QUOTA', daily: true });
   calls = [];
   await assert.rejects(g.adsQuery('SELECT campaign.id FROM campaign'), (e) => e.code === 'ADS_QUOTA' && e.retryAtIso && e.scope === 'token');
   s = status();
@@ -117,7 +117,7 @@ test('T06 — dò phiên bản: tối đa 3 bản, lần lượt, qua cổng & �
     assert.equal(config.ads.apiVersion, 'v22');
   }
   g._resetAdsQuota(); calls = [];
-  g.adsGovernor().recordBlock({ tokenKey: Q.tokenKeyOf('DEV'), untilMs: Date.now() + 60_000, reasonCode: 'LONG_RETRY', needsProbe: true });
+  g.adsGovernor().recordBlock({ tokenKey: g.adsQuotaKey(), untilMs: Date.now() + 60_000, reasonCode: 'LONG_RETRY', needsProbe: true });
   assert.equal(await g.detectAdsVersion(), null);
   assert.equal(calls.length, 0, 'đang bị ngắt → không dò');
 });
@@ -165,7 +165,7 @@ test('T12 — 50 lệnh đọc giống hệt cùng lúc → 1 lệnh tới Googl
 });
 
 test('T11 — lỗi hạn mức / mạng ở truy vấn phụ KHÔNG biến thành rỗng: hoá đơn, Display, dữ liệu sâu không đánh dấu đã đồng bộ', async () => {
-  g.adsGovernor().recordBlock({ tokenKey: Q.tokenKeyOf('DEV'), untilMs: Date.now() + 3600_000, reasonCode: 'LONG_RETRY', needsProbe: true });
+  g.adsGovernor().recordBlock({ tokenKey: g.adsQuotaKey(), untilMs: Date.now() + 3600_000, reasonCode: 'LONG_RETRY', needsProbe: true });
   mock(() => J(200, [{ results: [] }]));
   await assert.rejects(g.fetchInvoiceCredits(3), (e) => e.code === 'ADS_QUOTA', 'trước đây trả null = "không có hoá đơn" rồi đánh dấu đã đồng bộ');
   await assert.rejects(g.fetchDisplayTargets('2026-12-01', '2026-12-10'), (e) => e.code === 'ADS_QUOTA');
@@ -185,7 +185,7 @@ test('T10/T11 — đồng bộ khi Google Ads đang bị ngắt: 0 lệnh tới 
   const db = openDb(':memory:');
   config.ga4PropertyId = '123';
   const id = Number(db.prepare("INSERT INTO conversions (session_id, name, gclid, created_at, uploaded_to_ads, suspicious) VALUES ('s', 'form', 'GCLID-1', ?, 0, 0)").run(Date.now() - 86400_000).lastInsertRowid);
-  g.adsGovernor().recordBlock({ tokenKey: Q.tokenKeyOf('DEV'), untilMs: Q.nextPtMidnight(Date.now()), reasonCode: 'DAILY_QUOTA', daily: true });
+  g.adsGovernor().recordBlock({ tokenKey: g.adsQuotaKey(), untilMs: Date.now() + 3 * 3600_000, reasonCode: 'DAILY_QUOTA', daily: true });
   mock((c) => J(200, c.ads ? [{ results: [] }] : { rows: [] }));
   const log = console.log; console.log = () => {};
   try { await runSync(db); } finally { console.log = log; config.ga4PropertyId = ''; }
@@ -193,8 +193,9 @@ test('T10/T11 — đồng bộ khi Google Ads đang bị ngắt: 0 lệnh tới 
   assert.ok(calls.some((c) => c.url.includes('analyticsdata')), 'GA4 vẫn đồng bộ');
   assert.deepEqual({ ...db.prepare('SELECT uploaded_to_ads u, upload_error e FROM conversions WHERE id = ?').get(id) }, { u: 0, e: null });
   const logs = db.prepare('SELECT source, ok, message FROM sync_log').all();
-  assert.match(logs.find((l) => l.source === 'google_ads').message, /^Tạm hoãn: Google Ads API đã hết hạn mức gọi trong ngày/);
+  assert.match(logs.find((l) => l.source === 'google_ads').message, /^Tạm hoãn: Google Ads API đã hết hạn mức operation trong 24 giờ gần nhất/);
   assert.ok(logs.filter((l) => /Tạm hoãn/.test(l.message)).length >= 5);
+  assert.ok(logs.filter((l) => /Tạm hoãn/.test(l.message)).every((l) => l.ok === 2), 'tạm hoãn ghi ok = 2 (không phải lỗi, không phải thành công)');
   assert.equal(logs.find((l) => l.source === 'ga4').ok, 1);
   assert.ok(!logs.some((l) => l.source === 'offline_conversions' && l.ok === 1));
 });
@@ -246,7 +247,7 @@ test('T14 — /api/ads-quota: cần đăng nhập, không lưu đệm, trả s�
     for (const k of ['blocked', 'until', 'untilVn', 'day', 'calls', 'top', 'blockedCalls', 'cap', 'usedOps', 'remainingOps', 'source', 'buckets', 'byPurpose', 'history']) assert.ok(k in q.j, k);
     assert.equal(q.j.source, 'mms_ledger');
     assert.equal(calls.length, 0, 'không gọi Google');
-    g.adsGovernor().recordBlock({ tokenKey: Q.tokenKeyOf(config.ads.developerToken), untilMs: Date.now() + 600_000, reasonCode: 'LONG_RETRY', reason: 'secret detail', needsProbe: true });
+    g.adsGovernor().recordBlock({ tokenKey: g.adsQuotaKey(), untilMs: Date.now() + 600_000, reasonCode: 'LONG_RETRY', reason: 'secret detail', needsProbe: true });
     const me = await req('/api/me');
     assert.deepEqual(Object.keys(me.j.adsQuota).sort(), ['blocked', 'kind', 'retryAt', 'retryAtVn', 'untilVn']);
     assert.ok(!JSON.stringify(me.j).includes('secret detail'), '/api/me không lộ lý do thô');
@@ -258,7 +259,8 @@ test('T13 — cùng 1 ngày giả lập 24 giờ (10 CID + 1 CID dùng chung): n
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'quota-workload.mjs');
   const runW = (extra) => {
     const env = { ...process.env, ...extra }; delete env.NODE_TEST_CONTEXT;
-    const r = spawnSync(process.execPath, ['--no-warnings', script, path.join(path.dirname(script), '..'), 'normal'], { env, encoding: 'utf8', timeout: 90_000 });
+    // Không giới hạn hạn mức, 24 giờ: chỉ đo tác dụng của nhịp đồng bộ (đo với hạn mức thật: test/quota-hotfix "H9" và docs)
+    const r = spawnSync(process.execPath, ['--no-warnings', script, path.join(path.dirname(script), '..'), 'normal', 'none', '24'], { env, encoding: 'utf8', timeout: 240_000 });
     return JSON.parse(r.stdout.trim().split('\n').pop());
   };
   const before = runW({ SYNC_CADENCE: 'off' }), afterR = runW({});
