@@ -187,7 +187,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let S = null;
 function render() {
-  $('#snippet').textContent = `<script src="${S.scriptUrl}" async><\/script>`;
+  $('#snippet').textContent = `<script>window.adsGuard=window.adsGuard||function(){(adsGuard.q=adsGuard.q||[]).push(arguments)};<\/script>\n<script src="${S.scriptUrl}" async><\/script>`;
   $('#keyState').innerHTML = S.on ? '<span class="badge b-green">Đang bật</span>' : '<span class="badge b-muted">Đang tắt</span>';
   $('#kOn').hidden = S.on; $('#kRotate').hidden = $('#kOff').hidden = !S.on;
   $('#mcpOff').hidden = $('#shOff').hidden = S.on; $('#mcpOn').hidden = $('#shOn').hidden = !S.on;

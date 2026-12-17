@@ -95,7 +95,7 @@ function render() {
   $('#fClient').innerHTML = '<option value="">Cả tập đoàn</option>' + D.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
 }
 function openForm(a = null) {
-  const f = $('#f'); f.reset();
+  const f = $('#f'); f.reset(); f.elements.id.value = ''; // reset() không xóa ô ẩn → "Thêm" sau khi "Sửa" ghi đè tài sản cũ
   $('#formH').textContent = a ? 'Sửa tài sản' : 'Thêm tài sản';
   if (a) for (const [k, v] of Object.entries({ id: a.id, type: a.type, name: a.name, ident: a.ident, clientId: a.client_id ?? '', owned: a.owned ?? '', owner: a.owner || '', expires: a.expires || '', admins: a.admins.join('\n'), note: a.note || '' })) f.elements[k].value = v;
   $('#formCard').hidden = false; $('#formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });

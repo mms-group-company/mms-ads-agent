@@ -260,7 +260,7 @@ test('[UI] Giai đoạn 0: Zalo OA nằm ở Zalo sale, tiêu đề không emoji
     assert.equal(await page.locator('#tabs button.active').innerText(), 'Zalo OA');
     await page.locator('#zApp').fill('1234567890');
     await page.locator('[data-z=lead] .zOn').check();
-    await page.locator('#zSave').click();
+    await page.locator('#znsSave').click();
     await page.waitForSelector('#toast', { state: 'visible' });
     assert.match(await page.locator('#toast').innerText(), /mẫu|Template/i, 'bật mà chưa có mẫu → báo lỗi rõ');
     for (const p of ['/', '/settings', '/kpi', '/protect']) {

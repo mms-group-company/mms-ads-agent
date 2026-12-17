@@ -206,7 +206,11 @@ function renderAp() {
     <div class="row">${a.mine ? `<button class="primary" data-ap="${a.clientId}/${a.id}/approve">Duyệt</button><button data-ap="${a.clientId}/${a.id}/reject">Từ chối</button>` : `<span class="small muted">Chờ ${esc(a.levelText.toLowerCase())}</span>`}
       <a class="small" href="${esc(a.dashboard)}">Chi tiết</a></div></div>`).join('') || '<p class="small muted" style="margin:0">Không có đề xuất nào chờ lãnh đạo duyệt.</p>';
 }
-$('#ap').addEventListener('click', (e) => { const b = e.target.closest('[data-ap]'); if (!b) return; UI.busy(b, async () => {
+$('#ap').addEventListener('click', async (e) => { const b = e.target.closest('[data-ap]'); if (!b) return;
+  const [cid, id, act] = b.dataset.ap.split('/'), it = A.items.find((x) => String(x.clientId) === cid && String(x.id) === id) || {};
+  const what = `${KIND[it.kind] || it.kind || 'đề xuất'} ${it.campaign || ''}${it.kind === 'budget' && it.from ? ` (${short(it.from)} → ${short(it.amount)}/ngày${it.upPct != null ? `, +${it.upPct}%` : ''})` : ''}`;
+  if (!await UI.confirm(act === 'approve' ? `Duyệt ${what}? Thay đổi sẽ được đẩy lên Google Ads ngay.` : `Từ chối ${what}?`)) return;
+  UI.busy(b, async () => {
   const r = await UI.api('/api/chairman/approvals/' + b.dataset.ap, {}); UI.toast(r.message || 'Đã xử lý'); A.items = r.items; renderAp();
 }); });
 async function loadAp() { try { A = await UI.api('/api/chairman/approvals'); renderAp(); } catch { /* không có quyền / lỗi: ẩn khối */ } }

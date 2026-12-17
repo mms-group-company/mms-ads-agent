@@ -208,7 +208,7 @@ function tab(t) {
   if (t === 'diag') { location.replace((window.BASE || '') + '/measure#doi-chieu'); return; } // Chẩn đoán chuyển đổi đã gộp sang trang Đo lường chuyển đổi
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.id !== 't-' + t; });
-  if (!loaded[t]) { loaded[t] = true; ({ qs: loadQs, assets: loadAssets, neg: loadNeg, ideas: () => {}, data: renderData, recs: () => loadRecs(false), exp: loadExp })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
+  if (!loaded[t]) { loaded[t] = true; ({ qs: loadQs, assets: loadAssets, neg: loadNeg, ideas: async () => {}, data: async () => renderData(), recs: () => loadRecs(false), exp: loadExp })[t]().catch((e) => { loaded[t] = false; if (e.message !== 'login') toast(e.message); }); }
   history.replaceState(null, '', '#' + t);
 }
 $('#tabs').addEventListener('click', (e) => { if (e.target.dataset.t) tab(e.target.dataset.t); });
@@ -267,7 +267,7 @@ $('#negAdd').addEventListener('click', (e) => busy(e.target, async () => {
   const r = await api('/api/adsplus/negatives/add', { words: $('#negWords').value, presets, match: $('#negMatch').value });
   toast(r.message); $('#negWords').value = ''; await loadNeg();
 }));
-$('#negAttach').addEventListener('click', (e) => busy(e.target, async () => { const r = await api('/api/adsplus/negatives/attach', {}); toast(r.message); }));
+$('#negAttach').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Gắn danh sách phủ định chung vào TẤT CẢ chiến dịch Tìm kiếm trên Google Ads?')) return; const r = await api('/api/adsplus/negatives/attach', {}); toast(r.message); }));
 $('#negOut').addEventListener('click', (e) => { if (e.target.id === 'negDel') busy(e.target, async () => {
   const ids = [...document.querySelectorAll('#negOut input[data-id]:checked')].map((x) => x.dataset.id);
   if (!ids.length) return toast('Chọn từ cần xoá'); if (!await UI.confirm(`Xoá ${ids.length} từ khỏi danh sách phủ định chung?`)) return;

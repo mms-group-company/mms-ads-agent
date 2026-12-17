@@ -155,6 +155,7 @@ function mms_ag_url() {
 
 add_action('wp_head', function () {
   if (is_admin()) { return; }
+  echo '<script>window.adsGuard=window.adsGuard||function(){(adsGuard.q=adsGuard.q||[]).push(arguments)};</script>' . "\\n";
   echo '<script src="' . esc_url(mms_ag_url()) . '" async></script>' . "\\n";
 }, 1);
 
