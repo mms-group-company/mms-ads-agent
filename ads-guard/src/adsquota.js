@@ -103,16 +103,33 @@ function parseWeights(s) {
   return m;
 }
 const num = (v, d) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
+// Chế độ "google" (mặc định): mọi nhóm dùng CHUNG hạn mức của Google (không chia cứng). Mỗi nhóm có TRẦN theo tổng đã dùng:
+// việc ít quan trọng dừng sớm hơn để luôn chừa chỗ cho việc quan trọng (P0 đẩy chuyển đổi / chặn IP dùng được tới 100%).
+const DEFAULT_CEIL = { P0: 100, P1: 97, P2: 92, P3: 85 };
+function parseCeil(s) {
+  const o = { ...DEFAULT_CEIL };
+  if (!s) return o;
+  for (const part of String(s).split(',')) { const [k, v] = part.split(':').map((x) => x.trim()); if (RANK[k] !== undefined && Number(v) >= 0 && Number(v) <= 100) o[k] = Number(v); }
+  return o;
+}
+export const ceilingCaps = (cap, ceil = DEFAULT_CEIL) => Object.fromEntries(BUCKETS.map((b) => [b, Number.isFinite(cap) ? Math.floor((cap * ceil[b]) / 100) : Infinity]));
 
 export function loadPolicy(env = process.env) {
   const dailyLimit = env.GOOGLE_ADS_DAILY_LIMIT ? Math.floor(Number(env.GOOGLE_ADS_DAILY_LIMIT)) : null;
-  const utilization = Math.min(1, Math.max(0.05, num(env.GOOGLE_ADS_QUOTA_UTILIZATION, 0.8)));
+  // google: theo hạn mức Google (dùng 95%, không chia cứng theo nhóm / tài khoản) · strict: chia cứng như bản trước (80%, % nhóm, chia đều tài khoản)
+  const mode = String(env.ADS_QUOTA_MODE || '').trim().toLowerCase() === 'strict' ? 'strict' : 'google';
+  const utilization = Math.min(1, Math.max(0.05, num(env.GOOGLE_ADS_QUOTA_UTILIZATION, mode === 'google' ? 0.95 : 0.8)));
   const tierVerified = Number.isFinite(dailyLimit) && dailyLimit > 0;
   const cap = tierVerified ? Math.floor(dailyLimit * utilization) : null;
   const pct = parsePct(env.ADS_QUOTA_BUCKETS);
+  const ceilings = parseCeil(env.ADS_QUOTA_CEILINGS);
   const p = {
-    unlimited: false, tierVerified, dailyLimit: tierVerified ? dailyLimit : null, utilization, cap, pct,
-    buckets: tierVerified ? partition(cap, pct) : partition(0, pct),
+    unlimited: false, mode, tierVerified, dailyLimit: tierVerified ? dailyLimit : null, utilization, cap, pct, ceilings,
+    buckets: mode === 'google' ? ceilingCaps(tierVerified ? cap : 0, ceilings) : tierVerified ? partition(cap, pct) : partition(0, pct),
+    // google: 1 tài khoản (CID) dùng tối đa accountMaxPct% hạn mức trong 24 giờ — chặn 1 tài khoản chạy lỗi ăn hết hạn mức của mọi khách
+    accountMaxPct: Math.min(100, Math.max(5, num(env.ADS_QUOTA_ACCOUNT_MAX_PCT, 50))),
+    // google: bước báo cáo PHỤ dừng sớm hơn trần của nhóm softGapPct điểm % (giữ chỗ cho số liệu chiến dịch / click hôm nay)
+    softGapPct: Math.min(50, Math.max(0, num(env.ADS_QUOTA_SOFT_GAP, 10))),
     agencyPct: Math.min(100, Math.max(0, num(env.ADS_QUOTA_AGENCY_PCT, 6))),
     // Bước báo cáo PHỤ (soft) chỉ được dùng tới softPct% phần nhóm / tài khoản; phần còn lại giữ cho bước lõi (số liệu chiến dịch,
     // click → từ khóa hôm nay, lịch sử thay đổi). Đo với hạn mức Explorer 2.880: không có dự trữ này, số liệu chiến dịch trễ tới ~6 giờ.
@@ -137,15 +154,15 @@ export function loadPolicy(env = process.env) {
     reservationRetentionDays: Math.min(30, Math.max(14, num(env.ADS_QUOTA_RESERVATION_RETENTION_DAYS, 21))),
     alertThresholds: String(env.ADS_QUOTA_ALERT_THRESHOLDS || '70,85,95').split(',').map(Number).filter((x) => x > 0 && x < 100).sort((a, b) => a - b),
   };
-  p.version = crypto.createHash('sha256').update(JSON.stringify([p.dailyLimit, p.utilization, p.pct, p.agencyPct, p.accountCaps, p.accountWeights, p.windowMs])).digest('hex').slice(0, 12);
+  p.version = crypto.createHash('sha256').update(JSON.stringify([p.mode, p.dailyLimit, p.utilization, p.pct, p.ceilings, p.accountMaxPct, p.softGapPct, p.agencyPct, p.accountCaps, p.accountWeights, p.windowMs])).digest('hex').slice(0, 12);
   return p;
 }
 // Chính sách cho test: không giới hạn, không giãn cách (mỗi test tự đặt khi cần)
 export function testPolicy(over = {}) {
-  const p = loadPolicy({});
+  const p = loadPolicy({ ADS_QUOTA_MODE: 'strict' }); // test cũ: chia cứng theo nhóm (đặt mode: 'google' để thử chế độ mới)
   Object.assign(p, { unlimited: true, tierVerified: true, cap: Infinity, buckets: partition(Infinity), maxInflightToken: Infinity, maxInflightCid: Infinity,
     spacingTokenMs: 0, spacingCidMs: 0, serviceSpacingMs: { kp: 0 }, version: 'test' }, over);
-  if (over.cap !== undefined && Number.isFinite(over.cap)) { p.unlimited = false; p.buckets = over.buckets || partition(over.cap, p.pct); }
+  if (over.cap !== undefined && Number.isFinite(over.cap)) { p.unlimited = false; p.buckets = over.buckets || (p.mode === 'google' ? ceilingCaps(over.cap, p.ceilings) : partition(over.cap, p.pct)); }
   return p;
 }
 
@@ -400,6 +417,7 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     winTot: S('SELECT COALESCE(SUM(ops), 0) n FROM quota_window WHERE token_key = ? AND slot_ms > ?'),
     winBkt: S('SELECT COALESCE(SUM(ops), 0) n FROM quota_window WHERE token_key = ? AND bucket = ? AND slot_ms > ?'),
     winAcct: S('SELECT COALESCE(SUM(ops), 0) n FROM quota_window WHERE token_key = ? AND bucket = ? AND acct = ? AND slot_ms > ?'),
+    winAcctAll: S('SELECT COALESCE(SUM(ops), 0) n FROM quota_window WHERE token_key = ? AND acct = ? AND slot_ms > ?'),
     winAdd: S(`INSERT INTO quota_window (token_key, slot_ms, bucket, acct, ops) VALUES (?,?,?,?,?)
       ON CONFLICT(token_key, slot_ms, bucket, acct) DO UPDATE SET ops = ops + excluded.ops`),
   };
@@ -408,6 +426,7 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
   const slotOf = (t) => Math.floor(t / SLOT_MS) * SLOT_MS;
   const winFrom = (t) => t - W - SLOT_MS; // ô s còn tính khi s + 1 phút + 24 giờ > t (bảo thủ: hết hạn muộn nhất)
   function used(tk, t, bucket = null, acct = null) {
+    if (acct && !bucket) return st.winAcctAll.get(tk, acct, winFrom(t)).n;
     if (acct) return st.winAcct.get(tk, bucket, acct, winFrom(t)).n;
     if (bucket) return st.winBkt.get(tk, bucket, winFrom(t)).n;
     return st.winTot.get(tk, winFrom(t)).n;
@@ -525,7 +544,20 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
     // Hạn mức ngày (tổng / nhóm / tài khoản) — kiểm đồng thời trong cùng giao dịch, không ngoại lệ (kể cả làm mới tay, quản trị, thăm dò)
     // Hạn mức trên CỬA SỔ TRƯỢT 24 giờ (tổng / nhóm / tài khoản); giờ thử lại = lúc đủ operation cũ ra khỏi cửa sổ
     let acct = 'agency';
-    if (!policy.unlimited) {
+    if (!policy.unlimited && policy.mode === 'google') {
+      // Theo hạn mức Google: tổng ≤ cap; nhóm dừng ở trần của mình (tính trên TỔNG đã dùng); 1 tài khoản ≤ accountMaxPct% cap
+      const tk = req.tokenKey, total = used(tk, t);
+      if (total + req.ops > policy.cap) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'GLOBAL_CAP', scope: 'global', retryAt: releaseAt(tk, t, req.ops, policy.cap), counted: true, reason: `Đã dùng ${total}/${policy.cap} operation trong 24 giờ gần nhất` });
+      const ceilPct = Math.max(0, (policy.ceilings?.[req.bucket] ?? 100) - (req.soft ? policy.softGapPct ?? 0 : 0));
+      const ceil = Math.floor((policy.cap * ceilPct) / 100);
+      if (total + req.ops > ceil) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'BUCKET_CAP', scope: `bucket:${req.bucket}`, retryAt: releaseAt(tk, t, req.ops, ceil), counted: true, reason: `Đã dùng ${total}/${policy.cap}; nhóm ${req.bucket}${req.soft ? ' (báo cáo phụ)' : ''} chỉ chạy khi tổng dưới ${ceil} — chừa chỗ cho việc quan trọng hơn` });
+      // Theo mã tài khoản thật (không theo ảnh chụp ngày như chế độ chia cứng): tài khoản mới thêm giữa ngày không bị gộp chung vào 'agency'
+      acct = req.acct === 'agency' || !req.cid ? 'agency' : String(req.cid);
+      if (policy.accountCaps !== false && (policy.accountMaxPct ?? 100) < 100) {
+        const acap = Math.floor((policy.cap * policy.accountMaxPct) / 100), aused = used(tk, t, null, acct);
+        if (aused + req.ops > acap) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'ACCOUNT_CAP', scope: `account:${req.bucket}`, retryAt: releaseAt(tk, t, req.ops, acap, null, acct), counted: true, reason: `Tài khoản đã dùng ${aused}/${acap} (${policy.accountMaxPct}% hạn mức, 24 giờ gần nhất)` });
+      }
+    } else if (!policy.unlimited) {
       const tk = req.tokenKey;
       const total = used(tk, t);
       if (total + req.ops > policy.cap) return gate('ADS_QUOTA_BUDGET', { reasonCode: 'GLOBAL_CAP', scope: 'global', retryAt: releaseAt(tk, t, req.ops, policy.cap), counted: true, reason: `Đã dùng ${total}/${policy.cap} operation ngân sách nội bộ trong 24 giờ gần nhất` });
@@ -798,6 +830,8 @@ export function createGovernor({ store, policy, now = () => Date.now(), random =
       // Mới (không phải số chính xác của Google — là "usage do MMS ghi nhận")
       source: 'mms_ledger', kind, reasonCode, scope, retryAt: blocked && until ? iso(until) : null, retryAtVn: blocked && until ? vnFull(until) : null,
       tierVerified: !!policy.tierVerified, dailyLimit: policy.dailyLimit ?? null, utilization: policy.utilization, cap, usedOps: usedNow,
+      mode: policy.mode || 'strict', ceilings: policy.mode === 'google' ? policy.ceilings : null, accountMaxPct: policy.mode === 'google' ? policy.accountMaxPct : null,
+      accountCap: policy.mode === 'google' && cap != null ? Math.floor((cap * policy.accountMaxPct) / 100) : null, softGapPct: policy.mode === 'google' ? policy.softGapPct : null,
       remainingOps: cap != null ? Math.max(0, cap - usedNow) : null, usedPct: cap ? Math.round((usedNow / cap) * 1000) / 10 : null,
       // Hạn mức của Google: theo dự án Google Cloud, cửa sổ trượt 24 giờ (usedOps = operation đã cấp vé trong 24 giờ gần nhất)
       quotaScope: quotaScopeOf(tokenKey), window: 'rolling_24h', windowHours: W / 3600_000,

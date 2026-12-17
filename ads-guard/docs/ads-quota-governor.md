@@ -61,10 +61,26 @@ SQLite chỉ đúng khi **mọi tiến trình** (máy chủ, `npm run sync -- --
 
 ## 3. Chính sách (chỉ quản trị, qua biến môi trường)
 
+### Chế độ `google` (mặc định từ 12/2026) — theo hạn mức của Google
+
+Không chia cứng hạn mức theo nhóm / tài khoản nữa. Mọi việc dùng chung hạn mức của dự án Google Cloud, có 3 lớp an toàn:
+
+1. **Tổng** ≤ `GOOGLE_ADS_DAILY_LIMIT` × `GOOGLE_ADS_QUOTA_UTILIZATION` (mặc định **95%**: Basic 15.000 → **14.250**).
+2. **Trần theo nhóm, tính trên TỔNG đã dùng** (`ADS_QUOTA_CEILINGS`, mặc định `P0:100,P1:97,P2:92,P3:85`): báo cáo nặng (P3) dừng khi tổng chạm 85%, báo cáo cốt lõi (P2) 92%, thao tác người dùng (P1) 97%; đẩy chuyển đổi / chặn IP (P0) dùng được tới 100%. Bước báo cáo phụ dừng sớm hơn `ADS_QUOTA_SOFT_GAP` (mặc định 10) điểm %.
+3. **1 tài khoản (CID) ≤ `ADS_QUOTA_ACCOUNT_MAX_PCT`%** (mặc định 50%) tổng, tính theo mã tài khoản thật — 1 tài khoản chạy lỗi không ăn hết phần của khách khác. `ADS_QUOTA_ACCOUNT_CAPS=0` tắt lớp này.
+
+Mô phỏng `scripts/quota-workload.mjs` (11 dự án, 24 giờ): Basic 15.000 — chia cứng hoãn 171 bước, chế độ google hoãn **0**; Explorer 2.880 — chia cứng hoãn 1.659 bước, chế độ google hoãn **48** (chỉ báo cáo sâu), chuyển đổi gửi đủ, số liệu chiến dịch vẫn mỗi giờ.
+
+Trang theo dõi: **`/ads-quota`** (menu Điều hành → Hạn mức Google Ads API, chỉ Chủ agency / quyền Hệ thống).
+
+### Chế độ `strict` (`ADS_QUOTA_MODE=strict`) — chia cứng như bản trước
+
+Bảng dưới đây mô tả chế độ chia cứng (và các biến dùng chung cho cả 2 chế độ). Bảng đo ở mục 4 là chế độ này.
+
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `GOOGLE_ADS_DAILY_LIMIT` | *(trống)* | Hạn mức operation / 24 giờ của **dự án Google Cloud** theo mức truy cập **đã xác minh** trong Trung tâm API (Explorer 2.880 với tài khoản thật, Basic 15.000, Standard không giới hạn). **Trống = chưa bật gọi Google Ads thật** (`TIER_UNVERIFIED`). |
-| `GOOGLE_ADS_QUOTA_UTILIZATION` | `0.80` | Chỉ dùng 80% (chừa cho sai số / consumer khác). 2.880 × 80% = **2.304**; 15.000 × 80% = 12.000. |
+| `GOOGLE_ADS_QUOTA_UTILIZATION` | `0.95` (google) / `0.80` (strict) | Chỉ dùng 80% (chừa cho sai số / consumer khác). 2.880 × 80% = **2.304**; 15.000 × 80% = 12.000. |
 | `ADS_QUOTA_BUCKETS` | `P0:25,P1:20,P2:40,P3:15` | Chia cứng (phải đủ 100%). Làm tròn xuống từng nhóm, dư cộng lần lượt P2 → P3 → P0 → P1: 2.304 → **576 / 460 / 922 / 346**. |
 | `ADS_QUOTA_AGENCY_PCT` | `6` | Phần MCC / không rõ tài khoản (% hạn mức tổng), **nằm trong P3** (2.304 → 138). |
 | `ADS_QUOTA_ACCOUNT_CAPS` | bật | Chia mỗi nhóm cho từng CID (bằng nhau, hoặc `ADS_QUOTA_ACCOUNT_WEIGHTS=1234567890:2,…`). |

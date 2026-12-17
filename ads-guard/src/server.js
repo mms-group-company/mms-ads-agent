@@ -84,9 +84,9 @@ const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/seo#quang-cao', seo200: '/seo#20
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
-const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), seo: () => file('seo.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), chairman: () => file('chairman.html'), assets: () => file('assets.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html'), measure: () => file('measure.html'), webaudit: () => file('webaudit.html') };
+const rawPages = { coach: () => file('coach.html'), campaigns: () => file('campaigns.html'), dashboard: () => file('dashboard.html'), settings: () => file('settings.html'), login: () => file('login.html'), leads: () => file('leads.html'), conversions: () => file('conversions.html'), clients: () => file('clients.html'), optimize: () => file('optimize.html'), convert: () => file('convert.html'), team: () => file('team.html'), tasks: () => file('tasks.html'), status: () => file('status.html'), portal: () => file('portal.html'), audits: () => file('audits.html'), billing: () => file('billing.html'), growth: () => file('growth.html'), business: () => file('business.html'), kpi: () => file('kpi.html'), protect: () => file('protect.html'), seo: () => file('seo.html'), adsplus: () => file('adsplus.html'), setup: () => file('setup.html'), connect: () => file('connect.html'), signup: () => file('signup.html'), subscribe: () => file('subscribe.html'), saas: () => file('saas.html'), exec: () => file('exec.html'), chairman: () => file('chairman.html'), assets: () => file('assets.html'), mcc: () => file('mcc.html'), platform: () => file('platform.html'), analytics: () => file('analytics.html'), zalo: () => file('zalo.html'), measure: () => file('measure.html'), webaudit: () => file('webaudit.html'), adsquota: () => file('adsquota.html') };
 // Trang cấp agency: gắn khung app (menu trái / thanh dưới) — trang khách hàng gắn trong withBar
-const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'chairman', 'assets', 'mcc', 'audits', 'saas', 'platform']);
+const SHELL_ROOT = new Set(['clients', 'team', 'tasks', 'status', 'billing', 'exec', 'chairman', 'assets', 'mcc', 'audits', 'saas', 'platform', 'adsquota']);
 // Tên ứng dụng của agency (đặt ở Khách hàng → Thương hiệu) — trang agency hiện cùng tên với trang khách, không lúc hoa lúc thường
 let appNameOf = () => '';
 const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SHELL_ROOT.has(k) ? () => shell(f(), { agency: true, app: appNameOf() }) : f]));
@@ -163,6 +163,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   const adsCids = () => {
     const out = [];
     for (const e of clients.all()) { const w = e.ws; if (!w) continue; try { w.run(() => { if (enabled.ads) out.push(config.ads.customerId); }); } catch { /* */ } }
+    return out;
+  };
+  // Mã tài khoản Google Ads → tên dự án đang dùng (trang hạn mức hiển thị tên thay vì chỉ mã số)
+  const adsAccountNames = () => {
+    const out = {};
+    for (const e of clients.all()) {
+      const w = e.ws; if (!w) continue;
+      try { w.run(() => { if (enabled.ads && config.ads.customerId) (out[String(config.ads.customerId)] ||= []).push(e.row.name || 'Dự án gốc'); }); } catch { /* */ }
+    }
     return out;
   };
   const refreshCids = () => { try { adsGovernor().registerCids(adsCids()); } catch (e) { console.error('[ads-quota] cids', e.message); } };
@@ -373,6 +382,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         return json(res, 200, usageReport(list, { days, pages: USAGE_PAGES }));
       }
       if (await checkup.handle(req, res, raw, pages)) return;
+      // Trang theo dõi hạn mức Google Ads API (quyền Hệ thống — gateRoot đã kiểm); số liệu lấy từ /api/ads-quota
+      if (raw.pathname === '/ads-quota' || raw.pathname === '/api/ads-quota/accounts') {
+        const u = req.user || auth.user(req);
+        if (!u) { if (raw.pathname === '/ads-quota') { res.writeHead(302, { location: '/login?next=/ads-quota' }); return res.end(); } return json(res, 401, { error: 'Cần đăng nhập', code: 'LOGIN' }); }
+        if (req.method !== 'GET') return json(res, 405, { error: 'method' });
+        if (raw.pathname === '/ads-quota') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(pages.adsquota()); }
+        res.setHeader('cache-control', 'no-store');
+        return json(res, 200, { names: adsAccountNames() });
+      }
       if (await exec.handle(req, res, raw, pages)) return;
       // Kiểm kê tài sản số: Chủ tịch xem; chủ tài khoản / người quản lý khách sửa
       if (raw.pathname === '/assets' || raw.pathname.startsWith('/api/assets')) {

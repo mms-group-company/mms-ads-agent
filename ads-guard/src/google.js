@@ -192,7 +192,11 @@ export function gateError(d) {
     case 'ADS_QUOTA_BUDGET':
       msg = d.reasonCode === 'TIER_UNVERIFIED'
         ? 'Chưa bật gọi Google Ads thật: quản trị cần xác minh mức truy cập developer token trong Trung tâm API (MCC) rồi đặt GOOGLE_ADS_DAILY_LIMIT. Số liệu đã lưu vẫn xem được.'
-        : `Đã dùng hết ngân sách gọi Google Ads nội bộ của MMS ${d.scope === 'global' ? 'trong 24 giờ gần nhất' : 'của nhóm việc / tài khoản này trong 24 giờ gần nhất'} (giới hạn an toàn của MMS, không phải Google). Tự chạy lại lúc ${full}, khi các lệnh cũ ra khỏi cửa sổ 24 giờ.`;
+        : d.reasonCode === 'BUCKET_CAP'
+          ? `Hạn mức Google Ads API trong 24 giờ gần nhất sắp hết — app tạm dừng nhóm việc này để giữ chỗ cho việc quan trọng hơn (đẩy chuyển đổi, chặn IP). Đây là giới hạn an toàn của MMS, không phải Google chặn. Tự chạy lại lúc ${full}, khi các lệnh cũ ra khỏi cửa sổ 24 giờ.`
+          : d.reasonCode === 'ACCOUNT_CAP'
+            ? `Tài khoản này đã dùng hết phần hạn mức tối đa dành cho 1 tài khoản trong 24 giờ gần nhất (giới hạn an toàn của MMS, không phải Google chặn). Tự chạy lại lúc ${full}, khi các lệnh cũ ra khỏi cửa sổ 24 giờ.`
+            : `Đã dùng hết phần hạn mức Google Ads API app được phép dùng trong 24 giờ gần nhất (giới hạn an toàn của MMS, không phải Google chặn). Tự chạy lại lúc ${full}, khi các lệnh cũ ra khỏi cửa sổ 24 giờ.`;
       break;
     case 'ADS_QUOTA_DEFERRED':
       msg = d.reasonCode === 'LEDGER_LOST'

@@ -18,6 +18,7 @@ const limitArg = process.argv[4] || '2880';
 const HOURS = Number(process.argv[5] || 48);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qwl-'));
 Object.assign(process.env, { ENV_FILE: '/nonexistent', ADS_QUOTA_DB_PATH: path.join(tmp, 'ads-quota.db'), GOOGLE_ADS_DAILY_LIMIT: limitArg === 'none' ? '1000000' : limitArg,
+  ADS_QUOTA_MODE: process.env.ADS_QUOTA_MODE || 'strict', // bảng đo trong docs là chế độ chia cứng; ADS_QUOTA_MODE=google để đo chế độ mới
   ADS_QUOTA_SPACING_TOKEN_MS: '0', ADS_QUOTA_SPACING_CID_MS: '0', ADS_QUOTA_KP_SPACING_MS: '0', ADS_QUOTA_MAX_INFLIGHT_TOKEN: '100', ADS_QUOTA_MAX_INFLIGHT_CID: '100', SYNC_STAGGER_MS: '0' });
 delete process.env.NODE_TEST_CONTEXT;
 const imp = (f) => import(pathToFileURL(path.join(root, 'src', f)).href);

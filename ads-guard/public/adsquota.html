@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hạn mức Google Ads API</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 16px; margin: 0 0 6px; }
+  a { color: var(--accent); }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.sm { padding: 4px 10px; font-size: 13px; font-weight: 500; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--muted); }
+  .b-amber { background: var(--amber-bg); color: var(--amber); } .b-green { background: var(--green-bg); color: var(--green); } .b-red { background: var(--red-bg); color: var(--red); } .b-blue { background: var(--blue-bg); color: var(--accent); }
+  .ok { background: var(--green-bg); color: var(--green); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .warn { background: var(--amber-bg); color: var(--amber); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .bad { background: var(--red-bg); color: var(--red); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .info { background: var(--blue-bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  /* Thẻ số dùng bản chung trong ui.css (.kpis > .kpi > .l .v); chỉ thêm cỡ chữ số và dòng phụ */
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 12px 0 4px; }
+  .kpi .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; } .kpi .s { color: var(--muted); font-size: 12px; }
+  /* Thanh hạn mức: phần đã dùng + vạch trần của từng nhóm */
+  .meter { position: relative; height: 18px; background: var(--soft); border-radius: 999px; margin: 18px 0 30px; }
+  .meter > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--accent); }
+  .meter > i.hi { background: var(--amber); } .meter > i.full { background: var(--red); }
+  .meter .mk { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); opacity: .55; }
+  .meter .mk span { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .mini { display: inline-block; vertical-align: middle; width: 90px; height: 8px; background: var(--soft); border-radius: 999px; overflow: hidden; margin-left: 6px; }
+  .mini > i { display: block; height: 100%; background: var(--accent); }
+  .mini > i.hi { background: var(--amber); } .mini > i.full { background: var(--red); }
+  details summary { cursor: pointer; font-weight: 600; }
+  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .msg:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hạn mức Google Ads API</h1>
+  <div class="row" style="margin:0"><span class="small muted" id="upd"></span><button class="btn sm" id="reload">Làm mới</button></div>
+</header>
+<main>
+  <section class="card" aria-live="polite">
+    <div id="state"></div>
+    <div class="kpis" id="kpis"></div>
+    <div id="meter"></div>
+    <div class="small muted" id="meterNote"></div>
+  </section>
+  <section class="card">
+    <h2>Theo nhóm việc (24 giờ gần nhất)</h2>
+    <div class="small muted" id="bucketNote"></div>
+    <div class="tbl"><table><thead><tr><th>Nhóm</th><th class="n">Đã dùng</th><th class="n" id="thCap">Trần</th><th>Trạng thái</th></tr></thead><tbody id="buckets"></tbody></table></div>
+  </section>
+  <section class="card">
+    <h2>Theo tài khoản Google Ads</h2>
+    <div class="small muted" id="acctNote"></div>
+    <div class="tbl"><table><thead><tr><th>Tài khoản</th><th class="n">Lệnh gửi</th><th class="n">Operation</th><th class="n">Bị hoãn</th></tr></thead><tbody id="accounts"></tbody></table></div>
+  </section>
+  <section class="card">
+    <h2>Loại lệnh tốn nhiều nhất</h2>
+    <div class="small muted" id="kindNote"></div>
+    <div class="tbl"><table><thead><tr><th>Loại</th><th class="n">Lệnh gửi</th><th class="n">Operation</th><th class="n">Bị hoãn</th></tr></thead><tbody id="kinds"></tbody></table></div>
+  </section>
+  <section class="card">
+    <h2>30 ngày gần nhất</h2>
+    <div class="small muted">Mỗi dòng là 1 ngày tính hạn mức của Google (bắt đầu 0h giờ Mỹ – PT).</div>
+    <div class="tbl"><table><thead><tr><th>Ngày</th><th class="n">Lệnh gửi</th><th class="n">Operation</th><th class="n">Bị hoãn</th></tr></thead><tbody id="history"></tbody></table></div>
+  </section>
+  <section class="card">
+    <h2>Cấu hình đang dùng</h2>
+    <div id="cfg" class="small"></div>
+    <details style="margin-top:12px"><summary>Nhập số đã dùng đọc trong Google Cloud Console</summary>
+      <div class="small muted" style="margin-top:6px">Chỉ dùng khi vừa đổi dự án Google Cloud hoặc sổ hạn mức bị mất: nhập số operation dự án đã dùng <b>trong 24 giờ gần nhất</b> (Google Cloud Console → APIs &amp; Services → Google Ads API → Metrics). Số này được cộng vào sổ và tự hết sau 24 giờ.</div>
+      <div class="row"><input id="bOps" type="number" min="0" step="1" aria-label="Số operation đã dùng trong 24 giờ" placeholder="vd 3500" style="max-width:160px">
+        <input id="bNote" aria-label="Ghi chú" maxlength="200" placeholder="Ghi chú (không bắt buộc)" style="flex:1 1 220px">
+        <button class="btn primary" id="bGo">Lưu</button></div>
+    </details>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = new Intl.NumberFormat('vi-VN');
+const num = (v) => (v == null || !isFinite(v) ? '–' : nf.format(Math.round(v)));
+const pc = (a, b) => (b ? Math.min(100, (a / b) * 100) : 0);
+const tone = (p) => (p >= 100 ? 'full' : p >= 85 ? 'hi' : '');
+const LABEL = {
+  P0: ['Quan trọng', 'Đẩy chuyển đổi, điều chỉnh giá trị, chặn IP'],
+  P1: ['Thao tác người dùng', 'Đã duyệt / xem trực tiếp trên app'],
+  P2: ['Báo cáo cốt lõi', 'Chiến dịch, click → từ khóa'],
+  P3: ['Báo cáo nặng', 'Báo cáo phụ, MCC, chạy nền'],
+};
+const KIND = {
+  daily_quota: ['bad', 'Google đã ngắt: hết hạn mức 24 giờ của dự án Google Cloud'],
+  google_quota: ['bad', 'Google báo hết hạn mức gọi (tạm thời)'],
+  google_rate: ['warn', 'Google đang giới hạn tần suất gọi'],
+  local_budget: ['warn', 'Đã dùng hết phần hạn mức app được phép dùng'],
+  onboarding: ['warn', 'Dự án Google Cloud mới: đang chờ đủ 24 giờ để biết đã dùng bao nhiêu'],
+  ledger_lost: ['bad', 'Sổ hạn mức bị mất / khôi phục bản cũ'],
+  tier_unverified: ['bad', 'Chưa đặt GOOGLE_ADS_DAILY_LIMIT — app chưa gọi Google Ads thật'],
+  store_unavailable: ['bad', 'Sổ hạn mức đang lỗi'],
+};
+let names = {};
+const acctName = (cid) => {
+  if (cid === '-' || !cid) return '<span class="muted">MCC / không rõ tài khoản</span>';
+  const pretty = String(cid).replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
+  const n = names[cid];
+  return n && n.length ? `${esc(n.join(', '))} <span class="muted small">${esc(pretty)}</span>` : esc(pretty);
+};
+const rows3 = (list, first) => list.length ? list.map((r) => `<tr><td>${first(r)}</td><td class="n">${num(r.requests)}</td><td class="n">${num(r.ops)}</td><td class="n">${r.blocked ? `<span class="badge b-amber">${num(r.blocked)}</span>` : '0'}</td></tr>`).join('')
+  : '<tr><td colspan="4" class="muted">Chưa có lệnh nào trong ngày.</td></tr>';
+
+function render(q) {
+  const google = q.mode === 'google', cap = q.cap, used = q.usedOps || 0, p = pc(used, cap);
+  // Trạng thái
+  let st;
+  if (q.blocked) {
+    const k = KIND[q.kind] || ['warn', 'Đang tạm ngừng gọi Google Ads'];
+    st = `<div class="${k[0]}"><b>${esc(k[1])}.</b> ${q.retryAtVn ? `Tự chạy lại lúc <b>${esc(q.retryAtVn)}</b>.` : ''} Số liệu đã lưu vẫn xem được.</div>`;
+  } else if (cap && p >= 85) st = `<div class="warn"><b>Sắp hết hạn mức:</b> đã dùng ${p.toFixed(1).replace('.', ',')}% trong 24 giờ gần nhất. Báo cáo nặng sẽ tạm dừng trước để giữ chỗ cho đẩy chuyển đổi và chặn IP.</div>`;
+  else st = `<div class="ok"><b>Đang gọi Google Ads bình thường.</b> Còn ${num(q.remainingOps)} operation trong 24 giờ tới.</div>`;
+  if ((q.circuits || []).length) st += `<div class="small muted" style="margin-top:8px">Google đang ngắt: ${q.circuits.map((c) => `${esc(c.scope)}${c.untilVn ? ' tới ' + esc(c.untilVn) : ''}${c.reason ? ' — ' + esc(c.reason) : ''}`).join(' · ')}</div>`;
+  $('#state').innerHTML = st;
+  // Số chính
+  $('#kpis').innerHTML = [
+    ['Đã dùng (24 giờ trượt)', num(used), cap ? `${p.toFixed(1).replace('.', ',')}% của ${num(cap)}` : ''],
+    ['Còn lại', num(q.remainingOps), q.nextReleaseAtVn ? `+${num(q.nextReleaseOps)} lúc ${esc(q.nextReleaseAtVn)}` : ''],
+    ['Hạn mức của Google', num(q.dailyLimit), q.dailyLimit ? `App dùng tối đa ${Math.round((q.utilization || 0) * 100)}%` : 'Chưa đặt'],
+    ['Lệnh gửi trong ngày', num(q.requests), `${num(q.deferred)} lệnh bị hoãn · ${num(q.outcomes?.failed)} lỗi`],
+  ].map(([l, v, s]) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+  // Thanh hạn mức với vạch trần từng nhóm (chế độ google)
+  if (cap) {
+    const marks = google && q.ceilings ? ['P3', 'P2', 'P1'].filter((b) => q.ceilings[b] < 100).map((b) => `<span class="mk" style="left:${q.ceilings[b]}%" title="${esc(LABEL[b][0])} dừng ở ${q.ceilings[b]}%"><span>${b} ${q.ceilings[b]}%</span></span>`).join('') : '';
+    $('#meter').innerHTML = `<div class="meter" role="progressbar" aria-label="Đã dùng hạn mức 24 giờ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}"><i class="${tone(p)}" style="width:${p.toFixed(2)}%"></i>${marks}</div>`;
+    $('#meterNote').textContent = google ? 'Vạch là mức tổng mà nhóm việc đó tạm dừng, để luôn còn chỗ cho việc quan trọng hơn. Nhóm Quan trọng (P0) dùng được tới hết hạn mức.' : '';
+  } else { $('#meter').innerHTML = ''; $('#meterNote').textContent = ''; }
+  // Nhóm việc
+  $('#thCap').textContent = google ? 'Dừng khi tổng tới' : 'Phần được chia';
+  $('#bucketNote').textContent = google
+    ? 'Mọi nhóm dùng chung hạn mức. Mỗi nhóm tạm dừng khi TỔNG đã dùng chạm mức của nhóm đó.'
+    : 'Chế độ chia cứng: mỗi nhóm chỉ dùng phần được chia của mình.';
+  $('#buckets').innerHTML = ['P0', 'P1', 'P2', 'P3'].map((b) => {
+    const x = q.buckets?.[b] || {}, ref = google ? used : x.used, bp = pc(ref, x.cap);
+    const stop = x.cap != null && ref >= x.cap;
+    return `<tr><td><b>${b} · ${esc(LABEL[b][0])}</b><div class="small muted">${esc(LABEL[b][1])}</div></td><td class="n">${num(x.used)}</td>
+      <td class="n">${x.cap == null ? '–' : num(x.cap)}${google && q.ceilings ? ` <span class="muted small">(${q.ceilings[b]}%)</span>` : ''}<span class="mini"><i class="${tone(bp)}" style="width:${bp.toFixed(1)}%"></i></span></td>
+      <td>${stop ? '<span class="badge b-red">Đang tạm dừng</span>' : bp >= 85 ? '<span class="badge b-amber">Sắp dừng</span>' : '<span class="badge b-green">Đang chạy</span>'}</td></tr>`;
+  }).join('');
+  // Tài khoản
+  const dayNote = `Trong ngày tính hạn mức hiện tại (${esc(q.day)}, bắt đầu 0h giờ Mỹ – PT, tức 15:00 giờ VN mùa đông).`;
+  $('#acctNote').innerHTML = dayNote + (q.accountCap ? ` Mỗi tài khoản dùng tối đa <b>${num(q.accountCap)}</b> operation / 24 giờ (${q.accountMaxPct}% hạn mức) để 1 tài khoản chạy lỗi không ăn hết phần của khách khác.` : '');
+  $('#accounts').innerHTML = rows3(q.byAccount || [], (r) => acctName(r.cid));
+  $('#kindNote').innerHTML = dayNote;
+  $('#kinds').innerHTML = rows3((q.byKind || []).filter((r) => r.requests || r.blocked).slice(0, 20), (r) => `<code>${esc(r.kind)}</code>`);
+  $('#history').innerHTML = rows3([...(q.history || [])].reverse(), (r) => esc(r.day));
+  // Cấu hình
+  const env = (k, v) => `<tr><td><code>${esc(k)}</code></td><td>${v}</td></tr>`;
+  $('#cfg').innerHTML = `<div class="tbl"><table><tbody>
+    ${env('ADS_QUOTA_MODE', google ? '<b>google</b> — theo hạn mức của Google, không chia cứng' : '<b>strict</b> — chia cứng theo nhóm và tài khoản (bản cũ)')}
+    ${env('GOOGLE_ADS_DAILY_LIMIT', q.dailyLimit ? num(q.dailyLimit) + ' operation / 24 giờ' : '<span class="badge b-red">Chưa đặt</span>')}
+    ${env('GOOGLE_ADS_QUOTA_UTILIZATION', `${Math.round((q.utilization || 0) * 100)}% → app dùng tối đa ${num(cap)}`)}
+    ${google && q.ceilings ? env('ADS_QUOTA_CEILINGS', ['P0', 'P1', 'P2', 'P3'].map((b) => `${b}:${q.ceilings[b]}`).join(', ')) : ''}
+    ${google ? env('ADS_QUOTA_ACCOUNT_MAX_PCT', q.accountMaxPct + '%') : ''}
+    ${google ? env('ADS_QUOTA_SOFT_GAP', `báo cáo phụ dừng sớm hơn ${q.softGapPct} điểm %`) : ''}
+    </tbody></table></div><div class="muted" style="margin-top:8px">Đổi các biến này trong biến môi trường của máy chủ rồi khởi động lại. Số liệu trên trang là số MMS tự ghi nhận khi gọi Google, không phải số Google báo; nếu còn ứng dụng khác dùng chung dự án Google Cloud, hãy hạ GOOGLE_ADS_QUOTA_UTILIZATION.</div>`;
+  $('#upd').textContent = 'Cập nhật ' + new Date().toLocaleTimeString('vi-VN');
+}
+
+async function load() {
+  try {
+    const [q, n] = await Promise.all([api('/api/ads-quota'), api('/api/ads-quota/accounts').catch(() => ({ names: {} }))]);
+    names = n.names || {};
+    render(q);
+  } catch (e) { if (e.message !== 'login') $('#state').innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+}
+$('#reload').addEventListener('click', load);
+$('#bGo').addEventListener('click', async (ev) => {
+  const v = $('#bOps').value.trim();
+  if (!/^\d+$/.test(v)) return toast('Nhập số nguyên ≥ 0', { kind: 'bad' });
+  if (!await UI.confirm(`Ghi nhận dự án Google Cloud đã dùng ${num(Number(v))} operation trong 24 giờ gần nhất?`)) return;
+  busy(ev.currentTarget, async () => { await api('/api/ads-quota/baseline', { usedOps: Number(v), note: $('#bNote').value }); toast('Đã lưu'); $('#bOps').value = ''; load(); });
+});
+load();
+setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60_000);
+</script>
+</body>
+</html>

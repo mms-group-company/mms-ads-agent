@@ -23,7 +23,7 @@ const CLIENT_A = '123456789012-aaaa.apps.googleusercontent.com';
 const CLIENT_A2 = '123456789012-bbbb.apps.googleusercontent.com'; // client khác, CÙNG dự án GCP
 const CLIENT_B = '987654321098-cccc.apps.googleusercontent.com';
 const GP = Q.quotaKeyOf({ clientId: CLIENT_A, devToken: 'DEV' });
-const pol = (over = {}) => ({ ...Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '125', ADS_QUOTA_ACCOUNT_CAPS: '0', ADS_QUOTA_BUCKETS: 'P0:20,P1:0,P2:80,P3:0' }),
+const pol = (over = {}) => ({ ...Q.loadPolicy({ ADS_QUOTA_MODE: 'strict', GOOGLE_ADS_DAILY_LIMIT: '125', ADS_QUOTA_ACCOUNT_CAPS: '0', ADS_QUOTA_BUCKETS: 'P0:20,P1:0,P2:80,P3:0' }),
   maxInflightToken: Infinity, maxInflightCid: Infinity, spacingTokenMs: 0, spacingCidMs: 0, ...over });
 function mk({ policy = pol(), t0 = Date.parse('2026-12-16T10:00:00Z'), trust = true, file = null } = {}) {
   const clock = { t: t0 };

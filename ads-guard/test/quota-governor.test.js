@@ -21,12 +21,47 @@ const R = (o = {}) => ({ tokenKey: TK, cid: '111', tenant: 0, bucket: 'P2', kind
 test('T09 — chia 2.304 = 576 / 460 / 922 / 346 (tổng đúng hạn mức); Explorer 2.880 × 80%, Basic 15.000 × 80%', () => {
   assert.deepEqual(Q.partition(2304), { P0: 576, P1: 460, P2: 922, P3: 346 });
   for (const cap of [2304, 12000, 1, 7, 999]) assert.equal(Object.values(Q.partition(cap)).reduce((a, b) => a + b, 0), cap);
-  const p = Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '2880' });
+  const p = Q.loadPolicy({ ADS_QUOTA_MODE: 'strict', GOOGLE_ADS_DAILY_LIMIT: '2880' });
   assert.equal(p.cap, 2304); assert.deepEqual(p.buckets, { P0: 576, P1: 460, P2: 922, P3: 346 });
-  assert.equal(Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '15000' }).cap, 12000);
+  assert.equal(Q.loadPolicy({ ADS_QUOTA_MODE: 'strict', GOOGLE_ADS_DAILY_LIMIT: '15000' }).cap, 12000);
   const u = Q.loadPolicy({});
   assert.equal(u.tierVerified, false, 'chưa đặt mức truy cập → không tự bật');
-  assert.deepEqual(Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '2880', ADS_QUOTA_BUCKETS: 'P0:50,P1:40' }).pct, { P0: 25, P1: 20, P2: 40, P3: 15 }, 'cấu hình không đủ 100% → mặc định');
+  assert.deepEqual(Q.loadPolicy({ ADS_QUOTA_MODE: 'strict', GOOGLE_ADS_DAILY_LIMIT: '2880', ADS_QUOTA_BUCKETS: 'P0:50,P1:40' }).pct, { P0: 25, P1: 20, P2: 40, P3: 15 }, 'cấu hình không đủ 100% → mặc định');
+});
+
+test('Chế độ google (mặc định): dùng 95% hạn mức Google, không chia cứng; nhóm thấp dừng sớm để chừa chỗ cho P0; 1 tài khoản tối đa 50%', () => {
+  const base = Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '15000' });
+  assert.equal(base.mode, 'google'); assert.equal(base.cap, 14250);
+  assert.deepEqual(base.buckets, { P0: 14250, P1: 13822, P2: 13110, P3: 12112 });
+  assert.equal(Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '15000', GOOGLE_ADS_QUOTA_UTILIZATION: '1' }).cap, 15000);
+  assert.notEqual(base.version, Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '15000', ADS_QUOTA_MODE: 'strict' }).version, 'đổi chế độ → phiên bản chính sách khác');
+  const pol = { ...Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '1000', ADS_QUOTA_ACCOUNT_MAX_PCT: '60' }), maxInflightToken: Infinity, maxInflightCid: Infinity, spacingTokenMs: 0, spacingCidMs: 0 };
+  assert.equal(pol.cap, 950);
+  const { g } = mk({ policy: pol });
+  g.registerCids(['111', '222']);
+  const fill = (o) => { let n = 0; for (;;) { const d = g.admitSync(R(o)); if (!d.ok) return { n, d }; g.complete(d.lease, { outcome: 'success' }); n += o.ops || 1; } };
+  // 1 tài khoản: P3 (báo cáo nặng) dùng được tới 60% hạn mức (570), không bị chia đều như chế độ cũ
+  const a = fill({ bucket: 'P3', cid: '111' });
+  assert.equal(a.n, 570); assert.equal(a.d.reasonCode, 'ACCOUNT_CAP');
+  // tài khoản khác: P3 dừng ở trần 85% tổng (807) → còn 237; báo cáo phụ dừng sớm hơn 10 điểm (75% = 712)
+  assert.equal(fill({ bucket: 'P3', cid: '222', soft: true }).n, 712 - 570);
+  const b = fill({ bucket: 'P3', cid: '222' });
+  assert.equal(b.n, 807 - 712); assert.equal(b.d.reasonCode, 'BUCKET_CAP'); assert.equal(b.d.scope, 'bucket:P3');
+  // P2 (trần 92% = 874), P1 (97% = 921) vẫn chạy được; P0 dùng được tới hết 950
+  assert.equal(fill({ bucket: 'P2', cid: '222' }).n, 874 - 807);
+  assert.equal(fill({ bucket: 'P1', cid: '222' }).n, 921 - 874);
+  const p0 = fill({ bucket: 'P0', cid: '222', op: 'write' });
+  assert.equal(p0.n, 950 - 921); assert.equal(p0.d.reasonCode, 'GLOBAL_CAP');
+  const st = g.status(TK, { admin: true });
+  assert.equal(st.mode, 'google'); assert.equal(st.usedOps, 950); assert.equal(st.accountCap, 570); assert.deepEqual(st.ceilings, { P0: 100, P1: 97, P2: 92, P3: 85 });
+  assert.equal(st.kind, 'local_budget');
+  // Cấu hình trần riêng
+  assert.deepEqual(Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '1000', ADS_QUOTA_CEILINGS: 'P3:50,P2:x' }).ceilings, { P0: 100, P1: 97, P2: 92, P3: 50 });
+  // Tài khoản chưa có trong danh sách (thêm giữa ngày): vẫn có phần riêng theo mã tài khoản, không gộp chung với tài khoản khác
+  const { g: g3 } = mk({ policy: pol });
+  const fill3 = (o) => { let n = 0; for (;;) { const d = g3.admitSync(R(o)); if (!d.ok) return n; g3.complete(d.lease, { outcome: 'success' }); n++; } };
+  assert.equal(fill3({ bucket: 'P2', cid: '555' }), 570);
+  assert.equal(fill3({ bucket: 'P2', cid: '666' }), 874 - 570, 'tài khoản khác chỉ dừng ở trần nhóm, không bị tài khoản 555 chặn');
 });
 
 test('T09 — chưa xác minh mức truy cập: chặn mọi lệnh, không gọi Google', () => {
@@ -37,7 +72,7 @@ test('T09 — chưa xác minh mức truy cập: chặn mọi lệnh, không gọ
 });
 
 test('T09 — hết P3 thì P0 (dự trữ) vẫn dùng được; P3 không vay P0/P1; tổng không có ngoại lệ; giảm cấu hình dưới mức đã dùng → chặn', () => {
-  const pol = Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '2880', ADS_QUOTA_ACCOUNT_CAPS: '0' });
+  const pol = Q.loadPolicy({ ADS_QUOTA_MODE: 'strict', GOOGLE_ADS_DAILY_LIMIT: '2880', ADS_QUOTA_ACCOUNT_CAPS: '0' });
   const { g, db } = mk({ policy: { ...pol, maxInflightToken: Infinity, maxInflightCid: Infinity, spacingTokenMs: 0, spacingCidMs: 0 } });
   let n = 0;
   for (;;) { const d = g.admitSync(R({ bucket: 'P3', ops: 10 })); if (!d.ok) { assert.equal(d.reasonCode, 'BUCKET_CAP'); assert.equal(d.scope, 'bucket:P3'); break; } g.complete(d.lease, { outcome: 'success' }); n += 10; }
@@ -54,13 +89,13 @@ test('T09 — hết P3 thì P0 (dự trữ) vẫn dùng được; P3 không vay 
   assert.equal(g.status(TK).kind, 'local_budget');
   assert.equal(g.status(TK).remainingOps, 0);
   // Quản trị giảm hạn mức giữa ngày: không reset số đã dùng, chặn tiếp
-  const { g: g2 } = { g: Q.createGovernor({ store: { db, memory: true }, policy: { ...Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '1000' }), accountCaps: false, maxInflightToken: Infinity, maxInflightCid: Infinity, spacingTokenMs: 0, spacingCidMs: 0 }, trustNewTokens: true, now: () => Date.parse('2026-12-16T10:00:00Z') }) };
+  const { g: g2 } = { g: Q.createGovernor({ store: { db, memory: true }, policy: { ...Q.loadPolicy({ ADS_QUOTA_MODE: 'strict', GOOGLE_ADS_DAILY_LIMIT: '1000' }), accountCaps: false, maxInflightToken: Infinity, maxInflightCid: Infinity, spacingTokenMs: 0, spacingCidMs: 0 }, trustNewTokens: true, now: () => Date.parse('2026-12-16T10:00:00Z') }) };
   assert.equal(g2.admitSync(R({ bucket: 'P0', ops: 1 })).reasonCode, 'GLOBAL_CAP');
   assert.equal(g2.status(TK).usedOps, 2304);
 });
 
 test('T09 — chia theo tài khoản: bằng nhau giữa CID trong ảnh chụp ngày; CID mới giữa ngày / không rõ → phần agency; MCC trong P3; cùng CID nhiều dự án không nhân đôi', () => {
-  const pol = { ...Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '2880' }), maxInflightToken: Infinity, maxInflightCid: Infinity, spacingTokenMs: 0, spacingCidMs: 0 };
+  const pol = { ...Q.loadPolicy({ ADS_QUOTA_MODE: 'strict', GOOGLE_ADS_DAILY_LIMIT: '2880' }), maxInflightToken: Infinity, maxInflightCid: Infinity, spacingTokenMs: 0, spacingCidMs: 0 };
   const { g, clock } = mk({ policy: pol });
   g.registerCids(['111', '222', '333']);
   const fill = (o) => { let n = 0; for (;;) { const d = g.admitSync(R(o)); if (!d.ok) return { n, d }; g.complete(d.lease, { outcome: 'success' }); n += o.ops || 1; } };
@@ -366,7 +401,7 @@ test('Việc dùng chung giữa tiến trình (khoá việc): không chạy ch�
 });
 
 test('Ngưỡng cảnh báo 70/85/95% — mỗi ngưỡng 1 lần / ngày', () => {
-  const pol = { ...Q.loadPolicy({ GOOGLE_ADS_DAILY_LIMIT: '125', ADS_QUOTA_ACCOUNT_CAPS: '0', ADS_QUOTA_BUCKETS: 'P0:0,P1:0,P2:100,P3:0' }), maxInflightToken: Infinity, maxInflightCid: Infinity, spacingTokenMs: 0, spacingCidMs: 0 };
+  const pol = { ...Q.loadPolicy({ ADS_QUOTA_MODE: 'strict', GOOGLE_ADS_DAILY_LIMIT: '125', ADS_QUOTA_ACCOUNT_CAPS: '0', ADS_QUOTA_BUCKETS: 'P0:0,P1:0,P2:100,P3:0' }), maxInflightToken: Infinity, maxInflightCid: Infinity, spacingTokenMs: 0, spacingCidMs: 0 };
   const { g } = mk({ policy: pol });
   const take = (n) => { for (let i = 0; i < n; i++) { const d = g.admitSync(R()); g.complete(d.lease, { outcome: 'success' }); } };
   take(60); assert.equal(g.crossedThreshold(TK), null);

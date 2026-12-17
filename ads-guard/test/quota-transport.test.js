@@ -238,6 +238,9 @@ test('T14 — /api/ads-quota: cần đăng nhập, không lưu đệm, trả s�
   try {
     const no = await req('/api/ads-quota');
     assert.ok([302, 401, 403].includes(no.r.status));
+    const noPage = await req('/ads-quota');
+    assert.equal(noPage.r.status, 302); assert.match(noPage.r.headers.get('location'), /login\?next=\/ads-quota/);
+    assert.equal((await req('/api/ads-quota/accounts')).r.status, 401);
     const ok = await req('/api/auth/login', { method: 'POST', body: { user: 'admin', password: 'matkhau-manh-123' } });
     cookie = ok.sc.split(';')[0];
     calls = [];
@@ -246,6 +249,14 @@ test('T14 — /api/ads-quota: cần đăng nhập, không lưu đệm, trả s�
     assert.equal(q.r.headers.get('cache-control'), 'no-store');
     for (const k of ['blocked', 'until', 'untilVn', 'day', 'calls', 'top', 'blockedCalls', 'cap', 'usedOps', 'remainingOps', 'source', 'buckets', 'byPurpose', 'history']) assert.ok(k in q.j, k);
     assert.equal(q.j.source, 'mms_ledger');
+    // Trang theo dõi hạn mức + tên tài khoản (không gọi Google)
+    const page = await realFetch(base + '/ads-quota', { headers: { cookie } });
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.match(html, /<title>Hạn mức Google Ads API/); assert.match(html, /\/api\/ads-quota/); assert.match(html, /nav\.js/);
+    const names = await req('/api/ads-quota/accounts');
+    assert.equal(names.r.status, 200); assert.equal(typeof names.j.names, 'object');
+    assert.equal((await req('/api/me')).j.pages['/ads-quota'], true, 'menu: chủ agency thấy trang');
     assert.equal(calls.length, 0, 'không gọi Google');
     g.adsGovernor().recordBlock({ tokenKey: g.adsQuotaKey(), untilMs: Date.now() + 600_000, reasonCode: 'LONG_RETRY', reason: 'secret detail', needsProbe: true });
     const me = await req('/api/me');

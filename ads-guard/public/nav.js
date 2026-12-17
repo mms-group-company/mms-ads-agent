@@ -62,7 +62,7 @@
   var AGROUPS = [
     { k: 'ag-cli', t: 'Tất cả khách hàng', i: 'building', items: [['/clients', 'Danh sách khách hàng', 'building'], ['/mcc', 'Tài khoản MCC', 'tree'], ['/audits', 'Audit khách mới', 'search']] },
     { k: 'ag-task', t: 'Việc của nhóm', i: 'check', badge: 'tasks', items: [['/tasks', 'Việc của nhóm', 'check']] },
-    { k: 'ag-exec', t: 'Điều hành', i: 'briefcase', items: [['/chairman', 'Phòng điều hành', 'gauge'], ['/assets', 'Tài sản số', 'shield'], ['/exec', 'Bảng điều hành agency', 'briefcase'], ['/status', 'Kiểm tra kết nối', 'pulse'], ['/billing', 'Phí dịch vụ', 'cash'], ['/saas', 'Bán phần mềm', 'store'], ['/platform', 'Mọi dự án (toàn hệ thống)', 'pulse']] }
+    { k: 'ag-exec', t: 'Điều hành', i: 'briefcase', items: [['/chairman', 'Phòng điều hành', 'gauge'], ['/assets', 'Tài sản số', 'shield'], ['/exec', 'Bảng điều hành agency', 'briefcase'], ['/status', 'Kiểm tra kết nối', 'pulse'], ['/ads-quota', 'Hạn mức Google Ads API', 'gauge'], ['/billing', 'Phí dịch vụ', 'cash'], ['/saas', 'Bán phần mềm', 'store'], ['/platform', 'Mọi dự án (toàn hệ thống)', 'pulse']] }
   ];
   // Mỗi trang 1 câu "để làm gì" — hiện dưới tiêu đề cho người mới, giúp phân biệt các trang gần giống nhau.
   var DESC = {
@@ -91,10 +91,11 @@
     '/assets': 'Kiểm kê tài sản số: tài khoản quảng cáo, Fanpage, GA4, tên miền có đứng tên tập đoàn không, ai đang có quyền quản trị, người đã nghỉ còn quyền không.',
     '/exec': 'Bảng của quản lý agency: khách nào sắp bỏ, lãi lỗ từng khách, hiệu suất nhân viên.',
     '/status': 'Kiểm tra từng khách đã kết nối đủ chưa: mã theo dõi, Google Ads, Telegram, email báo cáo.',
+    '/ads-quota': 'Đã dùng bao nhiêu hạn mức Google Ads API trong 24 giờ, nhóm việc / tài khoản nào tốn nhất, khi nào tự chạy lại.',
     '/platform': 'Dành cho superadmin: mọi dự án trên toàn hệ thống, kể cả khách thuê phần mềm.'
   };
   // Tên cũ của trang — vẫn tìm được bằng Ctrl K
-  var OLDNAME = { '/seo': 'seo 200 yếu tố chấm điểm onpage kỹ thuật backlink title meta h1 sitemap robots quảng cáo × seo search console tự nhiên hạ thầu', '/kpi': 'chỉ số digital marketing phễu', '/analytics': 'phân tích chỉ số', '/business': 'kinh doanh', '/optimize': 'dồn tiền vào đâu chia ngân sách', '/coach': 'trợ lý tuần việc tuần này cơ hội tuần này gợi ý nhanh nên sửa gì trước', '/convert': 'tối ưu chuyển đổi website cơ hội tăng trưởng khách có đọc trang hành trình', '/leads': 'gọi khách sale sla chất lượng lead cơ hội tăng trưởng từ khóa ra khách thật', '/campaigns': 'quản lý chiến dịch', '/measure': 'đo lường tracking kiểm tra chuyển đổi', '/web-audit': 'audit website kiểm tra website sức khỏe website điểm website tốc độ pagespeed ssl pháp lý nghị định 13', '/setup': 'dựng chiến dịch chuẩn chuyên gia', '/exec': 'điều hành', '/status': 'kiểm tra hệ thống', '/platform': 'tổng quan hệ thống superadmin', '/start': 'cài đặt google ads mã theo dõi telegram ga4 search console bắt đầu', '/connect': 'kết nối wordpress gtm mcp sheets looker' };
+  var OLDNAME = { '/seo': 'seo 200 yếu tố chấm điểm onpage kỹ thuật backlink title meta h1 sitemap robots quảng cáo × seo search console tự nhiên hạ thầu', '/kpi': 'chỉ số digital marketing phễu', '/analytics': 'phân tích chỉ số', '/business': 'kinh doanh', '/optimize': 'dồn tiền vào đâu chia ngân sách', '/coach': 'trợ lý tuần việc tuần này cơ hội tuần này gợi ý nhanh nên sửa gì trước', '/convert': 'tối ưu chuyển đổi website cơ hội tăng trưởng khách có đọc trang hành trình', '/leads': 'gọi khách sale sla chất lượng lead cơ hội tăng trưởng từ khóa ra khách thật', '/campaigns': 'quản lý chiến dịch', '/measure': 'đo lường tracking kiểm tra chuyển đổi', '/web-audit': 'audit website kiểm tra website sức khỏe website điểm website tốc độ pagespeed ssl pháp lý nghị định 13', '/setup': 'dựng chiến dịch chuẩn chuyên gia', '/exec': 'điều hành', '/status': 'kiểm tra hệ thống', '/ads-quota': 'hạn mức quota google ads api operation 15000 basic explorer', '/platform': 'tổng quan hệ thống superadmin', '/start': 'cài đặt google ads mã theo dõi telegram ga4 search console bắt đầu', '/connect': 'kết nối wordpress gtm mcp sheets looker' };
   // Chế độ Cơ bản: ẩn các trang chuyên sâu cho người mới (đổi ở cuối menu trái)
   var EXPERT_ONLY = { '/adsplus': 1, '/analytics': 1, '/connect': 1, '/mcc': 1, '/saas': 1, '/platform': 1 };
   // Phần trùng chủ đề giữa các trang → gắn dòng "Cùng chủ đề" ở đầu tab để người mới biết nên xem ở đâu.
@@ -324,7 +325,7 @@
         daily_quota: 'Google Ads API đã hết hạn mức gọi trong 24 giờ gần nhất (Google báo). App tạm ngừng lấy số liệu / đẩy lệnh Google Ads tới ' + at + ' rồi tự chạy lại',
         google_quota: 'Google Ads API báo hết hạn mức gọi (tạm thời). App tạm ngừng gọi Google Ads tới ' + at + ', sau đó thử lại từng bước',
         google_rate: 'Google Ads đang giới hạn tần suất gọi. App tự thử lại sau ' + at,
-        local_budget: 'Đã dùng hết ngân sách gọi Google Ads nội bộ của MMS trong 24 giờ gần nhất (giới hạn an toàn, không phải Google). Tự chạy lại lúc ' + at,
+        local_budget: 'Đã dùng hết phần hạn mức Google Ads API app được phép dùng trong 24 giờ gần nhất (giới hạn an toàn của MMS, không phải Google chặn). Tự chạy lại lúc ' + at,
         onboarding: 'Đang chờ đủ 24 giờ (chưa biết số đã dùng của dự án Google Cloud) để bắt đầu gọi an toàn — tự chạy lúc ' + at,
         ledger_lost: 'Sổ cái hạn mức Google Ads cần kiểm tra — tạm ngừng gọi Google Ads tới ' + at,
         tier_unverified: 'Chưa bật gọi Google Ads thật: quản trị cần xác minh mức truy cập developer token',

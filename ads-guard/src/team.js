@@ -83,7 +83,7 @@ export function makeTeam({ rootDb, auth, clients, pages }) {
       tasksOpen: extra.tasksOpen ? extra.tasksOpen(u) : 0, saas: extra.saas ? extra.saas(u) : null, billing: u.role === 'owner',
       pages: { '/': can(u, 'dashboard.view'), '/leads': can(u, 'leads.view'), '/conversions': can(u, 'dashboard.view'), '/optimize': can(u, 'optimize.view'), '/convert': can(u, 'convert.view'), '/growth': can(u, 'optimize.view'), '/business': can(u, 'optimize.view'), '/kpi': can(u, 'dashboard.view'), '/analytics': can(u, 'dashboard.view'), '/exec': can(u, 'clients.manage'), '/chairman': can(u, 'group.view'), '/settings': can(u, 'settings'), '/clients': can(u, 'clients.manage'),
         '/protect': can(u, 'dashboard.view'), '/seo': can(u, 'optimize.view'), '/web-audit': can(u, 'optimize.view'), '/zalo': can(u, 'convert.view'), '/adsplus': can(u, 'optimize.view'), '/setup': can(u, 'optimize.view'), '/measure': can(u, 'optimize.view'), '/start': can(u, 'settings'), '/campaigns': can(u, 'optimize.view'), '/coach': can(u, 'optimize.view'), '/connect': can(u, 'settings'), '/status': can(u, 'clients.manage'), '/audits': can(u, 'clients.manage'),
-        '/mcc': can(u, 'clients.manage') && (u.role === 'owner' || u.clients === 'all'), '/billing': u.role === 'owner', '/saas': u.role === 'owner', '/platform': can(u, 'platform.view') } };
+        '/mcc': can(u, 'clients.manage') && (u.role === 'owner' || u.clients === 'all'), '/billing': u.role === 'owner', '/saas': u.role === 'owner', '/platform': can(u, 'platform.view'), '/ads-quota': can(u, 'system') } };
   };
 
   function auditList({ user = '', limit = 300 } = {}) {
