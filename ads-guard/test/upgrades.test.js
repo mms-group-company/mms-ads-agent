@@ -134,7 +134,10 @@ test('1. /r: chuyển hướng 302 tới trang thật và ghi click; tên miền
   server = createServer(db, { sync: async () => {}, background: false });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   const base = `http://127.0.0.1:${server.address().port}`;
-  db.prepare("INSERT INTO sessions (id, ip, landing_url, started_at, last_seen_at) VALUES ('s', '1.1.1.1', 'https://shop.vn/', ?, ?)").run(Date.now(), Date.now());
+  // Phiên t.js tự gửi (không có click Google xác nhận) KHÔNG mở được /r — chống chuyển hướng mở
+  db.prepare("INSERT INTO sessions (id, ip, landing_url, started_at, last_seen_at, gclid) VALUES ('x', '9.9.9.9', 'https://lua-dao.vn/', ?, ?, 'FAKE')").run(Date.now(), Date.now());
+  db.prepare("INSERT INTO sessions (id, ip, landing_url, started_at, last_seen_at, gclid) VALUES ('s', '1.1.1.1', 'https://shop.vn/', ?, ?, 'GOK')").run(Date.now(), Date.now());
+  db.prepare("INSERT INTO gclid_map VALUES ('GOK', '2026-12-16', '11', 'CD', 'Nhóm', 'kw', 'BROAD')").run();
   const r = await fetch(`${base}/r?u=${encodeURIComponent('https://shop.vn/sp?a=1')}&gclid=GG9`, { redirect: 'manual' });
   assert.equal(r.status, 302);
   assert.equal(r.headers.get('location'), 'https://shop.vn/sp?a=1&gclid=GG9');

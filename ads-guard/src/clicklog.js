@@ -16,16 +16,19 @@ export function ensureClickLog(db) {
 }
 
 const bare = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
-// Tên miền được phép chuyển tới (chống dùng máy chủ làm "chuyển hướng mở" cho lừa đảo): cài đặt clickHosts + tên miền đã có
-// khách vào qua t.js trong 90 ngày (tự biết website của khách hàng, không phải nhập tay).
+// Tên miền được phép chuyển tới (chống dùng máy chủ làm "chuyển hướng mở" cho lừa đảo): cài đặt clickHosts + trang đích của phiên có gclid đã được Google xác nhận (gclid_map từ click_view) trong 90 ngày.
+// KHÔNG lấy trang đích bất kỳ do t.js gửi: ai cũng gửi được sự kiện với url=https://lua-dao.example → biến /r thành chuyển hướng mở.
 const hostCache = new WeakMap();
 export function allowedHosts(db, settings, now = Date.now()) {
   const c = hostCache.get(db);
   if (c && now - c.at < 10 * 60_000) return c.set;
   const set = new Set(String(settings?.get?.('clickHosts') || '').split(/[\s,]+/).filter(Boolean).map(bare));
-  for (const r of db.prepare('SELECT landing_url FROM sessions WHERE started_at >= ? AND landing_url IS NOT NULL ORDER BY started_at DESC LIMIT 20000').all(now - 90 * DAY)) {
-    try { set.add(bare(new URL(r.landing_url).hostname)); } catch { /* bỏ */ }
-  }
+  try {
+    for (const r of db.prepare(`SELECT s.landing_url FROM sessions s JOIN gclid_map g ON g.gclid = s.gclid
+        WHERE s.started_at >= ? AND s.landing_url IS NOT NULL ORDER BY s.started_at DESC LIMIT 20000`).all(now - 90 * DAY)) {
+      try { set.add(bare(new URL(r.landing_url).hostname)); } catch { /* bỏ */ }
+    }
+  } catch { /* chưa có bảng gclid_map */ }
   hostCache.set(db, { at: now, set });
   return set;
 }

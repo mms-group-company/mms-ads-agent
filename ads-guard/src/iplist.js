@@ -152,7 +152,7 @@ function geoFacts(db, geo, since, area, cpc, until = Date.now() + D) {
   return { byIp, sum };
 }
 
-const csvCell = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s; return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const vnTime = (ms) => (ms ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 16).replace('T', ' ') : '');
 export function ipListCsv(d) {
   const head = ['IP', 'Lượt vào', 'Click quảng cáo', 'Click QC nghi ảo', 'Điểm cao nhất', 'Số thiết bị/trình duyệt', 'Thiết bị', 'Ở lại TB (giây)', 'Số trang xem', 'Chuyển đổi', 'Tiền click QC ước tính (đ)', 'Lần đầu', 'Lần cuối', 'Trạng thái', 'Trình duyệt tự động', 'Lý do nghi ảo', 'Nguồn', 'Chiến dịch', 'Từ khóa', 'Cuộn TB (%)', 'Thao tác TB', 'Lead (tên · SĐT)', 'Dải IP', 'Số IP cùng dải', 'Tỉnh/thành', 'Nhà mạng', 'VPN/Proxy/Máy chủ', 'Quốc gia', 'Ngoài vùng quảng cáo', 'Mạng di động 4G', 'IP có tiền sử lạm dụng', 'Khoảng cách ngắn nhất giữa 2 click QC (giây)', 'Số click QC nhiều nhất trong 10 phút', 'Tiền tính theo', 'Số IP khác cùng thiết bị', 'Nhóm nghi cùng người (điểm)', 'Ngày chặn', 'Người duyệt chặn', 'Tự gỡ chặn từ', 'Loại chuyển đổi', 'Lead: đã chốt / không mua / đã gọi / chưa gọi', 'Giá trị đơn chốt', 'Nhóm quảng cáo', 'Kiểu khớp', 'Mẫu quảng cáo', 'Từ khóa trên link (utm_term)', 'Form: bắt đầu / gửi / bỏ dở', 'Ô bỏ dở', 'Bấm nút liên hệ', 'Cuộc gọi (nghe / nhỡ)', 'Giây gọi', 'Chuyển đổi đã gửi Google', 'Chuyển đổi không gửi / giữ lại', 'Lý do không gửi', 'Đang chặn ở chiến dịch (Google)', 'Chặn cấp tài khoản', 'Ghi đã chặn nhưng Google chưa có'];

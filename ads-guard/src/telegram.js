@@ -575,7 +575,7 @@ export function makeTelegram({ db, settings, actions, leads, tag = '', prefix = 
       FROM leads WHERE created_at >= ? AND created_at < ? AND source = 'web'`).get(dayStart, dayEnd);
     const wonY = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(value),0) v FROM leads WHERE status = 'won' AND won_at >= ? AND won_at < ?").get(dayStart, dayEnd);
     const fresh = db.prepare("SELECT COUNT(*) n FROM leads WHERE status = 'new' AND quality != 'spam' AND created_at > ?").get(now - 7 * 86400_000).n;
-    const blocked = db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pushed' AND decided_at >= ?").get(dayStart).n;
+    const blocked = db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pushed' AND decided_at >= ? AND decided_at < ?").get(dayStart, dayEnd).n;
     const wt = wastedTerms(db);
     const alerts = anomalies(db);
     const lines = [

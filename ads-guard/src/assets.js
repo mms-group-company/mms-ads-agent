@@ -118,5 +118,7 @@ export function makeAssets({ rootDb, rootSettings, clients, auth = null }) {
   function redLines(canSee = () => true, now = Date.now()) {
     return overview(canSee, now).items.filter((x) => x.light === 'red').flatMap((x) => x.risks.filter((r) => r.level === 'red').map((r) => ({ asset: x.name, type: x.typeLabel, text: r.text }))).slice(0, 3);
   }
-  return { overview, save, remove, setLeavers, discover, redLines };
+  // Dự án đang sở hữu tài sản (undefined = không có tài sản này) — để kiểm quyền trước khi sửa / xóa
+  const ownerOf = (id) => { const r = rootDb.prepare('SELECT client_id FROM digital_assets WHERE id = ?').get(Number(id)); return r ? r.client_id : undefined; };
+  return { overview, save, remove, setLeavers, discover, redLines, ownerOf };
 }

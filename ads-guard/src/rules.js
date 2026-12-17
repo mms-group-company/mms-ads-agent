@@ -749,7 +749,11 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
   // Hết ngày: đề xuất "tạm dừng đến hết ngày" chưa duyệt thì hết hạn; chiến dịch đã tạm dừng thì tự bật lại
   // (trừ khi có người đổi trạng thái chiến dịch bằng tay sau đó)
   function housekeeping(now) {
-    db.prepare("UPDATE rule_actions SET status = 'expired' WHERE status IN ('pending','approved') AND kind = 'pause' AND resume_at IS NOT NULL AND resume_at <= ?").run(now);
+    // Lệnh đã giao (Script / API đang giữ chỗ) thì KHÔNG cho hết hạn: kết quả về muộn vẫn phải ghi 'done' để còn tự bật lại.
+    // Hết thời gian giữ chỗ mà chưa báo kết quả mới cho hết hạn.
+    db.prepare(`UPDATE rule_actions SET status = 'expired' WHERE kind = 'pause' AND resume_at IS NOT NULL AND resume_at <= ?
+      AND (status = 'pending' OR (status = 'approved' AND (claimed_at IS NULL
+        OR claimed_at < ? - CASE WHEN claimed_by = 'script' THEN ${LEASE.script} ELSE ${LEASE.api} END)))`).run(now, now);
     db.prepare("UPDATE rule_actions SET status = 'expired' WHERE status = 'pending' AND created_at < ?").run(now - 7 * DAY);
     const due = db.prepare("SELECT * FROM rule_actions WHERE kind = 'pause' AND status = 'done' AND resume_at IS NOT NULL AND resume_at <= ?").all(now);
     for (const a of due) {

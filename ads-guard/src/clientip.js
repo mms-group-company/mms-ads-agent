@@ -51,9 +51,12 @@ export function pickClientIp(headers, remoteAddress, { trustProxy = false, hops 
   // IP mình thấy là máy chủ biên của hosting (Railway edge ghi đè X-Forwarded-For bằng IP của nó, che mất IP Cloudflare)
   // → cũng tin CF-Connecting-IP: Cloudflare luôn ghi đè header này, khách gửi kèm qua Cloudflare không giả được.
   const cf = clean(headers['cf-connecting-ip']);
-  if (cf && !isEdge(cf) && (isCloudflare(ip) || isCloudflare(remote) || isEdge(ip))) return cf;
-  // Không có CF-Connecting-IP mà X-Real-IP (Railway ghi đè, khách không giả được) là IP khác máy chủ biên → dùng nó
+  // Riêng trường hợp chỉ thấy máy chủ biên Railway: nếu X-Real-IP (Railway ghi đè) là IP thường, KHÔNG phải Cloudflare
+  // → yêu cầu gọi thẳng tên miền Railway, bỏ qua Cloudflare, CF-Connecting-IP là do khách tự ghi (giả IP người khác) → bỏ.
   const real = clean(headers['x-real-ip']);
+  const direct = !!real && !isCloudflare(real) && !isEdge(real) && !isPrivate(real);
+  if (cf && !isEdge(cf) && (isCloudflare(ip) || isCloudflare(remote) || (isEdge(ip) && !direct))) return cf;
+  // Không có CF-Connecting-IP mà X-Real-IP (Railway ghi đè, khách không giả được) là IP khác máy chủ biên → dùng nó
   if (isEdge(ip) && real && !isEdge(real) && !isPrivate(real)) return isCloudflare(real) && cf ? cf : real;
   return ip;
 }

@@ -24,7 +24,7 @@ export function makeBudget({ db, settings, send = null, dashUrl = () => '' }) {
     return out;
   }
   function saveConfig(b) {
-    const monthly = Math.round(Number(String(b.monthly ?? '').replace(/\D/g, '')) || 0);
+    const monthly = typeof b.monthly === 'number' ? Math.round(b.monthly) : Math.round(Number(String(b.monthly ?? '').replace(/\D/g, '')) || 0);
     if (monthly < 0 || monthly > 1e12) throw new Error('Ngân sách tháng không hợp lệ');
     const tolerance = Number(b.tolerance ?? 10);
     if (!Number.isFinite(tolerance) || tolerance < 3 || tolerance > 50) throw new Error('Mức lệch cho phép phải từ 3 đến 50%');

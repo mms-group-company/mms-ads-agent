@@ -5,6 +5,7 @@ import { claudeJson, estimateUsd } from './ai.js';
 import { analyzeHtml } from './lpaudit.js';
 import { publicUrl } from './adHealth.js';
 import { config } from './config.js';
+import { safeFetch } from './safefetch.js';
 
 const DAY = 86400_000;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
@@ -89,7 +90,7 @@ export async function writeNewAd({ group = {}, profile = {}, brands = [], note =
   if (url) {
     if (!publicUrl(url)) throw new Error('Link trang đích không hợp lệ (cần dạng https://…)');
     try {
-      const r = await fetchImpl(url, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardRsa' } });
+      const r = await safeFetch(url, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardRsa' } }, fetchImpl);
       if (!r.ok) throw new Error(`trang trả về lỗi ${r.status}`);
       const f = analyzeHtml((await r.text()).slice(0, 3_000_000), url);
       page = { title: f.title, description: f.description, h1: f.h1, h2: f.h2, buttons: f.buttons, text: f.text.slice(0, 2500) };
@@ -139,7 +140,7 @@ export function makeRsa({ db, rules, fetchImpl = (...a) => fetch(...a), aiFetch 
   async function pageInfo(url) {
     if (!publicUrl(url)) throw new Error('Link trang đích không hợp lệ (cần dạng https://…)');
     try {
-      const r = await fetchImpl(url, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardRsa' } });
+      const r = await safeFetch(url, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 AdsGuardRsa' } }, fetchImpl);
       if (!r.ok) throw new Error(`trang trả về lỗi ${r.status}`);
       const f = analyzeHtml((await r.text()).slice(0, 3_000_000), url);
       // Chỉ nội dung công khai: tiêu đề, mô tả, đề mục, đoạn văn đầu trang, nút
