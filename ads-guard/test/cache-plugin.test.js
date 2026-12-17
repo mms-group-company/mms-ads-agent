@@ -87,3 +87,50 @@ test('kiểm tra đo lường: chỉ trì hoãn (LiteSpeed) → đỏ; gắn đ�
   const none = await oursOf(channelsWith('<html>trang</html>'));
   assert.equal(none.status, 'warn'); assert.match(none.detail, /https:\/\/shop\.vn/, 'nói rõ đã quét trang nào');
 });
+
+// ---- Trang đích (Việc cần làm): mã gắn qua Google Tag Manager / bị plugin sao chép ----
+const { makeMeasureCheck, scanHtml, gtmTrackers } = await import('../src/measurecheck.js');
+const GTM_JS = 'var data={"resource":{"tags":[{"function":"__html","vtp_html":"\\u003Cscript data-gtmsrc=\\"https:\\/\\/ads.example.vn\\/t.js\\" async type=\\"text\\/gtmscript\\"\\u003E\\u003C\\/script\\u003E"}]}};';
+function measureWith(html, { gtm = GTM_JS, tjsPath = '/t.js' } = {}) {
+  const db = openDb(':memory:'), now = Date.now();
+  db.prepare("INSERT INTO sessions (id, gclid, landing_url, started_at, last_seen_at, finalized) VALUES ('s1','G1','https://shop.vn/sp?gclid=G1',?,?,1)").run(now - 3600_000, now);
+  const m = new Map(), settings = { get: (k) => m.get(k) ?? null, set: (o) => { for (const [k, v] of Object.entries(o)) m.set(k, String(v)); } };
+  const calls = [];
+  const fetchImpl = async (u) => { calls.push(String(u)); return /googletagmanager\.com\/gtm\.js/.test(String(u)) ? new Response(gtm) : new Response(html, { headers: { 'content-type': 'text/html' } }); };
+  return { mc: makeMeasureCheck({ db, settings, fetchImpl, tjsPath: () => tjsPath }), calls };
+}
+const tjsIssue = async (mc) => (await mc.run()).issues.find((x) => x.key === 'mc_tjs');
+
+test('trang đích gắn mã qua Google Tag Manager → không báo "không còn mã theo dõi"', async () => {
+  const html = '<html><head><script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MB2LC8DD"></script></head></html>';
+  const { mc, calls } = measureWith(html);
+  assert.equal(await tjsIssue(mc), undefined);
+  assert.equal((await mc.run({ force: true })).site.tjs, 'gtm');
+  assert.ok(calls.some((u) => u === 'https://www.googletagmanager.com/gtm.js?id=GTM-MB2LC8DD'));
+  assert.deepEqual((await gtmTrackers(['GTM-X'], async () => new Response(GTM_JS))).map((u) => u.href), ['https://ads.example.vn/t.js']);
+});
+
+test('trang đích: GTM không có mã Ads Guard → vẫn báo thiếu; GTM chứa mã dự án khác → báo dự án khác', async () => {
+  const html = '<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-ABCD12"></script>';
+  assert.match((await tjsIssue(measureWith(html, { gtm: 'var x=1;' }).mc)).title, /không còn mã theo dõi/);
+  assert.match((await tjsIssue(measureWith(html, { tjsPath: '/c/shop/t.js' }).mc)).title, /dự án khác/);
+});
+
+test('trang đích: mã bị WP Rocket sao chép → báo đúng "bị sao chép", không phải "dự án khác"', async () => {
+  const html = '<script type="text/rocketlazyloadscript" data-minify="1" data-rocket-src="https://shop.vn/wp-content/cache/min/1/c/shop/t.js?ver=17" async></script>';
+  const s = scanHtml(html, { tjsPath: '/c/shop/t.js', base: 'https://shop.vn/' });
+  assert.equal(s.tjs, 'copied'); assert.equal(s.delayed, true);
+  const it = await tjsIssue(measureWith(html, { tjsPath: '/c/shop/t.js' }).mc);
+  assert.match(it.title, /sao chép/); assert.match(it.fix, /WP Rocket/);
+  // gắn đúng nhưng bị trì hoãn → cảnh báo (không phải lỗi gấp)
+  const d = await tjsIssue(measureWith('<script type="text/rocketlazyloadscript" data-rocket-src="https://ads.example.vn/c/shop/t.js" async></script>', { tjsPath: '/c/shop/t.js' }).mc);
+  assert.equal(d.level, 'warning'); assert.match(d.title, /trì hoãn/);
+});
+
+test('kiểm tra trang chủ: mã gắn qua Google Tag Manager → có', async () => {
+  const db = openDb(':memory:'), settings = makeSettings(db);
+  db.prepare("INSERT INTO sessions (id, landing_url, started_at) VALUES ('s1', 'https://shop.vn/sp', ?)").run(Date.now());
+  const ch = makeChannels({ db, settings, webFetch: async (u) => new Response(/gtm\.js/.test(String(u)) ? GTM_JS : '<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MB2LC8DD"></script>') });
+  const it = (await ch.trackingAudit()).items.find((i) => i.key === 'ours');
+  assert.equal(it.status, 'ok'); assert.match(it.detail, /Google Tag Manager GTM-MB2LC8DD/);
+});

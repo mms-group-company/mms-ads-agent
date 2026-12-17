@@ -24,17 +24,40 @@ const UPLOAD_FIX = {
   UNPARSEABLE_GCLID: 'Mã click không hợp lệ: website đang sửa / cắt tham số gclid.',
 };
 
+// Đường dẫn bản sao do plugin tăng tốc (WP Rocket, LiteSpeed, Autoptimize…) tạo trên chính website
+const COPY_PATH = /\/(wp-content|cache|litespeed|autoptimize)\//i;
+const DELAY_TAG = /type\s*=\s*["']?(?:text\/)?(?:rocketlazyloadscript|litespeed\/javascript|pmdelayedscript|flying-scripts?)|data-(?:rocket-src|litespeed-src|wpmeteor)/i;
+
 export function scanHtml(html, { tjsPath = '/t.js', base = 'https://x/' } = {}) {
-  const srcs = [...String(html).matchAll(/<script\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map((m) => { try { return new URL(m[1].replace(/&amp;/g, '&'), base); } catch { return null; } }).filter(Boolean);
-  const tj = srcs.filter((s) => /\/t\.js$/.test(s.pathname));
-  const mine = tj.some((s) => s.pathname === tjsPath);
+  const tags = [...String(html).matchAll(/<script\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)[^>]*>/gi)]
+    .map((m) => { try { return { url: new URL(m[1].replace(/&amp;/g, '&'), base), tag: m[0] }; } catch { return null; } }).filter(Boolean);
+  const tj = tags.filter((t) => /\/t\.js$/.test(t.url.pathname));
+  const mine = tj.find((t) => t.url.pathname === tjsPath);
+  // Bản sao của plugin: …/wp-content/cache/min/1/c/<dự án>/t.js — vẫn là mã của dự án này, chỉ bị chép về website
+  const copied = !mine && tj.find((t) => COPY_PATH.test(t.url.pathname) && t.url.pathname.endsWith(tjsPath));
+  const hit = mine || copied;
   const aw = [...new Set([...String(html).matchAll(/\b(AW-\d{6,12})\b/g)].map((m) => m[1]))];
   const ga = /googletagmanager\.com\/gtag\/js\?id=G-|\bG-[A-Z0-9]{6,12}\b/.test(html);
-  const gtm = /googletagmanager\.com\/gtm\.js|\bGTM-[A-Z0-9]{4,10}\b/.test(html);
+  const gtmIds = [...new Set([...String(html).matchAll(/\b(GTM-[A-Z0-9]{4,10})\b/g)].map((m) => m[1]))];
+  const gtm = /googletagmanager\.com\/gtm\.js/.test(html) || gtmIds.length > 0;
   const gcm = /gtag\(\s*['"]consent['"]\s*,\s*['"]default['"]/.test(html) || /['"]consent['"]\s*,\s*['"]default['"]/.test(html);
   const cmp = /cookiebot|onetrust|cookieyes|iubenda|usercentrics|cookie-?law-?info|complianz|termly/i.test(html);
   const agConsent = /adsGuard\(\s*['"]consent['"]/.test(html);
-  return { tjs: mine ? 'ok' : tj.length ? 'other' : 'missing', aw, ga, gtm, gcm, cmp, agConsent };
+  return { tjs: mine ? 'ok' : copied ? 'copied' : tj.length ? 'other' : 'missing', delayed: !!hit && DELAY_TAG.test(hit.tag), aw, ga, gtm, gtmIds, gcm, cmp, agConsent };
+}
+
+// Mã theo dõi gắn qua Google Tag Manager không có trong HTML trang → đọc container GTM (công khai) tìm …/t.js
+export async function gtmTrackers(ids, fetchImpl = (...a) => fetch(...a)) {
+  const out = [];
+  for (const id of (ids || []).slice(0, 3)) {
+    try {
+      const r = await fetchImpl(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) continue;
+      const js = String(await r.text()).replace(/\\\//g, '/');
+      for (const m of js.matchAll(/https?:\/\/[\w.-]+(?::\d+)?\/[^"'\s\\]*?t\.js\b/g)) { try { out.push(new URL(m[0])); } catch { /* bỏ */ } }
+    } catch { /* không đọc được container: không kết luận */ }
+  }
+  return out.filter((u) => /\/t\.js$/.test(u.pathname));
 }
 
 export function makeMeasureCheck({ db, settings, tjsPath = () => '/t.js', fetchImpl = (...a) => fetch(...a), adsDiag = null, uploadOn = () => null, consentMode = () => 'off', now = () => Date.now() }) {
@@ -65,8 +88,14 @@ export function makeMeasureCheck({ db, settings, tjsPath = () => '/t.js', fetchI
       try {
         const p = await fetchPage(url);
         const s = scanHtml(p.html, { tjsPath: tjsPath(), base: p.url });
+        if (s.tjs === 'missing' && s.gtmIds.length) {
+          const g = await gtmTrackers(s.gtmIds, fetchImpl);
+          if (g.some((u) => u.pathname === tjsPath())) s.tjs = 'gtm'; else if (g.length) s.tjs = 'other';
+        }
         site = { url, ...s };
         if (s.tjs === 'missing') add({ key: 'mc_tjs', level: 'critical', title: 'Trang đích quảng cáo không còn mã theo dõi Ads Guard', detail: `${url} — không thấy t.js. Không có mã thì không đo được khách, không chống được click ảo. Thường do sửa giao diện / đổi plugin.`, fix: 'Gắn lại mã theo dõi (Kết nối → Gắn mã theo dõi). Nếu dùng plugin cache, xoá cache sau khi gắn.', href: '/connect', cta: 'Gắn lại mã' });
+        else if (s.tjs === 'copied') add({ key: 'mc_tjs', level: 'critical', title: 'Mã theo dõi bị plugin tăng tốc sao chép về website', detail: `${url} — t.js bị lưu thành bản sao trên website${s.delayed ? ' và chỉ chạy khi khách chạm/cuộn' : ''}. Bản sao là bản cũ, có thể gửi số liệu sai chỗ; khách/bot vào rồi thoát không được ghi nhận.`, fix: 'WP Rocket → File Optimization và Delay JavaScript execution → Excluded JavaScript Files: thêm tên máy chủ Ads Guard (và adsGuard). LiteSpeed / Perfmatters / Autoptimize: thêm vào danh sách loại trừ tương tự. Sau đó xoá cache.', href: '/connect', cta: 'Xem mã theo dõi' });
+        else if (s.tjs === 'ok' && s.delayed) add({ key: 'mc_tjs', level: 'warning', title: 'Mã theo dõi bị trì hoãn tới khi khách chạm trang', detail: `${url} — plugin tăng tốc chỉ chạy t.js khi khách chạm/cuộn → khách và bot vào rồi thoát ngay không được ghi nhận, chống click ảo bỏ sót.`, fix: 'Loại trừ tên máy chủ Ads Guard và adsGuard khỏi mục trì hoãn JavaScript (WP Rocket: Delay JavaScript execution; LiteSpeed: JS Delayed), rồi xoá cache.', href: '/connect', cta: 'Xem mã theo dõi' });
         else if (s.tjs === 'other') add({ key: 'mc_tjs', level: 'critical', title: 'Trang đích đang gắn mã theo dõi của dự án khác', detail: `${url} có t.js nhưng không phải của dự án này — dữ liệu đang chảy sang nơi khác.`, fix: 'Thay bằng mã theo dõi của dự án này (Kết nối → Gắn mã theo dõi).', href: '/connect', cta: 'Lấy đúng mã' });
         if (!s.aw.length && !s.gtm && !s.ga) add({ key: 'mc_gtag', level: 'warning', title: 'Trang đích không có thẻ Google (gtag / Tag Manager)', detail: `${url} — thiếu thẻ Google thì không có danh sách remarketing, Enhanced Conversions trên web và chuyển đổi do Google tự đo.`, fix: 'Thêm thẻ Google (Google Ads → Công cụ → Trình quản lý thẻ Google) hoặc dùng Google Tag Manager. Chuyển đổi do Ads Guard đẩy vẫn hoạt động.', href: '/measure#cai-dat', cta: 'Xem hướng dẫn' });
         const cm = consentMode();
