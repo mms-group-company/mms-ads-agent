@@ -1235,7 +1235,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (!enabled.ads) throw new Error('Cần kết nối Google Ads API (Kết nối → Google Ads) để lấy số liệu Performance Max / AI Max');
             return json(res, 200, { message: await ws.pmax.sync(Date.now(), { force: true }) });
           }
-          if (req.method === 'GET' && (m = /^\/(\d+)$/.exec(p))) return json(res, 200, cm.detail(m[1], { days: q.get('days') }));
+          if (req.method === 'GET' && (m = /^\/(\d+)$/.exec(p))) return json(res, 200, { ...cm.detail(m[1], { days: q.get('days') }), canEdit: !req.user || can(req.user, 'ads.edit') });
           if (req.method === 'POST' && (m = /^\/(\d+)\/act$/.exec(p))) return json(res, 200, await cm.act(m[1], await b()));
           if (req.method === 'POST' && (m = /^\/(\d+)\/ai$/.exec(p))) return json(res, 200, await cm.optimize(m[1], await b()));
           if (req.method === 'POST' && (m = /^\/ai\/(\d+)\/apply$/.exec(p))) { const x = await b(); return json(res, 200, await cm.apply(m[1], Number(x.index))); }

@@ -74,6 +74,16 @@ test('Chi tiết + dữ liệu gửi AI: có cụm từ, giờ, thiết bị —
   assert.throws(() => C.detail('abc'), /không hợp lệ/); assert.throws(() => C.detail('777'), /Không tìm thấy/);
 });
 
+test('Chi tiết: cụm từ lãng phí kèm trạng thái phủ định (nút ⛔ Chặn ở trang Chiến dịch); cụm đã chặn không gửi AI', () => {
+  const db = openDb(':memory:'); seed(db);
+  const C = makeCampaigns({ db, settings: mkSettings(), rules: fakeRules(), actions: {}, now: () => T });
+  assert.equal(C.detail('11', { days: 30 }).wasted[0].neg, null);
+  db.prepare("INSERT INTO neg_queue (campaign_id, campaign_name, text, match_type, status, created_at) VALUES ('11', 'Niềng răng HN', 'tại nhà', 'PHRASE', 'approved', ?)").run(T);
+  const D = C.detail('11', { days: 30 });
+  assert.deepEqual(D.wasted[0].neg, { status: 'approved', match_type: 'PHRASE', text: 'tại nhà' });
+  assert.ok(!JSON.stringify(C.aiContext(D)).includes('niềng răng tại nhà'), 'cụm đã phủ định không cần AI đề xuất lại');
+});
+
 test('AI tối ưu: kiểm tra đề xuất (giới hạn ±30%, không phủ định từ ra đơn / từ khóa chính, nhóm hợp lệ) → áp dụng qua hàng chờ', async () => {
   const db = openDb(':memory:'); seed(db);
   const R = fakeRules(), negs = [], seen = [];
