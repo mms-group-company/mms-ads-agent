@@ -123,7 +123,7 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
     const weak = Object.keys(COMP).filter((k) => r[k] === 1);
     if (!weak.length) return r.qs != null && r.qs >= 7 ? 'Tốt — giữ nguyên' : 'Theo dõi thêm';
     const tip = { ctr: 'viết tiêu đề chứa đúng từ khóa, thêm ưu đãi / lời kêu gọi rõ ràng', rel: 'tách từ khóa này ra nhóm riêng và viết quảng cáo nói đúng từ khóa',
-      lp: 'trang đích tải chậm hoặc không nói đúng thứ khách tìm — kiểm tra ở Website & SEO → Audit Website' };
+      lp: 'trang đích tải chậm hoặc không nói đúng thứ khách tìm — kiểm tra ở Audit Website' };
     return weak.map((k) => tip[k]).join('; ');
   }
 

@@ -46,13 +46,15 @@
   // Menu trái chỉ hiện 1 mục / nhóm; các trang cùng nhóm hiện thành thanh tab ở đầu trang (.ag-sub).
   // m: hiện ở thanh dưới đáy trên điện thoại.
   var GROUPS = [
-    // Menu 8 mục: Tổng quan · Việc cần làm · Khách liên hệ · Quảng cáo · Website & SEO · Chống click ảo · Lợi nhuận & mục tiêu · Thiết lập
+    // Menu 9 mục: Tổng quan · Việc cần làm · Khách liên hệ · Quảng cáo · Audit Website · SEO · Chống click ảo · Lợi nhuận & mục tiêu · Thiết lập
     { k: 'home', t: 'Tổng quan', i: 'home', m: 1, items: [['/', 'Tổng quan', 'home']] },
     // Việc cần làm: trang trung tâm cho MỌI việc (quảng cáo, đo lường, khách chờ gọi…) → mục riêng, không nằm dưới Quảng cáo
     { k: 'todo', t: 'Việc cần làm', i: 'check', m: 1, badge: 'urgent', items: [['/coach', 'Việc cần làm', 'check']] },
     { k: 'lead', t: 'Khách liên hệ', mt: 'Liên hệ', i: 'lead', m: 1, badge: 'leads', items: [['/leads', 'Khách liên hệ', 'lead'], ['/zalo', 'Zalo sale', 'chat'], ['/conversions', 'Danh sách chuyển đổi', 'list']] },
     { k: 'ads', t: 'Quảng cáo', i: 'target', items: [['/kpi', 'Chỉ số chính', 'gauge'], ['/analytics', 'Số liệu chi tiết', 'chart'], ['/optimize', 'Tối ưu tự động', 'target'], ['/campaigns', 'Chiến dịch', 'list'], ['/adsplus', 'Ads nâng cao', 'rocket'], ['/setup', 'Dựng chiến dịch mới', 'wand']] },
-    { k: 'web', t: 'Website & SEO', i: 'funnel', items: [['/web-audit', 'Audit Website', 'check'], ['/convert', 'Website', 'funnel'], ['/seo', 'SEO', 'trend']] },
+    // Audit Website và SEO là 2 mục chính riêng; trang tối ưu chuyển đổi website (/convert) đi cùng Audit Website
+    { k: 'web', t: 'Audit Website', i: 'check', items: [['/web-audit', 'Audit Website', 'check'], ['/convert', 'Website', 'funnel']] },
+    { k: 'seo', t: 'SEO', i: 'trend', items: [['/seo', 'SEO', 'trend']] },
     { k: 'prot', t: 'Chống click ảo', mt: 'Click ảo', i: 'shield', m: 1, items: [['/protect', 'Chống click ảo', 'shield']] },
     { k: 'biz', t: 'Lợi nhuận & mục tiêu', i: 'wallet', items: [['/business', 'Lợi nhuận & mục tiêu', 'wallet']] },
     { k: 'setup', t: 'Thiết lập', i: 'gear', items: [['/start', 'Kết nối', 'plug'], ['/measure', 'Đo lường chuyển đổi', 'check'], ['/settings', 'Cài đặt', 'gear'], ['/connect', 'Tích hợp nâng cao', 'swap']] }
