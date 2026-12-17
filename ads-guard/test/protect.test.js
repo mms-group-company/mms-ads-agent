@@ -11,7 +11,7 @@ const { tenantStore } = await import('../src/config.js');
 // ---- Giả lập Google Ads API ----
 const realFetch = globalThis.fetch;
 const reply = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
-let calls = [], acct = [], nextId = 900;
+let calls = [], acct = [], nextId = 900, rejectIps = new Set();
 globalThis.fetch = async (url, opts = {}) => {
   url = String(url);
   if (url.startsWith('http://127.0.0.1')) return realFetch(url, opts);
@@ -20,11 +20,13 @@ globalThis.fetch = async (url, opts = {}) => {
   calls.push({ url, body });
   if (url.includes('googleAds:searchStream')) {
     if (body.query.includes('customer_negative_criterion')) return reply(200, [{ results: acct.map((a) => ({ customerNegativeCriterion: { id: a.id, ipBlock: { ipAddress: a.ip } } })) }]);
+    if (body.query.includes('FROM user_list')) return reply(200, [{ results: [{ userList: { resourceName: 'customers/1111111111/userLists/77', id: '77', sizeForSearch: '1200', sizeForDisplay: '900' } }] }]);
     return reply(200, [{ results: [] }]);
   }
   if (url.endsWith('/customerNegativeCriteria:mutate')) {
     for (const o of body.operations) {
-      if (o.create) acct.push({ id: String(nextId++), ip: o.create.ipBlock.ipAddress });
+      // Google: IP bị từ chối thì không thêm (partialFailure); IPv6 trả về dạng viết gọn, chữ thường
+      if (o.create) { if (!rejectIps.has(o.create.ipBlock.ipAddress)) acct.push({ id: String(nextId++), ip: o.create.ipBlock.ipAddress.toLowerCase().replace('0:0:0:0:0:0:', ':') }); }
       else acct = acct.filter((a) => !o.remove.endsWith('/' + a.id));
     }
     return reply(200, { results: [] });
@@ -140,6 +142,67 @@ test('IP cấp tài khoản (PMax): giữ 500 IP mới nhất, không đụng IP
   assert.ok(acct.some((a) => a.ip === '30.3.3.3') && acct.some((a) => a.ip === '7.7.7.8'));
   const st = (await req('/api/protect')).j.account;
   assert.equal(st.total, 500); assert.equal(st.other, 2); assert.equal(st.ours, 498);
+});
+
+test('IP cấp tài khoản: không có việc thì không gọi Google (6 giờ đối chiếu 1 lần); IP bị từ chối không gửi lại mỗi 10 phút; IPv6 khớp dạng Google trả về', async () => {
+  const pr = root.protect, run = (o) => tenantStore.run({ config: settings.target }, () => pr.syncAccountApi(o));
+  const T = Date.now();
+  // vừa đồng bộ ở test trước, không có IP mới → không gọi Google
+  calls = [];
+  let r = await run({ now: T });
+  assert.equal(r.skipped, true); assert.equal(calls.length, 0);
+  // có IP mới bị chặn → đọc 1 lần, thêm, đọc lại 1 lần
+  flag('31.3.3.3', 'pushed', T + 2000);
+  r = await run({ now: T });
+  assert.equal(r.added, 1); assert.equal(calls.length, 3);
+  // lượt sau: đã khớp → lại không gọi
+  calls = [];
+  assert.equal((await run({ now: T + 60_000 })).skipped, true); assert.equal(calls.length, 0);
+  // quá 6 giờ → đối chiếu lại (1 lần đọc, không thêm gì)
+  r = await run({ now: T + 6 * 3600_000 + 1 });
+  assert.ok(!r.skipped); assert.equal(calls.length, 1);
+
+  // Google từ chối 1 IP; IPv6 Google trả về dạng viết gọn
+  db.exec('DELETE FROM ip_flags; DELETE FROM acct_ip_ours; DELETE FROM acct_ip_rejected');
+  acct = []; rejectIps = new Set(['40.0.0.2']);
+  flag('40.0.0.1', 'pushed', T); flag('40.0.0.2', 'pushed', T - 1000); flag('2001:DB8:0:0:0:0:0:1', 'pushed', T - 2000);
+  calls = [];
+  r = await run({ force: true, now: T });
+  assert.equal(r.added, 2); assert.equal(r.rejected, 1); assert.equal(calls.length, 3);
+  assert.match((await req('/api/protect')).j.account.error, /không nhận 1 IP/);
+  // lượt sau (10 phút): IP bị từ chối không gửi lại, IPv6 được coi là đã có → không gọi Google
+  calls = [];
+  r = await run({ now: T + 600_000 });
+  assert.equal(r.skipped, true); assert.equal(calls.length, 0);
+  // đối chiếu 6 giờ: vẫn không gửi lại IP bị từ chối (chưa đủ 24 giờ), IPv6 không bị thêm trùng
+  r = await run({ now: T + 7 * 3600_000 });
+  assert.equal(calls.length, 1, 'chỉ 1 lần đọc, không gửi lệnh thêm');
+  assert.equal(acct.length, 2);
+  // sau 24 giờ: thử lại IP bị từ chối 1 lần
+  rejectIps = new Set(); calls = [];
+  r = await run({ now: T + 25 * 3600_000 });
+  assert.equal(r.added, 1); assert.ok(calls.some((c) => c.url.endsWith('/customerNegativeCriteria:mutate')));
+  assert.equal(acct.length, 3);
+  assert.equal(pr.accountPlan(acct).add.length, 0);
+});
+
+test('danh sách đối tượng "click ảo": đối chiếu chiến dịch 6 giờ / lần, không phải mỗi 10 phút; đổi cài đặt → chạy ngay', async () => {
+  const pr = root.protect, run = (o) => tenantStore.run({ config: settings.target }, () => pr.syncAudienceApi(o));
+  const T = Date.now();
+  settings.set({ _fraudListCheckAt: '0', _fraudListErr: '' });
+  calls = [];
+  let r = await run({ now: T });
+  assert.ok(!r.skipped); assert.ok(calls.length >= 2);
+  calls = [];
+  r = await run({ now: T + 10 * 60_000 });
+  assert.equal(r.skipped, true); assert.equal(calls.length, 0);
+  r = await run({ now: T + 6 * 3600_000 + 1 });
+  assert.ok(!r.skipped); assert.ok(calls.length >= 2);
+  // lưu cài đặt bảo vệ → vòng sau chạy ngay
+  await req('/api/protect/settings', { method: 'POST', body: { audience: true } });
+  calls = [];
+  r = await run({ now: T + 6 * 3600_000 + 2 });
+  assert.ok(!r.skipped); assert.ok(calls.length >= 2);
 });
 
 test('rút lại chuyển đổi: lead hoá ra rác sau khi đã gửi Google → tự rút (API); Script → file theo mẫu Google', async () => {
