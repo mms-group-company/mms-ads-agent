@@ -123,6 +123,7 @@ body.nolead .lc{display:none}
   .prop2 { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 4px; } .prop2 + .prop2 { margin-top: 10px; }
   .prop2.cao { border-left-color: var(--red); } .prop2.tb { border-left-color: var(--amber); } .prop2.thap { border-left-color: var(--green); } .prop2.done { opacity: .6; }
   .prop2 .t { font-weight: 650; } .chips { display: flex; flex-wrap: wrap; gap: 4px; } .chips span { background: var(--soft); border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+  .wbar { margin-bottom: 6px; }
   .actbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .actbar input { width: 140px; }
   .sect { margin-top: 16px; } .mini td, .mini th { padding: 5px 6px; font-size: 13px; }
   /* F3.2 PMax & AI Max */
@@ -210,13 +211,45 @@ function renderDetail() {
       <div><h3>${L.useLeads ? 'Click &amp; lead theo giờ' : 'Click theo giờ'}</h3><div class="hb">${D.hours.map((h) => `<div title="${h.hour}h: ${h.clicks} click, ${h.leads} lead"><span><i style="height:${Math.round(h.clicks / maxH * 60)}px"></i>${h.leads && L.useLeads ? `<i class="l" style="height:${Math.min(20, 4 + h.leads * 3)}px"></i>` : ''}</span></div>`).join('')}</div>
         <div class="hl">${D.hours.map((h) => `<span>${h.hour % 3 === 0 ? h.hour : ''}</span>`).join('')}</div>
         <p class="small muted">Click nghi ảo: ${nf.format(D.fraud.suspicious)}/${nf.format(D.fraud.clicks)} (${pct(D.fraud.pct, 1)})</p></div></div>
-    <div class="grid2 sect"><div><h3>Cụm từ tìm kiếm tốn tiền, 0 chuyển đổi</h3>${tbl(D.wasted, [['term', 'Cụm từ'], ['clicks', 'Click', 'n'], ['cost', 'Chi phí', 'm']])}</div>
+    <div class="grid2 sect"><div><h3>Cụm từ tìm kiếm tốn tiền, 0 chuyển đổi</h3>${wasteTbl()}</div>
       <div><h3>Cụm từ ra chuyển đổi</h3>${tbl(D.converting, [['term', 'Cụm từ'], ['conv', 'Chuyển đổi', 'n'], ['cost', 'Chi phí', 'm']])}</div></div>
     <div class="grid2 sect"><div><h3>Thiết bị</h3>${tbl(D.devices, [['device', 'Thiết bị'], ['cost', 'Chi phí', 'm'], ['conv', 'Chuyển đổi', 'n'], ['cpa', 'CPA', 'm']])}</div>
       <div class="lc"><h3>Từ khóa ra lead thật</h3>${tbl(D.kwLeads, [['keyword', 'Từ khóa'], ['ok', 'Lead thật', 'n'], ['won', 'Đơn', 'n']])}</div></div>
     ${D.pending.length || D.recent.length ? `<div class="sect"><h3>Việc đang chờ / vừa làm</h3>${[...D.pending, ...D.recent].map((x) => `<div class="small">${{ pending: '🕓 Chờ duyệt', approved: '⏳ Đang thực hiện', done: '✅', failed: '❌' }[x.status] || ''} <b>${esc(x.label)}</b> — ${esc(x.reason)}${x.result ? ` <span class="muted">(${esc(x.result)})</span>` : ''}</div>`).join('')}
       <a class="small" href="${B()}/optimize">Duyệt ở Tối ưu tự động →</a></div>` : ''}`;
   if (D.history[0]) renderAi(D.history[0]);
+}
+// Cụm từ tốn tiền, 0 chuyển đổi: chặn (thêm từ khóa phủ định) ngay tại đây — cùng API /api/negatives với Tổng quan & Số liệu chi tiết
+const NS = { pushed: ['b-red', '⛔ Đã chặn'], approved: ['b-amber', '⏳ Chờ đẩy'], push_failed: ['b-muted', '⚠ Đẩy lỗi'] };
+const negOpen = (t) => !t.neg || t.neg.status === 'push_failed';
+const canNeg = () => D.canEdit && D.campaign.type === 'SEARCH';
+function wasteTbl() {
+  const rows = D.wasted || [];
+  if (!rows.length) return '<p class="empty">Chưa có dữ liệu</p>';
+  const todo = rows.filter(negOpen), edit = canNeg();
+  const bar = edit && todo.length ? `<div class="actbar wbar"><select id="wMt" aria-label="Kiểu khớp phủ định"><option value="EXACT">Khớp chính xác</option><option value="PHRASE">Khớp cụm từ</option></select>
+    <button class="sm primary" data-wneg="all">⛔ Chặn ${todo.length > 1 ? `cả ${todo.length} cụm` : 'cụm này'} (${money(todo.reduce((s, t) => s + t.cost, 0))})</button></div>` : '';
+  const note = !D.canEdit ? '<p class="hint">Tài khoản của bạn chỉ xem, không chặn được.</p>'
+    : D.campaign.type !== 'SEARCH' ? '<p class="hint">Chặn cụm từ ở đây chỉ dành cho chiến dịch Tìm kiếm. Với PMax dùng mục Performance Max &amp; AI Max bên dưới.</p>' : '';
+  return `${bar}${note}<div class="tbl"><table class="mini"><thead><tr><th>Cụm từ</th><th class="num">Click</th><th class="num">Chi phí</th>${edit ? '<th></th>' : ''}</tr></thead><tbody>${rows.map((t, i) => `<tr>
+    <td class="wrap">${esc(t.term)}${t.neg ? ` <span class="badge ${(NS[t.neg.status] || ['b-muted'])[0]}" title="${esc(t.neg.status === 'push_failed' ? 'Lỗi: ' + (t.neg.error || '') : 'Phủ định "' + t.neg.text + '"')}">${(NS[t.neg.status] || ['', t.neg.status])[1]}</span>` : ''}</td>
+    <td class="num">${nf.format(t.clicks ?? 0)}</td><td class="num">${money(t.cost)}</td>
+    ${edit ? `<td class="num">${negOpen(t) ? `<button class="sm" data-wneg="${i}" title="Thêm từ khóa phủ định vào chiến dịch này trên Google Ads">⛔ Chặn</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+}
+async function blockTerms(btn) {
+  const c = D.campaign, mt = $('#wMt')?.value || 'EXACT';
+  const rows = btn.dataset.wneg === 'all' ? D.wasted.filter(negOpen) : [D.wasted[+btn.dataset.wneg]];
+  if (!rows.length) return;
+  const items = rows.map((t) => ({ campaign_id: c.id, campaign_name: c.name, text: t.term, match_type: mt }));
+  const how = mt === 'EXACT' ? 'khớp chính xác: chỉ chặn đúng cụm này' : 'khớp cụm từ: chặn mọi tìm kiếm chứa cụm này';
+  const list = rows.slice(0, 8).map((t) => `• ${t.term} — ${money(t.cost)}`).join('\n') + (rows.length > 8 ? `\n• … và ${rows.length - 8} cụm khác` : '');
+  if (!await UI.confirm(`Chặn ${rows.length} cụm từ trên chiến dịch "${c.name}"?\nThêm từ khóa phủ định (${how}) lên Google Ads. Có thể gỡ lại trong Google Ads.\n${list}`)) return;
+  busy(btn, async () => {
+    const r = await fetch(B() + '/api/negatives', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(r.status === 403 ? 'Tài khoản không có quyền sửa quảng cáo' : j.message || j.error || 'Lỗi ' + r.status);
+    toast(j.message || 'Đã thêm phủ định', { kind: j.failed ? 'bad' : 'ok' }); await open(c.id);
+  });
 }
 function tbl(rows, cols) {
   if (!rows?.length) return '<p class="empty">Chưa có dữ liệu</p>';
@@ -241,6 +274,7 @@ function renderAi(r) {
     ${D.history.length > 1 ? `<p class="hint">Lần phân tích trước: ${D.history.slice(1).map((h) => `<a href="#" data-run="${h.id}">${new Date(h.created_at).toLocaleDateString('vi-VN')}</a>`).join(' · ')}</p>` : ''}`;
 }
 document.addEventListener('click', async (e) => {
+  const wn = e.target.closest('[data-wneg]'); if (wn) { blockTerms(wn); return; }
   const a = e.target.closest('[data-act]');
   if (a) { const k = a.dataset.act, c = D.campaign, amt = $('#bud').value;
     const q = k === 'pause' ? `Tạm dừng chiến dịch "${c.name}"? Quảng cáo sẽ ngừng hiển thị.` : k === 'enable' ? `Bật lại chiến dịch "${c.name}"? Quảng cáo sẽ bắt đầu tiêu tiền.` : `Đổi ngân sách "${c.name}" từ ${money(c.budget)} thành ${money(+amt.replace(/\D/g, ''))}/ngày?`;

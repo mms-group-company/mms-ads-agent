@@ -8,6 +8,7 @@ import { FLAG_JOIN } from './fraud.js';
 import { config, enabled } from './config.js';
 import { claudeJson, estimateUsd, AI_MODEL } from './ai.js';
 import { KIND_LABEL } from './rules.js';
+import { negMatcher } from './analytics.js';
 import { trackedCostBy } from './tracking.js';
 
 const DAY = 86400_000;
@@ -136,7 +137,10 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
     const termSrc = has('search_terms_daily') && db.prepare('SELECT 1 FROM search_terms_daily WHERE campaign_id = ? AND date BETWEEN ? AND ? LIMIT 1').get(id, a, b)
       ? ['search_terms_daily', 'AND date BETWEEN ? AND ?', [a, b]] : ['search_terms', '', []];
     const terms = db.prepare(`SELECT term, MAX(ad_group_name) ag, SUM(clicks) clicks, SUM(cost) cost, SUM(conversions) conv FROM ${termSrc[0]} WHERE campaign_id = ? ${termSrc[1]} GROUP BY term`).all(id, ...termSrc[2]);
-    const wasted = terms.filter((t) => !t.conv && t.cost > 0).sort((x, y) => y.cost - x.cost).slice(0, 30).map((t) => ({ term: t.term, ad_group: t.ag, clicks: t.clicks, cost: r0(t.cost) }));
+    // Trạng thái phủ định (neg_queue) của từng cụm → trang Chiến dịch hiện nút ⛔ Chặn hoặc nhãn "Đã chặn"
+    const negOf = negMatcher(db);
+    const wasted = terms.filter((t) => !t.conv && t.cost > 0).sort((x, y) => y.cost - x.cost).slice(0, 30)
+      .map((t) => ({ term: t.term, ad_group: t.ag, clicks: t.clicks, cost: r0(t.cost), neg: negOf(id, t.term) }));
     const converting = terms.filter((t) => t.conv > 0).sort((x, y) => y.conv - x.conv).slice(0, 20).map((t) => ({ term: t.term, ad_group: t.ag, clicks: t.clicks, cost: r0(t.cost), conv: r1(t.conv) }));
     const groups = db.prepare('SELECT ad_group_id, ad_group_name, final_url FROM ads_ad_groups WHERE campaign_id = ? LIMIT 50').all(id);
     const kws = db.prepare('SELECT ad_group_id, text, match_type FROM ads_keywords WHERE campaign_id = ? LIMIT 300').all(id);
@@ -168,7 +172,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
       targets: D.targets,
       learning: D.learning ? { status: D.learning.statusLabel, learning: D.learning.learning, days_running: D.learning.age, big_changes_7d: D.learning.changes7 } : null,
       daily: D.daily, devices: D.devices,
-      search_terms_wasted: D.wasted, search_terms_converting: D.converting,
+      search_terms_wasted: D.wasted.filter((t) => !t.neg || t.neg.status === 'push_failed').map(({ neg, ...t }) => t), search_terms_converting: D.converting,
       ad_groups: D.groups.map((g) => ({ ad_group_id: g.ad_group_id, name: g.ad_group_name })),
       keywords: D.keywords.slice(0, 200).map((k) => ({ ad_group: gname.get(k.ad_group_id) || k.ad_group_id, text: k.text, match: k.match_type })),
       leads_by_keyword: D.kwLeads.map((k) => ({ keyword: k.keyword, leads: k.n, valid: k.ok, won: k.won })),

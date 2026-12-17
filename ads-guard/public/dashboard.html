@@ -356,7 +356,7 @@ function render() {
     + `<span>${window.__hIss ? `${window.__hIss} vấn đề website & mã theo dõi` : 'Mã theo dõi bình thường'}</span>`
     + `<a href="${window.BASE || ''}${!hasData ? '/start' : bad.length || window.__hIss ? '/measure#cai-dat' : '/measure'}">${!hasData ? 'Kết nối →' : 'Kiểm tra đo lường →'}</a>`;
 
-  renderWaste();
+  renderWaste(); autoOpenMoney();
   $('#devices').innerHTML = data.byDevice.length ? data.byDevice.map((d) => `<tr><td>${esc({ mobile: '📱 Điện thoại', desktop: '💻 Máy tính', tablet: '📟 Máy tính bảng' }[d.device] || d.device)}</td>
     <td class="num">${n(d.n)}</td><td class="num">${n(d.bad)}</td><td class="num"><span class="badge ${d.bad / d.n > 0.2 ? 'b-red' : d.bad / d.n > 0.1 ? 'b-amber' : 'b-green'}">${pct(d.bad / d.n)}</span></td>
     <td class="num">${n(((d.median_ms ?? d.avg_ms) || 0) / 1000, 1)} giây</td></tr>`).join('') : `<tr><td colspan="5" class="empty">Chưa có click quảng cáo nào về web.</td></tr>`;
@@ -380,7 +380,19 @@ function renderHealth() {
     <td class="num">${n(x.leads)}</td><td class="num">${x.spam_leads ? `<span class="badge b-red">${n(x.spam_leads)}</span>` : '0'}</td></tr>`).join('');
 }
 
-let wasteTab = 'terms';
+let wasteTab = 'terms', moneyAuto = false;
+// Còn cụm từ lãng phí chưa phủ định → tự mở "Tiền đang mất" ở tab Từ khóa lãng phí (1 lần mỗi lần tải trang).
+// Người dùng tự đóng thì nhớ "dấu" của danh sách lúc đó; chỉ tự mở lại khi danh sách đổi (có cụm mới / số tiền đổi).
+const moneySig = () => `${data.wasted.terms.length}|${Math.round(data.wasted.totalWasted || 0)}`;
+function autoOpenMoney() {
+  const d = $('#sMoney'); if (moneyAuto || !d || !data.wasted.terms.length) return;
+  moneyAuto = true;
+  let dismissed = null; try { dismissed = localStorage.getItem('dash.sMoney.dismissed'); } catch { /* */ }
+  if (d.open || dismissed === moneySig()) return;
+  d.open = true;
+  const h = location.hash.slice(1), el = h && document.getElementById(h);
+  if (!(el && el.closest('#moneyCard'))) moneyTab('wasteCard');
+}
 function renderWaste() {
   const w = data.wasted;
   document.querySelectorAll('#wasteTabs button').forEach((b) => b.classList.toggle('active', b.dataset.w === wasteTab));
@@ -699,6 +711,10 @@ document.querySelectorAll('details.sect, details.more-kpis').forEach((d) => {
   const k = 'dash.' + d.id; let v = null; try { v = localStorage.getItem(k); } catch { /* */ }
   d.open = v == null ? d.dataset.def === '1' && innerWidth > 760 : v === '1';
   d.addEventListener('toggle', () => { try { localStorage.setItem(k, d.open ? '1' : '0'); } catch { /* */ } });
+});
+$('#sMoney').addEventListener('toggle', (e) => {
+  if (e.target.open || !data?.wasted) return;
+  try { localStorage.setItem('dash.sMoney.dismissed', moneySig()); } catch { /* */ }
 });
 openHash();
 </script>
