@@ -28,7 +28,7 @@ function setup({ html = PAGE_OK, status = 200, diag = null, consent = 'off', upl
 
 test('đọc trang: mã theo dõi của dự án, thẻ Google, Consent Mode', () => {
   const a = scanHtml(PAGE_OK, { base: 'https://nhakhoa.vn/' });
-  assert.deepEqual(a, { tjs: 'ok', aw: ['AW-123456789'], ga: false, gtm: false, gcm: true, cmp: false, agConsent: false });
+  assert.deepEqual(a, { tjs: 'ok', delayed: false, aw: ['AW-123456789'], ga: false, gtm: false, gtmIds: [], gcm: true, cmp: false, agConsent: false });
   assert.equal(scanHtml(PAGE_BAD, { base: 'https://nhakhoa.vn/' }).tjs, 'other');
   assert.equal(scanHtml('<script src="/c/abc/t.js"></script>', { tjsPath: '/c/abc/t.js', base: 'https://x.vn/' }).tjs, 'ok');
   assert.equal(scanHtml('<p>trống</p>').tjs, 'missing');

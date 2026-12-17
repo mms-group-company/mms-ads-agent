@@ -5,6 +5,7 @@
 import { config, enabled } from './config.js';
 import { parseNum, splitLine } from './audit.js';
 import { vnDate } from './range.js';
+import { gtmTrackers } from './measurecheck.js';
 
 const DAY = 86400_000, VN = 7 * 3600_000;
 const LEAD_OK = "quality IN ('ok','suspect') AND status != 'junk'";
@@ -259,6 +260,11 @@ export function makeChannels({ db, settings, fetchImpl = (...a) => fetch(...a), 
     const out = { at: now, url, error, gtag: /googletagmanager\.com\/gtag\/js|gtag\(\s*['"]config['"]\s*,\s*['"]AW-/i.test(h), aw: (h.match(/AW-\d{6,12}/) || [null])[0], gtm: (h.match(/GTM-[A-Z0-9]{4,10}/) || [null])[0],
       ga4: (h.match(/G-[A-Z0-9]{6,12}/) || [null])[0], consentDefault, consentV2: consentDefault && /ad_user_data/.test(h) && /ad_personalization/.test(h), cmp: /cookiebot|onetrust|cookieyes|consentmanager|iubenda|termly|complianz/i.test(h),
       ...tagOf(h) };
+    // Gắn qua Google Tag Manager: mã không có trong HTML → đọc container GTM
+    if (!error && !out.ours && out.gtm) {
+      const g = await gtmTrackers([out.gtm], webFetch);
+      if (g.length) Object.assign(out, { ours: true, tagViaGtm: true, tagSrc: g[0].href });
+    }
     settings.set({ _siteTagScan: JSON.stringify(out) });
     return out;
   }
@@ -306,7 +312,7 @@ export function makeChannels({ db, settings, fetchImpl = (...a) => fetch(...a), 
       items.push({ key: 'ours', label: 'Mã theo dõi Ads Guard trên trang chủ', status: site.error ? 'unknown' : broken ? 'bad' : site.ours ? 'ok' : 'warn',
         detail: site.error ? `Không mở được trang chủ: ${site.error}`
           : broken ? [site.tagCopied && `Mã bị ${plugin} sao chép về website (${site.tagSrc}) → bản cũ, có thể gửi số liệu sai chỗ`, site.tagDelayed && 'Mã bị trì hoãn tới khi khách chạm/cuộn → khách và bot vào rồi thoát ngay không được ghi nhận'].filter(Boolean).join(' · ')
-          : site.ours ? 'Có' : `Không thấy /t.js ở trang chủ ${(() => { try { return new URL(site.url).origin; } catch { return ''; } })()} (có thể chỉ gắn ở trang đích)`,
+          : site.ours ? (site.tagViaGtm ? `Có (gắn qua Google Tag Manager ${site.gtm})` : 'Có') : `Không thấy /t.js ở trang chủ ${(() => { try { return new URL(site.url).origin; } catch { return ''; } })()} (có thể chỉ gắn ở trang đích)`,
         fix: broken ? ['WP Rocket → File Optimization → Excluded JavaScript Files: thêm dòng có tên máy chủ Ads Guard (vd. ads.mmsgroup.vn).',
           'WP Rocket → Delay JavaScript execution → Excluded JavaScript Files: thêm tên máy chủ Ads Guard và adsGuard.',
           'LiteSpeed Cache → Page Optimization → JS Excludes và JS Delayed Includes/Excludes: loại trừ tên máy chủ Ads Guard. Perfmatters / Autoptimize: thêm vào danh sách loại trừ tương tự.',

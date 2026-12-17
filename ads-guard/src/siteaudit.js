@@ -49,7 +49,7 @@ export function siteAudit({ seo = null, lp = [], measure = null, live = [], now 
     measure = measure || {};
     const site = measure.site || {};
     const facts = site.url && !site.error ? [
-      site.tjs === 'ok' ? 'Có mã theo dõi Ads Guard' : 'Thiếu mã theo dõi Ads Guard',
+      site.tjs === 'ok' || site.tjs === 'gtm' ? 'Có mã theo dõi Ads Guard' : site.tjs === 'copied' ? 'Mã theo dõi Ads Guard bị plugin tăng tốc sao chép' : 'Thiếu mã theo dõi Ads Guard',
       site.aw?.length || site.gtm || site.ga ? 'Có thẻ Google' : 'Chưa có thẻ Google',
       site.gcm ? 'Có Consent Mode v2' : 'Chưa khai báo Consent Mode',
       // Có lỗi đo lường đang mở thì không ghi "Google nhận 100%" ngay cạnh (dễ hiểu nhầm là đo lường ổn)
