@@ -505,7 +505,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const priv = ws.privacy.trackerConfig();
         const zr = ws.zaloRot.trackerConfig();
         const intl = ws.internal?.trackerConfig();
-        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), ...(priv ? { priv } : {}), ...(zr ? { zr } : {}), ...(intl ? { int: intl } : {}), k: ingestOf(ws).current() }).replace(/</g, '\\u003c');
+        const cfg = JSON.stringify({ ...cro.trackerConfig(), ...(pg ? { pg } : {}), ...(priv ? { priv } : {}), ...(zr ? { zr } : {}), ...(intl ? { int: intl } : {}), k: ingestOf(ws).current(), b: publicBaseUrl(req) + (ws.prefix || '') }).replace(/</g, '\\u003c');
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
         return res.end(String(TRACKER).replace('/*__AG_CFG__*/null', () => cfg));
       }
