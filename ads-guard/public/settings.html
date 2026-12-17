@@ -837,13 +837,16 @@ function applyMode() {
   $('#progress').innerHTML = `<div class="wz" style="width:100%">${steps.map((x, i) => `<a href="#${WZ[x.key][0]}" data-wz="${x.key}" class="${x.done ? 'done' : ''} ${x.key === wzOpen ? 'cur' : ''}"><b>${x.done ? '✓ Xong' : 'Bước ' + (i + 1)}</b>${esc(x.label)}${x.optional ? '<span class="o">Không bắt buộc</span>' : ''}</a>`).join('')}</div>
     <div class="wzbar" style="width:100%"><i style="width:${P.total ? Math.round(P.done / P.total * 100) : 0}%"></i></div>`;
   WZ_SECS.forEach((id) => { if (!steps.some((x) => WZ[x.key].includes(id))) $('#' + id).hidden = true; });
+  // Xếp các thẻ bước theo đúng thứ tự dải bước phía trên (thứ tự HTML gốc là của trang Cài đặt)
+  const main = $('#sec-progress').parentElement;
+  steps.forEach((x) => WZ[x.key].forEach((id) => { const sec = $('#' + id); if (sec) main.append(sec); }));
   steps.forEach((x, i) => WZ[x.key].forEach((id) => {
     const sec = $('#' + id); if (!sec) return; sec.hidden = false;
     // Đánh số lại tiêu đề theo thứ tự hướng dẫn
     const n = sec.querySelector('h2 .num'); if (n) { n.dataset.n = String(i + 1); n.textContent = x.done ? '✓' : String(i + 1); n.classList.toggle('done', x.done); }
     let sum = sec.querySelector(':scope > .wz-sum');
     if (!sum) { sum = document.createElement('div'); sum.className = 'wz-sum'; sec.querySelector('h2').after(sum); }
-    sum.innerHTML = `${x.done ? '<span style="color:var(--green)">✓ Đã xong</span>' : x.optional ? 'Không bắt buộc — thêm số liệu GA4 và từ khóa tự nhiên' : 'Chưa xong'} <button class="btn sm" type="button" data-wz="${x.key}">${x.done ? 'Xem / sửa' : 'Làm bước này'}</button>`;
+    sum.innerHTML = `${x.done ? '<span style="color:var(--green)">✓ Đã xong</span>' : x.optional ? (id === 'sec-gsc' ? 'Không bắt buộc — thêm từ khóa tự nhiên và trạng thái lập chỉ mục' : 'Không bắt buộc — thêm số liệu lượt truy cập GA4') : 'Chưa xong'} <button class="btn sm" type="button" data-wz="${x.key}">${x.done ? 'Xem / sửa' : 'Làm bước này'}</button>`;
     sec.classList.toggle('wz-col', x.key !== wzOpen);
     let nx = sec.querySelector(':scope > .wz-next');
     if (id === WZ[x.key].at(-1)) {
