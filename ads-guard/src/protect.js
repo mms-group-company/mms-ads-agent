@@ -19,6 +19,20 @@ const DAY = 86400_000;
 export const FRAUD_LIST = 'Ads Guard - Click ảo';
 export { EXPIRE_BY };
 export const ACCOUNT_LIMIT = 500;
+// Nhịp gọi Google Ads của vòng bảo vệ (10 phút / lần): chỉ gọi khi có việc, còn lại đối chiếu định kỳ — tiết kiệm hạn mức P0
+export const ACCOUNT_RECHECK_MS = 6 * 3600_000;   // không có IP mới cần thêm / gỡ → 6 giờ mới đọc lại danh sách IP trên Google 1 lần
+export const ACCOUNT_REJECT_MS = 24 * 3600_000;   // IP Google từ chối → 24 giờ sau mới gửi lại (trước đây gửi lại mỗi 10 phút)
+export const AUDIENCE_RECHECK_MS = 6 * 3600_000;  // đối chiếu danh sách đối tượng "click ảo" với chiến dịch
+export const AUDIENCE_RETRY_MS = 3600_000;        // lần trước lỗi → 1 giờ sau thử lại
+// Dạng chuẩn để so IP với dạng Google trả về: bỏ ::ffff:, chữ thường, IPv6 viết gọn, bỏ /32 (v4) và /128 (v6)
+export function canonIp(ip) {
+  let s = String(ip || '').trim().toLowerCase();
+  if (s.startsWith('::ffff:') && s.includes('.')) s = s.slice(7);
+  let [addr, bits] = s.split('/');
+  if (addr.includes(':')) { try { addr = new URL(`http://[${addr}]`).hostname.slice(1, -1); } catch { /* giữ nguyên */ } if (bits === '128') bits = undefined; }
+  else if (bits === '32') bits = undefined;
+  return bits === undefined ? addr : `${addr}/${bits}`;
+}
 const AD = '(s.gclid IS NOT NULL OR s.gbraid IS NOT NULL OR s.wbraid IS NOT NULL)';
 const DEF = { audience: true, aw: '', awLoad: false, meta: false, tiktok: false, guard: true, account: true, retract: true, expiryDays: 0, sharedExpiryDays: 3, preset: '' };
 
@@ -35,7 +49,8 @@ export const PRESETS = {
 
 export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }) {
   db.exec(`CREATE TABLE IF NOT EXISTS fraud_marks (vid TEXT PRIMARY KEY, at INTEGER, reason TEXT);
-    CREATE TABLE IF NOT EXISTS acct_ip_ours (ip TEXT PRIMARY KEY, id TEXT, added_at INTEGER);`);
+    CREATE TABLE IF NOT EXISTS acct_ip_ours (ip TEXT PRIMARY KEY, id TEXT, added_at INTEGER);
+    CREATE TABLE IF NOT EXISTS acct_ip_rejected (ip TEXT PRIMARY KEY, at INTEGER);`);
   const cols = db.prepare('PRAGMA table_info(conversions)').all().map((c) => c.name);
   if (!cols.includes('retract')) db.exec('ALTER TABLE conversions ADD COLUMN retract INTEGER DEFAULT 0'); // 1 chờ rút · 2 đã rút · -1 lỗi
   if (!cols.includes('retract_error')) db.exec('ALTER TABLE conversions ADD COLUMN retract_error TEXT');
@@ -52,7 +67,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
     }
     if ('sharedExpiryDays' in b) { const n = Number(b.sharedExpiryDays); if (!Number.isInteger(n) || n < 0 || n > 90) throw new Error('Số ngày gỡ chặn IP dùng chung phải từ 0 (không tự gỡ) đến 90'); out.sharedExpiryDays = n; }
     if ('expiryDays' in b) { const n = Number(b.expiryDays); if (!Number.isInteger(n) || n < 0 || n > 365) throw new Error('Số ngày phải từ 0 (không tự gỡ) đến 365'); out.expiryDays = n; }
-    settings.set({ protect: JSON.stringify(out) });
+    settings.set({ protect: JSON.stringify(out), _acctIpsCheckAt: '0', _fraudListCheckAt: '0' }); // đổi cài đặt → vòng sau đối chiếu ngay
     return out;
   }
   function applyPreset(key) {
@@ -92,36 +107,59 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
     const other = Number(settings.get('_acctIpsOther') || 0);
     return db.prepare("SELECT ip FROM ip_flags WHERE status = 'pushed' ORDER BY decided_at DESC LIMIT ?").all(Math.max(0, ACCOUNT_LIMIT - other)).map((r) => r.ip);
   }
-  const ours = () => new Set(db.prepare('SELECT ip FROM acct_ip_ours').all().map((r) => r.ip));
+  const ours = () => new Set(db.prepare('SELECT ip FROM acct_ip_ours').all().map((r) => canonIp(r.ip)));
+  // IP Google đã từ chối trong 24 giờ qua (không gửi lại mỗi vòng)
+  const rejected = (now = Date.now()) => new Set(db.prepare('SELECT ip FROM acct_ip_rejected WHERE at > ?').all(now - ACCOUNT_REJECT_MS).map((r) => r.ip));
   // existing: [{ id, ip }] đang có trên tài khoản → { add: [ip], remove: [{ id, ip }] }
-  function accountPlan(existing, want = accountWant()) {
-    const mine = ours(), wantSet = new Set(want), have = new Map(existing.map((e) => [e.ip, e]));
-    const remove = existing.filter((e) => mine.has(e.ip) && !wantSet.has(e.ip));
+  function accountPlan(existing, want = accountWant(), now = Date.now()) {
+    const mine = ours(), wantSet = new Set(want.map(canonIp)), have = new Map(existing.map((e) => [canonIp(e.ip), e])), rej = rejected(now);
+    const remove = existing.filter((e) => mine.has(canonIp(e.ip)) && !wantSet.has(canonIp(e.ip)));
     let room = ACCOUNT_LIMIT - existing.length + remove.length;
     const add = [];
-    for (const ip of want) { if (room <= 0) break; if (!have.has(ip)) { add.push(ip); room--; } }
+    for (const ip of want) { if (room <= 0) break; const c = canonIp(ip); if (!have.has(c) && !rej.has(c)) { add.push(ip); room--; } }
     return { add, remove };
   }
-  // Kết quả sau khi thêm/gỡ: present = [{ id, ip }] đang có trên tài khoản; added = [ip] do Ads Guard vừa thêm
-  function accountReport({ present = [], added = [], removed = [], error = '' }) {
-    const ins = db.prepare('INSERT OR REPLACE INTO acct_ip_ours (ip, id, added_at) VALUES (?,?,?)'), del = db.prepare('DELETE FROM acct_ip_ours WHERE ip = ?');
-    const ids = new Map(present.map((p) => [String(p.ip), String(p.id)]));
-    for (const ip of removed) del.run(String(ip));
-    for (const ip of added) ins.run(String(ip), ids.get(String(ip)) || '', Date.now());
-    for (const ip of ours()) if (!ids.has(ip)) del.run(ip); // đã bị gỡ tay trên Google Ads
-    const mine = ours();
-    settings.set({ _acctIpsAt: String(Date.now()), _acctIpsN: String(present.length), _acctIpsOther: String(present.filter((p) => !mine.has(String(p.ip))).length), _acctIpsErr: String(error || '').slice(0, 300) });
+  // Theo sổ của Ads Guard đã khớp chưa: mọi IP muốn chặn (trừ IP Google vừa từ chối) đã có, không còn IP của mình cần gỡ
+  function accountInSync(want = accountWant(), now = Date.now()) {
+    const mine = ours(), rej = rejected(now), w = new Set(want.map(canonIp));
+    for (const c of w) if (!mine.has(c) && !rej.has(c)) return false;
+    for (const c of mine) if (!w.has(c)) return false;
+    return true;
   }
-  async function syncAccountApi() {
+  // Kết quả sau khi thêm/gỡ: present = [{ id, ip }] đang có trên tài khoản; added = [ip] do Ads Guard vừa gửi thêm
+  // IP đã gửi mà Google không có → bị từ chối, ghi lại để 24 giờ sau mới thử lại
+  function accountReport({ present = [], added = [], removed = [], error = '' }, now = Date.now()) {
+    const ins = db.prepare('INSERT OR REPLACE INTO acct_ip_ours (ip, id, added_at) VALUES (?,?,?)'), del = db.prepare('DELETE FROM acct_ip_ours WHERE ip = ?');
+    const ids = new Map(present.map((p) => [canonIp(p.ip), String(p.id)]));
+    let rej = 0;
+    for (const ip of removed) del.run(String(ip));
+    for (const ip of added) {
+      const c = canonIp(ip);
+      if (ids.has(c)) { ins.run(String(ip), ids.get(c), now); db.prepare('DELETE FROM acct_ip_rejected WHERE ip = ?').run(c); }
+      else { rej++; db.prepare('INSERT OR REPLACE INTO acct_ip_rejected (ip, at) VALUES (?,?)').run(c, now); }
+    }
+    for (const r of db.prepare('SELECT ip FROM acct_ip_ours').all()) if (!ids.has(canonIp(r.ip))) del.run(r.ip); // đã bị gỡ tay trên Google Ads
+    db.prepare('DELETE FROM acct_ip_rejected WHERE at <= ?').run(now - ACCOUNT_REJECT_MS);
+    const mine = ours();
+    if (!error && rej) error = `Google Ads không nhận ${rej} IP — sẽ thử lại sau 24 giờ`;
+    settings.set({ _acctIpsAt: String(now), _acctIpsCheckAt: String(now), _acctIpsN: String(present.length), _acctIpsOther: String(present.filter((p) => !mine.has(canonIp(p.ip))).length), _acctIpsErr: String(error || '').slice(0, 300) });
+    return rej;
+  }
+  // force: bỏ qua nhịp 6 giờ (đối chiếu ngay). Không có việc + chưa tới hạn đối chiếu → không gọi Google.
+  async function syncAccountApi({ force = false, now = Date.now() } = {}) {
     if (!enabled.ads || !cfg().account || ipScoped()) return null; // IP cấp tài khoản ảnh hưởng mọi website trong tài khoản
+    const want = accountWant();
+    const last = Number(settings.get('_acctIpsCheckAt') || 0);
+    if (!force && last && now - last < ACCOUNT_RECHECK_MS && accountInSync(want, now)) return { added: 0, removed: 0, error: '', skipped: true };
     const existing = await g.listAccountIpBlocks();
-    const p = accountPlan(existing);
-    let added = [], err = '';
+    const p = accountPlan(existing, want, now);
+    let added = [], err = '', present = existing;
     if (p.add.length || p.remove.length) {
       try { await g.mutateAccountIpBlocks({ add: p.add, remove: p.remove.map((r) => r.id) }); added = p.add; } catch (e) { err = e.message; }
+      present = await g.listAccountIpBlocks(); // đọc lại chỉ khi vừa thêm / gỡ (lấy mã IP, phát hiện IP bị từ chối)
     }
-    accountReport({ present: await g.listAccountIpBlocks(), added, removed: err ? [] : p.remove.map((r) => r.ip), error: err });
-    return { added: added.length, removed: err ? 0 : p.remove.length, error: err };
+    const rejectedN = accountReport({ present, added, removed: err ? [] : p.remove.map((r) => r.ip), error: err }, now);
+    return { added: added.length - rejectedN, removed: err ? 0 : p.remove.length, rejected: rejectedN, error: err };
   }
 
   // ---- 1b. Danh sách đối tượng trên Google Ads ----
@@ -130,8 +168,11 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
       _fraudListCamps: String(Number(total) || 0), _fraudListErr: String(error || '').slice(0, 300) });
     return { ok: true, added };
   }
-  async function syncAudienceApi() {
+  async function syncAudienceApi({ force = false, now = Date.now() } = {}) {
     const c = cfg(); if (!enabled.ads || !c.audience || !c.aw) return null;
+    const last = Number(settings.get('_fraudListCheckAt') || 0), wait = settings.get('_fraudListErr') ? AUDIENCE_RETRY_MS : AUDIENCE_RECHECK_MS;
+    if (!force && last && now - last < wait) return { ok: true, added: 0, skipped: true };
+    settings.set({ _fraudListCheckAt: String(now) });
     try {
       let u = await g.findUserList(FRAUD_LIST);
       if (!u) { await g.createUserList(FRAUD_LIST); u = await g.findUserList(FRAUD_LIST); }
