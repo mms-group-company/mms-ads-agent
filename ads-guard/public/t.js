@@ -12,8 +12,12 @@
   'use strict';
   var script = document.currentScript || document.querySelector('script[src*="/t.js"]');
   if (!script) return;
-  var BASE = script.src.replace(/\/t\.js.*$/, ''), ENDPOINT = BASE + '/collect';
   var CFG = /*__AG_CFG__*/null || {}; // cấu hình do máy chủ chèn: A/B, tiêu đề theo từ khóa, nút liên hệ, số điện thoại
+  // Plugin tăng tốc (WP Rocket, LiteSpeed, Autoptimize…) có thể tải mã về lưu thành bản sao trên chính website
+  // (…/wp-content/cache/…/t.js) → địa chỉ suy từ src thành sai, mọi sự kiện gửi vào 404. Khi đó dùng địa chỉ máy chủ ghi sẵn (CFG.b).
+  var SRC = script.src || '';
+  var COPIED = !/\/t\.js(\?|#|$)/.test(SRC) || /\/(wp-content|cache|litespeed|autoptimize)\//i.test(SRC.replace(/^[a-z]+:\/\/[^/]+/i, ''));
+  var BASE = COPIED && CFG.b ? CFG.b : SRC.replace(/\/t\.js.*$/, ''), ENDPOINT = BASE + '/collect';
   // Gắn trùng (thẻ trong theme + GTM, 2 plugin…) → mỗi bản tự bắt click/form riêng → 1 lần bấm thành 2 chuyển đổi
   // "cùng phiên, cách 0 giây", lượt xem trang đếm gấp đôi. Chỉ chạy bản đầu tiên cho mỗi dự án Ads Guard.
   // Nhận theo khóa nhận sự kiện (CFG.k) chứ không theo địa chỉ: cùng 1 dự án gắn bằng 2 tên miền (tên miền riêng + tên miền

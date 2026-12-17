@@ -249,15 +249,31 @@ export function makeChannels({ db, settings, fetchImpl = (...a) => fetch(...a), 
     const url = (config.monitorUrls?.[0]) || db.prepare('SELECT landing_url u FROM sessions WHERE landing_url LIKE \'http%\' ORDER BY started_at DESC LIMIT 1').get()?.u;
     if (!url || !webFetch) return null;
     let html = '', error = null;
-    try { const home = new URL(url).origin + '/'; const r = await webFetch(home, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 AdsGuard-check' } }); html = await r.text(); }
-    catch (e) { error = e.message; }
+    try {
+      const home = new URL(url).origin + '/'; const r = await webFetch(home, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 AdsGuard-check' } });
+      html = await r.text();
+      if (r.status >= 400) { error = `HTTP ${r.status}`; html = ''; } // trang chặn bot / lỗi máy chủ: không kết luận "thiếu mã"
+    } catch (e) { error = e.message; }
     const h = html.slice(0, 2_000_000);
     const consentDefault = /gtag\(\s*['"]consent['"]\s*,\s*['"]default['"]/i.test(h) || /"consent"\s*,\s*"default"/.test(h);
     const out = { at: now, url, error, gtag: /googletagmanager\.com\/gtag\/js|gtag\(\s*['"]config['"]\s*,\s*['"]AW-/i.test(h), aw: (h.match(/AW-\d{6,12}/) || [null])[0], gtm: (h.match(/GTM-[A-Z0-9]{4,10}/) || [null])[0],
       ga4: (h.match(/G-[A-Z0-9]{6,12}/) || [null])[0], consentDefault, consentV2: consentDefault && /ad_user_data/.test(h) && /ad_personalization/.test(h), cmp: /cookiebot|onetrust|cookieyes|consentmanager|iubenda|termly|complianz/i.test(h),
-      ours: /\/t\.js/.test(h) };
+      ...tagOf(h) };
     settings.set({ _siteTagScan: JSON.stringify(out) });
     return out;
+  }
+  // Thẻ <script> của Ads Guard trên trang: có không, có bị plugin tăng tốc sao chép về website / trì hoãn tới khi khách chạm không
+  function tagOf(h) {
+    const tags = (h.match(/<script\b[^>]*>/gi) || []).filter((t) => /\/t\.js\b/i.test(t) && /\bsrc\s*=|data-[\w-]*src\s*=/i.test(t));
+    if (!tags.length) return { ours: /\/t\.js/.test(h), tagCopied: false, tagDelayed: false, tagSrc: null };
+    const attr = (t, re) => (re.exec(t) || [])[1] || '';
+    const t = tags[0];
+    const src = attr(t, /\b(?:data-rocket-src|data-litespeed-src|data-lazy-src|data-src|src)\s*=\s*["']([^"']+)/i);
+    const type = attr(t, /\btype\s*=\s*["']([^"']+)/i).toLowerCase();
+    const path = src.replace(/^(?:[a-z]+:)?\/\/[^/]+/i, '');
+    return { ours: true, tagSrc: src.slice(0, 300),
+      tagCopied: /\/(wp-content|cache|litespeed|autoptimize)\//i.test(path) || /\bdata-minify\s*=/i.test(t),
+      tagDelayed: /rocketlazyload|litespeed\/javascript|pmdelayed|flying-script|wpmeteor/i.test(type) || /\bdata-(rocket-src|litespeed-src|wpmeteor)/i.test(t) };
   }
   async function trackingAudit(now = Date.now(), { force = false } = {}) {
     let ads = null; try { ads = JSON.parse(settings.get('_adsTracking') || 'null'); } catch { /* chưa có */ }
@@ -285,7 +301,17 @@ export function makeChannels({ db, settings, fetchImpl = (...a) => fetch(...a), 
       items.push({ key: 'consent', label: 'Consent Mode v2 (đồng ý cookie)', status: site.error ? 'unknown' : site.consentV2 ? 'ok' : site.gtm && !site.consentDefault ? 'unknown' : 'warn',
         detail: site.consentV2 ? 'Có khai báo mặc định đủ 4 loại (gồm ad_user_data, ad_personalization)' : site.consentDefault ? 'Có Consent Mode nhưng thiếu ad_user_data / ad_personalization (bản 2)' : site.gtm ? 'Dùng Tag Manager — cần kiểm tra bên trong GTM (không đọc được từ ngoài)' : 'Chưa thấy Consent Mode',
         fix: site.consentV2 ? [] : ['Bắt buộc nếu có khách châu Âu; ở Việt Nam nên có để Google lập mô hình chuyển đổi bị mất.', 'Dùng công cụ đồng ý cookie có hỗ trợ Consent Mode v2 (CookieYes, Cookiebot…) hoặc thêm gtag("consent","default",{…}) trước thẻ Google.'] });
-      items.push({ key: 'ours', label: 'Mã theo dõi Ads Guard trên trang chủ', status: site.error ? 'unknown' : site.ours ? 'ok' : 'warn', detail: site.ours ? 'Có' : 'Không thấy /t.js ở trang chủ (có thể chỉ gắn ở trang đích)', fix: site.ours ? [] : ['Kết nối → Mã theo dõi → dán vào mọi trang.'] });
+      const broken = site.ours && (site.tagCopied || site.tagDelayed);
+      const plugin = /litespeed/i.test(site.tagSrc || '') ? 'LiteSpeed Cache' : 'plugin tăng tốc (WP Rocket, LiteSpeed Cache, Perfmatters…)';
+      items.push({ key: 'ours', label: 'Mã theo dõi Ads Guard trên trang chủ', status: site.error ? 'unknown' : broken ? 'bad' : site.ours ? 'ok' : 'warn',
+        detail: site.error ? `Không mở được trang chủ: ${site.error}`
+          : broken ? [site.tagCopied && `Mã bị ${plugin} sao chép về website (${site.tagSrc}) → bản cũ, có thể gửi số liệu sai chỗ`, site.tagDelayed && 'Mã bị trì hoãn tới khi khách chạm/cuộn → khách và bot vào rồi thoát ngay không được ghi nhận'].filter(Boolean).join(' · ')
+          : site.ours ? 'Có' : `Không thấy /t.js ở trang chủ ${(() => { try { return new URL(site.url).origin; } catch { return ''; } })()} (có thể chỉ gắn ở trang đích)`,
+        fix: broken ? ['WP Rocket → File Optimization → Excluded JavaScript Files: thêm dòng có tên máy chủ Ads Guard (vd. ads.mmsgroup.vn).',
+          'WP Rocket → Delay JavaScript execution → Excluded JavaScript Files: thêm tên máy chủ Ads Guard và adsGuard.',
+          'LiteSpeed Cache → Page Optimization → JS Excludes và JS Delayed Includes/Excludes: loại trừ tên máy chủ Ads Guard. Perfmatters / Autoptimize: thêm vào danh sách loại trừ tương tự.',
+          'Xoá cache plugin (và Cloudflare nếu có), rồi bấm Kiểm tra lại.']
+          : site.ours || site.error ? [] : ['Kết nối → Mã theo dõi → dán vào mọi trang.'] });
     }
     // 4. Nhập chuyển đổi ngoại tuyến
     items.push({ key: 'offline', label: 'Gửi lead đã lọc / đơn chốt về Google Ads', status: !enabled.offlineConversions ? 'warn' : (up.err || 0) > (up.ok || 0) ? 'bad' : 'ok',
