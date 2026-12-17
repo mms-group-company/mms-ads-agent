@@ -201,6 +201,9 @@ test('[UI] Kết nối từng bước: tài khoản mới đi tới số liệu 
     assert.equal(await page.locator('.ag-start').count(), 0, 'không nhắc trên chính trang Kết nối');
     assert.match(await page.locator('header h1').innerText(), /^Kết nối/);
     assert.equal((await page.locator('#progress .wz a').allInnerTexts()).length, 6);
+    // Thẻ bước bên dưới xếp đúng thứ tự dải bước (trước đây theo thứ tự HTML: 1, 2, 4, 4, 3, 6, 5)
+    assert.deepEqual(await page.$$eval('main > section:not([hidden]) h2 .num', (a) => a.map((n) => n.dataset.n)), ['1', '2', '3', '4', '4', '5', '6']);
+    assert.notEqual(await page.locator('#sec-ga4 .wz-sum').innerText(), await page.locator('#sec-gsc .wz-sum').innerText(), 'GA4 và Search Console có mô tả riêng');
     // Bước Google không làm ở đây → mở sẵn bước 1, các bước khác thu gọn; phần không phải kết nối bị ẩn
     assert.equal(await page.locator('#sec-wz-google').evaluate((s) => s.classList.contains('wz-col')), false);
     assert.equal(await page.locator('#sec-tracking').evaluate((s) => s.classList.contains('wz-col')), true);
