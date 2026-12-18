@@ -82,27 +82,39 @@
 <main>
   <section class="card">
     <div class="tabs" id="tabs">
-      <button data-t="200-yeu-to" class="active" aria-pressed="true">Chấm 200 yếu tố</button>
+      <button data-t="tong-quan" class="active" aria-pressed="true">Tổng quan</button>
       <button data-t="tu-khoa" aria-pressed="false">Từ khóa</button>
+      <button data-t="trang" aria-pressed="false">Trang & nội dung</button>
+      <button data-t="noi-dung" aria-pressed="false">Kế hoạch nội dung</button>
+      <button data-t="ky-thuat" aria-pressed="false">Kỹ thuật & index</button>
+      <button data-t="200-yeu-to" aria-pressed="false">Chấm 200 yếu tố</button>
       <button data-t="quang-cao" aria-pressed="false">Quảng cáo × SEO</button>
+      <button data-t="doi-thu" aria-pressed="false">Đối thủ & AI</button>
+      <button data-t="dia-phuong" aria-pressed="false">Địa phương</button>
     </div>
-    <div class="mt-3" id="part-200-yeu-to"></div>
-    <div class="mt-3" id="part-tu-khoa" hidden></div>
-    <div class="mt-3" id="part-quang-cao" hidden></div>
+    <div class="mt-3" id="part-tong-quan"><div data-part="seo-overview"></div></div>
+    <div class="mt-3" id="part-tu-khoa" hidden><div data-part="seokw"></div><div data-part="seo-cannibal"></div></div>
+    <div class="mt-3" id="part-trang" hidden><div data-part="seo-pages"></div></div>
+    <div class="mt-3" id="part-noi-dung" hidden><div data-part="seo-content"></div></div>
+    <div class="mt-3" id="part-ky-thuat" hidden><div data-part="seo-tech"></div></div>
+    <div class="mt-3" id="part-200-yeu-to" hidden><div data-part="seo200"></div></div>
+    <div class="mt-3" id="part-quang-cao" hidden><div data-part="seo"></div></div>
+    <div class="mt-3" id="part-doi-thu" hidden><div data-part="seo-rivals"></div></div>
+    <div class="mt-3" id="part-dia-phuong" hidden><div data-part="seo-local"></div></div>
   </section>
 </main>
 <div id="toast"></div>
-<script src="/parts/core.js"></script><script src="/parts/growth.js"></script><script src="/parts/seo200.js"></script><script src="/parts/seokw.js"></script>
+<script src="/parts/core.js"></script><script src="/parts/growth.js"></script><script src="/parts/seo200.js"></script><script src="/parts/seokw.js"></script><script src="/parts/seoplus.js"></script>
 <script>
-// Trang SEO (menu cấp 1): chấm 200 yếu tố (public/parts/seo200.js) + Quảng cáo × SEO (public/parts/growth.js)
+// Trang SEO (menu cấp 1): mỗi tab gồm 1 hoặc nhiều phần (public/parts/seoplus.js, seokw.js, seo200.js, growth.js)
 const $ = (s) => document.querySelector(s);
-const PART = { '200-yeu-to': 'seo200', 'tu-khoa': 'seokw', 'quang-cao': 'seo' }, PARTS = {}, LOADED = {};
-let TAB = PART[location.hash.slice(1)] ? location.hash.slice(1) : '200-yeu-to', RP = null;
+const PART = { 'tong-quan': 1, 'tu-khoa': 1, trang: 1, 'noi-dung': 1, 'ky-thuat': 1, '200-yeu-to': 1, 'quang-cao': 1, 'doi-thu': 1, 'dia-phuong': 1 }, PARTS = {}, LOADED = {};
+let TAB = PART[location.hash.slice(1)] ? location.hash.slice(1) : 'tong-quan', RP = null;
 function render() {
-  document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('active', b.dataset.t === TAB); b.setAttribute('aria-pressed', b.dataset.t === TAB); });
+  document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('active', b.dataset.t === TAB); b.setAttribute('aria-pressed', b.dataset.t === TAB); if (b.dataset.t === TAB) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
   for (const t of Object.keys(PART)) $('#part-' + t).hidden = t !== TAB;
-  PARTS[TAB] = PARTS[TAB] || AGParts.mount(PART[TAB], $('#part-' + TAB), { q: () => RP.query() });
-  if (!LOADED[TAB]) { LOADED[TAB] = true; PARTS[TAB].load(); }
+  PARTS[TAB] = PARTS[TAB] || [...$('#part-' + TAB).querySelectorAll('[data-part]')].map((el) => AGParts.mount(el.dataset.part, el, { q: () => RP.query() }));
+  if (!LOADED[TAB]) { LOADED[TAB] = true; for (const p of PARTS[TAB]) p.load(); }
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('button[data-t]'); if (b) { TAB = b.dataset.t; history.replaceState(null, '', '#' + TAB); render(); } };
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (PART[h]) { TAB = h; render(); } });

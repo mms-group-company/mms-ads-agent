@@ -9,7 +9,7 @@ import path from 'node:path';
 
 export const SECRET_KEYS = ['ipapi.key', 'google.clientSecret', 'google.refreshToken', 'ads.developerToken', 'telegram.botToken', 'ai.apiKey',
   '_sessionSecret', '_tgSecret', '_scriptKey', 'agency.smtpPass', 'saas.vnpaySecret', 'saas.momoSecret',
-  'zalo.secretKey', 'zalo.refreshToken', '_zaloAccess', 'fb.token', 'tiktok.token', 'zaloHook.oaSecret', 'zaloHook.key'];
+  'zalo.secretKey', 'zalo.refreshToken', '_zaloAccess', 'fb.token', 'tiktok.token', 'zaloHook.oaSecret', 'zaloHook.key', 'seo.serpPassword'];
 const SET = new Set(SECRET_KEYS);
 export const isSecretKey = (k) => SET.has(k) || String(k).startsWith('hookSig.');
 

@@ -294,7 +294,8 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
       if (!config.google.clientId || !config.google.clientSecret) { redirect(res, '/settings?agency=1&err=' + encodeURIComponent('Hãy nhập Client ID và Client secret trước')); return true; }
       const st = crypto.randomBytes(16).toString('hex');
       res.setHeader('set-cookie', `ag_oauth=${st}; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age=600${isHttps(req) ? '; Secure' : ''}`);
-      redirect(res, g.oauthUrl(redirectUri(req), st)); return true;
+      // ?gbp=1: thêm quyền Google Business Profile (SEO › Địa phương) — chỉ khi người dùng bật
+      redirect(res, g.oauthUrl(redirectUri(req), st, url.searchParams.get('gbp') === '1' ? [g.GBP_SCOPE || 'https://www.googleapis.com/auth/business.manage'] : [])); return true;
     }
     if (p === '/oauth/callback') {
       const err = url.searchParams.get('error');
