@@ -361,7 +361,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--blue, #2563e
     <div class="row"><input id="ldTpl" readonly aria-label="Mẫu theo dõi" style="flex:1;min-width:260px"><button class="sm" id="ldCopy">Chép</button>
       <button class="sm" id="ldApply" title="Đặt mẫu theo dõi cấp tài khoản qua Google Ads API">Tự gán vào Google Ads</button></div>
     <div id="ldAds" class="small mt-2"></div>
+    <div id="ldPolicy" class="small mt-2"></div>
     <div class="row mt-2"><label for="ldHosts" class="small">Tên miền website</label><input id="ldHosts" style="flex:1;min-width:220px" placeholder="vd: nhakhoa.vn, landing.nhakhoa.vn"><button class="sm" id="ldSave">Lưu</button></div>
+    <div class="row mt-2"><label for="ldTrack" class="small">Tên miền theo dõi</label><input id="ldTrack" style="flex:1;min-width:220px" placeholder="vd: t.nhakhoa.vn (CNAME về máy chủ Ads Guard)"></div>
+    <p class="muted small">Google chỉ cho mẫu theo dõi chuyển hướng qua <b>cùng tên miền với trang đích</b> (hoặc trình theo dõi đã được Google chứng nhận). Mẫu chạy trên tên miền máy chủ Ads Guard sẽ bị từ chối
+      "Trình theo dõi lượt nhấp – Chưa được chứng nhận". Tạo tên miền phụ của website (vd <code>t.nhakhoa.vn</code>), trỏ CNAME về máy chủ Ads Guard, bật https cho nó, nhập vào đây rồi bấm Lưu.</p>
     <p class="muted small" id="ldAuto"></p>
     <div id="ldOut"><div class="empty">Đang tải…</div></div>
   </section>
@@ -457,6 +461,8 @@ async function loadLanding() {
   const d = await api('/api/protect/landing?days=' + $('#ldDays').value);
   const pc = (v) => (v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%');
   $('#ldTpl').value = d.template; if (document.activeElement !== $('#ldHosts')) $('#ldHosts').value = d.clickHosts;
+  if (document.activeElement !== $('#ldTrack')) $('#ldTrack').value = d.trackHost || '';
+  $('#ldPolicy').innerHTML = d.policyWarning ? `<span class="badge b-red">Không dán mẫu này</span> ${esc(d.policyWarning)}` : '';
   $('#ldAuto').textContent = d.hosts.length ? `Tự nhận từ lượt vào web: ${d.hosts.slice(0, 8).join(', ')}${d.hosts.length > 8 ? '…' : ''}. Chỉ chuyển tới các tên miền này (chống dùng máy chủ để lừa đảo).` : 'Chưa có lượt vào web nào — nhập tên miền website trước khi dán mẫu theo dõi, nếu không click sẽ báo lỗi.';
   $('#ldOut').innerHTML = !d.clicks ? `<div class="empty">${d.lastAt ? 'Không có click nào trong khoảng này.' : 'Chưa nhận click nào qua mẫu theo dõi — chưa dán mẫu vào Google Ads?'}</div>`
     : `<div class="row"><span class="badge ${d.rate < 0.7 ? 'b-red' : d.rate < 0.85 ? 'b-amber' : 'b-green'}">${pc(d.rate)} click tới trang</span>
@@ -467,7 +473,10 @@ async function loadLanding() {
 $('#ldDays').onchange = () => loadLanding().catch((e) => toast(e.message));
 function showAds(d) {
   const st = d.active ? '<span class="badge b-green">Đang dùng mẫu của Ads Guard</span>' : d.current ? `<span class="badge b-amber">Đang dùng mẫu khác</span> <code>${esc(d.current)}</code>` : '<span class="badge b-amber">Chưa có mẫu theo dõi</span>';
-  $('#ldAds').innerHTML = `${st}${d.active && d.previous ? ' <button class="sm" id="ldUndo">Gỡ, trả lại mẫu cũ</button>' : d.active ? ' <button class="sm" id="ldUndo">Gỡ mẫu</button>' : ''}
+  const st2 = !d.active && d.oursLive ? `<span class="badge b-amber">Đang dùng mẫu Ads Guard cũ</span> <code>${esc(d.current)}</code>` : st;
+  const mine = d.active || d.oursLive;
+  $('#ldAds').innerHTML = `${st2}${mine && d.previous ? ' <button class="sm" id="ldUndo">Gỡ, trả lại mẫu cũ</button>' : mine ? ' <button class="sm" id="ldUndo">Gỡ mẫu</button>' : ''}
+    ${d.policyWarning ? `<p class="small my-2"><span class="badge b-red">Quảng cáo bị chặn</span> ${esc(d.policyWarning)} Bấm <b>Gỡ mẫu</b> để quảng cáo chạy lại ngay.</p>` : ''}
     ${d.overrides?.length ? `<p class="small my-2">⚠️ ${d.overrides.length} chiến dịch / nhóm quảng cáo có mẫu theo dõi riêng — mẫu riêng ghi đè mẫu tài khoản nên click ở đó <b>không</b> được ghi: ${d.overrides.slice(0, 5).map((x) => `${esc(x.level)} <b>${esc(x.name)}</b>`).join(', ')}${d.overrides.length > 5 ? '…' : ''}</p>` : ''}`;
 }
 async function adsCall(body) {
@@ -491,7 +500,7 @@ document.addEventListener('click', async (e) => {
   catch (x) { toast(x.message); } finally { b.disabled = false; }
 });
 $('#ldCopy').onclick = () => { navigator.clipboard?.writeText($('#ldTpl').value).then(() => toast('Đã chép mẫu theo dõi'), () => { $('#ldTpl').select(); }); };
-$('#ldSave').onclick = async () => { try { await api('/api/protect/landing', { clickHosts: $('#ldHosts').value }); toast('Đã lưu tên miền'); loadLanding(); } catch (e) { toast(e.message); } };
+$('#ldSave').onclick = async () => { try { await api('/api/protect/landing', { clickHosts: $('#ldHosts').value, trackHost: $('#ldTrack').value }); toast('Đã lưu tên miền'); loadLanding(); } catch (e) { toast(e.message); } };
 async function loadAccuracy() {
   const d = await api('/api/protect/accuracy?days=' + $('#aDays').value);
   const pc = (v) => (v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%');
