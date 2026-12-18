@@ -208,7 +208,7 @@ test('[UI] Tab SEO 200 yếu tố: chấm, xem việc nên làm, tự đánh gi�
     const p = await newPage();
     await p.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=').slice(1).join('='), url: base }]);
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(base + '/seo');
+    await p.goto(base + '/seo#200-yeu-to'); // tab mặc định của trang SEO giờ là Tổng quan
     await p.waitForSelector('#part-200-yeu-to [data-r=run]');
     await p.fill('#part-200-yeu-to [data-r=url]', 'https://webviet.vn/thiet-ke-website');
     await p.fill('#part-200-yeu-to [data-r=kw]', 'thiết kế website');

@@ -80,7 +80,7 @@ const file = (f) => {
   return String(b).replace(/src="\/(range\.js|core\.js|(?:cro5|parts)\/[a-z0-9-]+\.js)"/g, (m, a) => { try { return `src="/${a}?v=${verOf(a)}"`; } catch { return m; } });
 };
 // Trang Cơ hội tăng trưởng cũ đã chia về đúng chủ đề (giai đoạn 4): tab cũ → chỗ mới
-const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/seo#quang-cao', seo200: '/seo#200-yeu-to', seokw: '/seo#tu-khoa', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich', 'chat-luong': '/leads#chat-luong', 'do-luong': '/measure#doi-chieu', 'co-hoi': '/coach' };
+const GROWTH_HOME = { pheu: '/kpi#pheu', seo: '/seo#quang-cao', seo200: '/seo#200-yeu-to', seokw: '/seo#tu-khoa', 'seo-trang': '/seo#trang', 'seo-noidung': '/seo#noi-dung', 'seo-tech': '/seo#ky-thuat', 'da-kenh': '/analytics#da-kenh', 'trang-dich': '/convert#trang-dich', 'hanh-trinh': '/convert#trang-dich', 'chat-luong': '/leads#chat-luong', 'do-luong': '/measure#doi-chieu', 'co-hoi': '/coach' };
 const TRACKER = file('t.js');
 const CHARTJS = file('chart.umd.js');
 // Đọc lại HTML mỗi lần để sửa giao diện không cần khởi động lại
@@ -954,6 +954,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
               seo: () => ({ overlap: insights.overlap(R), watch: insights.watchList(), gaps: insights.gaps(R), ideas: insights.seoIdeas(R) }),
               seo200: () => ws.seo200.status(q.get('id')),
               seokw: () => ws.seokw.status(R),
+              // SEO mở rộng (seoplus.js / seoserp.js / seolocal.js)
+              'seo/overview': () => ws.seoplus.overview(R),
+              'seo/cannibal': () => ws.seoplus.cannibal(),
+              'seo/pages': () => ({ decay: ws.seoplus.decay(), rewrites: { candidates: ws.seoplus.rewriteCandidates(), list: ws.seoplus.rewriteList(), ai: !!config.ai?.apiKey }, links: ws.seoplus.linkSuggestions() }),
+              'seo/content': () => ws.seoplus.plan(R),
+              'seo/tech': () => ws.seoplus.tech(),
+              'seo/rivals': () => ({ cfg: ws.seoserp.cfg(), ranks: ws.seoserp.ranks(), backlinks: ws.seoserp.backlinks() }),
+              'seo/serp-history': () => ({ history: ws.seoserp.history(q.get('q') || '') }),
+              'seo/local': () => ws.seolocal.report(R),
               landing: () => insights.landing(R, q.get('by') || 'page'),
               measure: () => ({ ...insights.measure(R), conv: insights.convAudit() }),
               journey: () => insights.journey(R),
@@ -964,7 +973,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (!out) return json(res, 404, { error: 'not found' });
             return json(res, 200, { range: { from: R.from, to: R.to, days: R.days }, connected: { ads: enabled.ads || !!adsScript.status().lastAt || has('ads_daily'), ga4: enabled.ga4 || has('ga4_daily') || has('ga4_landing'), gsc: enabled.gsc || has('gsc_query_daily') }, ...(await out()) });
           }
-          const b = JSON.parse(await readBody(req) || '{}');
+          const b = JSON.parse(await readBody(req) || '{}'), R0 = () => R;
           // 🏆 Chấm SEO 200 yếu tố: chỉ trang công khai (chặn địa chỉ nội bộ)
           if (p === 'seo200/run') {
             const u = new URL(String(b.url || ''));
@@ -980,6 +989,40 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (p === 'seo/settings') { ws.settings.set({ seoWeekly: b.weekly ? '1' : '0' }); return json(res, 200, { weekly: !!b.weekly }); }
           if (p === 'seo/report') return json(res, 200, { report: await ws.seokw.tick(Date.now(), { force: true }) });
           if (p === 'seokw/track') return json(res, 200, { tracked: ws.seokw.track(b.query, req.user?.name || '') });
+          // ---- SEO mở rộng ----
+          const by = req.user?.name || '';
+          if (p === 'seo/value-settings') {
+            const v = {};
+            if (b.cpc !== undefined) v['seo.cpc'] = String(Math.max(0, Math.round(Number(String(b.cpc).replace(/[^\d]/g, '')) || 0))) === '0' ? null : String(Math.round(Number(String(b.cpc).replace(/[^\d]/g, ''))));
+            if (b.brand !== undefined) v['seo.brand'] = String(b.brand || '').slice(0, 300) || null;
+            if (b.brandName !== undefined) v['seo.brandName'] = String(b.brandName || '').slice(0, 80) || null;
+            ws.settings.set(v); return json(res, 200, ws.seoplus.overview(R0()));
+          }
+          if (p === 'seo/cannibal/state') { insights.setState(`cannibal|${String(b.query || '').slice(0, 200)}`, b.status === 'skip' ? 'skip' : 'done'); return json(res, 200, ws.seoplus.cannibal()); }
+          if (p === 'seo/rewrite/suggest') return json(res, 200, { rewrite: await ws.seoplus.suggestRewrite(String(b.url || '').slice(0, 1000), by) });
+          if (p === 'seo/rewrite/apply') return json(res, 200, { rewrite: ws.seoplus.applyRewrite(b.id, { title: b.title, desc: b.desc }, by) });
+          if (p === 'seo/rewrite/drop') return json(res, 200, ws.seoplus.dropRewrite(b.id));
+          if (p === 'seo/links/check') return json(res, 200, { item: await ws.seoplus.checkLinks(String(b.target || '')) });
+          if (p === 'seo/idea') return json(res, 200, { briefs: ws.seoplus.addIdea({ query: b.query, source: b.source, reason: b.reason }, by) });
+          if (p === 'seo/brief') return json(res, 200, { brief: await ws.seoplus.makeBrief(b.id) });
+          if (p === 'seo/brief/update') return json(res, 200, { briefs: ws.seoplus.updateBrief(b.id, b) });
+          if (p === 'seo/schedule') return json(res, 200, { briefs: ws.seoplus.schedule(b.perWeek) });
+          if (p === 'seo/alerts/settings') { ws.settings.set({ seoAlerts: b.on ? '1' : '0' }); return json(res, 200, { on: !!b.on }); }
+          if (p === 'seo/alerts/run') return json(res, 200, { fresh: await ws.seoplus.tick(Date.now(), { force: true }), tech: ws.seoplus.tech() });
+          if (p === 'seo/inspect') {
+            if (!enabled.gsc) throw new Error('Cần kết nối Search Console');
+            const urls = (Array.isArray(b.urls) ? b.urls : [b.url]).map((u) => String(u || '').trim()).filter((u) => /^https?:\/\/[^/]+\.[^/]+/i.test(u)).slice(0, 10);
+            if (!urls.length) throw new Error('Nhập địa chỉ trang đầy đủ, bắt đầu bằng https://');
+            await inspectBatch(ws.db, { inspectUrl }, { urls });
+            return json(res, 200, ws.seoplus.tech());
+          }
+          if (p === 'seo/serp/settings') return json(res, 200, { cfg: ws.seoserp.setCfg(b) });
+          if (p === 'seo/serp/run') return json(res, 200, await ws.seoserp.checkRanks());
+          if (p === 'seo/backlinks/run') return json(res, 200, { backlinks: await ws.seoserp.refreshBacklinks() });
+          if (p === 'seo/local/locations') return json(res, 200, { locations: await ws.seolocal.locations() });
+          if (p === 'seo/local/set') return json(res, 200, { cfg: ws.seolocal.setLocation(b) });
+          if (p === 'seo/local/sync') return json(res, 200, await ws.seolocal.syncNow());
+          if (p === 'seo/local/reply') return json(res, 200, await ws.seolocal.reply(b.id, b.comment));
           if (p === 'seokw/untrack') return json(res, 200, { tracked: ws.seokw.untrack(b.query) });
           if (p === 'seo200/manual') { ws.seo200.setManual(b.id, b.status, b.note, req.user?.name || ''); return json(res, 200, ws.seo200.status(b.audit || null)); }
           if (p === 'watch') return json(res, 200, { watch: insights.watch(b.query, req.user?.name || '') });

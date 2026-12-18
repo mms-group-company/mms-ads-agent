@@ -298,6 +298,26 @@ export function openDb(file = config.dbPath) {
       from_date TEXT, to_date TEXT, PRIMARY KEY (campaign, page, device));
     -- Cơ hội đã bỏ qua / đã làm, và từ khóa đang theo dõi sau khi giảm thầu
     CREATE TABLE IF NOT EXISTS insight_state (key TEXT PRIMARY KEY, status TEXT, note TEXT, at INTEGER);
+    -- SEO mở rộng (seoplus.js): viết lại title/mô tả + đo trước/sau, kế hoạch nội dung, cảnh báo tức thì
+    CREATE TABLE IF NOT EXISTS seo_rewrites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, query TEXT, created_at INTEGER, cur_title TEXT, cur_desc TEXT, suggestions TEXT, ai INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'draft', applied_at INTEGER, new_title TEXT, new_desc TEXT, by_name TEXT,
+      base_clicks REAL, base_impr REAL, base_ctr REAL, base_pos REAL,
+      after_from TEXT, after_to TEXT, after_clicks REAL, after_impr REAL, after_ctr REAL, after_pos REAL, measured_at INTEGER,
+      input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS seo_briefs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT UNIQUE, source TEXT, reason TEXT, status TEXT DEFAULT 'idea', week TEXT, brief TEXT, ai INTEGER DEFAULT 0,
+      url TEXT, task_id INTEGER, created_at INTEGER, updated_at INTEGER, by_name TEXT, input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS seo_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, kind TEXT, key TEXT UNIQUE, level TEXT, text TEXT, url TEXT);
+    -- Thứ hạng trên Google của mình + đối thủ + AI Overview cho từ khóa đang theo dõi (dịch vụ SERP, seoserp.js)
+    CREATE TABLE IF NOT EXISTS seo_serp (query TEXT, date TEXT, our_pos INTEGER, our_url TEXT, rivals TEXT, top TEXT, ai_overview INTEGER, ai_cited INTEGER, ai_sources TEXT, features TEXT,
+      PRIMARY KEY (query, date));
+    -- Google Business Profile (seolocal.js)
+    CREATE TABLE IF NOT EXISTS gbp_daily (date TEXT, location TEXT, metric TEXT, value REAL, PRIMARY KEY (date, location, metric));
+    CREATE TABLE IF NOT EXISTS gbp_reviews (id TEXT PRIMARY KEY, location TEXT, rating INTEGER, comment TEXT, created TEXT, replied INTEGER, reply TEXT, author TEXT, seen_at INTEGER, notified INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS gbp_keywords (month TEXT, location TEXT, keyword TEXT, value INTEGER, threshold INTEGER, PRIMARY KEY (month, location, keyword));
     CREATE TABLE IF NOT EXISTS seo_watch (query TEXT PRIMARY KEY, action TEXT, started TEXT, base_paid REAL, base_org REAL, base_cost REAL, base_days INTEGER, at INTEGER, by_name TEXT);
     -- 🔬 đợt 5: ghép lead ↔ click quảng cáo / lượt bấm / cuộc gọi / khách quay lại
     CREATE INDEX IF NOT EXISTS idx_leads_gclid ON leads(gclid);

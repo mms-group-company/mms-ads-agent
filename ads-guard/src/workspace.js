@@ -23,6 +23,9 @@ import { makeCalls } from './calls.js';
 import { makeLpAudit } from './lpaudit.js';
 import { makeSeo200 } from './seo200.js';
 import { makeSeoKw } from './seokw.js';
+import { makeSeoPlus } from './seoplus.js';
+import { makeSeoSerp } from './seoserp.js';
+import { makeSeoLocal } from './seolocal.js';
 import { makeAudience } from './audience.js';
 import { makeBudget } from './budget.js';
 import { makeAdHealth } from './adHealth.js';
@@ -136,6 +139,11 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     // Chất lượng lead theo từ khóa + đo lường nâng cao → góp vào trang Cơ hội
     // SEO: lỗi nghiêm trọng của lần chấm 200 yếu tố gần nhất + từ khóa sắp lên top / CTR thấp / tụt hạng → Việc cần làm
     insights.addSource((R) => [...seo200.insightItems(), ...seokw.insightItems(R)]);
+    // SEO mở rộng: giá trị SEO, trang tranh từ khóa, trang mất lượt truy cập, viết lại title, nội dung, cảnh báo; đối thủ & AI; Google Business Profile
+    const seoplus = makeSeoPlus({ db, settings, seokw, insights, ...(webFetch ? { fetchImpl: webFetch } : {}), aiFetch, send: tgAs('optimize'), dashUrl: telegram.dashUrl });
+    const seoserp = makeSeoSerp({ db, settings, seokw, send: tgAs('optimize'), dashUrl: telegram.dashUrl, ...(webFetch ? { fetchImpl: webFetch } : {}) });
+    const seolocal = makeSeoLocal({ db, settings, google: gapi, send: tgAs('optimize'), dashUrl: telegram.dashUrl });
+    insights.addSource(() => seoplus.insightItems());
     insights.addSource((R) => channels.leadQuality(R, { margin: business.cfg().margin }).items.filter((x) => x.action !== 'keep').slice(0, 6).map((x) => ({
       key: `lq|${x.campaign}|${x.keyword}`, kind: 'quality', tab: 'quality', priority: x.action === 'fix' ? 4e5 : x.action === 'down' ? (x.cost || 0) * 0.3 + 2e5 : 2.5e5, money: x.action === 'down' && x.cost ? Math.round(x.cost * 0.2 * 30 / R.days) : undefined,
       title: `${x.action === 'up' ? 'Tăng' : x.action === 'down' ? 'Giảm' : 'Sửa'} từ khóa "${x.keyword}"`, detail: `${x.campaign}: ${x.leads} khách, ${x.won} chốt. ${x.advice}.`, impact: x.action === 'up' ? 'Thêm khách chất lượng' : 'Bớt tiền cho khách không chốt', actions: ['task', 'dismiss'] })));
@@ -188,7 +196,10 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
         Promise.resolve().then(() => changes.tick()).catch((e) => console.error('[changes]', e.message)); });
       every(30 * 60_000, () => { competitors.tick().catch((e) => console.error('[competitors]', e.message)); ai.tick().catch((e) => console.error('[ai]', e.message));
         lpaudit.tick().catch((e) => console.error('[lpaudit]', e.message));
-        seokw.tick().catch((e) => console.error('[seokw]', e.message)); });
+        seokw.tick().catch((e) => console.error('[seokw]', e.message));
+        seoplus.tick().catch((e) => console.error('[seoplus]', e.message));
+        seoserp.tick().catch((e) => console.error('[seoserp]', e.message));
+        seolocal.tick().catch((e) => console.error('[seolocal]', e.message)); });
       every(60 * 60_000, () => { abtest.tick().catch((e) => console.error('[abtest]', e.message)); insights.weekly(Date.now(), telegram.dashUrl() ? telegram.dashUrl() + '/coach' : '').catch((e) => console.error('[insights]', e.message)); });
       every(60 * 60_000, () => { business.tick().catch((e) => console.error('[business]', e.message)); try { privacy.prune(); } catch (e) { console.error('[privacy]', e.message); }
         Promise.resolve().then(() => kpi.tick()).catch((e) => console.error('[kpi]', e.message)); });
@@ -214,7 +225,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     siteAuditRef = siteAudit;
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, zaloAds, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, internal, campaigns,
+      coach, convCheck, zaloRot, zaloAds, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, seoplus, seoserp, seolocal, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, internal, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) { if (t && typeof t.stop === 'function') t.stop(); else clearInterval(t); } if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

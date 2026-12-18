@@ -24,7 +24,11 @@ function friendly(status, j, text, url) {
   if (url.includes('datamanager') && status === 400) return new GoogleError(`Data Manager API từ chối dữ liệu: ${msg}`, { code: 'DM_INVALID', raw: details.slice(0, 1500) });
   const api = url.includes('googleads') ? 'Google Ads API' : url.includes('analyticsadmin') ? 'Google Analytics Admin API'
     : url.includes('analyticsdata') ? 'Google Analytics Data API' : (url.includes('webmasters') || url.includes('searchconsole')) ? 'Google Search Console API'
-    : url.includes('/drive/') ? 'Google Drive API' : url.includes('datamanager') ? 'Data Manager API' : 'Google API';
+    : url.includes('/drive/') ? 'Google Drive API' : url.includes('datamanager') ? 'Data Manager API'
+    : /mybusiness|businessprofileperformance/.test(url) ? 'Google Business Profile API' : 'Google API';
+  if (/mybusiness|businessprofileperformance/.test(url) && (status === 401 || status === 403) && /insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT|PERMISSION_DENIED/i.test(msg + details) && !/SERVICE_DISABLED|has not been used/i.test(msg + details)) {
+    return new GoogleError('Chưa cấp quyền Google Business Profile. Vào SEO › Địa phương, bấm "Cấp quyền Google Business Profile" rồi đăng nhập Google lại.', { code: 'NO_GBP_SCOPE', raw: msg });
+  }
   if (url.includes('/drive/') && /insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(msg + details)) {
     return new GoogleError('Chưa cấp quyền Google Drive. Bấm "Đăng nhập Google lại" và tick ô cho phép Google Drive.', { code: 'NO_DRIVE_SCOPE', raw: msg });
   }
@@ -911,6 +915,13 @@ export async function fetchGscBy(dim, from, to, rowLimit = 1000) {
   const j = await gfetch(gscUrl(), { startDate: from, endDate: to, dimensions: [dim], rowLimit });
   return (j.rows || []).map((r) => ({ key: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
 }
+// Tổng số liệu 1 trang trong 1 khoảng ngày (đo hiệu quả sau khi đổi title / mô tả)
+export async function fetchGscPageTotals(page, from, to) {
+  const j = await gfetch(gscUrl(), { startDate: from, endDate: to, dimensions: [], rowLimit: 1,
+    dimensionFilterGroups: [{ filters: [{ dimension: 'page', operator: 'equals', expression: page }] }] });
+  const r = (j.rows || [])[0];
+  return r ? { clicks: r.clicks || 0, impressions: r.impressions || 0, ctr: r.ctr ?? null, position: r.position ?? null } : { clicks: 0, impressions: 0, ctr: null, position: null };
+}
 // Kiểm tra lập chỉ mục 1 URL (URL Inspection API; giới hạn của Google ~2.000 URL / ngày / trang web)
 export async function inspectUrl(url) {
   const j = await gfetch('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', { inspectionUrl: url, siteUrl: config.gscSiteUrl, languageCode: 'vi' });
@@ -944,6 +955,81 @@ export async function fetchGa4Realtime() {
   return { active30: total[0]?.activeUsers || 0, active5: recent[0]?.activeUsers || 0, pages, cities, devices, at: Date.now() };
 }
 
+// ---------- Google Business Profile (SEO địa phương) — cần quyền business.manage (bật riêng ở mục SEO › Địa phương) ----------
+export const GBP_SCOPE = 'https://www.googleapis.com/auth/business.manage';
+const gd = (d) => { const [y, m, dd] = String(d).split('-').map(Number); return { y, m, dd }; };
+// Danh sách địa điểm (cửa hàng / văn phòng) mà tài khoản Google đang quản lý
+export async function listGbpLocations() {
+  const out = [];
+  const acc = await gfetch('https://mybusinessaccountmanagement.googleapis.com/v1/accounts?pageSize=20');
+  for (const a of acc.accounts || []) {
+    let pageToken = '';
+    do {
+      const j = await gfetch(`https://mybusinessbusinessinformation.googleapis.com/v1/${a.name}/locations?pageSize=100&readMask=name,title,storefrontAddress,metadata${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
+      for (const l of j.locations || []) {
+        const ad = l.storefrontAddress || {};
+        out.push({ account: a.name, location: l.name, title: l.title || '', address: [...(ad.addressLines || []), ad.locality, ad.administrativeArea].filter(Boolean).join(', '),
+          mapsUri: l.metadata?.mapsUri || '', reviewUri: l.metadata?.newReviewUri || '' });
+      }
+      pageToken = j.nextPageToken || '';
+    } while (pageToken && out.length < 500);
+  }
+  return out;
+}
+export const GBP_METRICS = ['BUSINESS_IMPRESSIONS_MOBILE_SEARCH', 'BUSINESS_IMPRESSIONS_DESKTOP_SEARCH', 'BUSINESS_IMPRESSIONS_MOBILE_MAPS', 'BUSINESS_IMPRESSIONS_DESKTOP_MAPS',
+  'CALL_CLICKS', 'WEBSITE_CLICKS', 'BUSINESS_DIRECTION_REQUESTS', 'BUSINESS_CONVERSATIONS'];
+// Số liệu theo ngày của 1 địa điểm: lượt hiển thị (Tìm kiếm / Maps), gọi, vào web, chỉ đường, nhắn tin
+export async function fetchGbpDaily(location, from, to) {
+  const a = gd(from), b = gd(to);
+  const qs = GBP_METRICS.map((m) => 'dailyMetrics=' + m).join('&') + `&dailyRange.start_date.year=${a.y}&dailyRange.start_date.month=${a.m}&dailyRange.start_date.day=${a.dd}`
+    + `&dailyRange.end_date.year=${b.y}&dailyRange.end_date.month=${b.m}&dailyRange.end_date.day=${b.dd}`;
+  const j = await gfetch(`https://businessprofileperformance.googleapis.com/v1/${location}:fetchMultiDailyMetricsTimeSeries?${qs}`);
+  const out = [];
+  for (const g of j.multiDailyMetricTimeSeries || []) {
+    for (const s of g.dailyMetricTimeSeries || []) {
+      for (const v of s.timeSeries?.datedValues || []) {
+        const d = v.date; if (!d?.year) continue;
+        out.push({ date: `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`, metric: s.dailyMetric, value: Number(v.value || 0) });
+      }
+    }
+  }
+  return out;
+}
+// Từ khóa khách gõ trên Google / Maps rồi thấy doanh nghiệp (theo tháng; số nhỏ Google chỉ báo "dưới N")
+export async function fetchGbpKeywords(location, fromMonth, toMonth) {
+  const [y1, m1] = fromMonth.split('-').map(Number), [y2, m2] = toMonth.split('-').map(Number);
+  const out = [];
+  let pageToken = '';
+  do {
+    const j = await gfetch(`https://businessprofileperformance.googleapis.com/v1/${location}/searchkeywords/impressions/monthly?monthlyRange.start_month.year=${y1}&monthlyRange.start_month.month=${m1}`
+      + `&monthlyRange.end_month.year=${y2}&monthlyRange.end_month.month=${m2}&pageSize=100${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
+    for (const k of j.searchKeywordsCounts || []) {
+      const v = k.insightsValue || {};
+      out.push({ keyword: k.searchKeyword || '', value: v.value != null ? Number(v.value) : null, threshold: v.threshold != null ? Number(v.threshold) : null });
+    }
+    pageToken = j.nextPageToken || '';
+  } while (pageToken && out.length < 300);
+  return out;
+}
+const STARS = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+// Đánh giá (API v4): chỉ lấy số sao, nội dung, thời gian, đã trả lời chưa — không lấy ảnh / hồ sơ người viết
+export async function fetchGbpReviews(account, location, max = 200) {
+  const out = []; let pageToken = '', avg = null, total = null;
+  const loc = location.replace(/^locations\//, '');
+  do {
+    const j = await gfetch(`https://mybusiness.googleapis.com/v4/${account}/locations/${loc}/reviews?pageSize=50${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
+    avg ??= j.averageRating ?? null; total ??= j.totalReviewCount ?? null;
+    for (const r of j.reviews || []) out.push({ id: r.reviewId || r.name, author: r.reviewer?.displayName || '', rating: STARS[r.starRating] || null, comment: r.comment || '',
+      created: r.createTime || '', replied: !!r.reviewReply?.comment, reply: r.reviewReply?.comment || '' });
+    pageToken = j.nextPageToken || '';
+  } while (pageToken && out.length < max);
+  return { reviews: out, average: avg, total };
+}
+export async function replyGbpReview(account, location, reviewId, comment) {
+  const loc = location.replace(/^locations\//, '');
+  return gfetch(`https://mybusiness.googleapis.com/v4/${account}/locations/${loc}/reviews/${encodeURIComponent(reviewId)}/reply`, { comment }, {}, 'PUT');
+}
+
 // ================= Đăng nhập Google (OAuth web) =================
 export const OAUTH_SCOPES = [
   'openid', 'email',
@@ -956,11 +1042,12 @@ export const OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/datamanager',
 ];
 
-export function oauthUrl(redirectUri, state) {
+// extra: quyền bật thêm khi cần (vd. Google Business Profile) — không bắt mọi người cấp quyền họ không dùng
+export function oauthUrl(redirectUri, state, extra = []) {
   return 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
     client_id: config.google.clientId, redirect_uri: redirectUri, response_type: 'code',
     access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true',
-    scope: OAUTH_SCOPES.join(' '), state,
+    scope: [...OAUTH_SCOPES, ...extra].join(' '), state,
   });
 }
 

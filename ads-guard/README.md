@@ -525,10 +525,11 @@ Thêm trong trang Cơ hội:
 - **⭐ Chất lượng khách**: kênh / chiến dịch / từ khóa nào ra khách chốt được, khách rác, lợi nhuận theo biên lãi.
 - **Kiểm tra đo lường** (trong 📏): thẻ trên website, gclid, thẻ chuyển đổi, Consent Mode — chỉ chỗ thiếu và cách sửa.
 
-## 3q2. 🏆 SEO — menu cấp 1 (trang `/seo`): Chấm 200 yếu tố · Từ khóa · Quảng cáo × SEO
+## 3q2. 🏆 SEO — menu cấp 1 (trang `/seo`): Tổng quan · Từ khóa · Trang & nội dung · Kế hoạch nội dung · Kỹ thuật & index · Chấm 200 yếu tố · Quảng cáo × SEO · Đối thủ & AI · Địa phương
 
 Trang **SEO** nằm ngay trên **Chống click ảo** ở menu trái, gồm 3 tab: **🏆 Chấm 200 yếu tố** (`/seo#200-yeu-to`), **📈 Từ khóa** (`/seo#tu-khoa`) và **Quảng cáo × SEO** (`/seo#quang-cao`,
 trước ở Số liệu chi tiết). Đường dẫn cũ `/analytics#seo`, `/analytics#seo200`, `/growth#seo` tự chuyển sang đây. Quyền xem: Tối ưu.
+Tab mặc định là **Tổng quan** (`/seo#tong-quan`); các tab mới: `#trang`, `#noi-dung`, `#ky-thuat`, `#doi-thu`, `#dia-phuong`.
 
 ### Chấm 200 yếu tố
 
@@ -563,6 +564,56 @@ Nhập địa chỉ trang + từ khóa chính (để trống = từ khóa quản
 - **Báo cáo SEO hằng tuần qua Telegram** (thứ Năm 9h, bật / tắt trong tab, nút "Gửi báo cáo ngay"): chấm lại các trang theo dõi, từ khóa theo dõi lên / xuống ≥ 3 bậc, cơ hội lớn nhất.
 - API: `GET /api/growth/seokw`, `POST /api/growth/seokw/track|untrack { query }`, `POST /api/growth/seo/settings { weekly }`, `POST /api/growth/seo/report`.
   Mã: `src/seokw.js`, `public/parts/seokw.js`.
+
+### 💰 Tổng quan (`/seo#tong-quan`)
+
+- **Giá trị tiền của SEO** = click tự nhiên × giá mỗi click nếu mua bằng quảng cáo: giá thật của đúng cụm từ trong cụm từ tìm kiếm quảng cáo 90 ngày,
+  không có thì CPC trung bình chiến dịch Tìm kiếm (hoặc Sếp tự nhập). Không tính từ khóa thương hiệu (tự lấy từ tên miền, sửa được); click Google ẩn từ khóa tính theo giá trung bình.
+- Khách liên hệ / đơn chốt / doanh thu đến từ Google tự nhiên (mã theo dõi Ads Guard), phiên GA4 "Organic Search", **khách đến từ công cụ AI** (ChatGPT, Gemini, Perplexity, Copilot, Claude…).
+- Ô "Việc SEO nên làm" đếm việc ở các tab khác (bấm để chuyển tab) + cảnh báo gần đây.
+
+### 🔀 Nhiều trang tranh cùng từ khóa (tab Từ khóa)
+
+Từ khóa có ≥ 2 trang cùng hiện trên Google (mỗi trang ≥ 10% lượt hiển thị), lấy từ số liệu trang × từ khóa 28 ngày. Gợi ý: trang thẻ / danh mục tranh chỗ → noindex;
+đã có trang chính (≥ 80% click) → đổi trọng tâm trang phụ + đặt link về trang chính; ngang nhau → gộp + chuyển hướng 301. Nút Giao việc / Đã xử lý / Bỏ qua.
+
+### 📄 Trang & nội dung (`/seo#trang`)
+
+- **Trang đang mất lượt truy cập**: so 28 ngày gần nhất với 28 ngày trước và cùng kỳ 3 tháng trước, trang mất ≥ 30% click; lý do (chưa index, biến mất, tụt hạng, ít người tìm, ít người bấm)
+  và việc nên làm. **Bài lâu chưa cập nhật** (theo ngày cập nhật trong sitemap > 1 năm) mà vẫn nhiều người thấy.
+- **Viết lại title & mô tả**: trang ở top 10 có CTR < 60% mức thường gặp → "Gợi ý" (có API key Claude: AI đọc trang viết 3 title + 3 mô tả; không có: mẫu có sẵn) → chọn / sửa →
+  "Đã sửa trên web" ghi mốc → lượt đồng bộ tự đo CTR, click/ngày, vị trí từ ngày thứ 3 sau khi sửa (cần ≥ 14 ngày, tối đa 28) để so trước / sau.
+- **Liên kết nội bộ**: trang vị trí 4–15 + trang cùng chủ đề nên đặt link về (chữ gắn link = từ khóa chính); nút Kiểm tra đọc trang nguồn xem đã có link chưa.
+
+### 🗓️ Kế hoạch nội dung (`/seo#noi-dung`)
+
+Ý tưởng bài viết từ số liệu (cụm từ quảng cáo ra khách nhưng chưa lên top tự nhiên, từ khóa mới, từ khóa trang 2) hoặc tự thêm → **xếp lịch** N bài / tuần →
+**Lập dàn ý** (title SEO, mô tả, đường dẫn, độ dài, H1, các H2 + ý, câu hỏi thường gặp, link nội bộ tới trang có sẵn, lời kêu gọi; AI nếu có API key) → Sao chép / Giao việc viết →
+trạng thái Ý tưởng / Đã lên lịch / Đang viết / Đã đăng + link bài để xem click, vị trí.
+
+### 🗂️ Kỹ thuật & index (`/seo#ky-thuat`)
+
+- Tình trạng index (URL Inspection API, 40 trang / 6 giờ — nay gồm cả trang trong sitemap chưa từng hiện trên Google), kiểm tra 1 trang bất kỳ hoặc 10 trang chưa hiện,
+  sitemap đã gửi (lỗi, cảnh báo, lần Google tải), kiểu hiển thị đặc biệt.
+- **Cảnh báo tức thì qua Telegram** (bật / tắt ở đây): trang chính (10 trang nhiều click nhất, trang đang theo dõi, bài vừa đăng) bị lỗi ≥ 400 / gắn noindex (kiểm 6 giờ / lần),
+  trang mất index, từ khóa top (theo dõi + 20 từ khóa nhiều click) rơi khỏi top 10, click tự nhiên 3 ngày gần nhất < 60% cùng thứ 4 tuần trước. Mỗi vấn đề báo 1 lần.
+
+### 🥊 Đối thủ & AI (`/seo#doi-thu`) — cần tài khoản API [DataForSEO](https://dataforseo.com) (trả theo lượt)
+
+- Vị trí thật trên Google (điện thoại / máy tính, Việt Nam, tiếng Việt) của mình và tối đa 5 đối thủ cho các từ khóa đang theo dõi, top 3 kết quả, đối thủ vừa vượt mình.
+- **Google AI Overview**: từ khóa nào có hộp AI, có trích dẫn website mình không, website nào được trích dẫn nhiều nhất; từ khóa top 10 mà AI không trích dẫn.
+- **Backlink**: số tên miền trỏ link, backlink mới / mất 30 ngày (dofollow), so với đối thủ.
+- Tự chạy thứ Hai 7h + báo Telegram (tắt được). Chi phí theo tháng hiện trong phần cài đặt. Mật khẩu API mã hoá trong CSDL.
+
+### 📍 Địa phương (`/seo#dia-phuong`) — Google Business Profile
+
+Bấm **Cấp quyền Google Business Profile** (thêm quyền `business.manage` vào đăng nhập Google — chỉ xin khi bấm), bật My Business Account Management API,
+My Business Business Information API, Business Profile Performance API trong Google Cloud → **Tìm địa điểm** → chọn. Đồng bộ 12 giờ / lần: lượt hiển thị trên Tìm kiếm / Maps,
+bấm gọi, vào web, hỏi đường, nhắn tin (60 ngày), từ khóa khách gõ rồi thấy doanh nghiệp, đánh giá (báo Telegram đánh giá mới ≤ 3 sao), trả lời đánh giá ngay trong Ads Guard (có câu mẫu).
+
+API (`/api/growth/seo/…`): GET `overview | cannibal | pages | content | tech | rivals | serp-history?q= | local`; POST `value-settings`, `cannibal/state`, `rewrite/suggest|apply|drop`,
+`links/check`, `idea`, `brief`, `brief/update`, `schedule`, `alerts/settings`, `alerts/run`, `inspect`, `serp/settings`, `serp/run`, `backlinks/run`, `local/locations|set|sync|reply`.
+Mã: `src/seoplus.js`, `src/seoserp.js`, `src/seolocal.js`, `public/parts/seoplus.js`.
 
 ## 3r. 💼 Kinh doanh (theo từng khách)
 

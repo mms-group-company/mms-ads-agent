@@ -13,6 +13,9 @@ import { userIdentifiers } from './hashid.js';
 import { readCheck, decide } from './convcheck.js';
 import { missingClickDays, markClickDays } from './clickdays.js';
 import { syncWebDeep, webDeepDue } from './webdeep.js';
+import { measureRewrites } from './seoplus.js';
+import { syncGbp, gbpDue } from './seolocal.js';
+import { safeFetch } from './safefetch.js';
 import { syncDeep, deepDue } from './deepads.js';
 import { syncMore, moreDue } from './adsmore.js';
 
@@ -376,8 +379,18 @@ async function doSync(db) {
   const rs0 = runState.get(db);
   if (rs0?.p0Retry && !rs0.adsStop) { rs0.p0Retry = false; await runConversionPush(db); }
   // Search Console & GA4 chi tiết + kiểm tra index — tối đa 1 lần / 6 giờ
-  await step(db, 'web_deep', (enabled.gsc || enabled.ga4) && webDeepDue(db), () => syncWebDeep(db, g, { gsc: enabled.gsc, ga4: enabled.ga4 }, daysAgo(28), daysAgo(1)));
+  await step(db, 'web_deep', (enabled.gsc || enabled.ga4) && webDeepDue(db), () => syncWebDeep(db, g, { gsc: enabled.gsc, ga4: enabled.ga4, siteFetch }, daysAgo(28), daysAgo(1)));
+  // SEO: đo CTR sau khi đổi title / mô tả; Google Business Profile (khi đã chọn địa điểm)
+  await step(db, 'seo_measure', enabled.gsc && hasRewrites(db), () => measureRewrites(db, g).then((n) => `${n} trang`));
+  await step(db, 'google_business', !!config.google.refreshToken && gbpDue(db), () => syncGbp(db, g));
 }
+
+// Tải file của chính website (sitemap.xml) — chặn địa chỉ nội bộ
+const siteFetch = async (u) => {
+  const r = await safeFetch(u, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; AdsGuardSEO/1.0)', accept: 'application/xml,text/xml,*/*' } });
+  return { status: r.status, text: r.status === 200 ? (await r.text()).slice(0, 20_000_000) : '' };
+};
+const hasRewrites = (db) => { try { return !!db.prepare("SELECT 1 FROM seo_rewrites WHERE status IN ('applied','measuring') LIMIT 1").get(); } catch { return false; } };
 
 // ---- Hàng chờ chuyển đổi (nhóm P0): đẩy chuyển đổi, điều chỉnh giá trị, đơn chốt ----
 // Chạy ĐẦU MỖI lượt đồng bộ (trước báo cáo nặng) và có vòng riêng mỗi CONV_PUSH_MINUTES phút (mặc định 15) — không phải chờ lượt giờ,

@@ -6,6 +6,7 @@ const safe = (fn, d) => { try { return fn(); } catch { return d; } };
 const setJ = (db, k, v) => db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run(k, JSON.stringify(v), Date.now());
 const getJ = (db, k) => safe(() => JSON.parse(db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value || 'null'), null);
 const DAY = 86400_000;
+const addD = (ymd, n) => new Date(Date.parse(ymd + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 
 export function webDeepDue(db, now = Date.now(), every = 6 * 3600_000) {
   const last = Number(safe(() => db.prepare("SELECT value FROM settings WHERE key = '_webDeepAt'").get()?.value, 0)) || 0;
@@ -27,6 +28,46 @@ export function pagesFromRows(rows) {
     .sort((a, b) => b.impressions - a.impressions).slice(0, 300);
 }
 
+// Nhiều trang cùng tranh 1 từ khóa ("ăn thịt từ khóa"): từ khóa có ≥ 2 trang, mỗi trang ≥ 10% lượt hiển thị (và ≥ 10 lượt)
+export function cannibalFromRows(rows, { minImpr = 30, max = 150 } = {}) {
+  const m = new Map();
+  for (const r of rows || []) {
+    const q = String(r.query || '').toLowerCase().trim(); if (!q) continue;
+    const x = m.get(q) || { query: q, impressions: 0, clicks: 0, pages: [] };
+    x.impressions += r.impressions || 0; x.clicks += r.clicks || 0;
+    x.pages.push({ page: r.page, clicks: r.clicks || 0, impressions: r.impressions || 0, position: r.position || null });
+    m.set(q, x);
+  }
+  const out = [];
+  for (const x of m.values()) {
+    if (x.impressions < minImpr) continue;
+    const big = x.pages.filter((p) => p.impressions >= Math.max(10, x.impressions * 0.1)).sort((a, b) => b.impressions - a.impressions);
+    if (big.length < 2) continue;
+    out.push({ query: x.query, impressions: x.impressions, clicks: x.clicks, pages: big.slice(0, 5).map((p) => ({ ...p, share: p.impressions / x.impressions, clickShare: x.clicks ? p.clicks / x.clicks : null })) });
+  }
+  return out.sort((a, b) => b.impressions - a.impressions).slice(0, max);
+}
+
+// Đọc sitemap (cả sitemap index): danh sách [url, lastmod]. siteFetch(url) → { status, text }
+export async function sitemapUrls(paths, siteFetch, { max = 3000, maxFiles = 15 } = {}) {
+  const urls = new Map(), queue = [...new Set((paths || []).filter((x) => /^https?:\/\//i.test(x)))];
+  let files = 0;
+  const dec = (t) => t.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+  while (queue.length && files < maxFiles && urls.size < max) {
+    const u = queue.shift(); files++;
+    let r; try { r = await siteFetch(u); } catch { continue; }
+    if (!r || r.status !== 200 || !r.text) continue;
+    const body = String(r.text);
+    if (/<sitemapindex\b/i.test(body)) { for (const m of body.matchAll(/<loc>\s*([\s\S]*?)\s*<\/loc>/gi)) queue.push(dec(m[1])); continue; }
+    for (const m of body.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
+      const loc = /<loc>\s*([\s\S]*?)\s*<\/loc>/i.exec(m[1]), lm = /<lastmod>\s*([^<]+?)\s*<\/lastmod>/i.exec(m[1]);
+      if (loc) urls.set(dec(loc[1]), lm ? lm[1] : '');
+      if (urls.size >= max) break;
+    }
+  }
+  return [...urls.entries()];
+}
+
 // Kỳ trước cùng độ dài, liền trước
 export function prevRange(from, to) {
   const f = Date.parse(from + 'T00:00:00Z'), t = Date.parse(to + 'T00:00:00Z');
@@ -44,17 +85,25 @@ export function funnelFrom(events) {
   return steps.map((s, i) => ({ ...s, ofFirst: s.users / steps[0].users, ofPrev: i ? s.users / steps[i - 1].users : 1 }));
 }
 
-export async function syncWebDeep(db, g, { gsc = false, ga4 = false, inspect = gsc } = {}, from, to, now = Date.now()) {
+// siteFetch: tải file của chính website (sitemap) — truyền vào từ sync.js; không có thì bỏ qua bước đọc sitemap
+export async function syncWebDeep(db, g, { gsc = false, ga4 = false, inspect = gsc, siteFetch = null } = {}, from, to, now = Date.now()) {
   const snap = getJ(db, '_webDeep') || {}, out = [], err = [], prev = prevRange(from, to);
   const run = async (label, fn) => { try { out.push(`${label}: ${await fn()}`); } catch (e) { err.push(`${label}: ${e.message}`); } };
   if (gsc) {
     snap.gsc = snap.gsc || {};
-    await run('trang × từ khóa', async () => { const p = pagesFromRows(await g.fetchGscPageQueries(from, to)); snap.gsc.pages = p; return p.length; });
+    await run('trang × từ khóa', async () => { const rows = await g.fetchGscPageQueries(from, to); snap.gsc.pages = pagesFromRows(rows); snap.gsc.cannibal = cannibalFromRows(rows); return snap.gsc.pages.length; });
     await run('thiết bị', async () => (snap.gsc.device = await g.fetchGscBy('device', from, to)).length);
     await run('quốc gia', async () => (snap.gsc.country = (await g.fetchGscBy('country', from, to, 30))).length);
     await run('kiểu hiển thị', async () => (snap.gsc.appearance = await g.fetchGscBy('searchAppearance', from, to)).length);
     if (prev) await run('trang kỳ trước', async () => (snap.gsc.pagesPrev = (await g.fetchGscBy('page', prev.from, prev.to, 1000)).map((x) => ({ page: x.key, clicks: x.clicks, impressions: x.impressions, position: x.position }))).length);
+    // Cùng 28 ngày nhưng lùi 12 tuần (≈ 3 tháng trước, cùng thứ trong tuần) → phát hiện trang mất dần lượt truy cập
+    if (prev) {
+      const old = { from: addD(from, -84), to: addD(to, -84) };
+      await run('trang 3 tháng trước', async () => (snap.gsc.pagesOld = (await g.fetchGscBy('page', old.from, old.to, 1000)).map((x) => ({ page: x.key, clicks: x.clicks, impressions: x.impressions, position: x.position }))).length);
+      snap.gsc.oldRange = old;
+    }
     if (g.fetchSitemaps) await run('sitemap', async () => (snap.gsc.sitemaps = await g.fetchSitemaps()).length);
+    if (siteFetch && snap.gsc.sitemaps?.length) await run('URL trong sitemap', async () => (snap.gsc.sitemapUrls = await sitemapUrls(snap.gsc.sitemaps.map((x) => x.path), siteFetch)).length);
   }
   if (ga4) {
     snap.ga4 = snap.ga4 || {};
@@ -80,7 +129,10 @@ export function urlsToInspect(db, { now = Date.now(), max = 40 } = {}) {
   const fromGsc = (snap?.gsc?.pages || []).slice(0, 60).map((p) => p.page);
   const fromAds = safe(() => db.prepare(`SELECT landing_url u, COUNT(*) n FROM sessions WHERE started_at > ? AND gclid IS NOT NULL AND landing_url LIKE 'http%' GROUP BY landing_url ORDER BY n DESC LIMIT 60`).all(now - 30 * DAY), [])
     .map((x) => String(x.u).split('#')[0].split('?')[0]);
-  const all = [...new Set([...fromAds.slice(0, 20), ...fromGsc, ...fromAds.slice(20)])];
+  // Trang có trong sitemap nhưng chưa từng hiện trên Google (không có trong Search Console) → nhiều khả năng chưa được index
+  const shown = new Set((snap?.gsc?.pages || []).map((p) => p.page));
+  const fromSitemap = (snap?.gsc?.sitemapUrls || []).map((x) => x[0]).filter((u) => !shown.has(u)).slice(0, 200);
+  const all = [...new Set([...fromAds.slice(0, 20), ...fromGsc, ...fromSitemap.slice(0, 20), ...fromAds.slice(20), ...fromSitemap.slice(20)])];
   return all.filter((u) => !seen.has(u) || now - seen.get(u) > 7 * DAY).slice(0, max);
 }
 export async function inspectBatch(db, g, { now = Date.now(), urls = null, max = 40 } = {}) {
