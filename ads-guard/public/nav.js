@@ -145,7 +145,7 @@
   }
 
   var drawStart = function () {};
-  function render(me) {
+  function render(me, redraw) {
     if (!me || me.role === 'client') return; // cổng khách hàng: giữ giao diện riêng
     // Tài khoản không có quyền sửa gì (Chỉ xem): ẩn nút thay đổi trên mọi trang làm việc (trang Tài khoản vẫn đổi được mật khẩu)
     var EDIT_PERMS = ['ads.edit', 'leads.edit', 'convert.edit', 'settings', 'clients.manage', 'tasks.manage', 'system'];
@@ -254,7 +254,7 @@
     try {
       hidden = localStorage.getItem(hideKey) === '1';
       var seen = Number(localStorage.getItem(seenKey) || 0) + 1;
-      if (!hidden) { if (seen > 3) { hidden = true; localStorage.setItem(hideKey, '1'); } else localStorage.setItem(seenKey, String(seen)); }
+      if (!hidden && !redraw) { if (seen > 3) { hidden = true; localStorage.setItem(hideKey, '1'); } else localStorage.setItem(seenKey, String(seen)); }
     } catch (x) { /* chế độ riêng tư */ }
     if (desc && header && !hidden) {
       var dd = doc.createElement('div'); dd.className = 'ag-desc';
@@ -661,13 +661,13 @@
     ? fetch(B + '/api/start').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) : Promise.resolve(null);
   var html = doc.documentElement;
   function done() { html.classList.remove('ag-wait'); }
-  // Phần quyết định menu trông thế nào — khác thì vẽ lại (tải lại trang), giống thì giữ menu đã vẽ từ bản nhớ
+  // Phần quyết định menu trông thế nào — khác thì vẽ lại menu tại chỗ, giống thì giữ menu đã vẽ từ bản nhớ
   function shape(me) {
     return me ? JSON.stringify([me.id, me.name, me.role, me.roleLabel, me.perms, me.pages, me.billing, (me.clients || []).map(function (c) { return [c.prefix, c.name]; }),
-      me.saas && [me.saas.kind, me.saas.daysLeft], me.adsQuota && me.adsQuota.blocked && [me.adsQuota.kind, me.adsQuota.retryAtVn, me.adsQuota.untilVn]]) : '';
+      me.saas && [me.saas.kind, me.saas.daysLeft], me.adsQuota && me.adsQuota.blocked && me.adsQuota.kind]) : '';
   }
-  function draw(me) {
-    try { render(me); } catch (x) { if (window.console) console.error(x); }
+  function draw(me, redraw) {
+    try { render(me, redraw); } catch (x) { if (window.console) console.error(x); }
     applyPerms(me);
   }
   var meKey = ME_KEY + B, cached = null, cachedSt;
@@ -677,9 +677,9 @@
   meP.then(function (me) {
     if (!me) { clearMe(); done(); return; }
     if (cached && shape(cached) !== shape(me)) {
-      // Quyền / khách hàng / gói đổi từ lần trước → lưu bản mới rồi vẽ lại 1 lần
-      try { sessionStorage.setItem(meKey, JSON.stringify({ me: me })); } catch (x) { /* bỏ qua */ }
-      location.reload(); return;
+      // Quyền / khách hàng / gói đổi từ lần trước → vẽ lại menu tại chỗ (không tải lại trang: sẽ chặn mất lần bấm chuyển trang đang chạy)
+      doc.querySelectorAll('.ag-sub, .ag-desc, .ag-rel, .ag-note').forEach(function (x) { x.remove(); });
+      draw(me, true); cachedSt = undefined;
     }
     if (cached && me.tasksOpen !== cached.tasksOpen) doc.querySelectorAll('[data-badge="tasks"]').forEach(function (b) { b.textContent = me.tasksOpen ? String(me.tasksOpen) : ''; });
     return startP.then(function (st) {
