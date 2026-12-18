@@ -657,8 +657,12 @@
   // Còn bước kết nối chưa xong → dải nhắc trên mọi trang của khách hàng (ẩn được trong phiên). Lấy song song với /api/me
   var START_SKIP = 'agStartOff:' + B, startSkip = false;
   try { startSkip = sessionStorage.getItem(START_SKIP) === '1'; } catch (x) { /* bỏ qua */ }
-  var startP = (B || !AG.agency) && cur !== '/start' && !startSkip
-    ? fetch(B + '/api/start').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) : Promise.resolve(null);
+  // /api/me và /api/start được gửi sớm từ <head> (AGP, xem shell() trong server.js) — trước các lệnh tính nặng của trang
+  // (vd. /api/kpi). Máy chủ xử lý lần lượt nên gửi sau sẽ phải chờ trang tính xong → menu hiện trễ / không hiện.
+  var AGP = window.AGP || {};
+  var wantStart = (B || !AG.agency) && cur !== '/start' && !startSkip;
+  var startP = wantStart
+    ? (AGP.start || fetch(B + '/api/start')).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) : Promise.resolve(null);
   var html = doc.documentElement;
   function done() { html.classList.remove('ag-wait'); }
   // Phần quyết định menu trông thế nào — khác thì vẽ lại menu tại chỗ, giống thì giữ menu đã vẽ từ bản nhớ
@@ -673,20 +677,37 @@
   var meKey = ME_KEY + B, cached = null, cachedSt;
   try { var c0 = JSON.parse(sessionStorage.getItem(meKey) || 'null'); if (c0 && c0.me) { cached = c0.me; cachedSt = c0.st; } } catch (x) { /* bỏ qua */ }
   if (cached) { draw(cached); if (cachedSt !== undefined && !startSkip && cur !== '/start') drawStart(cachedSt); done(); }
-  var meP = fetch('/api/me?ws=' + encodeURIComponent(B.replace(/^\/c\//, ''))).then(function (r) { return r.ok ? r.json() : null; });
+  function meOf(rp) { return rp.then(function (r) { return r.status === 401 || r.status === 403 ? false : r.ok ? r.json() : null; }); }
+  function getMe() { return meOf(fetch('/api/me?ws=' + encodeURIComponent(B.replace(/^\/c\//, '')))); }
+  // Lỗi mạng / máy chủ bận (5xx) → thử lại, không để trang mất menu; 401/403 (hết phiên) → bỏ bản nhớ
+  function meWithRetry(first) {
+    var n = 0;
+    function attempt(p) {
+      return p.catch(function () { return null; }).then(function (me) {
+        if (me === null && n++ < 3) return new Promise(function (ok) { setTimeout(ok, 800 * n); }).then(function () { return attempt(getMe()); });
+        return me;
+      });
+    }
+    return attempt(first ? meOf(first) : getMe());
+  }
+  var meP = meWithRetry(AGP.me);
+  // Chờ dải nhắc kết nối tối đa 400 ms để vẽ cùng menu (tránh đẩy thanh tab xuống); chậm hơn thì vẽ menu trước, dải nhắc sau
+  function soon(p, ms) { return Promise.race([p, new Promise(function (ok) { setTimeout(function () { ok(undefined); }, ms); })]); }
   meP.then(function (me) {
-    if (!me) { clearMe(); done(); return; }
+    if (!me) { if (me === false || !cached) clearMe(); done(); return; }
     if (cached && shape(cached) !== shape(me)) {
       // Quyền / khách hàng / gói đổi từ lần trước → vẽ lại menu tại chỗ (không tải lại trang: sẽ chặn mất lần bấm chuyển trang đang chạy)
       doc.querySelectorAll('.ag-sub, .ag-desc, .ag-rel, .ag-note').forEach(function (x) { x.remove(); });
       draw(me, true); cachedSt = undefined;
     }
     if (cached && me.tasksOpen !== cached.tasksOpen) doc.querySelectorAll('[data-badge="tasks"]').forEach(function (b) { b.textContent = me.tasksOpen ? String(me.tasksOpen) : ''; });
-    return startP.then(function (st) {
-      // Chưa có bản nhớ: vẽ menu cùng lúc với dải nhắc kết nối — chèn sau sẽ đẩy thanh tab xuống đúng lúc người dùng bấm
+    var save = function (st) { try { sessionStorage.setItem(meKey, JSON.stringify({ me: me, st: startSkip || cur === '/start' ? cachedSt : st })); } catch (x) { /* bỏ qua */ } };
+    return soon(startP, cached ? 0 : 400).then(function (st) {
       if (!cached) draw(me);
-      drawStart(st); done();
-      try { sessionStorage.setItem(meKey, JSON.stringify({ me: me, st: startSkip || cur === '/start' ? cachedSt : st })); } catch (x) { /* bỏ qua */ }
+      done();
+      if (st !== undefined) { drawStart(st); save(st); return; }
+      // /api/start chậm: menu đã hiện, dải nhắc vẽ khi có
+      return startP.then(function (st2) { drawStart(st2); save(st2); });
     });
   }).catch(done);
 })();

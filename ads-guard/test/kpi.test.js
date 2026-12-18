@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // 📐 Chỉ số Digital Marketing: bảng chỉ số theo phễu, mục tiêu, cây chỉ số, cảnh báo, trang & quyền
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -190,8 +191,9 @@ test('trang /kpi, API, file Excel và phân quyền', async () => {
   assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'có BOM để Excel đọc đúng tiếng Việt');
   assert.match(text, /"Nhóm","Chỉ số","Kỳ này"/);
   assert.match(text, /"Khách tiềm năng hợp lệ","30","60","-50%"/);
-  // Nút trên Dashboard
-  assert.match(await (await call(owner, '/')).text(), /href="\/kpi"/);
+  // Trang có trong menu (nav.js) — Dashboard không còn nút chuyển trang riêng
+  assert.match(await (await call(owner, '/')).text(), /src="\/nav\.js/);
+  assert.match(fs.readFileSync(new URL('../public/nav.js', import.meta.url), 'utf8'), /\['\/kpi', 'Chỉ số chính'/);
   // Tài khoản "Chỉ xem": xem được, không sửa được mục tiêu
   await call(owner, '/api/users', { name: 'Xem', username: 'xemkpi', role: 'viewer', clients: 'all', password: 'matkhau-xem-1', mustChange: false });
   const viewer = await login('xemkpi', 'matkhau-xem-1');

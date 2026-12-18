@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // Đợt 6 nhóm B: vì sao CPA tăng, quy tắc bằng lời, MCP, xuất Google Sheets / Looker, plugin WordPress + mẫu GTM
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -168,7 +169,7 @@ test('10. Plugin WordPress (.zip hợp lệ, địa chỉ điền sẵn) + mẫu
   assert.ok(g.t.includes(`"string": "${base}/*"`)); assert.ok(g.t.includes(`"defaultValue": "${base}/t.js"`));
   const { permFor } = await import('../src/roles.js');
   assert.equal(permFor('GET', '/api/open/wp-plugin.zip'), 'settings'); assert.equal(permFor('POST', '/api/open/rotate'), 'settings');
-  assert.ok((await req('/')).t.includes('href="/connect"'));
+  assert.ok((await req('/')).t.includes('src="/nav.js') && fs.readFileSync(new URL('../public/nav.js', import.meta.url), 'utf8').includes("['/connect', 'Tích hợp nâng cao'"));
 });
 
 test('8b. MCP: danh sách chuyển đổi (tổng hợp + từng dòng) — có mã lead, không tên/SĐT, che IP, bỏ ?tham số trang', async () => {

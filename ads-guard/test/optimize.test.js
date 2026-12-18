@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // Quy tắc tự động, phân tích đối thủ, trợ lý AI.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -257,5 +258,6 @@ test('trang Tối ưu có trong dashboard và cần đăng nhập', async () => 
   assert.equal(anon.status, 302);
   assert.equal((await realFetch(base + '/api/rules')).status, 401);
   const dash = await realFetch(base + '/', { headers: { cookie } }).then((r) => r.text());
-  assert.match(dash, /href="\/optimize"/);
+  assert.match(dash, /src="\/nav\.js/); // menu trái (nav.js) có Tối ưu tự động
+  assert.match(fs.readFileSync(new URL('../public/nav.js', import.meta.url), 'utf8'), /\['\/optimize', 'Tối ưu tự động'/);
 });
