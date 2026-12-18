@@ -4,7 +4,7 @@
 //   3. Trang đích         — chấm trang đích (lpaudit.js): nút gọi, form, khớp từ khóa, niềm tin
 //   4. SEO kỹ thuật       — các yếu tố tự đo nhóm Kỹ thuật + Toàn website của SEO 200 (trừ tốc độ, tin cậy)
 //   5. Tin cậy & pháp lý  — HTTPS, HSTS, nội dung hỗn hợp, trang Liên hệ / Chính sách bảo mật / Điều khoản,
-//                           banner đồng ý thu thập dữ liệu (Nghị định 13/2023)
+//                           banner đồng ý thu thập dữ liệu (Luật 91/2025/QH15)
 // Không đo lại gì: chỉ đọc kết quả đã lưu. Nút "Chấm lại" gọi lại 3 công cụ gốc.
 // Điểm tổng = trung bình các trụ đã có số (trụ chưa có số không kéo điểm xuống, nhưng hiện "chưa kiểm tra").
 
@@ -86,9 +86,9 @@ export function siteAudit({ seo = null, lp = [], measure = null, live = [], now 
   // 5. Tin cậy & pháp lý: yếu tố SEO 200 + banner đồng ý (từ kiểm tra đo lường)
   const tr = pick(TRUST);
   const site = measure?.site && !measure.site.error ? measure.site : null;
-  if (site) tr.push(site.cmp || site.gcm || site.agConsent
+  if (site) tr.push(site.cmp || site.gcm || site.agConsent || site.agBanner
     ? { s: 'pass', w: 2, name: 'Có banner / khai báo đồng ý thu thập dữ liệu', v: 'Có', fix: '' }
-    : { s: 'fail', w: 2, name: 'Chưa có banner đồng ý thu thập dữ liệu', v: 'Không thấy công cụ đồng ý cookie hay Consent Mode', fix: 'Thêm banner đồng ý trước khi thu thập dữ liệu cá nhân (Nghị định 13/2023) và Consent Mode v2 của Google.' });
+    : { s: 'fail', w: 2, name: 'Chưa có banner đồng ý thu thập dữ liệu', v: 'Không thấy công cụ đồng ý cookie hay Consent Mode', fix: 'Thêm banner đồng ý trước khi thu thập dữ liệu cá nhân (Luật 91/2025/QH15; Ads Guard có banner sẵn ở Cài đặt → Dữ liệu cá nhân) và Consent Mode v2 của Google.' });
   const trScore = factorScore(tr);
   if (trScore != null) out.trust = { score: trScore, at: seo?.created_at || measure?.at, issues: factorIssues(tr), facts: [`${tr.filter((i) => i.s === 'pass').length}/${tr.length} mục đạt`] };
 

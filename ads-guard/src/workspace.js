@@ -178,6 +178,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     const monitor = makeMonitor({ db, send: tgAs('tracking'), ...(monitorFetch ? { fetchImpl: monitorFetch } : {}) });
     const collector = makeCollector(db, {
       leads, cro, convCheck, dedupe: (sid) => convList.markDups({ sid }),
+      consent: (ev, ip, now) => privacy.recordConsent(ev, ip, now), // nhật ký đồng ý (Luật 91/2025)
       // IP điểm rất cao được tự duyệt → đẩy ngay nếu đang dùng Google Ads API (Script sẽ tự lấy trong lần chạy tới)
       onFlag: (ip, kind) => { if (kind === 'auto') actions.pushAutoApproved().catch((e) => console.error('[auto]', e.message)); },
     });

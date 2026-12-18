@@ -195,7 +195,7 @@ ${scopeTable(lang, true)}
 <li><b>Chi tiết lượt truy cập website:</b> tự xóa sau số ngày bạn cài trong mục quyền riêng tư; chỉ giữ số tổng hợp theo ngày.</li>
 <li><b>Xóa tài khoản:</b> gửi yêu cầu tới ${mail || 'email liên hệ bên dưới'}; chúng tôi xóa toàn bộ dữ liệu (kể cả dữ liệu Google) trong vòng 30 ngày và xác nhận lại với bạn. File sao lưu trong Google Drive thuộc quyền của bạn và bạn có thể tự xóa.</li></ul>
 <h2>7. Quyền của bạn</h2>
-<p>Bạn có quyền xem, sửa, tải về, yêu cầu xóa dữ liệu, phản đối hoặc hạn chế xử lý, và rút lại sự đồng ý bất cứ lúc nào, theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân. Chúng tôi trả lời yêu cầu trong vòng 30 ngày.</p>
+<p>Bạn có quyền xem, sửa, tải về, yêu cầu xóa dữ liệu, phản đối hoặc hạn chế xử lý, và rút lại sự đồng ý bất cứ lúc nào, theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP. Chúng tôi trả lời yêu cầu trong vòng 30 ngày.</p>
 <h2>8. Chuyển dữ liệu ra nước ngoài</h2><p>Máy chủ và một số nhà cung cấp ở trên có thể đặt ngoài Việt Nam. Chúng tôi chỉ dùng nhà cung cấp có biện pháp bảo vệ dữ liệu phù hợp.</p>
 <h2>9. Trẻ em</h2><p>Dịch vụ dành cho doanh nghiệp, không dành cho người dưới 18 tuổi và chúng tôi không cố ý thu thập dữ liệu trẻ em.</p>
 <h2>10. Thay đổi chính sách</h2><p>Khi có thay đổi quan trọng, chúng tôi cập nhật ngày ở đầu trang và thông báo trong ứng dụng trước khi áp dụng.</p>
@@ -248,7 +248,7 @@ ${scopeTable(lang, true)}
 <li><b>Website visit details:</b> automatically deleted after the number of days you set in the privacy settings; only daily totals are kept.</li>
 <li><b>Account deletion:</b> email ${mail || 'the contact address below'}; we delete all your data, including Google user data, within 30 days and confirm with you. Backup files in your Google Drive belong to you and you can delete them yourself.</li></ul>
 <h2>7. Your rights</h2>
-<p>You may access, correct, export or request deletion of your data, object to or restrict processing, and withdraw consent at any time, in accordance with Vietnam's Decree 13/2023/ND-CP on personal data protection. We respond to requests within 30 days.</p>
+<p>You may access, correct, export or request deletion of your data, object to or restrict processing, and withdraw consent at any time, in accordance with Vietnam's Law on Personal Data Protection No. 91/2025/QH15 and Decree 356/2025/ND-CP. We respond to requests within 30 days.</p>
 <h2>8. International transfers</h2><p>Our servers and some providers listed above may be located outside Vietnam. We only use providers with appropriate data-protection safeguards.</p>
 <h2>9. Children</h2><p>The service is intended for businesses, is not directed to anyone under 18, and we do not knowingly collect children's data.</p>
 <h2>10. Changes to this policy</h2><p>If we make material changes, we will update the date at the top of this page and notify you in the app before they take effect.</p>

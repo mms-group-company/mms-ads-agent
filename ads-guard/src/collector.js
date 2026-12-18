@@ -88,6 +88,8 @@ export function makeCollector(db, hooks = {}) {
   function handle(ev, { ip, userAgent }, now = Date.now()) {
     let sid = str(ev.sid, 64);
     if (!sid || !ev.type) { bump(db, 'reject', 'no_sid', now); return { ok: false }; }
+    // Khách bấm Đồng ý / Từ chối: chỉ ghi nhật ký đồng ý, không mở phiên, không chấm điểm
+    if (ev.type === 'consent') { try { hooks.consent?.(ev, ip, now); } catch (e) { console.error('[consent]', e.message); } return { ok: true }; }
     const alias = aliasOf.get(sid);
     if (alias) sid = alias.to_sid;
     let s = getSession.get(sid);

@@ -676,7 +676,9 @@ Nhân viên **ghi giờ** ở trang 📋 Việc cần làm (nút ⏱ Ghi giờ �
 - Tìm và **xóa toàn bộ dữ liệu của một người** theo số điện thoại/email khi họ yêu cầu (phải gõ `XOA` để xác nhận).
 - Nhật ký ai đã xem / xuất danh sách khách.
 - Bản sao lưu không chứa mật khẩu và token (Google, Facebook, TikTok, AI...).
-- **Đồng ý theo dõi (consent):** `Tắt` (mặc định) / `Theo Google Consent Mode` (đọc `ad_storage`/`analytics_storage` trong `dataLayer`) / `Bắt buộc` (website gọi `adsGuard('consent', true)` khi khách bấm đồng ý). Chưa có đồng ý thì t.js **không lấy dấu vân tay thiết bị và không đọc form**, chỉ đếm lượt xem/click.
+- **Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15** (hiệu lực 01/01/2026) yêu cầu có đồng ý trước khi theo dõi khách để quảng cáo. Cách nhanh nhất: chọn **Hiện banner đồng ý có sẵn của Ads Guard**. t.js tự hiện banner tiếng Việt với 2 nút Từ chối / Đồng ý ngang nhau, không chọn sẵn, có link Chính sách bảo mật; website không cần sửa gì. Đổi lời xin đồng ý thì khách cũ được hỏi lại. Thêm link ở chân trang để khách đổi ý: `<a href="#" onclick="adsGuard('consentBanner');return false">Cài đặt cookie</a>`.
+- **Nhật ký đồng ý:** mỗi lần khách bấm Đồng ý / Từ chối được lưu kèm thời điểm, nội dung khách đã thấy và IP rút gọn; giữ ít nhất 3 năm, xoá khi khách yêu cầu xoá dữ liệu. Tải CSV ở Cài đặt → Dữ liệu cá nhân để chứng minh khi được hỏi (Nghị định 356/2025). Website chưa xin đồng ý thì Việc cần làm có cảnh báo.
+- **Đồng ý theo dõi (consent):** `Tắt` (mặc định) / `Banner có sẵn` / `Theo Google Consent Mode` (đọc `ad_storage`/`analytics_storage` trong `dataLayer`) / `Bắt buộc` (website gọi `adsGuard('consent', true)` khi khách bấm đồng ý). Chưa có đồng ý thì t.js **không lấy dấu vân tay thiết bị và không đọc form**, chỉ đếm lượt xem/click.
 - **Danh sách trường form được phép:** chỉ gửi về các trường có tên trong danh sách (tối đa 30, phân cách dấu phẩy); gõ `-` để không gửi trường nào ngoài số điện thoại/email.
 - Xóa dữ liệu cũ chạy mỗi giờ, riêng cho từng khách hàng (workspace), gồm cả số điện thoại xoay vòng đã hết hạn.
 

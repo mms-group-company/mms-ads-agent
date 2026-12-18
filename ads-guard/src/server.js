@@ -1563,6 +1563,11 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const p = url.pathname.slice(12);
         try {
           if (req.method === 'GET' && !p) return json(res, 200, ws.privacy.status());
+          if (req.method === 'GET' && p === '/consent.csv') { // nhật ký đồng ý 12 tháng — bằng chứng theo Nghị định 356/2025
+            ws.privacy.access('consent_export', req.user);
+            res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="nhat-ky-dong-y-${new Date().toISOString().slice(0, 10)}.csv"` });
+            return res.end('\ufeff' + ws.privacy.consentCsv());
+          }
           const b = JSON.parse(await readBody(req) || '{}');
           if (p === '/config') return json(res, 200, { config: ws.privacy.saveCfg(b) });
           if (p === '/find') return json(res, 200, { ...ws.privacy.find(b.q), email: undefined, phone: undefined });

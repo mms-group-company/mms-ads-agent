@@ -301,7 +301,7 @@ export const FACTORS = [
     (c) => yes(c.f.internal.some((l) => /gioi-thieu|about|ve-chung-toi/i.test(l.href) || /giới thiệu|về chúng tôi|about/i.test(l.text)), 'Có', 'Không thấy link trang Giới thiệu', true)),
   X('s6', 'site', 2, 'Có trang Liên hệ', 'Tạo trang Liên hệ có địa chỉ, SĐT, bản đồ, form.',
     (c) => yes(c.f.internal.some((l) => /lien-he|contact/i.test(l.href) || /^liên hệ|contact/i.test(l.text)), 'Có', 'Không thấy link trang Liên hệ', true)),
-  X('s7', 'site', 1, 'Có Chính sách bảo mật', 'Thêm trang Chính sách bảo mật (bắt buộc theo Nghị định 13/2023 khi thu thập thông tin khách).',
+  X('s7', 'site', 1, 'Có Chính sách bảo mật', 'Thêm trang Chính sách bảo mật (bắt buộc theo Luật Bảo vệ dữ liệu cá nhân 91/2025 khi thu thập thông tin khách).',
     (c) => yes(c.f.internal.some((l) => /bao-mat|privacy|chinh-sach/i.test(l.href) || /bảo mật|privacy/i.test(l.text)), 'Có', 'Không thấy', true)),
   X('s8', 'site', 1, 'Có Điều khoản sử dụng', 'Thêm trang Điều khoản / Chính sách đổi trả – bảo hành.',
     (c) => yes(c.f.internal.some((l) => /dieu-khoan|terms|doi-tra|bao-hanh/i.test(l.href) || /điều khoản|terms|đổi trả|bảo hành/i.test(l.text)), 'Có', 'Không thấy', true)),
