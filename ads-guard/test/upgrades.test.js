@@ -149,7 +149,7 @@ test('1. /r: chuyển hướng 302 tới trang thật và ghi click; tên miền
 
 test('1b. Tự gán mẫu theo dõi: chặn khi máy chủ không phải https công khai, thiếu tên miền trang đích, hoặc đang có mẫu khác', async () => {
   const { templatePlan, finalUrlHosts, isOurTemplate } = await import('../src/clicklog.js');
-  const ours = 'https://guard.mms.vn/c/nhakhoa/r?u={lpurl}', hosts = new Set(['nhakhoa.vn']);
+  const ours = 'https://t.nhakhoa.vn/c/nhakhoa/r?u={lpurl}', hosts = new Set(['nhakhoa.vn']);
   assert.match(templatePlan({ ours: 'http://localhost:8080/r?u={lpurl}', hosts }).error, /https công khai/);
   assert.match(templatePlan({ ours: 'https://192.168.1.5/r?u={lpurl}', hosts }).error, /https công khai/);
   const miss = templatePlan({ ours, hosts, finalHosts: ['www.nhakhoa.vn', 'landing.khac.vn'] });
@@ -161,6 +161,17 @@ test('1b. Tự gán mẫu theo dõi: chặn khi máy chủ không phải https c
   assert.deepEqual(templatePlan({ ours, hosts, current: 'https://tracker.khac.com/?url={lpurl}', force: true }), { ok: true, set: ours, previous: 'https://tracker.khac.com/?url={lpurl}' });
   assert.equal(templatePlan({ ours, hosts, current: 'https://cu.mms.vn/r?u={lpurl}' }).ok, true, 'mẫu Ads Guard cũ (đổi tên miền máy chủ) → cập nhật, không hỏi');
   assert.ok(isOurTemplate(ours)); assert.ok(!isOurTemplate('https://x/?u={lpurl}'));
+  // Chính sách Google: mẫu theo dõi trên tên miền khác trang đích = trình theo dõi chưa chứng nhận → quảng cáo bị chặn
+  const { siteOf, trackingTemplate } = await import('../src/clicklog.js');
+  assert.equal(siteOf('www.sanwu.vn'), 'sanwu.vn'); assert.equal(siteOf('t.shop.com.vn'), 'shop.com.vn'); assert.equal(siteOf('a.b.example.co.uk'), 'example.co.uk');
+  const shared = 'https://ads.mmsgroup.vn/r?u={lpurl}';
+  const bad = templatePlan({ ours: shared, hosts: new Set(['sanwu.vn']), finalHosts: ['sanwu.vn'] });
+  assert.equal(bad.ok, false); assert.equal(bad.policy, true); assert.deepEqual(bad.foreign, ['sanwu.vn']);
+  assert.match(bad.error, /Chưa được chứng nhận/); assert.match(bad.error, /t\.sanwu\.vn/);
+  const own = trackingTemplate('https://ads.mmsgroup.vn', '/c/sanwu', 't.sanwu.vn');
+  assert.equal(own, 'https://t.sanwu.vn/c/sanwu/r?u={lpurl}');
+  assert.equal(templatePlan({ ours: own, hosts: new Set(['sanwu.vn', 'landing.sanwu.vn']), finalHosts: ['www.sanwu.vn', 'landing.sanwu.vn'] }).ok, true);
+  assert.match(templatePlan({ ours: own, hosts: new Set(['sanwu.vn', 'khac.vn']), finalHosts: ['sanwu.vn', 'khac.vn'] }).error, /nhiều website/);
   const db = openDb(':memory:');
   db.prepare("INSERT INTO ads_ad_groups (ad_group_id, ad_group_name, campaign_id, campaign_name, final_url) VALUES ('1','A','1','C','https://www.nhakhoa.vn/a'), ('2','B','1','C','https://nhakhoa.vn/b')").run();
   assert.deepEqual(finalUrlHosts(db), ['nhakhoa.vn']);

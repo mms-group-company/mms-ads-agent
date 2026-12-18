@@ -87,12 +87,48 @@ export function landingStats(db, days = 7, now = Date.now()) {
 //  • mọi tên miền trang đích của quảng cáo (đồng bộ từ Google Ads) phải nằm trong danh sách được phép chuyển tới;
 //  • tài khoản đang có mẫu theo dõi KHÁC (công cụ đo khác) → không ghi đè, trừ khi Sếp bấm "Thay thế".
 export const isOurTemplate = (t) => /\/r\?u=\{lpurl\}$/.test(String(t || ''));
+
+// ---------- Chính sách "Trình theo dõi lượt nhấp" của Google ----------
+// Mẫu theo dõi chuyển hướng qua tên miền KHÁC trang đích (vd ads.mmsgroup.vn → sanwu.vn) bị Google coi là trình theo dõi
+// bên thứ ba, phải được Google chứng nhận — nếu không: "Trình theo dõi lượt nhấp – Chưa được chứng nhận", quảng cáo KHÔNG chạy.
+// Cách hợp lệ: chạy /r trên tên miền phụ của chính website khách (vd t.sanwu.vn → CNAME về máy chủ Ads Guard).
+const SLD = /^(com|net|org|edu|gov|ac|co|info|biz|name|pro|int|health|id)$/;
+export function siteOf(host) {
+  const parts = bare(host).split('.').filter(Boolean);
+  if (parts.length <= 2) return parts.join('.');
+  const n = parts.length, two = parts.slice(-2);
+  // com.vn, co.uk, com.au… → lấy 3 nhãn cuối
+  return (two[1].length === 2 && SLD.test(two[0]) ? parts.slice(-3) : two).join('.');
+}
+export const validHost = (h) => /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(h);
+// Mẫu theo dõi của 1 khách: có "tên miền theo dõi" riêng (tên miền phụ của website khách) thì dùng nó
+export function trackingTemplate(base, prefix = '', trackHost = '') {
+  return `${trackHost ? `https://${trackHost}` : base}${prefix}/r?u={lpurl}`;
+}
+// Tên miền trang đích nào khác "site" với tên miền của mẫu theo dõi → Google sẽ từ chối quảng cáo
+export function foreignHosts(template, finalHosts = []) {
+  let h; try { h = new URL(String(template).replace('{lpurl}', 'x')).hostname; } catch { return []; }
+  const site = siteOf(h);
+  return [...new Set(finalHosts.map(bare))].filter((x) => x && siteOf(x) !== site);
+}
+export function policyError(foreign, template, allHosts = foreign) {
+  let h = ''; try { h = new URL(String(template).replace('{lpurl}', 'x')).hostname; } catch { /* bỏ */ }
+  const sites = [...new Set([...foreign, ...allHosts].map(siteOf))];
+  const sug = sites.length === 1 ? ` (vd t.${sites[0]})` : '';
+  return `Google sẽ từ chối quảng cáo ("Trình theo dõi lượt nhấp – Chưa được chứng nhận"): mẫu theo dõi chạy trên ${h} nhưng trang đích là ${foreign.slice(0, 5).join(', ')}. `
+    + (sites.length > 1
+      ? 'Các trang đích thuộc nhiều website khác nhau nên không thể dùng chung 1 mẫu cấp tài khoản — tách tài khoản hoặc dán tay mẫu ở cấp chiến dịch với tên miền theo dõi của từng website.'
+      : `Tạo tên miền phụ của website${sug}, trỏ CNAME về máy chủ Ads Guard (có https), nhập vào ô "Tên miền theo dõi" rồi gán lại.`);
+}
+
 export function templatePlan({ ours, current = '', finalHosts = [], hosts = new Set(), force = false }) {
   let u; try { u = new URL(ours.replace('{lpurl}', 'x')); } catch { return { ok: false, error: 'Địa chỉ máy chủ không hợp lệ' }; }
   if (u.protocol !== 'https:' || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/.test(u.hostname))
     return { ok: false, error: `Mẫu theo dõi cần địa chỉ https công khai (đang là ${u.origin}) — mở trang quản trị bằng tên miền thật của máy chủ rồi thử lại` };
   const missing = [...new Set(finalHosts.map(bare))].filter((h) => h && !hosts.has(h));
   if (missing.length) return { ok: false, error: `Trang đích của quảng cáo có tên miền chưa được phép: ${missing.slice(0, 5).join(', ')} — thêm vào ô "Tên miền website" trước, nếu không click sẽ báo lỗi`, missing };
+  const landing = finalHosts.length ? finalHosts : [...hosts], foreign = foreignHosts(ours, landing);
+  if (foreign.length) return { ok: false, policy: true, foreign, error: policyError(foreign, ours, landing) };
   if (current === ours) return { ok: true, unchanged: true };
   if (current && !isOurTemplate(current) && !force) return { ok: false, conflict: true, current, error: 'Tài khoản đang dùng mẫu theo dõi khác (công cụ đo khác). Thay thế sẽ làm công cụ đó ngừng nhận click.' };
   return { ok: true, set: ours, previous: current };

@@ -9,7 +9,7 @@ const { createServer } = await import('../src/server.js');
 
 const realFetch = globalThis.fetch;
 const reply = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
-let account = '', groupTpl = '', mutates = [];
+let account = '', groupTpl = '', mutates = [], probeOk = false;
 globalThis.fetch = async (url, opts = {}) => {
   url = String(url);
   if (url.startsWith('http://127.0.0.1')) return realFetch(url, opts);
@@ -20,6 +20,7 @@ globalThis.fetch = async (url, opts = {}) => {
     if (body.query.includes('FROM ad_group')) return reply(200, [{ results: groupTpl ? [{ adGroup: { id: 5, name: 'Nhóm A', trackingUrlTemplate: groupTpl }, campaign: { name: 'CD 1' } }] : [] }]);
     return reply(200, [{ results: [] }]);
   }
+  if (url.startsWith('https://t.shop.vn/')) return probeOk ? new Response('Thiếu hoặc sai địa chỉ trang đích (u={lpurl})', { status: 400 }) : new Response('nginx', { status: 404 });
   if (url.endsWith('/customers/1111111111:mutate')) {
     mutates.push(body.operation);
     account = body.operation.update.trackingUrlTemplate;
@@ -53,12 +54,23 @@ test('chế độ Script (chưa nối API) → báo dán tay, không gọi Googl
 
 test('gán mẫu: chặn khi trang đích chưa được phép, hỏi trước khi ghi đè mẫu khác, gỡ lại về mẫu cũ', async () => {
   server.root.settings.set({ 'google.clientId': 'cid', 'google.clientSecret': 'sec', 'google.refreshToken': 'RT', 'ads.developerToken': 'dev', 'ads.customerId': '1111111111' });
-  const ours = 'https://guard.example.vn/r?u={lpurl}';
+  const ours = 'https://t.shop.vn/r?u={lpurl}';
   db.prepare("INSERT INTO ads_ad_groups (ad_group_id, ad_group_name, campaign_id, campaign_name, final_url) VALUES ('5','Nhóm A','1','CD 1','https://www.shop.vn/sp')").run();
   account = 'https://track.other.com/?u={lpurl}';
   groupTpl = 'https://agency.io/t?u={lpurl}';
 
-  let { status, j } = await req('/api/protect/landing/ads');
+  // mẫu trên tên miền máy chủ (guard.example.vn) ≠ trang đích shop.vn → Google từ chối "trình theo dõi chưa chứng nhận" → không gán
+  assert.equal((await req('/api/protect/landing', { clickHosts: 'shop.vn' })).status, 200);
+  let { status, j } = await req('/api/protect/landing/ads', { force: true });
+  assert.equal(status, 400);
+  assert.match(j.error, /Chưa được chứng nhận/);
+  assert.equal(mutates.length, 0);
+  assert.match((await req('/api/protect/landing')).j.policyWarning, /t\.shop\.vn/);
+  assert.equal((await req('/api/protect/landing', { clickHosts: '', trackHost: 'bad host' })).status, 400);
+  assert.equal((await req('/api/protect/landing', { clickHosts: '', trackHost: 'https://t.shop.vn/' })).status, 200);
+  assert.equal((await req('/api/protect/landing')).j.policyWarning, '');
+
+  ({ status, j } = await req('/api/protect/landing/ads'));
   assert.equal(status, 200);
   assert.equal(j.ours, ours);
   assert.equal(j.active, false);
@@ -72,6 +84,12 @@ test('gán mẫu: chặn khi trang đích chưa được phép, hỏi trước k
   assert.equal(mutates.length, 0);
 
   assert.equal((await req('/api/protect/landing', { clickHosts: 'shop.vn' })).status, 200);
+  // tên miền theo dõi chưa trỏ về máy chủ → không gán (mọi click sẽ lỗi)
+  ({ status, j } = await req('/api/protect/landing/ads', { force: true }));
+  assert.equal(status, 400);
+  assert.match(j.error, /CNAME t\.shop\.vn/);
+  assert.equal(mutates.length, 0);
+  probeOk = true;
   // đang có mẫu của bên khác → hỏi trước
   ({ status, j } = await req('/api/protect/landing/ads', {}));
   assert.equal(status, 409, JSON.stringify(j));

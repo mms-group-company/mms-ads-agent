@@ -7,7 +7,7 @@ import { openDb } from './db.js';
 import { normalizeIp, validIpOrCidr } from './fraud.js';
 import { pickClientIp } from './clientip.js';
 import { makeIngestKey } from './ingest.js';
-import { allowedHosts, redirectTarget, recordClick, landingStats, _resetHostCache, templatePlan, finalUrlHosts, isOurTemplate } from './clicklog.js';
+import { allowedHosts, redirectTarget, recordClick, landingStats, _resetHostCache, templatePlan, finalUrlHosts, isOurTemplate, trackingTemplate, foreignHosts, policyError, validHost } from './clicklog.js';
 import { verifyHook, hookSigStatus, setHookSig } from './hooksig.js';
 import { fraudLearn } from './fraudlearn.js';
 import { bump, dataQuality } from './dataquality.js';
@@ -1149,22 +1149,38 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (req.method === 'POST' && sp === '/sync') return json(res, 200, { ok: true, sync: await sx.sync(b.p || undefined), social: sx.status() });
           }
           if (req.method === 'GET' && p === '/landing') return json(res, 200, { ...landingStats(db, Math.min(90, Math.max(1, Number(q.get('days')) || 7))),
-            template: `${publicBaseUrl(req)}${ws.prefix || ''}/r?u={lpurl}`, hosts: [...allowedHosts(db, ws.settings)].slice(0, 50), clickHosts: ws.settings.get('clickHosts') || '' });
+            ...(() => {
+              const template = trackingTemplate(publicBaseUrl(req), ws.prefix || '', ws.settings.get('trackHost') || ''), hs = finalUrlHosts(db);
+              const landing = hs.length ? hs : [...allowedHosts(db, ws.settings)], foreign = foreignHosts(template, landing);
+              return { template, trackHost: ws.settings.get('trackHost') || '', policyWarning: foreign.length ? policyError(foreign, template, landing) : '' };
+            })(),
+            hosts: [...allowedHosts(db, ws.settings)].slice(0, 50), clickHosts: ws.settings.get('clickHosts') || '' });
           if (req.method === 'POST' && p === '/landing') {
             const b = JSON.parse(await readBody(req, 4096) || '{}');
             const hs = String(b.clickHosts || '').split(/[\s,]+/).filter(Boolean).map((h) => h.toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''));
             const bad = hs.find((h) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(h)); if (bad) throw new Error(`Tên miền không hợp lệ: ${bad.slice(0, 60)}`);
-            ws.settings.set({ clickHosts: hs.join(',') }); _resetHostCache(db);
+            const patch = { clickHosts: hs.join(',') };
+            if (b.trackHost !== undefined) {
+              // Tên miền theo dõi: tên miền phụ của website khách, CNAME về máy chủ này (chính sách trình theo dõi lượt nhấp của Google)
+              const th = String(b.trackHost || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, '');
+              if (th && !validHost(th)) throw new Error(`Tên miền theo dõi không hợp lệ: ${th.slice(0, 60)}`);
+              patch.trackHost = th;
+            }
+            ws.settings.set(patch); _resetHostCache(db);
             return json(res, 200, { ok: true });
           }
           // Tự gán mẫu theo dõi cấp tài khoản qua Google Ads API (chế độ Script: dán tay)
           if (p === '/landing/ads') {
             if (!enabled.ads) throw new Error('Cần kết nối Google Ads API để tự gán mẫu theo dõi — chế độ Script: chép mẫu và dán tay trong Google Ads');
-            const ours = `${publicBaseUrl(req)}${ws.prefix || ''}/r?u={lpurl}`;
+            const trackHost = ws.settings.get('trackHost') || '';
+            const ours = trackingTemplate(publicBaseUrl(req), ws.prefix || '', trackHost);
             const cur = await fetchTrackingTemplates();
             const overrides = [...cur.campaigns.map((x) => ({ level: 'Chiến dịch', name: x.name, template: x.template })), ...cur.adGroups.map((x) => ({ level: 'Nhóm quảng cáo', name: `${x.campaign} › ${x.name}`, template: x.template }))]
               .filter((x) => !isOurTemplate(x.template)).slice(0, 30);
-            const state = { ours, current: cur.account, active: cur.account === ours, overrides, previous: ws.settings.get('_tplPrev') || '' };
+            // Mẫu của Ads Guard đang chạy trên tên miền khác trang đích → Google đang / sẽ chặn quảng cáo: báo ngay, kèm nút gỡ
+            const liveForeign = isOurTemplate(cur.account) ? foreignHosts(cur.account, finalUrlHosts(db)) : [];
+            const state = { ours, current: cur.account, active: cur.account === ours, oursLive: isOurTemplate(cur.account), overrides, previous: ws.settings.get('_tplPrev') || '',
+              policyWarning: liveForeign.length ? policyError(liveForeign, cur.account, finalUrlHosts(db)) : '' };
             if (req.method === 'GET') return json(res, 200, state);
             const b = JSON.parse(await readBody(req, 1024) || '{}');
             if (b.action === 'undo') {
@@ -1175,6 +1191,13 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             const plan = templatePlan({ ours, current: cur.account, finalHosts: finalUrlHosts(db), hosts: allowedHosts(db, ws.settings), force: !!b.force });
             if (!plan.ok) return json(res, plan.conflict ? 409 : 400, { error: plan.error, ...state, conflict: !!plan.conflict });
             if (plan.unchanged) return json(res, 200, { ok: true, message: 'Mẫu theo dõi đã đúng từ trước', ...state });
+            // Tên miền theo dõi riêng: kiểm tra DNS + https đã trỏ đúng về máy chủ này chưa — sai thì mọi click quảng cáo báo lỗi
+            if (trackHost) {
+              const probe = `https://${trackHost}${ws.prefix || ''}/r`;
+              let okProbe = false;
+              try { const r = await fetch(probe, { redirect: 'manual', signal: AbortSignal.timeout(8000) }); okProbe = r.status === 400 && /u=\{lpurl\}/.test(await r.text()); } catch { okProbe = false; }
+              if (!okProbe) return json(res, 400, { error: `Chưa mở được ${probe} — trỏ CNAME ${trackHost} về máy chủ Ads Guard và cấp chứng chỉ https cho tên miền này rồi thử lại`, ...state });
+            }
             const r = await setAccountTrackingTemplate(plan.set, plan.previous);
             if (plan.previous && !isOurTemplate(plan.previous)) ws.settings.set({ _tplPrev: plan.previous }); // giữ để gỡ lại
             return json(res, 200, { ...r, ...state, current: plan.set, active: true });
