@@ -3,7 +3,10 @@
 (function () {
   'use strict';
   var AG = window.AG || {}, B = window.BASE || '', doc = document;
-  if (/\/login$/.test(location.pathname)) return;
+  // Bản nhớ menu trong phiên (/api/me) — vẽ menu ngay khi mở trang, không chờ máy chủ (tránh hiện giao diện cũ rồi nhảy)
+  var ME_KEY = 'agMe:';
+  function clearMe() { try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf(ME_KEY) === 0) sessionStorage.removeItem(k); }); } catch (x) { /* chế độ riêng tư */ } }
+  if (/\/login$/.test(location.pathname)) { clearMe(); return; }
 
   // ---------- Icon nét mảnh (24×24) ----------
   var P = {
@@ -141,7 +144,8 @@
     }
   }
 
-  function render(me, st) {
+  var drawStart = function () {};
+  function render(me, redraw) {
     if (!me || me.role === 'client') return; // cổng khách hàng: giữ giao diện riêng
     // Tài khoản không có quyền sửa gì (Chỉ xem): ẩn nút thay đổi trên mọi trang làm việc (trang Tài khoản vẫn đổi được mật khẩu)
     var EDIT_PERMS = ['ads.edit', 'leads.edit', 'convert.edit', 'settings', 'clients.manage', 'tasks.manage', 'system'];
@@ -250,7 +254,7 @@
     try {
       hidden = localStorage.getItem(hideKey) === '1';
       var seen = Number(localStorage.getItem(seenKey) || 0) + 1;
-      if (!hidden) { if (seen > 3) { hidden = true; localStorage.setItem(hideKey, '1'); } else localStorage.setItem(seenKey, String(seen)); }
+      if (!hidden && !redraw) { if (seen > 3) { hidden = true; localStorage.setItem(hideKey, '1'); } else localStorage.setItem(seenKey, String(seen)); }
     } catch (x) { /* chế độ riêng tư */ }
     if (desc && header && !hidden) {
       var dd = doc.createElement('div'); dd.className = 'ag-desc';
@@ -289,7 +293,7 @@
       location.href = p + (keep === '/' ? '/' : keep);
     };
     doc.getElementById('agMode').onclick = function () { try { localStorage.setItem('agMode', mode === 'basic' ? 'expert' : 'basic'); } catch (x) { /* bỏ qua */ } location.reload(); };
-    doc.getElementById('agOut').onclick = function (ev) { ev.preventDefault(); fetch('/api/auth/logout', { method: 'POST' }).then(function () { location.href = '/login'; }); };
+    doc.getElementById('agOut').onclick = function (ev) { ev.preventDefault(); (clearMe(), fetch('/api/auth/logout', { method: 'POST' })).then(function () { location.href = '/login'; }); };
 
     // --- Số trên huy hiệu ---
     function setBadge(k, v) { doc.querySelectorAll('[data-badge="' + k + '"]').forEach(function (b) { b.textContent = v && v !== '0' ? v : ''; }); }
@@ -341,13 +345,15 @@
     // --- Còn bước kết nối chưa xong → dải nhắc trên mọi trang của khách hàng (ẩn được trong phiên) ---
     // Vẽ cùng lúc với menu (st lấy song song với /api/me) — chèn sau sẽ đẩy thanh tab xuống đúng lúc người dùng bấm
     // Chỉ người cài đặt được mới thấy (lãnh đạo / sale / chỉ xem không làm được gì với dải này)
-    if (inWs && pages['/start'] && st && st.left && (perms.indexOf('settings') >= 0 || me.role === 'owner')) {
+    drawStart = function (st) {
+      var old = doc.querySelector('.ag-start'); if (old) old.remove();
+      if (!(inWs && pages['/start'] && st && st.left && (perms.indexOf('settings') >= 0 || me.role === 'owner'))) return;
       var d = doc.createElement('div'); d.className = 'ag-note warn ag-start'; d.setAttribute('role', 'status');
       d.innerHTML = '<span>Còn <b>' + st.left + ' bước</b><span class="ag-long"> để có số liệu thật (đã xong ' + st.done + '/' + st.total + ')</span>.</span> <a href="' + e(B) + '/start">Tiếp tục kết nối →</a>' +
         '<button type="button" aria-label="Ẩn nhắc kết nối" title="Ẩn đến lần mở sau">×</button>';
       d.querySelector('button').onclick = function () { try { sessionStorage.setItem(START_SKIP, '1'); } catch (x) { /* bỏ qua */ } d.remove(); };
       doc.body.insertBefore(d, shell.nextSibling);
-    }
+    };
   }
 
   function applyPerms(me) {
@@ -532,7 +538,7 @@
       fetch(wsBase + '/api/sync', { method: 'POST' }).then(function (r) { return r.json(); }).then(function () { if (window.UI && UI.toast) UI.toast('Đã đồng bộ — tải lại trang để xem số mới', { kind: 'ok' }); else alert('Đã đồng bộ'); }).catch(function () { alert('Chưa đồng bộ được, thử lại sau'); });
     });
     act('Đổi chế độ Cơ bản / Chuyên gia', 'ẩn hiện trang chuyên sâu', function () { var b = doc.getElementById('agMode'); if (b) b.click(); });
-    act('Đăng xuất', 'thoát logout', function () { fetch('/api/auth/logout', { method: 'POST' }).then(function () { location.href = '/login'; }); });
+    act('Đăng xuất', 'thoát logout', function () { (clearMe(), fetch('/api/auth/logout', { method: 'POST' })).then(function () { location.href = '/login'; }); });
     // Chiến dịch: gõ tên để mở thẳng chi tiết chiến dịch (lấy danh sách khi mở Tìm nhanh lần đầu)
     if (ok('/campaigns')) campLoader = function () {
       campLoader = null;
@@ -653,10 +659,34 @@
   try { startSkip = sessionStorage.getItem(START_SKIP) === '1'; } catch (x) { /* bỏ qua */ }
   var startP = (B || !AG.agency) && cur !== '/start' && !startSkip
     ? fetch(B + '/api/start').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) : Promise.resolve(null);
-  Promise.all([fetch('/api/me?ws=' + encodeURIComponent(B.replace(/^\/c\//, ''))).then(function (r) { return r.ok ? r.json() : null; }), startP]).then(function (res) {
-    var me = res[0];
-    if (!me) return;
-    try { render(me, res[1]); } catch (x) { if (window.console) console.error(x); }
+  var html = doc.documentElement;
+  function done() { html.classList.remove('ag-wait'); }
+  // Phần quyết định menu trông thế nào — khác thì vẽ lại menu tại chỗ, giống thì giữ menu đã vẽ từ bản nhớ
+  function shape(me) {
+    return me ? JSON.stringify([me.id, me.name, me.role, me.roleLabel, me.perms, me.pages, me.billing, (me.clients || []).map(function (c) { return [c.prefix, c.name]; }),
+      me.saas && [me.saas.kind, me.saas.daysLeft], me.adsQuota && me.adsQuota.blocked && me.adsQuota.kind]) : '';
+  }
+  function draw(me, redraw) {
+    try { render(me, redraw); } catch (x) { if (window.console) console.error(x); }
     applyPerms(me);
-  }).catch(function () {});
+  }
+  var meKey = ME_KEY + B, cached = null, cachedSt;
+  try { var c0 = JSON.parse(sessionStorage.getItem(meKey) || 'null'); if (c0 && c0.me) { cached = c0.me; cachedSt = c0.st; } } catch (x) { /* bỏ qua */ }
+  if (cached) { draw(cached); if (cachedSt !== undefined && !startSkip && cur !== '/start') drawStart(cachedSt); done(); }
+  var meP = fetch('/api/me?ws=' + encodeURIComponent(B.replace(/^\/c\//, ''))).then(function (r) { return r.ok ? r.json() : null; });
+  meP.then(function (me) {
+    if (!me) { clearMe(); done(); return; }
+    if (cached && shape(cached) !== shape(me)) {
+      // Quyền / khách hàng / gói đổi từ lần trước → vẽ lại menu tại chỗ (không tải lại trang: sẽ chặn mất lần bấm chuyển trang đang chạy)
+      doc.querySelectorAll('.ag-sub, .ag-desc, .ag-rel, .ag-note').forEach(function (x) { x.remove(); });
+      draw(me, true); cachedSt = undefined;
+    }
+    if (cached && me.tasksOpen !== cached.tasksOpen) doc.querySelectorAll('[data-badge="tasks"]').forEach(function (b) { b.textContent = me.tasksOpen ? String(me.tasksOpen) : ''; });
+    return startP.then(function (st) {
+      // Chưa có bản nhớ: vẽ menu cùng lúc với dải nhắc kết nối — chèn sau sẽ đẩy thanh tab xuống đúng lúc người dùng bấm
+      if (!cached) draw(me);
+      drawStart(st); done();
+      try { sessionStorage.setItem(meKey, JSON.stringify({ me: me, st: startSkip || cur === '/start' ? cachedSt : st })); } catch (x) { /* bỏ qua */ }
+    });
+  }).catch(done);
 })();
