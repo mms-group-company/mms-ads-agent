@@ -75,6 +75,14 @@ body.ag-app header #meName { display: none; }
 /* Dòng tạm (trước khi menu nạp xong / không có JS) */
 .ag-pre { background: var(--ui-side-bg); color: var(--ui-side-text); font: 13px/1.3 var(--ui-font); padding: 8px 16px; }
 .ag-pre b { color: #fff; }
+/* Đang chờ menu (lần đầu mở trong phiên, chưa nhớ menu): giữ chỗ menu trái và ẩn nút chuyển trang cũ ở đầu trang
+   → không hiện giao diện cũ rồi nhảy sang giao diện mới. nav.js bỏ class ag-wait khi vẽ xong (tối đa 4 giây). */
+html.ag-wait body:not(.ag-app) > header a, html.ag-wait body:not(.ag-app) > header #logout, html.ag-wait body:not(.ag-app) > header #back { visibility: hidden; }
+@media (min-width: 1024px) {
+  html.ag-wait body:not(.ag-app) { padding-left: var(--ui-side-w); }
+  html.ag-wait body:not(.ag-app)::before { content: ''; position: fixed; inset: 0 auto 0 0; width: var(--ui-side-w); background: var(--ui-side-bg); z-index: 40; }
+  html.ag-wait .ag-pre { display: none; }
+}
 
 /* Thanh bên trái */
 .ag-side { position: fixed; inset: 0 auto 0 0; width: var(--ui-side-w); background: var(--ui-side-bg); color: var(--ui-side-text);

@@ -93,7 +93,7 @@ const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SH
 // Khung app dùng chung: ui.css (bộ giao diện) + nav.js (menu). Không có JS vẫn xem được trang như cũ.
 function shell(html, ag) {
   const cfg = JSON.stringify({ ...ag, metrics: METRIC_DEFS }).replace(/</g, '\\u003c');
-  const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script src="/core.js?v=${verOf('core.js')}"></script><script>window.AG=${cfg}</script>`;
+  const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script src="/core.js?v=${verOf('core.js')}"></script><script>window.AG=${cfg};(function(h){h.classList.add('ag-wait');setTimeout(function(){h.classList.remove('ag-wait')},4000)})(document.documentElement)</script>`;
   // Tiêu đề tab thống nhất: "Tên trang — MMS Ads Guard" (trang nào chưa có tên sản phẩm thì thêm)
   return String(html).replace(/<title>([^<]*)<\/title>/, (m, t) => (/mms ads guard/i.test(t) ? m : `<title>${t} — MMS Ads Guard</title>`))
     .replace('</head>', () => head + '</head>')
