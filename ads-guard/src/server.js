@@ -93,7 +93,12 @@ const pages = Object.fromEntries(Object.entries(rawPages).map(([k, f]) => [k, SH
 // Khung app dùng chung: ui.css (bộ giao diện) + nav.js (menu). Không có JS vẫn xem được trang như cũ.
 function shell(html, ag) {
   const cfg = JSON.stringify({ ...ag, metrics: METRIC_DEFS }).replace(/</g, '\\u003c');
-  const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script src="/core.js?v=${verOf('core.js')}"></script><script>window.AG=${cfg};(function(h){h.classList.add('ag-wait');setTimeout(function(){h.classList.remove('ag-wait')},4000)})(document.documentElement)</script>`;
+  // Gửi /api/me (+ /api/start) ngay từ <head>, trước lệnh tính nặng của trang (vd. /api/kpi): máy chủ xử lý lần lượt,
+  // để nav.js gửi ở cuối trang thì menu phải chờ trang tính xong → trang hiện ra không có menu
+  const pre = `(function(){var B=window.BASE||'',P=window.AGP={};try{P.me=fetch('/api/me?ws='+encodeURIComponent(B.replace(/^\\/c\\//,'')));` +
+    (ag.agency ? '' : `var s=false;try{s=sessionStorage.getItem('agStartOff:'+B)==='1'}catch(x){}if(!s&&!/\\/start$/.test(location.pathname))P.start=fetch(B+'/api/start');`) +
+    `}catch(x){window.AGP={}}})();`;
+  const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script src="/core.js?v=${verOf('core.js')}"></script><script>window.AG=${cfg};${pre}(function(h){h.classList.add('ag-wait');setTimeout(function(){h.classList.remove('ag-wait')},4000)})(document.documentElement)</script>`;
   // Tiêu đề tab thống nhất: "Tên trang — MMS Ads Guard" (trang nào chưa có tên sản phẩm thì thêm)
   return String(html).replace(/<title>([^<]*)<\/title>/, (m, t) => (/mms ads guard/i.test(t) ? m : `<title>${t} — MMS Ads Guard</title>`))
     .replace('</head>', () => head + '</head>')
