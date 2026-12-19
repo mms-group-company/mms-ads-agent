@@ -349,7 +349,7 @@ async function openDraft(id) {
   if (CUR.status === 'submitted' || CUR.status === 'approved' || !CUR.can.edit) await showReview();
 }
 function toStruct(d) {
-  return { name: d.name, budget: d.budget, maxCpc: d.maxCpc, area: d.area, nationwide: d.nationwide, currency: d.currency || 'VND', goals: d.goals || [], hours: d.hours, negatives: d.negatives || [], brands: d.brands || [], sample: d.sample, template: d.template,
+  return { name: d.name, budget: d.budget, maxCpc: d.maxCpc, bidding: d.bidding, bidTarget: d.bidTarget, language: d.language, area: d.area, nationwide: d.nationwide, currency: d.currency || 'VND', goals: d.goals || [], hours: d.hours, negatives: d.negatives || [], brands: d.brands || [], sample: d.sample, template: d.template,
     groups: d.groups.map((g) => ({ ...g, ad: g.ad || { headlines: [], descriptions: [], path1: '', path2: '' } })), api: DR?.api ?? true, issues: [] };
 }
 const STEPS = [['draft', 'Lưu bản nháp'], ['submitted', 'Gửi duyệt'], ['approved', 'Duyệt'], ['validated', 'Kiểm tra với Google'], ['created', 'Tạo (TẠM DỪNG)']];
@@ -369,7 +369,10 @@ function renderBuild() {
       <label>Tên chiến dịch<input id="bName" value="${esc(S.name || '')}"></label>
       <label>Ngân sách / ngày<input id="bBudget" inputmode="numeric" value="${esc(S.budget ?? '')}" placeholder="vd 500000"></label>
       <label>Tiền tệ<select id="bCur">${['VND', 'USD'].map((x) => `<option ${S.currency === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label>Chiến lược giá thầu<select id="bBid">${[['maxclicks', 'Tối đa hoá lượt click (khuyên dùng khi mới chạy)'], ['maxconv', 'Tối đa hoá chuyển đổi'], ['tcpa', 'CPA mục tiêu'], ['troas', 'ROAS mục tiêu']].map(([v, t]) => `<option value="${v}" ${(S.bidding || 'maxclicks') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label id="bTgtL" ${['tcpa', 'troas'].includes(S.bidding) ? '' : 'hidden'}>Mục tiêu giá thầu<input id="bTgt" inputmode="decimal" value="${esc(S.bidTarget ?? '')}" placeholder="${S.bidding === 'troas' ? 'ROAS %, vd 400' : 'CPA, vd 200000'}"></label>
       <label>Giới hạn giá click<input id="bCpc" inputmode="numeric" value="${esc(S.maxCpc ?? '')}"></label>
+      <label>Ngôn ngữ<select id="bLang">${[['vi', 'Tiếng Việt'], ['en', 'Tiếng Anh'], ['vi+en', 'Tiếng Việt + Tiếng Anh']].map(([v, t]) => `<option value="${v}" ${(S.language || 'vi') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Mục tiêu chuyển đổi<select id="bGoal"><option value="">Mặc định của tài khoản</option>${goals.map((g) => `<option value="${esc(g.id)}" ${S.goals?.includes(g.id) ? 'selected' : ''}>${esc(g.name)}${g.primary ? ' (chính)' : ''}</option>`).join('')}</select></label>
       <label>Vùng (cách nhau bằng dấu phẩy)<input id="bArea" value="${esc(S.area || '')}" placeholder="Hà Nội, Bắc Ninh"><span class="small"><input type="checkbox" id="bNation" ${S.nationwide ? 'checked' : ''}> Chạy toàn Việt Nam (chọn rõ, để trống ô vùng)</span></label>
       <label id="hB">Lịch chạy<span class="row small"><input id="bFrom" type="number" min="0" max="23" value="${h.from}" style="width:64px" aria-label="Giờ bắt đầu"> giờ đến <input id="bTo" type="number" min="1" max="24" value="${h.to}" style="width:64px" aria-label="Giờ kết thúc"> giờ</span>
@@ -427,12 +430,13 @@ function collect() {
       keywords: [...gp.keywords.map((k, ki) => ({ ...k, on: el.querySelector(`[data-k="${ki}"]`).checked })), ...extra],
       ad: { headlines: [...el.querySelectorAll('[data-h]')].map((i) => i.value).filter((x) => x.trim()), descriptions: [...el.querySelectorAll('[data-d]')].map((i) => i.value).filter((x) => x.trim()), path1: gp.ad.path1, path2: gp.ad.path2 } }; });
   const days = [...document.querySelectorAll('#bDays input:checked')].map((i) => +i.value);
-  return { name: $('#bName').value, customerId: $('#bAcc').value, budget: $('#bBudget').value, currency: $('#bCur').value, maxCpc: $('#bCpc').value, area: $('#bArea').value, nationwide: $('#bNation').checked,
+  return { name: $('#bName').value, customerId: $('#bAcc').value, budget: $('#bBudget').value, currency: $('#bCur').value, maxCpc: $('#bCpc').value, bidding: $('#bBid').value, bidTarget: $('#bTgt').value, language: $('#bLang').value, area: $('#bArea').value, nationwide: $('#bNation').checked,
     goals: $('#bGoal').value ? [$('#bGoal').value] : [], hours: { from: +$('#bFrom').value, to: +$('#bTo').value, days },
     negatives: $('#bNeg').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), groups, brands: ($('#bBrands')?.value || '').split(',').map((x) => x.trim()).filter(Boolean), ...(STRUCT.sample ? { sample: true } : {}), ...(STRUCT.template ? { template: STRUCT.template } : {}) };
 }
 // Lỗi theo trường từ máy chủ (FieldError): tô đỏ đúng ô + ghi lý do ngay dưới ô
-const FSEL = { name: '#bName', budget: '#bBudget', maxCpc: '#bCpc', area: '#bArea', currency: '#bCur', goals: '#bGoal', customerId: '#bAcc', hours: '#hB', groups: '#build', note: '#rvNote' };
+document.addEventListener('change', (e) => { if (e.target.id === 'bBid') { const v = e.target.value, L = document.getElementById('bTgtL'); if (L) { L.hidden = !['tcpa', 'troas'].includes(v); document.getElementById('bTgt').placeholder = v === 'troas' ? 'ROAS %, vd 400' : 'CPA, vd 200000'; } } });
+const FSEL = { name: '#bName', budget: '#bBudget', maxCpc: '#bCpc', bidding: '#bBid', bidTarget: '#bTgt', language: '#bLang', area: '#bArea', currency: '#bCur', goals: '#bGoal', customerId: '#bAcc', hours: '#hB', groups: '#build', note: '#rvNote' };
 function fieldEl(f) {
   if (FSEL[f]) return document.querySelector(FSEL[f]);
   if (/^negatives(\.\d+)?$/.test(f)) return document.querySelector('#bNeg');
@@ -471,7 +475,7 @@ async function showReview() {
   $('#review').innerHTML = `<div class="card" style="box-shadow:none;border:1px solid var(--line)"><h3>Màn duyệt — ${esc(R.name)} ${S.sample ? '<span class="sample">dữ liệu mẫu</span>' : ''}</h3>
     <table class="rv"><tbody>
       <tr><th>Tài khoản Google Ads</th><td>${esc(S.account)}${S.accountName ? ` · ${esc(S.accountName)}` : ''}</td></tr>
-      <tr><th>Ngân sách / ngày · tiền tệ</th><td>${cur(S.budget)} · ${esc(S.currency)}${S.maxCpc ? ` · giới hạn giá click ${cur(S.maxCpc)}` : ''}</td></tr>
+      <tr><th>Ngân sách / ngày · tiền tệ</th><td>${cur(S.budget)} · ${esc(S.currency)}${S.maxCpc ? ` · giới hạn giá click ${cur(S.maxCpc)}` : ''}</td></tr>${S.bidding ? `<tr><th>Giá thầu</th><td>${esc(S.bidding)}</td></tr>` : ''}
       <tr><th>Địa bàn</th><td>${esc(S.area)}</td></tr>
       <tr><th>Lịch chạy</th><td>${esc(S.schedule)}</td></tr>
       <tr><th>Mục tiêu chuyển đổi</th><td>${S.goals.map(esc).join(', ')}</td></tr>

@@ -1906,7 +1906,13 @@ export function buildSearchOps(p, cid = config.ads.customerId) {
   const R = (k, id) => `customers/${cid}/${k}/${id}`, ops = [], where = [];
   const push = (op, field) => { ops.push(op); where.push(field); };
   push({ campaignBudgetOperation: { create: { resourceName: R('campaignBudgets', -1), name: p.budgetName || `${p.name} – ngân sách #${Date.now().toString(36)}`, amountMicros: String(Math.round(p.budget) * 1e6), deliveryMethod: 'STANDARD', explicitlyShared: false } } }, 'budget');
-  const bid = p.maxCpc ? { targetSpend: { cpcBidCeilingMicros: String(Math.round(p.maxCpc) * 1e6) } } : { targetSpend: {} };
+  // RMF C.96/97/98: chiến lược giá thầu chọn khi tạo; mặc định Tối đa hoá lượt click (có trần giá click nếu nhập)
+  const st = p.bidding?.strategy || 'maxclicks', tg = Number(p.bidding?.target) || 0;
+  const bid = st === 'maxconv' ? { maximizeConversions: {} }
+    : st === 'tcpa' ? { maximizeConversions: { targetCpaMicros: String(Math.round(tg) * 1e6) } }
+    : st === 'troas' ? { maximizeConversionValue: { targetRoas: tg } }
+    : p.maxCpc ? { targetSpend: { cpcBidCeilingMicros: String(Math.round(p.maxCpc) * 1e6) } } : { targetSpend: {} };
+  if ((st === 'tcpa' && !(tg >= 1000)) || (st === 'troas' && !(tg > 0))) throw new GoogleError('Thiếu mục tiêu giá thầu — chưa tạo gì', { code: 'NO_BID_TARGET' });
   push({ campaignOperation: { create: { resourceName: R('campaigns', -2), name: p.name, status: 'PAUSED', advertisingChannelType: 'SEARCH', campaignBudget: R('campaignBudgets', -1),
     networkSettings: { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false, targetPartnerSearchNetwork: false },
     geoTargetTypeSetting: { positiveGeoTargetType: 'PRESENCE', negativeGeoTargetType: 'PRESENCE' }, containsEuPoliticalAdvertising: 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING', ...bid } } }, 'name');
@@ -1914,7 +1920,7 @@ export function buildSearchOps(p, cid = config.ads.customerId) {
   // Toàn Việt Nam (2704) CHỈ khi người dùng chọn rõ — thiếu vùng mà không chọn rõ thì từ chối, không tự rơi về toàn quốc
   if (!p.geo?.length && !p.nationwide) throw new GoogleError('Chưa có địa bàn khớp — chưa tạo gì', { code: 'NO_GEO' });
   for (const g of (p.geo?.length ? p.geo : ['geoTargetConstants/2704'])) push({ campaignCriterionOperation: { create: { campaign: camp, location: { geoTargetConstant: g } } } }, 'area');
-  push({ campaignCriterionOperation: { create: { campaign: camp, language: { languageConstant: 'languageConstants/1040' } } } }, 'name');
+  for (const l of (p.languages?.length ? p.languages : ['languageConstants/1040'])) push({ campaignCriterionOperation: { create: { campaign: camp, language: { languageConstant: l } } } }, 'language');
   // Lịch chạy (giờ có người nghe máy) — không có thì chạy cả ngày
   for (const x of p.schedule || []) push({ campaignCriterionOperation: { create: { campaign: camp, adSchedule: { dayOfWeek: x.day, startHour: x.from, startMinute: 'ZERO', endHour: x.to, endMinute: 'ZERO' } } } }, 'hours');
   (p.negatives || []).forEach((w, i) => push({ campaignCriterionOperation: { create: { campaign: camp, negative: true, keyword: { text: w, matchType: 'PHRASE' } } } }, `negatives.${i}`));

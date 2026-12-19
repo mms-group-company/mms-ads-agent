@@ -60,6 +60,9 @@ export const NEG_INDUSTRY = {
 const BASE_NEG = ['jobs', 'free', 'learn', 'info'];
 
 // Chiến lược giá thầu → tên dễ hiểu
+// Chiến lược giá thầu chọn được khi tạo chiến dịch Tìm kiếm (RMF C.96 / C.97 / C.98) và ngôn ngữ (C.30)
+export const BID_CHOICES = { maxclicks: 'Tối đa hoá lượt click', maxconv: 'Tối đa hoá chuyển đổi', tcpa: 'CPA mục tiêu', troas: 'ROAS mục tiêu' };
+export const LANGS = { vi: ['languageConstants/1040'], en: ['languageConstants/1000'], 'vi+en': ['languageConstants/1040', 'languageConstants/1000'] };
 export const BID_LABEL = { MANUAL_CPC: 'CPC thủ công', TARGET_SPEND: 'Tối đa hoá lượt click', MAXIMIZE_CONVERSIONS: 'Tối đa hoá chuyển đổi', TARGET_CPA: 'CPA mục tiêu',
   MAXIMIZE_CONVERSION_VALUE: 'Tối đa hoá giá trị chuyển đổi', TARGET_ROAS: 'ROAS mục tiêu', TARGET_IMPRESSION_SHARE: 'Tỷ lệ hiển thị mục tiêu', ENHANCED_CPC: 'CPC nâng cao', MANUAL_CPM: 'CPM thủ công' };
 const SMART = new Set(['MAXIMIZE_CONVERSIONS', 'TARGET_CPA', 'MAXIMIZE_CONVERSION_VALUE', 'TARGET_ROAS']);
@@ -574,6 +577,12 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     const rawC = String(b.maxCpc ?? '').trim();
     if (rawC && (!/^[\d.,\s]+\s*(₫|đ|vnd)?$/i.test(rawC))) E('maxCpc', 'Giới hạn giá click không hợp lệ — để trống hoặc nhập số tiền.');
     else if (rawC && budget && money(rawC) > budget) E('maxCpc', 'Giới hạn giá click lớn hơn ngân sách cả ngày.');
+    // RMF C.96/97/98: chọn chiến lược giá thầu ngay khi tạo (mặc định Tối đa hoá lượt click theo lộ trình giá thầu)
+    const strat = String(b.bidding || 'maxclicks');
+    if (!BID_CHOICES[strat]) E('bidding', 'Chiến lược giá thầu không hợp lệ.');
+    else if (strat === 'tcpa' && !(money(b.bidTarget) >= 1000)) E('bidTarget', 'Nhập CPA mục tiêu (từ 1.000 ₫).');
+    else if (strat === 'troas' && !(Number(String(b.bidTarget ?? '').replace(',', '.').replace('%', '')) >= 10)) E('bidTarget', 'Nhập ROAS mục tiêu theo %, vd 400 (= doanh thu gấp 4 lần chi phí), tối thiểu 10%.');
+    if (b.language !== undefined && !LANGS[b.language]) E('language', 'Ngôn ngữ không hợp lệ.');
     const src = Array.isArray(b.groups) ? b.groups.slice(0, 20) : [];
     if (!src.length) E('groups', 'Chưa có nhóm quảng cáo nào.');
     const groups = [];
@@ -603,8 +612,11 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     if (b.hours !== undefined) { try { hours = normHours(b.hours); } catch (e) { errs.push({ field: 'hours', message: e.message }); } }
     if (errs.length) throw new FieldError(errs);
     const maxCpc = typeof b.maxCpc === 'number' ? Math.max(0, Math.round(b.maxCpc)) : Number(String(b.maxCpc ?? '').replace(/(₫|đ|vnd)\s*$/i, '').replace(/[.,\s]/g, '')) || 0;
+    const strategy = String(b.bidding || 'maxclicks');
+    const target = strategy === 'tcpa' ? Number(String(b.bidTarget).replace(/(₫|đ|vnd)\s*$/i, '').replace(/[.,\s]/g, ''))
+      : strategy === 'troas' ? Number(String(b.bidTarget).replace(',', '.').replace('%', '')) / 100 : null;
     return { name: clean(b.name, 120) || 'Tìm kiếm – Ads Guard', budget, maxCpc, negatives: [...new Set((b.negatives || []).map((w) => clean(w, 80).toLowerCase()).filter(Boolean))].slice(0, 200),
-      groups, area: clean(b.area, 120), hours };
+      groups, area: clean(b.area, 120), hours, bidding: { strategy, target }, languages: LANGS[b.language || 'vi'] };
   }
   // Địa bàn: mọi tên tỉnh / thành phải khớp đúng 1 vùng của Google; không khớp → báo lỗi TRƯỚC khi tạo.
   // Chỉ chạy toàn Việt Nam khi người dùng chọn rõ "Toàn Việt Nam" (nationwide) — không bao giờ tự rơi về toàn quốc.

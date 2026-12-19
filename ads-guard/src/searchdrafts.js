@@ -6,7 +6,7 @@
 //   kết quả → "Chưa rõ kết quả", đối soát với Google bằng tên ngân sách duy nhất trước khi cho tạo lại.
 // - Chỉ tạo ở trạng thái PAUSED; bật chiến dịch vẫn qua bước "Kiểm tra & bật".
 import crypto from 'node:crypto';
-import { FieldError, geoKey, splitArea, urlKey, scheduleText, normHours, policyCheck } from './setup.js';
+import { FieldError, geoKey, splitArea, urlKey, scheduleText, normHours, policyCheck, BID_CHOICES } from './setup.js';
 
 export const STATUS = { draft: 'Nháp', submitted: 'Chờ duyệt', approved: 'Đã duyệt', creating: 'Đang tạo', unknown: 'Chưa rõ kết quả — đang đối soát', created: 'Đã tạo (TẠM DỪNG)' };
 const CURRENCIES = ['VND', 'USD'];
@@ -86,6 +86,8 @@ export function makeSearchDrafts({ db, setup, settings, api, now = () => Date.no
     let hours = null; try { hours = normHours(d.hours); } catch { hours = d.hours && typeof d.hours === 'object' ? { from: Number(d.hours.from), to: Number(d.hours.to), days: Array.isArray(d.hours.days) ? d.hours.days.map(Number) : [] } : null; }
     return { name: clean(d.name, 120), customerId: String(d.customerId ?? account()).replace(/\D/g, ''), currency: CURRENCIES.includes(String(d.currency || '').toUpperCase()) ? String(d.currency).toUpperCase() : clean(d.currency, 5).toUpperCase() || 'VND',
       budget: d.budget === '' || d.budget == null ? '' : typeof d.budget === 'number' ? d.budget : clean(d.budget, 30), maxCpc: d.maxCpc === '' || d.maxCpc == null ? '' : typeof d.maxCpc === 'number' ? d.maxCpc : clean(d.maxCpc, 30),
+      bidding: ['maxclicks', 'maxconv', 'tcpa', 'troas'].includes(d.bidding) ? d.bidding : 'maxclicks', bidTarget: d.bidTarget === '' || d.bidTarget == null ? '' : clean(d.bidTarget, 30),
+      language: ['vi', 'en', 'vi+en'].includes(d.language) ? d.language : 'vi',
       area: clean(d.area, 200), nationwide: !!d.nationwide, hours, goals: [...new Set((Array.isArray(d.goals) ? d.goals : []).map((x) => String(x).replace(/[^\w-]/g, '')).filter(Boolean))].slice(0, 10),
       groups, negatives: [...new Set((Array.isArray(d.negatives) ? d.negatives : String(d.negatives || '').split(/[,\n]/)).map((w) => clean(w, 80).toLowerCase()).filter(Boolean))].slice(0, 200),
       brands: [...new Set((Array.isArray(d.brands) ? d.brands : String(d.brands || '').split(/[,;\n]/)).map((b) => clean(b, 30)).filter(Boolean))].slice(0, 12),
@@ -93,7 +95,7 @@ export function makeSearchDrafts({ db, setup, settings, api, now = () => Date.no
   }
   // Các trường "quan trọng": sửa sau khi duyệt → phải duyệt lại
   function critOf(d) {
-    return { customerId: d.customerId, budget: money(d.budget), currency: d.currency, area: d.nationwide ? ['*VN*'] : splitArea(d.area).map(geoKey).sort(),
+    return { customerId: d.customerId, budget: money(d.budget), currency: d.currency, bidding: `${d.bidding || 'maxclicks'}:${d.bidTarget || ''}`, area: d.nationwide ? ['*VN*'] : splitArea(d.area).map(geoKey).sort(),
       urls: [...new Set(d.groups.map((g) => urlKey(g.final_url)).filter(Boolean))].sort(), goals: [...d.goals].sort() };
   }
   const critHash = (d) => sha(critOf(d));
@@ -213,7 +215,7 @@ export function makeSearchDrafts({ db, setup, settings, api, now = () => Date.no
     const groups = d.groups.map((g) => ({ name: g.name, url: g.final_url, keywords: g.keywords.filter((k) => k.on).map((k) => ({ text: k.text, match: k.match })),
       headlines: g.ad?.headlines.filter(Boolean) || [], descriptions: g.ad?.descriptions.filter(Boolean) || [], path: [g.ad?.path1, g.ad?.path2].filter(Boolean).join('/') }));
     return { ...v, summary: {
-      account: d.customerId, accountName: settings.get('_adsAccountName') || '', currency: d.currency, budget: money(d.budget) || null, maxCpc: money(d.maxCpc) || null,
+      account: d.customerId, accountName: settings.get('_adsAccountName') || '', currency: d.currency, budget: money(d.budget) || null, maxCpc: money(d.maxCpc) || null, bidding: BID_CHOICES[d.bidding || 'maxclicks'] + (d.bidding === 'tcpa' ? ` ${money(d.bidTarget).toLocaleString('vi')} ₫` : d.bidding === 'troas' ? ` ${d.bidTarget}%` : ''),
       area: d.nationwide ? 'Toàn Việt Nam (đã chọn rõ)' : splitArea(d.area).join(', ') || '—', schedule: scheduleText(d.hours),
       goals: d.goals.length ? d.goals.map((x) => goals.get(x)?.name || `#${x}`) : ['Mục tiêu mặc định của tài khoản (chưa chọn riêng)'],
       groups, negatives: d.negatives, negConflicts: negConflicts(d.groups, d.negatives),
