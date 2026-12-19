@@ -105,6 +105,41 @@ Còn lại (không phải code):
 | G7.1 | Tách lớp truy cập CSDL để chạy được Postgres bên cạnh SQLite (bản tự host giữ SQLite) | Bộ test chạy được trên cả 2 |
 | G7.2 | Chạy nhiều máy: hàng đợi việc nền, khoá phân tán cho hạn mức Google Ads | Thử tải 1.000 dự án |
 
+### Tiến độ (cập nhật 19/12/2026)
+
+| # | Trạng thái | Đã làm | Còn lại |
+|---|---|---|---|
+| G3.4 | ✅ | Việc cần làm "giá thầu thông minh dưới 15 chuyển đổi/30 ngày" (tính cả PMax). Gợi ý chuyển mục tiêu chính sang "Chốt đơn" khi đã có ≥ 15 đơn | |
+| G4.1 | ✅ | Kiểm tra đo lường nhận ra Tag Gateway. Thẻ Google còn tải từ googletagmanager.com thì có gợi ý bật (mức thông tin) | |
+| G4.2 | 🟡 Chờ tài khoản thật | Chẩn đoán Zalo OA ở tab Zalo OA: 5 điểm kiểm tra, 10 sự kiện webhook gần nhất (ID đã che) | Làm danh sách thử bên dưới với 1 OA thật |
+| F3.1 | ✅ thêm 2 loại | Sửa 1 nút: tạm dừng từ khoá tụt Điểm chất lượng ≤ 4 không ra khách; nâng trần giá click 20% cho chiến dịch "Tối đa hoá lượt click" bị mất hiển thị do xếp hạng. Cả 2 hoàn tác được | |
+| G5.1 | ✅ | Đề xuất chờ duyệt được gửi qua Zalo OA kèm link duyệt riêng từng người: dùng 1 lần, hết hạn 24 giờ, theo đúng cấp duyệt và duyệt 2 bước. Gắn Zalo bằng mã `MMS-XXXXXX` | Hoàn tác vẫn làm trên web (như Telegram) |
+| G5.2 | ✅ | `/api/clients/fraud-index.html?q=2026-Q4`: trung vị tỉ lệ click ảo và CPL theo ngành, so với quý trước. Chỉ công bố ngành có ≥ 5 doanh nghiệp | Muốn có PDF thì dùng In → Lưu PDF trên trình duyệt |
+| G6.1 | ✅ | Phí dịch vụ → Gói Agency: đếm khách đang hoạt động trong tháng, tính giá bậc luỹ tiến (250k → 200k → 150k), mức tối thiểu 1 triệu, báo giá nhanh | Thử với 5–10 agency trước khi công bố giá |
+| G6.2 | ✅ | Tiêu đề tab và báo cáo audit dùng Tên ứng dụng của agency, không hiện "MMS" | |
+| G7.1 | 🟡 Bước 1/5 | Bộ dịch SQL SQLite → Postgres, báo cáo kiểm kê (1.925/1.974 câu tự dịch được) | Lớp truy cập bất đồng bộ, driver Postgres (xem `g7-postgres-nhieu-may.md`) |
+| G7.2 | 🟡 Bước 1 | Lease việc nền nhiều máy, bật bằng `MULTI_NODE=1` | Sổ cái hạn mức trên Postgres, thử tải 1.000 dự án |
+| S1 | ✅ | Danh sách RMF hiện hành đã đối chiếu từng mục trong `rmf-google-ads-api.md` | Làm các mục ✗ / ~ và xử lý rủi ro MCP trước khi nộp |
+
+#### G4.2 Danh sách thử với Zalo OA thật (khoảng 30 phút)
+
+1. Tab **Zalo OA** → nối Zalo OA API: App ID, Secret key, Refresh token.
+2. Vào **Danh sách chuyển đổi → Xác nhận liên hệ** và làm 3 việc:
+   - Tạo link webhook.
+   - Dán **OA Secret Key**.
+   - Xác minh tên miền (file `zalo_verifier…html`).
+3. Vào developers.zalo.me → Webhook và làm 2 việc:
+   - Dán link webhook.
+   - Bật sự kiện `user_send_text`, `oa_send_text`, `follow`.
+4. Dùng 1 điện thoại nhắn "xin chào" vào OA. Ở **Chẩn đoán Zalo OA** phải thấy sự kiện `user_send_text` ✅.
+   - Thấy ❌ "Sai chữ ký": OA Secret Key không đúng app.
+   - Không thấy gì: link webhook hoặc sự kiện chưa bật.
+5. Bấm **Lấy mã gắn Zalo của tôi**, rồi nhắn mã vào OA → OA trả lời "Đã gắn Zalo này với …".
+6. Tạo 1 đề xuất chờ duyệt (Tối ưu → quy tắc), chờ 2 phút. Zalo phải nhận tin kèm nút **Xem & duyệt** → bấm Duyệt → đề xuất chuyển trạng thái trên web.
+   - Zalo từ chối dạng tin có nút thì app tự gửi lại dạng chữ có link. Ghi lại mã lỗi ở cột Nhắn OA.
+7. Quảng cáo nhắn tin Zalo (F2.1): chạy 1 quảng cáo Message Ads x Zalo nhỏ, tự bấm và nhắn tin mở đầu có mã `QC…`. Phải thấy 1 liên hệ Zalo có đúng chiến dịch.
+   - Nếu dữ liệu webhook có tên trường khác (xem cột "Dữ liệu (đã che ID)"), gửi lại cho đội code để sửa `zaloads.js`.
+
 ## 6. Cách kiểm tra
 
 - Mỗi chức năng có test giả lập (như hiện nay) và việc tương ứng ở Việc cần làm.
