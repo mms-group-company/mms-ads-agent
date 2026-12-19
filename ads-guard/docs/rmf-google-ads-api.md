@@ -121,4 +121,4 @@ Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
 
 Đã xong toàn bộ các mục RMF trong bảng trên: rủi ro MCP (chế độ tuân thủ), C.30, C.65, C.75, C.96/97/98, C.190, M.10, M.96/97/98, M.110, M.130, M.140, R.10, R.40, R.50, R.130, nhãn Recommendations.
 
-Còn lại: đối chiếu lại với danh sách RMF hiện hành của Google ngay trước khi nộp, và chuẩn bị tài khoản + kịch bản demo (S5).
+S5 đã có: tài liệu thiết kế, ảnh chụp, kịch bản demo trong `docs/s5/`. Còn lại: đối chiếu lại với danh sách RMF hiện hành của Google ngay trước khi nộp, tạo tài khoản test + dự án Demo theo `docs/s5/huong-dan-nop-don-va-demo.md` mục 2.

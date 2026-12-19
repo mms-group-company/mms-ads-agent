@@ -229,7 +229,7 @@ Những điều đã biết:
 | S2 ✅ | Đã có Basic · token ở MCC MMS GROUP · đã xác minh thương hiệu | Anh |
 | S3 ✅ | **Đã chọn toàn phần.** Chọn loại công cụ: **toàn phần** (vì có dựng chiến dịch, quy tắc tự động, chặn IP) hay chỉ khai một phần. Đề xuất: toàn phần, vì app đã có trang Dựng chiến dịch và Quản lý chiến dịch | Anh quyết, Claude soạn |
 | S4 | Rà RMF (F0.1) và làm nốt phần thiếu. Bản đầu: `docs/rmf-google-ads-api.md` | Claude |
-| S5 | Soạn mô tả thiết kế: luồng đăng nhập, dữ liệu đọc/ghi, ảnh chụp từng màn hình RMF, cách xử lý dữ liệu cá nhân. Trang công khai cho Google xác minh thương hiệu đã có | Claude soạn, anh nộp |
+| S5 ✅ | Đã soạn: `docs/s5/design-document.md` (tiếng Anh, nộp Google) + 14 ảnh RMF + kịch bản demo `docs/s5/huong-dan-nop-don-va-demo.md`. Chụp lại ảnh: `node scripts/rmf-screens.mjs` | Claude soạn, anh nộp |
 | S6 | Nộp đơn, trả lời câu hỏi của Google, sửa nếu bị từ chối | Anh |
 
 ## 9. Gói và giá (làm sau khi xong F0–F1)

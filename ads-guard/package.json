@@ -9,6 +9,7 @@
     "start": "node --no-warnings src/server.js",
     "sync": "node --no-warnings src/sync.js --once",
     "seed-demo": "node --no-warnings scripts/seed-demo.js",
+    "rmf-screens": "node --no-warnings scripts/rmf-screens.mjs",
     "test": "node --no-warnings --test test/*.test.js"
   }
 }
