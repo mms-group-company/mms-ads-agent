@@ -165,6 +165,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     // F3.2 Soi Performance Max & AI Max (kênh, cụm từ, thương hiệu, nhóm tài sản)
     const pmax = makePmax({ db, settings });
     today.addSource(() => pmax.todo());
+    today.addSource(() => setup.goalTodo()); // G3.4 đủ dữ liệu cho giá thầu thông minh / mục tiêu chốt đơn
     // F3.3 Thử nghiệm mẫu quảng cáo: mẫu thắng theo khách thật / chuyển đổi / CTR
     const adtest = makeAdTest({ db, settings });
     today.addSource(() => adtest.todo());

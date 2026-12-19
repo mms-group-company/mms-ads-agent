@@ -885,6 +885,40 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
     return { steps: ['Tối đa hoá lượt click (có giới hạn CPC) — thu thập dữ liệu', 'Tối đa hoá chuyển đổi — khi ≥ 15 chuyển đổi/tháng', 'CPA mục tiêu — khi ≥ 30 chuyển đổi/tháng và CPA ổn định'], items };
   }
 
+  // ---------- G3.4 Sẵn sàng tối ưu theo khách thật / giá trị ----------
+  // Google (Help PMax cho lead): chọn mục tiêu gần chốt sale nhất, có ≥ 15 chuyển đổi trong 30 ngày; tối ưu theo giai đoạn sâu hơn khi có thể.
+  // 1) Chiến dịch giá thầu thông minh (kể cả PMax) mà < 15 chuyển đổi/30 ngày → máy học thiếu dữ liệu.
+  // 2) Mục tiêu chính chỉ là form / gọi / liên hệ trong khi tài khoản đã có chuyển đổi "khách đạt chuẩn / chốt đơn" đủ dày → nên chuyển.
+  const DEEP_CAT = new Set(['QUALIFIED_LEAD', 'CONVERTED_LEAD', 'PURCHASE', 'STORE_SALE']);
+  const CAT_VI = { QUALIFIED_LEAD: 'Khách đạt chuẩn', CONVERTED_LEAD: 'Khách đã chốt', PURCHASE: 'Mua hàng', STORE_SALE: 'Bán tại cửa hàng' };
+  function goalReadiness() {
+    const smartIds = (c) => { const bs = c.meta ? (Object.keys(BID_LABEL).find((k) => BID_LABEL[k] === c.meta.bidding) || c.meta.bidding) : ''; return SMART.has(bs) ? bs : ''; };
+    const thin = campaignStats().filter((c) => smartIds(c) && c.conv30 < 15 && c.cost30 > 0)
+      .map((c) => ({ id: c.id, name: c.name, type: c.meta?.type || c.channel || '', bidding: BID_LABEL[smartIds(c)], conv30: Math.round(c.conv30 * 10) / 10 }));
+    let acts = [];
+    try { acts = db.prepare("SELECT id, name, category, primary_goal, conv FROM ads_conv_actions WHERE status = 'ENABLED'").all(); } catch { /* chưa đồng bộ */ }
+    const primary = acts.filter((a) => a.primary_goal), deep = acts.filter((a) => DEEP_CAT.has(a.category));
+    const deepConv = deep.reduce((t, a) => t + (a.conv || 0), 0);
+    const shallowOnly = primary.length > 0 && !primary.some((a) => DEEP_CAT.has(a.category));
+    const switchGoal = shallowOnly && deep.length > 0 && deepConv >= 15
+      ? { actions: deep.filter((a) => a.conv > 0).map((a) => ({ id: a.id, name: a.name, category: CAT_VI[a.category] || a.category, conv30: Math.round(a.conv * 10) / 10 })), conv30: Math.round(deepConv) }
+      : null;
+    return { thin, switchGoal, deepConv: Math.round(deepConv), hasDeep: deep.length > 0 };
+  }
+  function goalTodo() {
+    let r; try { r = goalReadiness(); } catch { return []; }
+    const out = [];
+    if (r.thin.length) out.push({ key: 'goal_thin', level: 'warning', perm: 'optimize.view', n: r.thin.length,
+      title: `${r.thin.length} chiến dịch giá thầu thông minh có dưới 15 chuyển đổi / 30 ngày`,
+      detail: `${r.thin.slice(0, 3).map((c) => `${c.name} (${c.bidding}, ${c.conv30} chuyển đổi)`).join('; ')}${r.thin.length > 3 ? '…' : ''}. Google khuyên mục tiêu có ít nhất 15 chuyển đổi trong 30 ngày; ít hơn thì máy học thiếu dữ liệu, CPA dao động. Cách sửa: gộp chiến dịch nhỏ, dùng mục tiêu gần hơn (gửi form + gọi) cho tới khi đủ, hoặc tạm quay về Tối đa hoá lượt click có giới hạn CPC.`,
+      href: '/setup#bidding', cta: 'Xem lộ trình giá thầu' });
+    if (r.switchGoal) out.push({ key: 'goal_deep', level: 'info', perm: 'optimize.view',
+      title: `Đã có ${r.switchGoal.conv30} chuyển đổi "khách thật / chốt đơn" trong 30 ngày — nên tối ưu theo mục tiêu này thay vì gửi form`,
+      detail: `Mục tiêu chính đang chỉ là gửi form / gọi / liên hệ, trong khi ${r.switchGoal.actions.map((a) => `${a.name} (${a.category}, ${a.conv30})`).join('; ')} đã đủ dày. Google khuyên chọn mục tiêu gần chốt sale nhất để Performance Max / Smart Bidding tìm đúng khách ra tiền. Cách sửa: Google Ads → Mục tiêu → đặt hành động "chốt đơn" làm Chính, form / gọi làm Phụ; đổi từng chiến dịch, theo dõi 2 tuần.`,
+      href: '/measure#cai-dat', cta: 'Xem hành động chuyển đổi' });
+    return out;
+  }
+
   // ---------- 9. Lịch 30 ngày ----------
   function markDone(key, ok) { if (!ok) return; const d = getJ('setup.done', {}); if (!d[key]) { d[key] = now(); setJ('setup.done', d); } }
   function startDate() {
@@ -924,6 +958,6 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   function restart() { saveProfile({ start: vnDate(now()) }); const d = getJ('setup.done', {}); const keep = {}; for (const k of ['profile', 'tracking', 'settings', 'landing']) if (d[k]) keep[k] = d[k]; setJ('setup.done', keep); return plan(); }
   function setRemind(on) { settings.set({ 'setup.remind': on ? '1' : '0' }); return plan(); }
 
-  return { aiAd, profile, saveProfile, calc, tracking, enable, startTest, cleanTest, uploadOn, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck,
+  return { goalReadiness, goalTodo, aiAd, profile, saveProfile, calc, tracking, enable, startTest, cleanTest, uploadOn, refreshAudit, audit, tick, fix, assetDraft, pushAssets, structure, createCampaign, csv, learning, bidding, plan, setDone, remind, setRemind, restart, overview, policyCheck,
     leadHours, strength, landing, lastLanding, launchList, launchCheck, launch, sanitizePlan, planErrors, resolveGeo, attachCreated, account };
 }
