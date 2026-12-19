@@ -495,11 +495,14 @@ export function restateQueue(db, cfg, { wonAction = false, margin = 40, now = Da
   return out;
 }
 
-function failures(res, field = 'conversions') {
-  const failedIdx = new Map();
+// Lỗi từng dòng (partial failure). Google trả tên trường theo proto (snake_case: conversion_adjustments), nơi gọi có thể viết
+// camelCase (conversionAdjustments) → so sau khi đưa cả 2 về snake_case, không thì lỗi bị bỏ sót và dòng lỗi bị ghi là thành công.
+const snake = (s) => String(s || '').replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+export function failures(res, field = 'conversions') {
+  const failedIdx = new Map(), want = snake(field);
   for (const d of res.partialFailureError?.details || []) {
     for (const e of d.errors || []) {
-      const idx = e.location?.fieldPathElements?.find((f) => f.fieldName === field)?.index;
+      const idx = e.location?.fieldPathElements?.find((f) => snake(f.fieldName) === want)?.index;
       if (idx !== undefined) failedIdx.set(idx, e.message);
     }
   }

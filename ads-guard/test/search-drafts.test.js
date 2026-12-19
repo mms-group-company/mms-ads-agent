@@ -282,3 +282,23 @@ test('[UI] Luồng TMTC trên trang /setup: mẫu → lỗi tại đúng ô → 
     assert.deepEqual(errs, []);
   });
 });
+
+test('Tạo chiến dịch còn đang chờ Google (quá 2 phút): tự đối soát KHÔNG trả về "Đã duyệt" → không tạo trùng', async () => {
+  const api = mockAds();
+  const S = setupAll({ api });
+  const { D, clock } = S;
+  const v = ready(D, STAFF, { name: 'Search – TMTC – chậm' }); await D.validate(v.id, STAFF);
+  let release; const gate = new Promise((r) => { release = r; });
+  const orig = api.createSearchCampaign;
+  api.createSearchCampaign = async (p) => { if (!p.validateOnly) await gate; return orig(p); };
+  const pending = D.create(v.id, STAFF);
+  await new Promise((r) => setImmediate(r));
+  clock.t += 3 * 60_000; // lệnh tạo vẫn chưa xong sau 3 phút
+  await D.tick();
+  assert.equal(D.get(v.id, STAFF).status, 'creating', 'không đặt lại "Đã duyệt" khi lượt tạo còn đang chạy');
+  await assert.rejects(D.create(v.id, STAFF), /chờ|Đang tạo/);
+  release();
+  assert.equal((await pending).status, 'created');
+  assert.equal(api.state.created.length, 1, 'chỉ 1 chiến dịch trên Google');
+  reset(S.settings);
+});

@@ -169,3 +169,40 @@ test('Khoá MCP dự án gốc (có số liệu cả tập đoàn): quản lý k
   // chủ tài khoản vẫn dùng được
   assert.equal((await post('/api/open/enable')).code, 200);
 });
+
+test('Điều chỉnh giá trị chuyển đổi: lỗi từng dòng của Google (tên trường snake_case) được nhận ra, không ghi là thành công', async () => {
+  const { failures } = await import('../src/sync.js');
+  const res = { partialFailureError: { details: [{ errors: [{ message: 'Không tìm thấy chuyển đổi', location: { fieldPathElements: [{ fieldName: 'conversion_adjustments', index: 1 }] } }] }] } };
+  const f = failures(res, 'conversionAdjustments');
+  assert.equal(f.get(1), 'Không tìm thấy chuyển đổi');
+  assert.equal(failures(res, 'conversion_adjustments').size, 1);
+  assert.equal(failures({ partialFailureError: { details: [{ errors: [{ message: 'x', location: { fieldPathElements: [{ fieldName: 'conversions', index: 0 }] } }] }] } }).size, 1);
+});
+
+test('Tự xoay vòng IP: Google trả IP dạng "1.2.3.4/32" vẫn chọn được IP cũ để gỡ khi chiến dịch đủ 500', async () => {
+  const { planRotation } = await import('../src/ipblocks.js');
+  const t = openDb(':memory:');
+  const ins = t.prepare("INSERT INTO ads_ip_blocks (campaign_id, campaign_name, channel, status, ip, criterion_id, seen_at, first_seen) VALUES ('1','C','SEARCH','ENABLED',?,?,?,0)");
+  for (let i = 0; i < 500; i++) ins.run(`10.9.${i >> 8}.${i & 255}/32`.replace(/^10\./, '45.'), String(1000 + i), Date.now());
+  ins.run('46.0.0.0/24', '9999', Date.now()); // dải IP thật → không gỡ (501 mục)
+  t.prepare("UPDATE ads_ip_blocks SET status = 'ENABLED'").run();
+  const p = planRotation(t, ['77.0.0.1']);
+  assert.equal(p.ok, true, JSON.stringify(p));
+  assert.equal(p.remove.length, 2);
+  assert.ok(p.remove.every((ip) => ip.endsWith('/32')), 'gỡ đúng mục như đang lưu để hàng chờ khớp được');
+  // IP sắp chặn đã có trên chiến dịch (Google trả kèm /32) → không cần chỗ mới
+  assert.deepEqual(planRotation(t, ['45.9.0.5']).remove.length, 1);
+});
+
+test('Google Ads Script: đơn chốt gửi theo cách tính đã chọn (lãi gộp) như khi gửi qua API', async () => {
+  const s = server.root.settings;
+  s.set({ wonViaScript: '1', offlineViaScript: '0', _scriptVersion: '12', biz: JSON.stringify({ margin: 40 }) });
+  s.set({ convValues: JSON.stringify({ ...JSON.parse(s.get('convValues') || '{}'), wonBasis: 'profit' }) });
+  const now = Date.now();
+  db.prepare("INSERT INTO leads (phone, gclid, status, value, won_at, created_at, quality) VALUES ('0912000999','GCLID-LAI','won',10000000,?,?,'ok')").run(now - 4 * 3600_000, now - 30 * 3600_000);
+  const key = s.get('_scriptKey') || (server.root.adsScript.code(base), s.get('_scriptKey'));
+  const r = await (await fetch(`${base}/api/ads-script/conversions?key=${encodeURIComponent(key)}`)).json();
+  const it = r.items.find((x) => x.gclid === 'GCLID-LAI');
+  assert.ok(it, JSON.stringify(r));
+  assert.equal(it.value, 4_000_000);
+});

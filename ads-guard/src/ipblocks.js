@@ -147,12 +147,13 @@ export function planRotation(db, want, { now = Date.now() } = {}) {
   if (pend.some((q) => q.ip === '*' && !q.campaign_id)) return { remove: [], ok: true, full: 0 }; // đang bỏ chặn tất cả → sẽ có chỗ
   const starCamp = new Set(pend.filter((q) => q.ip === '*').map((q) => String(q.campaign_id)));
   const goneAll = new Set(pend.filter((q) => !q.campaign_id).map((q) => q.ip)), goneOne = new Set(pend.filter((q) => q.campaign_id).map((q) => `${q.campaign_id}|${q.ip}`));
-  const wantSet = new Set(want);
+  // Google trả IP đơn dạng "1.2.3.4/32" (IPv6 "/128") → so theo IP trần (bare); vẫn trả đúng chuỗi đang lưu để hàng chờ gỡ khớp
+  const wantSet = new Set(want.map(bare));
   const camps = new Map(), ipCamps = new Map();
   for (const r of rows) {
     if (r.status !== 'ENABLED' || !EXCLUDABLE.includes(r.channel)) continue;
     let c = camps.get(r.campaign_id); if (!c) camps.set(r.campaign_id, (c = { n: 0, has: new Set() }));
-    c.has.add(r.ip);
+    c.has.add(bare(r.ip));
     if (starCamp.has(r.campaign_id) || goneAll.has(r.ip) || goneOne.has(`${r.campaign_id}|${r.ip}`)) continue; // đang chờ gỡ → coi như đã có chỗ
     c.n++;
     let o = ipCamps.get(r.ip); if (!o) ipCamps.set(r.ip, (o = { ip: r.ip, camps: [], seen: Infinity })); o.camps.push(r.campaign_id); o.seen = Math.min(o.seen, r.first_seen || 0);
@@ -167,8 +168,9 @@ export function planRotation(db, want, { now = Date.now() } = {}) {
   const cancelled = new Set(db.prepare("SELECT ip FROM ip_unblock_queue WHERE status = 'cancelled' AND by = ? AND created_at >= ?").all(ROTATE_BY, since).map((r) => r.ip));
   const cands = [];
   for (const o of ipCamps.values()) {
-    if (o.ip.includes('/') || wantSet.has(o.ip) || clicked.has(o.ip) || cancelled.has(o.ip)) continue;
-    const f = flags.get(o.ip), ours = f && ['pushed', 'approved', 'push_failed'].includes(f.status);
+    const ip = bare(o.ip);
+    if (isRange(o.ip) || wantSet.has(ip) || clicked.has(ip) || cancelled.has(o.ip) || cancelled.has(ip)) continue;
+    const f = flags.get(ip) || flags.get(o.ip), ours = f && ['pushed', 'approved', 'push_failed'].includes(f.status);
     const at = ours && f.decided_at ? Math.max(f.decided_at, o.seen) : o.seen; // 0 = có từ trước khi theo dõi → cũ nhất
     if (at > minAge) continue;
     cands.push({ ...o, at });

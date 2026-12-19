@@ -75,3 +75,14 @@ test('cpc_cap: thiếu ngân sách thì không gợi ý nâng giá; chưa đặt
   assert.equal(r.ok, false); assert.match(r.message, /chưa đặt trần/);
   assert.equal(log.length, 0);
 });
+
+test('qs_drop: tạm dừng từ khóa chỉ bỏ dòng ngày mới nhất, giữ lịch sử điểm chất lượng các ngày trước', async () => {
+  const { db, fixes, now } = setup();
+  db.exec(`CREATE TABLE IF NOT EXISTS qs_daily (date TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_id TEXT, ad_group_name TEXT, criterion_id TEXT,
+      keyword TEXT, match_type TEXT, qs INTEGER, ctr INTEGER, rel INTEGER, lp INTEGER, impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL,
+      PRIMARY KEY (date, ad_group_id, criterion_id))`);
+  for (let i = 1; i <= 3; i++) db.prepare("INSERT INTO qs_daily (date, campaign_id, ad_group_id, criterion_id, keyword, qs) VALUES (?, '1', '11', '501', 'niềng răng trả góp', ?)").run(vn(now - i * DAY), i === 1 ? 3 : 7);
+  await fixes.apply('qs_drop', null, 'Sếp');
+  const left = db.prepare("SELECT date FROM qs_daily WHERE criterion_id = '501' ORDER BY date").all().map((r) => r.date);
+  assert.deepEqual(left, [vn(now - 3 * DAY), vn(now - 2 * DAY)]);
+});

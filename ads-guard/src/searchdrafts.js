@@ -257,6 +257,9 @@ export function makeSearchDrafts({ db, setup, settings, api, now = () => Date.no
 
   // ---------- Tạo ở trạng thái TẠM DỪNG — chống tạo trùng ----------
   const budgetName = (r, d) => `${d.name} – ngân sách #ag${r.id}-${r.create_token}`;
+  // Bản nháp đang có lệnh tạo chạy dở trong tiến trình này (đọc Google + lệnh tạo có thể quá 2 phút)
+  // → đối soát KHÔNG được trả về "Đã duyệt" lúc này: người dùng bấm tạo lại sẽ ra chiến dịch trùng
+  const inFlight = new Set();
   function markCreated(r, d, campaignId, actor, how) {
     const cid = String(campaignId).replace(/\D/g, ''), acc = d.customerId;
     const url = `https://ads.google.com/aw/adgroups?campaignId=${cid}${acc ? `&__e=${acc}` : ''}`;
@@ -275,6 +278,9 @@ export function makeSearchDrafts({ db, setup, settings, api, now = () => Date.no
     try { found = await api.findCampaignByBudgetName(budgetName(r, d)); } catch (e) { throw Object.assign(new Error(`Chưa đối soát được với Google (${String(e.message).slice(0, 150)}) — thử lại sau, KHÔNG tạo lại`), { status: 503 }); }
     if (found.length) return markCreated(r, d, found[0].id, actor, 'Đối soát: Google đã tạo');
     if (now() - (r.create_started_at || 0) < RECHECK_MS) throw Object.assign(new Error('Google chưa trả kết quả — chờ 2 phút rồi đối soát lại, KHÔNG tạo lại'), { status: 409 });
+    // Lượt tạo còn đang chạy (ở đây, hoặc ở máy khác / trước khi khởi động lại mà chưa quá STALE_MS) → chưa kết luận "chưa tạo"
+    if (inFlight.has(r.id) || (r.status === 'creating' && now() - (r.create_started_at || 0) < STALE_MS))
+      throw Object.assign(new Error('Đang tạo chiến dịch (lệnh trước chưa xong) — chờ kết quả, KHÔNG tạo lại'), { status: 409, code: 'IN_PROGRESS' });
     // Chắc chắn Google không tạo → trả về "Đã duyệt" để tạo lại (lượt mới dùng mã ngân sách mới)
     db.prepare(`UPDATE campaign_drafts SET status = 'approved', create_token = NULL, last_error = ?, version = version + 1, updated_at = ?, history = ? WHERE id = ?`)
       .run('Đối soát: Google chưa tạo chiến dịch — có thể tạo lại', now(), hist(r, who(actor), 'Đối soát: Google chưa tạo'), r.id);
@@ -296,7 +302,10 @@ export function makeSearchDrafts({ db, setup, settings, api, now = () => Date.no
     const won = db.prepare(`UPDATE campaign_drafts SET status = 'creating', create_token = ?, create_started_at = ?, create_by = ?, version = version + 1, updated_at = ? WHERE id = ? AND status = 'approved' AND version = ?`)
       .run(token, now(), who(actor), now(), r.id, r.version).changes;
     if (!won) throw Object.assign(new Error('Một lượt tạo khác vừa bắt đầu — chờ kết quả, không bấm lại'), { status: 409, code: 'IN_PROGRESS' });
-    r = row(r.id);
+    inFlight.add(r.id);
+    try { return await createClaimed(row(r.id), actor); } finally { inFlight.delete(r.id); }
+  }
+  async function createClaimed(r, actor) {
     let prep;
     try { prep = await prepare(r); } catch (e) {
       db.prepare("UPDATE campaign_drafts SET status = 'approved', create_token = NULL, last_error = ?, updated_at = ? WHERE id = ?").run(String(e.message).slice(0, 300), now(), r.id);

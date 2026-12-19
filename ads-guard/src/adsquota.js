@@ -187,7 +187,8 @@ export const serviceOf = (url) => (/:generateKeyword(Ideas|HistoricalMetrics)/.t
 export function classifyWrite(url, body) {
   const u = String(url).split('?')[0];
   if (/:(uploadClickConversions|uploadConversionAdjustments|uploadCallConversions)$/.test(u)) return 'P0';
-  if (/\/customerNegativeCriteria:mutate$/.test(u)) return 'P0';
+  // Cấp tài khoản: chặn / bỏ chặn IP → P0; tạo loại trừ khác (vị trí, ứng dụng, YouTube… — có thể vài trăm operation) → P1
+  if (/\/customerNegativeCriteria:mutate$/.test(u)) return (body?.operations || []).some((o) => o?.create && !o.create.ipBlock) ? 'P1' : 'P0';
   if (/\/campaignCriteria:mutate$/.test(u) && /"ipBlock"/.test(JSON.stringify(body || {}))) return 'P0';
   return 'P1';
 }
