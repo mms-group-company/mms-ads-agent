@@ -143,7 +143,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
     const gc = getCfg().guard;
     if (gc.stop) return 'đang bật "Dừng mọi thao tác tự động"';
     if (protectedCamp(a)) return `chiến dịch "${a.campaign_name}" nằm trong danh sách không cho tự động`;
-    const n = db.prepare('SELECT COUNT(*) n FROM rule_actions WHERE auto = 1 AND created_at >= ?').get(dayStart(now)).n;
+    const n = db.prepare(`SELECT COUNT(*) n FROM rule_actions WHERE auto = 1 AND rule != 'resume' AND created_at >= ?`).get(dayStart(now)).n; // lượt tự bật lại đi kèm thao tác đã đếm
     if (n >= gc.maxPerDay && a.rule !== 'surge') return `hôm nay đã tự làm đủ ${gc.maxPerDay} thao tác (giới hạn mỗi ngày)`;
     if (a.kind === 'budget') {
       const latest = db.prepare('SELECT MAX(date) d FROM ads_daily').get().d;
@@ -875,7 +875,7 @@ export function makeRules({ db, settings, adsScript, onNegatives = () => {} }) {
       config: getCfg(), modes: MODES, note: waitingNote(), viaApi: viaApi(), scriptReady: scriptReady(),
       pending: db.prepare("SELECT * FROM rule_actions WHERE status IN ('pending','approved') ORDER BY id DESC").all().map(parse),
       history: db.prepare("SELECT * FROM rule_actions WHERE status NOT IN ('pending','approved') ORDER BY COALESCE(done_at, decided_at, created_at) DESC LIMIT 50").all().map(parse),
-      autoToday: db.prepare('SELECT COUNT(*) n FROM rule_actions WHERE auto = 1 AND created_at >= ?').get(dayStart(Date.now())).n,
+      autoToday: db.prepare(`SELECT COUNT(*) n FROM rule_actions WHERE auto = 1 AND rule != 'resume' AND created_at >= ?`).get(dayStart(Date.now())).n,
       fraud: (() => { const s = fraudStats(getCfg().fraud.days, Date.now()); return { n: s.n, bad: s.bad, rate: s.rate }; })(),
       inventory: Object.fromEntries(db.prepare('SELECT kind, at FROM inventory_meta').all().map((r) => [r.kind, r.at])),
       scriptVersion: adsScript.status().version,

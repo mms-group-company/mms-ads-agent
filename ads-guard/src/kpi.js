@@ -239,6 +239,9 @@ const NEED = {
 };
 for (const mod of MODS) for (const [k, t] of Object.entries(mod.NEED || {})) NEED[k] ??= t;
 
+// % thay đổi so với kỳ trước; chia cho |kỳ trước| để kỳ trước âm (vd. lãi âm) vẫn đúng chiều tốt / xấu
+export const relChange = (value, before) => (value != null && before != null && before !== 0 ? (value - before) / Math.abs(before) : null);
+
 export function fmtValue(fmt, v) {
   if (v == null || !Number.isFinite(v)) return '–';
   switch (fmt) {
@@ -522,7 +525,7 @@ export function makeKpi({ db, settings, business = null, channels = null, telegr
     const series = weeks.map((x) => values(x.R, { days: 7, light: true }).v);
     const items = M.map((m) => {
       const value = cur.v[m.id], before = m.state === 'snap' ? null : prev.v[m.id], t = targetOf(m, c, R, b);
-      const change = value != null && before != null && before !== 0 ? value / before - 1 : null;
+      const change = relChange(value, before);
       const better = change == null || m.lower == null || Math.abs(change) < 0.03 ? null : m.lower ? change < 0 : change > 0;
       const status = statusOf(value, t);
       return {

@@ -73,7 +73,8 @@ export function makeInsights({ db, settings, rules = null, telegram = null, scri
   }
   function watch(query, by = '', now = Date.now()) {
     const q = nq(query); if (!q) throw new Error('Thiếu từ khóa');
-    const today = vnDate(now), from = vnDate(now - 14 * DAY), to = vnDate(now - DAY);
+    // Search Console trễ ~2–3 ngày → mốc trước cũng bỏ 3 ngày gần nhất (như mốc sau), đủ 14 ngày
+    const today = vnDate(now), from = vnDate(now - 16 * DAY), to = vnDate(now - 3 * DAY);
     const b = sumDaily(q, from, to);
     db.prepare('INSERT OR REPLACE INTO seo_watch VALUES (?,?,?,?,?,?,?,?,?)').run(q, 'lower_bid', today, b.paid, b.org, b.cost, 14, now, String(by).slice(0, 60));
     db.prepare('INSERT OR REPLACE INTO insight_state VALUES (?,?,?,?)').run(`overlap|${q}`, 'doing', 'Đang đo sau khi hạ thầu', now);

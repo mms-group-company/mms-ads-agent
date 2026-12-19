@@ -138,7 +138,7 @@ export function makeBusiness({ db, settings, budget = null, rules = null, telegr
     const trend = [];
     for (let i = 5; i >= 0; i--) {
       const ym = addMonth(monthKey(R.until), -i), a = monthActual(ym);
-      const f = c.fee * (i === 0 ? Math.min(1, (Number(vnDate(Date.now()).slice(8))) / daysIn(ym)) : 1);
+      const f = c.fee * (ym === monthKey(Date.now()) ? Math.min(1, (Number(vnDate(Date.now()).slice(8))) / daysIn(ym)) : 1); // chỉ tháng đang chạy mới tính phí theo số ngày
       trend.push({ month: ym, cost: a.cost, revenue: a.revenue, profit: a.revenue * m - a.cost - f, won: a.won });
     }
     const notes = [];
