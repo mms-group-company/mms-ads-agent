@@ -4,6 +4,7 @@ import { tenantStore, enabled } from './config.js';
 import { makeAdsChangeLog } from './adschange.js';
 import { makeZalo } from './zalo.js';
 import { makeZaloApprove } from './zaloapprove.js';
+import { makeJobLock } from './joblock.js';
 import { makeCollector } from './collector.js';
 import { makeActions } from './actions.js';
 import { makeIpBlocks } from './ipblocks.js';
@@ -187,7 +188,13 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       onFlag: (ip, kind) => { if (kind === 'auto') actions.pushAutoApproved().catch((e) => console.error('[auto]', e.message)); },
     });
 
-    const every = (ms, fn) => { const h = setInterval(fn, ms); h.unref(); timers.push(h); };
+    // G7.2 MULTI_NODE=1: nhiều máy cùng chạy → mỗi việc nền chỉ 1 máy làm trong mỗi chu kỳ (lease theo thứ tự đăng ký, giống nhau trên mọi máy)
+    const jobs = process.env.MULTI_NODE === '1' ? makeJobLock(db) : null;
+    let jobNo = 0;
+    const every = (ms, fn) => {
+      const name = `job${++jobNo}`;
+      const h = setInterval(jobs ? () => { if (jobs.acquire(name, Math.max(1000, ms - 5000))) fn(); } : fn, ms); h.unref(); timers.push(h);
+    };
     if (background) {
       every(30_000, () => collector.sweep());
       every(10 * 60_000, () => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); });
