@@ -144,7 +144,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   const team = makeTeam({ rootDb: db, auth, clients, pages });
   const brandOf = () => ({ name: rootSettings.get('agency.name') || '', color: rootSettings.get('agency.color') || '#1f5fd1', phone: rootSettings.get('agency.phone') || '', website: rootSettings.get('agency.website') || db.prepare('SELECT website FROM clients WHERE id = ?').get(clients.mainId())?.website || '', logo: rootSettings.get('agency.logo') || '' });
   const billing = makeBilling({ rootDb: db, rootSettings, clients, brand: brandOf });
-  const benchmark = makeBenchmark({ clients, canSee: team.canSee });
+  const benchmark = makeBenchmark({ clients, canSee: team.canSee, brand: () => brandOf().name });
   const agency = makeAgency({ rootDb: db, rootSettings, clients, auth, pages, canSee: team.canSee, billing, benchmark, grant: (req, ws) => { if (req.user?.id) auth.grant(req.user.id, ws.id); } });
   appNameOf = () => { try { return agency.brand().appName || ''; } catch { return ''; } };
   if (background && !monitorFetch) agency.start();
