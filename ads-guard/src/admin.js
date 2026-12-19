@@ -5,6 +5,7 @@ import * as g from './google.js';
 import { parseCookies, publicBaseUrl, isHttps } from './auth.js';
 import { monitorTargets } from './monitor.js';
 import { validIp } from './fraud.js';
+import { publicUrl } from './adHealth.js';
 
 const mask = (s) => (s ? `••••${String(s).slice(-4)}` : '');
 
@@ -131,7 +132,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     if ('monitorUrls' in body) {
       const urls = str(body.monitorUrls, 5000).split(/[\s,]+/).filter(Boolean).slice(0, 10).map((u) => {
         let x; try { x = new URL(/^https?:\/\//.test(u) ? u : `https://${u}`); } catch { throw new Error(`Địa chỉ không hợp lệ: ${u}`); }
-        if (!/^https?:$/.test(x.protocol)) throw new Error(`Địa chỉ không hợp lệ: ${u}`);
+        if (!/^https?:$/.test(x.protocol) || !publicUrl(x.href)) throw new Error(`Địa chỉ không hợp lệ (phải là trang công khai): ${u}`);
         return x.href;
       });
       v.monitorUrls = urls.join(',');

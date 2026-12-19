@@ -2,6 +2,8 @@
 // mất GCLID, form hỏng (0 chuyển đổi), và đối chiếu số chuyển đổi Ads ↔ GA4 ↔ website.
 import { config } from './config.js';
 import { integrityIssues } from './integrity.js';
+import { publicUrl } from './adHealth.js';
+import { safeFetch } from './safefetch.js';
 
 const DAY = 86400_000, HOUR = 3600_000;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * HOUR).toISOString().slice(0, 10);
@@ -20,7 +22,7 @@ export function monitorTargets(db, now = Date.now()) {
   for (const r of src) {
     try {
       const u = new URL(r.landing_url);
-      if (!/^https?:$/.test(u.protocol) || /^(localhost|127\.|10\.|192\.168\.)/.test(u.hostname)) continue;
+      if (!publicUrl(u.href)) continue; // landing_url do khách gửi: bỏ localhost / IP nội bộ / link-local
       const k = rows.length ? u.origin + u.pathname : u.origin + '/';
       count.set(k, (count.get(k) || 0) + 1);
     } catch { /* bỏ qua URL lỗi */ }
@@ -40,10 +42,11 @@ export function makeMonitor({ db, send = null, fetchImpl = (...a) => fetch(...a)
   async function checkOne(url) {
     const t0 = Date.now();
     try {
-      const res = await fetchImpl(url, {
-        redirect: 'follow', signal: AbortSignal.timeout(20_000),
+      // địa chỉ đến từ cài đặt / landing_url của khách truy cập → chỉ gọi địa chỉ công khai, kiểm tra lại mỗi bước chuyển hướng
+      const res = await safeFetch(url, {
+        signal: AbortSignal.timeout(20_000),
         headers: { 'user-agent': 'Mozilla/5.0 (compatible; AdsGuardMonitor/1.0)', accept: 'text/html' },
-      });
+      }, fetchImpl);
       await res.arrayBuffer().catch(() => {});
       const ms = Date.now() - t0;
       // 404/410 = trang đích mất; 5xx = máy chủ lỗi; 401/403/429 thường là tường lửa chặn bot → coi là vẫn chạy
@@ -51,7 +54,7 @@ export function makeMonitor({ db, send = null, fetchImpl = (...a) => fetch(...a)
       return { ok, status: res.status, ms, error: ok ? null : res.status === 404 || res.status === 410 ? 'Trang không tồn tại (404)' : `Máy chủ lỗi ${res.status}` };
     } catch (e) {
       const ms = Date.now() - t0;
-      const msg = e.name === 'TimeoutError' ? 'Quá 20 giây không phản hồi' : /ENOTFOUND|EAI_AGAIN/.test(String(e.cause?.code || e.message)) ? 'Không tìm thấy tên miền (DNS)'
+      const msg = e.name === 'TimeoutError' ? 'Quá 20 giây không phản hồi' : /không công khai|Chuyển hướng quá/.test(e.message) ? e.message : /ENOTFOUND|EAI_AGAIN/.test(String(e.cause?.code || e.message)) ? 'Không tìm thấy tên miền (DNS)'
         : /CERT|SSL|TLS/i.test(String(e.cause?.code || e.message)) ? 'Lỗi chứng chỉ SSL (https)' : 'Không kết nối được';
       return { ok: false, status: 0, ms, error: msg };
     }

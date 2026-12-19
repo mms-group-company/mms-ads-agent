@@ -17,7 +17,8 @@ import { INDUSTRIES } from './benchmark.js';
 import { NEG_PRESETS } from './adsplus.js';
 import { LIMITS, writeNewAd } from './rsa.js';
 import { analyzeHtml, heuristics } from './lpaudit.js';
-import { publicUrl, topicVi } from './adHealth.js';
+import { topicVi } from './adHealth.js';
+import { safeUrl } from './safefetch.js';
 
 const DAY = 86400_000;
 const vnDate = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
@@ -694,7 +695,7 @@ export function makeSetup({ db, settings, adsplus = null, convCheck = null, tele
   async function fetchSafe(url) {
     let cur = url; const hops = [], t0 = Date.now();
     for (let hop = 0; hop < 6; hop++) {
-      if (!publicUrl(cur)) throw new Error(hop ? 'Chuyển hướng tới địa chỉ không hợp lệ' : 'Link không hợp lệ (không phải địa chỉ công khai)');
+      if (!(await safeUrl(cur))) throw new Error(hop ? 'Chuyển hướng tới địa chỉ không hợp lệ' : 'Link không hợp lệ (không phải địa chỉ công khai)');
       const r = await fetchImpl(cur, { redirect: 'manual', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': UA, accept: 'text/html,*/*' } });
       if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { try { await r.body?.cancel(); } catch { /* bỏ qua */ } cur = new URL(r.headers.get('location'), cur).href; hops.push(cur); continue; }
       const html = r.status < 400 ? (await r.text()).slice(0, 3_000_000) : (await r.body?.cancel().catch(() => {}), '');
