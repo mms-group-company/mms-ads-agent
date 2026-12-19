@@ -61,12 +61,12 @@ Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
 |---|---|---|---|---|
 | C.10 | Tạo chiến dịch | ✓ | `/setup` → `createSearchCampaign` (Tìm kiếm, tạo ở trạng thái tạm dừng) | |
 | C.20 | Nhắm vị trí | ✓ | `/setup` (gợi ý địa bàn `suggestGeo`) | |
-| C.30 | Nhắm ngôn ngữ | ~ | Cố định tiếng Việt | Cho chọn ngôn ngữ |
+| C.30 | Nhắm ngôn ngữ | ✓ | Chọn Tiếng Việt / Tiếng Anh / cả hai khi tạo (`LANGS` trong `src/setup.js`) | |
 | C.65 | Tạo hành động chuyển đổi + lấy mã đo | ~ | `createUploadConversionAction` (chỉ loại tải lên offline) | Tạo chuyển đổi trang web và hiện đoạn mã thẻ |
 | C.75 | Tiện ích chú thích (callout) cấp tài khoản | ~ | `addCampaignAssets` (cấp chiến dịch) | Thêm cấp tài khoản (`customerAssets`) |
-| C.96 | Chọn CPA mục tiêu khi tạo | ✗ | Chỉ đổi được qua thử nghiệm (`setDraftBidding`) | Chọn chiến lược giá thầu khi tạo chiến dịch |
-| C.97 | Chọn ROAS mục tiêu khi tạo | ✗ | Như C.96 | Như C.96 |
-| C.98 | Chọn Tối đa hoá chuyển đổi khi tạo | ✗ | Như C.96 | Như C.96 |
+| C.96 | Chọn CPA mục tiêu khi tạo | ✓ | Bước tạo chiến dịch có ô "Chiến lược giá thầu" + CPA mục tiêu (`buildSearchOps`) | |
+| C.97 | Chọn ROAS mục tiêu khi tạo | ✓ | Như C.96, ROAS mục tiêu tính bằng % | |
+| C.98 | Chọn Tối đa hoá chuyển đổi khi tạo | ✓ | Như C.96 | |
 | C.120 | Ngân sách | ✓ | `/setup`, `setCampaignBudget` | |
 | C.190 | Nhóm quảng cáo | ~ | Chỉ tạo cùng chiến dịch mới | Thêm nhóm vào chiến dịch có sẵn |
 | C.260 | Từ khoá | ✓ | `/setup`, `addKeyword` | |
@@ -90,10 +90,10 @@ Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
 | R.10 | Báo cáo cấp tài khoản | ~ | Tổng quan, KPI | Bảng cột mặc định: hiển thị, click, CTR, CPC trung bình, chi phí, chuyển đổi |
 | R.20 | Báo cáo chiến dịch | ✓ | `/campaigns` | |
 | R.40 | Báo cáo mẫu quảng cáo | ~ | Thử nghiệm mẫu quảng cáo (`fetchAdTests`) | Bảng mọi mẫu quảng cáo |
-| R.50 | Báo cáo từ khoá, gồm giá đầu trang / vị trí đầu | ~ | Điểm chất lượng (`fetchKeywordQuality`) | Thêm cột `first_page_cpc`, `first_position_cpc`, `top_of_page_cpc` |
+| R.50 | Báo cáo từ khoá, gồm giá đầu trang / vị trí đầu | ✓ | Bảng điểm chất lượng có cột giá trang đầu · đầu trang · vị trí 1 (bảng `kw_bid_estimates`) | |
 | R.70 | Báo cáo cụm từ tìm kiếm | ✓ | Tối ưu → cụm từ lãng phí | |
 | R.100 | Báo cáo Quảng cáo tìm kiếm động (DSA) | — | App không tạo DSA | |
-| R.130 | Báo cáo chiến lược giá thầu | ✗ | | Bảng chiến lược giá thầu (loại, mục tiêu, trạng thái học) |
+| R.130 | Báo cáo chiến lược giá thầu | ✓ | Thẻ "Chiến lược giá thầu" ở trang Chiến dịch: loại, mục tiêu, trạng thái học, CPA / ROAS 30 ngày, danh mục chung, tải CSV (`fetchBiddingReport`) | |
 
 ### Yêu cầu chung của RMF
 
@@ -102,12 +102,13 @@ Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
 | Có cột mặc định | ~ (cần thống nhất cho R.10 / R.40 / R.50) |
 | Tải báo cáo về máy | ✓ (CSV chuyển đổi, lead; link xuất `/x/…csv`) |
 | Chọn khoảng ngày tuỳ ý, hoặc tối thiểu 30 ngày gần nhất | ✓ (bộ chọn ngày) |
-| Gắn nhãn đề xuất "Google Ads Recommendations" | ~ Đang ghi "Gợi ý của Google" → thêm dòng phụ "Google Ads Recommendations" |
+| Gắn nhãn đề xuất "Google Ads Recommendations" | ✓ Tab và tiêu đề ghi "Gợi ý của Google (Google Ads Recommendations)" |
 | Gửi biểu mẫu Tool Change 2 tuần trước khi thay đổi lớn | Quy trình (S6) |
 
 ### Chính sách nhà phát triển: điểm cần xử lý trước khi nộp
 
-1. **⚠️ Máy chủ MCP.** Chính sách hiện hành cấm "MCP server hoặc lớp bọc mở lại khả năng của Google Ads cho chương trình khác (proxy lập trình)". App có MCP (`src/open.js`). Phần đọc số liệu đã tính xong của app nhiều khả năng ổn hơn phần ghi. Còn các công cụ ghi lên Google Ads qua MCP thì rủi ro cao. Trước khi nộp:
+1. **Máy chủ MCP — đã giảm rủi ro (chế độ tuân thủ, mặc định bật).** `apply_fix` / `undo_fix` qua MCP không gọi Google Ads API nữa mà chỉ tạo *yêu cầu* (bảng `mcp_requests`, hết hạn sau 7 ngày). Người có quyền `ads.edit` duyệt từng yêu cầu ở Tối ưu → Quy tắc; app mới thực hiện, lịch sử ghi "duyệt yêu cầu của Trợ lý AI". Chế độ ghi thẳng chỉ bật được thủ công ở Kết nối (dành cho bản tự cài, không dùng trên dự án Cloud xin Standard). Ghi chú gốc:
+   **⚠️** Chính sách hiện hành cấm "MCP server hoặc lớp bọc mở lại khả năng của Google Ads cho chương trình khác (proxy lập trình)". App có MCP (`src/open.js`). Phần đọc số liệu đã tính xong của app nhiều khả năng ổn hơn phần ghi. Còn các công cụ ghi lên Google Ads qua MCP thì rủi ro cao. Trước khi nộp:
    - (a) Tắt các công cụ ghi qua MCP trên bản dùng quyền Standard, hoặc giới hạn để công cụ chỉ tạo đề xuất chờ người duyệt trong app.
    - (b) Ghi rõ trong đơn: MCP chỉ đọc số liệu tổng hợp của chính khách, không chuyển tiếp lệnh Google Ads API.
    - (c) Nếu Google vẫn coi đây là proxy thì tách MCP ra khỏi dự án Cloud xin Standard.
@@ -118,8 +119,8 @@ Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
 
 ### Việc còn lại theo thứ tự ưu tiên
 
-1. Xử lý rủi ro MCP (mục 1 ở trên).
-2. C.96/97/98: chọn chiến lược giá thầu khi tạo chiến dịch.
-3. R.130: báo cáo chiến lược giá thầu. R.50: thêm cột giá đầu trang. R.40: bảng mẫu quảng cáo.
-4. M.110: xoá chiến dịch. M.140: xoá từ khoá, đổi giá thầu từ khoá. M.10: sửa tên và ngày chiến dịch.
-5. C.65: chuyển đổi trang web kèm đoạn mã. C.75: chú thích cấp tài khoản. C.30: chọn ngôn ngữ. C.190: thêm nhóm quảng cáo vào chiến dịch có sẵn.
+Đã xong: rủi ro MCP (chế độ tuân thủ), C.96/97/98, C.30, R.130, R.50, nhãn Recommendations.
+
+1. R.40: bảng mẫu quảng cáo.
+2. M.110: xoá chiến dịch. M.140: xoá từ khoá, đổi giá thầu từ khoá. M.10: sửa tên và ngày chiến dịch.
+3. C.65: chuyển đổi trang web kèm đoạn mã. C.75: chú thích cấp tài khoản. C.190: thêm nhóm quảng cáo vào chiến dịch có sẵn.
