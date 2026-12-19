@@ -6,6 +6,7 @@ import { config, enabled } from './config.js';
 import { parseNum, splitLine } from './audit.js';
 import { vnDate } from './range.js';
 import { gtmTrackers } from './measurecheck.js';
+import { safeFetch } from './safefetch.js';
 
 const DAY = 86400_000, VN = 7 * 3600_000;
 const LEAD_OK = "quality IN ('ok','suspect') AND status != 'junk'";
@@ -251,7 +252,8 @@ export function makeChannels({ db, settings, fetchImpl = (...a) => fetch(...a), 
     if (!url || !webFetch) return null;
     let html = '', error = null;
     try {
-      const home = new URL(url).origin + '/'; const r = await webFetch(home, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 AdsGuard-check' } });
+      // landing_url do khách truy cập gửi qua /collect (không cần đăng nhập) → tải qua safeFetch, không để gọi vào mạng nội bộ
+      const home = new URL(url).origin + '/'; const r = await safeFetch(home, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 AdsGuard-check' } }, webFetch);
       html = await r.text();
       if (r.status >= 400) { error = `HTTP ${r.status}`; html = ''; } // trang chặn bot / lỗi máy chủ: không kết luận "thiếu mã"
     } catch (e) { error = e.message; }

@@ -5,6 +5,7 @@
 import { config } from './config.js';
 import { readSales, ROUTE_FIELDS } from './sales.js';
 import { publicUrl } from './adHealth.js';
+import { safeUrl } from './safefetch.js';
 
 const DAY = 86400_000, MIN = 60_000, VN = 7 * 3600_000;
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -362,7 +363,7 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
   async function checkSite(url, { tjsPath = '/t.js', widgetZalo = '' } = {}) {
     let u = str(url, 500);
     if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
-    if (!publicUrl(u)) throw new Error('Nhập địa chỉ website công khai, vd https://tenmien.vn/trang');
+    if (!(await safeUrl(u))) throw new Error('Nhập địa chỉ website công khai, vd https://tenmien.vn/trang');
     let cur = u, r = null;
     try {
       for (let hop = 0; hop < 6; hop++) {
@@ -370,7 +371,7 @@ export function makeZaloRot({ db, settings, now: clock = () => Date.now(), rand 
         if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
           try { await r.body?.cancel(); } catch { /* bỏ qua */ }
           const next = new URL(r.headers.get('location'), cur).href;
-          if (!publicUrl(next)) throw new Error('Trang chuyển hướng tới địa chỉ không hợp lệ');
+          if (!(await safeUrl(next))) throw new Error('Trang chuyển hướng tới địa chỉ không hợp lệ');
           cur = next; r = null; continue;
         }
         break;

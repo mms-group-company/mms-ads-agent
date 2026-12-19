@@ -109,7 +109,8 @@ function highlights(c, p, pr, camps, kws) {
 
 // Số liệu nhanh cho danh sách khách hàng
 export function quickStats(db, days = 7, now = Date.now()) {
-  const r = { from: vnDate(now - (days - 1) * DAY), to: vnDate(now), start: now - days * DAY, end: now + 1 };
+  const from = vnDate(now - (days - 1) * DAY);
+  const r = { from, to: vnDate(now), start: Date.parse(from + 'T00:00:00+07:00'), end: now + 1 }; // lead cùng khoảng ngày với chi phí
   const t = totals(db, r);
   const last = db.prepare('SELECT MAX(last_seen_at) t FROM sessions').get().t;
   const pending = db.prepare("SELECT COUNT(*) n FROM ip_flags WHERE status = 'pending'").get().n;

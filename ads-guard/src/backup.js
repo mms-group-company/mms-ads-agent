@@ -20,8 +20,9 @@ const vnTime = (t) => new Date(t + VN).toISOString().slice(11, 16).replace(':', 
 
 // Mã bí mật: xóa khỏi bản sao lưu
 export const SECRET_KEYS = [...new Set([...ALL_SECRETS, '_adminHash', '_ingestKey', '_ingestKeyPrev'])];
-// Khi khôi phục: giữ nguyên giá trị đang dùng (đăng nhập, kết nối Google, chính trạng thái sao lưu)
-const KEEP_KEYS = [...SECRET_KEYS, 'google.clientId', 'google.email', '_googleScopes', '_adminUser', '_publicUrl', '_tgWebhook', '_tgBotUsername', 'backup'];
+// Khi khôi phục: giữ nguyên giá trị đang dùng (đăng nhập, kết nối Google, chính trạng thái sao lưu).
+// Trạng thái bảo mật đăng nhập (2FA, phiên bản chủ tài khoản, thu hồi phiên) không được lùi về bản cũ.
+const KEEP_KEYS = [...SECRET_KEYS, '_totp', '_twofaRoles', '_ownerVer', '_sessionsRevokedAt', 'google.clientId', 'google.email', '_googleScopes', '_adminUser', '_publicUrl', '_tgWebhook', '_tgBotUsername', 'backup'];
 
 const qi = (x) => `"${String(x).replace(/"/g, '""')}"`;
 const tmpFile = (tag) => path.join(os.tmpdir(), `adsguard-${tag}-${process.pid}-${crypto.randomBytes(5).toString('hex')}.db`);
@@ -85,6 +86,10 @@ export function copyInto(db, file, { isRoot = false } = {}) {
           // Khóa ký webhook (hookSig.*) không có trong bản sao lưu → giữ khóa đang chạy (xóa đi thì webhook không ký cũng lọt)
           db.prepare(`DELETE FROM main.settings WHERE key NOT IN (${ph}) AND key NOT LIKE 'hookSig.%'`).run(...KEEP_KEYS);
           db.prepare(`INSERT OR IGNORE INTO main.settings (${cl}) SELECT ${cl} FROM bk.settings WHERE key NOT IN (${ph}) AND key NOT LIKE 'hookSig.%'`).run(...KEEP_KEYS);
+        } else if (t === 'users') {
+          // Nhân viên: chỉ THÊM người còn thiếu (máy mới / lỡ xóa). Không ghi đè người đang có → nhân viên đã khoá / đổi mật khẩu /
+          // bị thu hồi phiên (ver) không sống lại với mật khẩu và cookie cũ
+          db.exec(`INSERT OR IGNORE INTO main.users (${cl}) SELECT ${cl} FROM bk.users WHERE id NOT IN (SELECT id FROM main.users) AND username NOT IN (SELECT username FROM main.users)`);
         } else if (t === 'clients') {
           // Danh sách khách hàng: chỉ THÊM khách còn thiếu (máy mới / lỡ xóa), không xóa khách đang có
           if (!isRoot) continue;

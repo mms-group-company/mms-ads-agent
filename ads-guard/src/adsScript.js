@@ -3,7 +3,7 @@
 import { applyScope, ipScoped } from './scope.js';
 import { missingClickDays, markClickDays } from './clickdays.js';
 import crypto from 'node:crypto';
-import { readValues, valueFor } from './values.js';
+import { readValues, valueFor, wonValue, marginOf } from './values.js';
 import { readCheck, decide } from './convcheck.js';
 import { config } from './config.js';
 import { validIpOrCidr } from './fraud.js';
@@ -176,7 +176,8 @@ export function makeAdsScript({ db, settings }) {
       if (won) {
         const rows = db.prepare(`SELECT id, gclid, value, won_at, created_at FROM leads WHERE status = 'won' AND won_uploaded = 0 AND gclid IS NOT NULL AND gclid != ''
           AND won_at < ? AND created_at > ? ORDER BY won_at LIMIT 1000`).all(Date.now() - 3 * 3600_000, Date.now() - 85 * 86400_000);
-        for (const r of rows) items.push({ id: 'L' + r.id, gclid: r.gclid, name: config.wonConvName, time: fmt(Math.max(r.won_at, r.created_at + 60_000)), value: r.value || 0, currency: 'VND' });
+        const vcw = readValues(settings), mg = marginOf(settings); // F2.2 doanh thu hoặc lãi gộp — như khi gửi qua API (sync.js)
+        for (const r of rows) items.push({ id: 'L' + r.id, gclid: r.gclid, name: config.wonConvName, time: fmt(Math.max(r.won_at, r.created_at + 60_000)), value: wonValue(r.value, vcw, mg), currency: 'VND' });
       }
       json(res, 200, { enabled: true, name: config.offlineConvName, items });
       return true;

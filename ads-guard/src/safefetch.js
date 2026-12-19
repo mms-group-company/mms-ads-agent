@@ -19,12 +19,13 @@ const testLookup = async () => [{ address: '198.51.100.10', family: 4 }];
 let defaultLookup = process.env.NODE_TEST_CONTEXT ? testLookup : realLookup;
 export const _setLookup = (fn) => { defaultLookup = fn || realLookup; };
 
-// Tên miền có trỏ về IP nội bộ không. Không phân giải được (máy không có DNS / tên không tồn tại) → để fetch tự báo lỗi.
+// Tên miền có trỏ về IP nội bộ không. Không phân giải được / quá 5 giây → coi là KHÔNG an toàn (không cho qua:
+// máy chủ DNS cố tình treo lần tra đầu rồi trả IP nội bộ cho lần fetch tự tra lại).
 export async function resolvesPublic(u, lookup = (h) => defaultLookup(h)) {
   let host; try { host = new URL(u).hostname.replace(/^\[|\]$/g, ''); } catch { return false; }
   if (net.isIP(host)) return !isPrivateIp(host);
   let addrs;
-  try { addrs = await Promise.race([lookup(host), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 5000).unref())]); } catch { return true; }
+  try { addrs = await Promise.race([lookup(host), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 5000).unref())]); } catch { return false; }
   return !(Array.isArray(addrs) ? addrs : [addrs]).some((a) => isPrivateIp(String(a?.address ?? a)));
 }
 export const safeUrl = async (u) => publicUrl(u) && await resolvesPublic(u);

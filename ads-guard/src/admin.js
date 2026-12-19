@@ -5,13 +5,22 @@ import * as g from './google.js';
 import { parseCookies, publicBaseUrl, isHttps } from './auth.js';
 import { monitorTargets } from './monitor.js';
 import { validIp } from './fraud.js';
+import { publicUrl } from './adHealth.js';
 
 const mask = (s) => (s ? `••••${String(s).slice(-4)}` : '');
 
 // Đếm lần đăng nhập sai (dùng chung mọi khách hàng)
 const fails = new Map();
 const WINDOW = 15 * 60_000;
-function fail1(k) { const now = Date.now(); const f = (fails.get(k) || []).filter((t) => now - t < WINDOW); f.push(now); fails.set(k, f); if (fails.size > 5000) fails.clear(); }
+// Bộ đếm đầy: KHÔNG xoá sạch (kẻ dò mật khẩu rải tên ngẫu nhiên để xoá khoá của tài khoản đang bị dò).
+// Bỏ lượt hết hạn trước, rồi bỏ khoá ít lần sai nhất (cũ trước); khoá đang có hiệu lực (≥ 5 lần) giữ lại tới trần cứng.
+function trim(now) {
+  for (const [k, f] of fails) if (!f.some((t) => now - t < WINDOW)) fails.delete(k);
+  if (fails.size <= 5000) return;
+  for (const [k, f] of fails) { if (fails.size <= 4000) break; if (f.length < 5) fails.delete(k); }
+  for (const k of fails.keys()) { if (fails.size <= 20000) break; fails.delete(k); }
+}
+function fail1(k) { const now = Date.now(); const f = (fails.get(k) || []).filter((t) => now - t < WINDOW); f.push(now); fails.set(k, f); if (fails.size > 5000) trim(now); }
 const locked = (k, max = 5) => (fails.get(k) || []).filter((t) => Date.now() - t < WINDOW).length >= max;
 // Khoá theo tên đăng nhập + IP (5 lần), theo IP (20 lần), theo tên đăng nhập trên mọi IP (50 lần — dò mật khẩu từ nhiều máy).
 // Trước đây chỉ cần 5 lần sai từ BẤT KỲ đâu là khoá tên đó → người lạ gửi 5 mật khẩu sai mỗi 15 phút là chủ không vào được mãi.
@@ -27,6 +36,7 @@ function remember(name, ip) {
 const loginLocked = (ip, name) => locked(ip, 20) || locked(`u:${name}|${ip}`) || (!goodIp(name, ip) && locked('u:' + name, 50));
 const loginFail = (ip, name) => { fail1(ip); fail1(`u:${name}|${ip}`); fail1('u:' + name); };
 const loginOk = (ip, name) => { fails.delete(ip); fails.delete(`u:${name}|${ip}`); remember(name, ip); };
+export const _loginGuard = { fail: loginFail, locked: loginLocked }; // cho test
 
 export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, telegram, monitor, ws = { id: 0, prefix: '' } }) {
   const redirectUri = (req) => `${publicBaseUrl(req)}/oauth/callback`;
@@ -131,7 +141,7 @@ export function makeAdmin({ db, settings, auth, runSync, clientIp, adsScript, te
     if ('monitorUrls' in body) {
       const urls = str(body.monitorUrls, 5000).split(/[\s,]+/).filter(Boolean).slice(0, 10).map((u) => {
         let x; try { x = new URL(/^https?:\/\//.test(u) ? u : `https://${u}`); } catch { throw new Error(`Địa chỉ không hợp lệ: ${u}`); }
-        if (!/^https?:$/.test(x.protocol)) throw new Error(`Địa chỉ không hợp lệ: ${u}`);
+        if (!/^https?:$/.test(x.protocol) || !publicUrl(x.href)) throw new Error(`Địa chỉ không hợp lệ (phải là trang công khai): ${u}`);
         return x.href;
       });
       v.monitorUrls = urls.join(',');

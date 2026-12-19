@@ -139,7 +139,7 @@ test('59: kết luận trước / sau khi hạ thầu', () => {
   const t = openDb(':memory:');
   const ins = makeInsights({ db: t, settings: { get: () => '' } });
   const T0 = Date.parse('2026-11-01T05:00:00Z');
-  for (let i = -14; i <= 20; i++) {
+  for (let i = -16; i <= 20; i++) { // mốc trước: ngày −16 … −3
     const d = vnDate(T0 + i * D), after = i >= 0;
     t.prepare('INSERT INTO search_terms_daily VALUES (?,?,?,?,?,?,?,?,?,?)').run(d, 'nha khoa abc', '1', 'C', '2', 'G', 100, after ? 4 : 20, after ? 40000 : 200000, 0);
     t.prepare('INSERT INTO gsc_query_daily VALUES (?,?,?,?,?)').run(d, 'nha khoa abc', after ? 54 : 40, 100, 1.1);

@@ -28,7 +28,7 @@ export function buildMessage({ from, fromName, to, subject, html, text }) {
   ].join('\r\n');
 }
 
-// smtp: { host, port, user, pass, from, fromName }
+// smtp: { host, port, user, pass, from, fromName, secure?: TLS ngay từ đầu (mặc định: cổng 465), timeout?: ms (mặc định 20 giây) }
 export async function sendMail(smtp, { to, subject, html, text }) {
   const host = String(smtp.host || '').trim(), port = Number(smtp.port) || 465;
   if (!host || !smtp.user || !smtp.pass) throw new Error('Chưa cài đặt máy chủ gửi email (SMTP)');
@@ -37,14 +37,16 @@ export async function sendMail(smtp, { to, subject, html, text }) {
   const from = smtp.from || smtp.user;
   const local = /^(localhost|127\.0\.0\.1)$/.test(host); // chỉ dùng cho kiểm thử
 
-  let sock = port === 465 ? tls.connect({ host, port, servername: host }) : net.connect({ host, port });
-  sock.setTimeout(20_000);
+  const secure = smtp.secure ?? port === 465, wait = Number(smtp.timeout) > 0 ? Number(smtp.timeout) : 20_000;
+  let sock = secure ? tls.connect({ host, port, servername: host }) : net.connect({ host, port });
+  sock.setTimeout(wait);
   let buf = '', waiter = null, failed = null;
   const onData = (d) => { buf += d; pump(); };
   const onErr = (e) => { failed = e; if (waiter) { const w = waiter; waiter = null; w.reject(e); } };
   function attach(s) {
     s.setEncoding('utf8'); s.on('data', onData); s.on('error', onErr);
-    s.on('timeout', () => { onErr(new Error('Máy chủ email không phản hồi (quá 20 giây)')); s.destroy(); });
+    // destroy KÈM lỗi để 'error' phát ra: đang chờ kết nối / bắt tay TLS (chưa có waiter) cũng kết thúc, không treo mãi
+    s.on('timeout', () => s.destroy(new Error(`Máy chủ email không phản hồi (quá ${Math.round(wait / 1000)} giây)`)));
   }
   function pump() {
     if (!waiter) return;
@@ -73,16 +75,17 @@ export async function sendMail(smtp, { to, subject, html, text }) {
 
   attach(sock);
   try {
-    await new Promise((ok, bad) => { sock.once(port === 465 ? 'secureConnect' : 'connect', ok); sock.once('error', bad); });
+    const opened = (s, ev) => new Promise((ok, bad) => { s.once(ev, ok); s.once('error', bad); s.once('close', () => bad(failed || new Error('Máy chủ email đóng kết nối'))); });
+    await opened(sock, secure ? 'secureConnect' : 'connect');
     await cmd(null, [220]);
     let ehlo = await cmd('EHLO ads-guard', [250]);
-    if (port !== 465) {
+    if (!secure) {
       if (/STARTTLS/i.test(ehlo.text)) {
         await cmd('STARTTLS', [220]);
         sock.removeListener('data', onData);
         sock = tls.connect({ socket: sock, servername: host });
         attach(sock);
-        await new Promise((ok, bad) => { sock.once('secureConnect', ok); sock.once('error', bad); });
+        await opened(sock, 'secureConnect');
         ehlo = await cmd('EHLO ads-guard', [250]);
       } else if (!local) throw new Error('Máy chủ email không hỗ trợ mã hóa (STARTTLS) — dùng cổng 465');
     }

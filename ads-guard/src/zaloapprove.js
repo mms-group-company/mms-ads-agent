@@ -12,6 +12,22 @@ import { can } from './roles.js';
 // Ai được duyệt qua Zalo: đúng những vai trò duyệt được trên web (thao tác Google Ads, hoặc duyệt đề xuất lớn: Chủ tịch / chủ doanh nghiệp)
 export const mayApprove = (role) => can({ role }, 'ads.edit') || ['chairman', 'client'].includes(role);
 
+// Tra tài khoản hiện tại của người duyệt (uid → { active, role }) — máy chủ gắn auth.getUser vào đây.
+// Vai trò lưu lúc gắn Zalo có thể đã cũ: nhân viên bị khoá / hạ quyền thì phải mất quyền duyệt qua Zalo ngay.
+let userLookup = null;
+export const setZaloUserLookup = (fn) => { userLookup = fn || null; };
+// Vai trò hiện tại của người duyệt, hoặc null nếu tài khoản đã bị khoá / xoá / không còn quyền duyệt
+export function liveRole(ap) {
+  if (!ap) return null;
+  let role = ap.role;
+  if (ap.uid != null && userLookup) {
+    let u = null; try { u = userLookup(ap.uid); } catch { u = null; }
+    if (!u || u.active === false) return null;
+    role = u.role;
+  }
+  return mayApprove(role) ? role : null;
+}
+
 const DAY = 86_400_000, MIN = 60_000;
 const CS = 'https://openapi.zalo.me/v3.0/oa/message/cs';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -110,13 +126,14 @@ export function makeZaloApprove({ db, settings, zalo = null, rules = null, baseU
     let sent = 0;
     for (const a of rows) {
       for (const ap of list) {
-        if (!mayApprove(ap.role) || (a.level && !canApprove(a.level, ap.role))) continue;
+        const role = liveRole(ap);
+        if (!role || (a.level && !canApprove(a.level, role))) continue;
         if (db.prepare('SELECT 1 FROM zalo_approve_sent WHERE ref = ? AND zid = ?').get(a.id, ap.zid)) continue;
         if (!ap.lastAt || ap.lastAt < now - 7 * DAY + 10 * MIN) { // Zalo không cho gửi → ghi lỗi để trang Kết nối nhắc
           db.prepare('INSERT OR IGNORE INTO zalo_approve_sent (ref, zid, at, ok, error) VALUES (?,?,?,0,?)').run(a.id, ap.zid, now, 'Quá 7 ngày chưa nhắn OA');
           continue;
         }
-        const url = `${base}/z/ok/${newLink(a, ap, now)}`;
+        const url = `${base}/z/ok/${newLink(a, { ...ap, role }, now)}`;
         const text = `🎯 Đề xuất chờ duyệt: ${KIND[a.kind] || a.kind}\n${a.campaign_name || ''}\n${String(a.reason || '').slice(0, 300)}${a.level ? `\n(${levelText(a.level)})` : ''}${a.need2 ? '\nThay đổi lớn: cần 2 người khác nhau duyệt.' : ''}`;
         try { await sendLink(ap.zid, text, 'Xem & duyệt', url); db.prepare('INSERT OR REPLACE INTO zalo_approve_sent (ref, zid, at, ok) VALUES (?,?,?,1)').run(a.id, ap.zid, now); sent++; }
         catch (e) { db.prepare('INSERT OR REPLACE INTO zalo_approve_sent (ref, zid, at, ok, error) VALUES (?,?,?,0,?)').run(a.id, ap.zid, now, e.message.slice(0, 200)); }
@@ -133,8 +150,12 @@ export function makeZaloApprove({ db, settings, zalo = null, rules = null, baseU
     const a = db.prepare('SELECT * FROM rule_actions WHERE id = ?').get(l.ref);
     if (!a) return { error: 'Đề xuất không còn' };
     // Người này đã bị gỡ khỏi danh sách duyệt → link mất hiệu lực
-    if (!approvers().some((x) => x.zid === l.zid)) return { error: 'Zalo này không còn trong danh sách người duyệt' };
-    return { l, a, used: !!l.used_at, expired: l.exp < now };
+    const ap = approvers().find((x) => x.zid === l.zid);
+    if (!ap) return { error: 'Zalo này không còn trong danh sách người duyệt' };
+    // Tài khoản bị khoá / hạ quyền sau khi gắn Zalo → link mất hiệu lực; duyệt theo vai trò HIỆN TẠI, không theo vai trò lúc gắn
+    const role = liveRole(ap);
+    if (!role) return { error: 'Tài khoản của người duyệt đã bị khoá hoặc không còn quyền duyệt' };
+    return { l: { ...l, role }, a, used: !!l.used_at, expired: l.exp < now };
   }
   function view(token, now = Date.now()) {
     const f = find(token, now);

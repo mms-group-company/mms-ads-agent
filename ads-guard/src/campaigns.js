@@ -8,6 +8,7 @@ import { FLAG_JOIN } from './fraud.js';
 import { config, enabled } from './config.js';
 import { claudeJson, estimateUsd, AI_MODEL } from './ai.js';
 import { KIND_LABEL } from './rules.js';
+import { canApprove, levelText } from './approvals.js';
 import { negMatcher } from './analytics.js';
 import { trackedCostBy } from './tracking.js';
 
@@ -248,7 +249,18 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
   const get = (rid) => shape(db.prepare('SELECT * FROM ai_campaign WHERE id = ?').get(rid));
   function history(id) { return db.prepare('SELECT * FROM ai_campaign WHERE campaign_id = ? ORDER BY id DESC LIMIT 5').all(String(id)).map(shape); }
 
-  async function apply(runId, idx) {
+  // Đổi ngân sách theo ma trận duyệt (như Sửa nhanh / MCP): tăng vượt mức vai trò này được tự quyết → Đề xuất chờ duyệt
+  async function budgetChange(base, amount, from, role) {
+    const params = { amount, from: from || 0 };
+    const level = rules.levelOf?.({ kind: 'budget', params });
+    if (level && !canApprove(level, role)) {
+      rules.suggest({ ...base, kind: 'budget', params });
+      return { status: 'pending', message: `Tăng ngân sách vượt mức được tự quyết: đã gửi vào Đề xuất chờ duyệt (${levelText(level).toLowerCase()}).` };
+    }
+    return rules.enqueue({ ...base, kind: 'budget', params });
+  }
+
+  async function apply(runId, idx, role = 'owner') {
     const r = get(Number(runId)); if (!r || r.error) throw new Error('Không tìm thấy bản phân tích');
     const p = r.proposals?.[Number(idx)]; if (!p) throw new Error('Không tìm thấy đề xuất');
     if (!p.applicable) throw new Error('Đề xuất này cần làm tay: ' + (p.note || p.how));
@@ -256,7 +268,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
     const c = list({ days: 30 }).items.find((x) => x.id === r.campaign_id) || { name: r.campaign_name };
     const base = { campaign_id: r.campaign_id, campaign_name: c.name, reason: `AI tối ưu: ${p.title}`, rule: 'ai' };
     let res;
-    if (p.type === 'budget') res = await rules.enqueue({ ...base, kind: 'budget', params: { amount: p.amount }, dedupe: `ai|${r.id}|${idx}` });
+    if (p.type === 'budget') res = await budgetChange({ ...base, dedupe: `ai|${r.id}|${idx}` }, p.amount, c.budget, role);
     else if (p.type === 'pause' || p.type === 'enable') res = await rules.enqueue({ ...base, kind: p.type, params: {}, dedupe: `ai|${r.id}|${idx}` });
     else if (p.type === 'negative') res = await actions.addNegatives(p.terms.map((t) => ({ campaign_id: r.campaign_id, campaign_name: c.name, text: t.text, match_type: t.match })));
     else if (p.type === 'add_keyword') {
@@ -271,7 +283,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
   }
 
   // ---------- Thao tác tay ----------
-  async function act(id, { kind, amount } = {}) {
+  async function act(id, { kind, amount } = {}, role = 'owner') {
     id = String(id); if (!/^\d+$/.test(id)) throw new Error('Chiến dịch không hợp lệ');
     const c = list({ days: 30 }).items.find((x) => x.id === id); if (!c) throw new Error('Không tìm thấy chiến dịch');
     const base = { campaign_id: id, campaign_name: c.name, rule: 'manual', dedupe: `manual|${id}|${kind}|${now()}` };
@@ -279,7 +291,7 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
     if (kind === 'budget') {
       const amt = Math.round(Number(String(amount).replace(/[^\d]/g, '')) / 1000) * 1000;
       if (!(amt >= 10_000 && amt <= 1e9)) throw new Error('Ngân sách / ngày phải từ 10.000 ₫');
-      return rules.enqueue({ ...base, kind: 'budget', params: { amount: amt }, reason: `Đổi ngân sách ${money(c.budget)} → ${money(amt)}/ngày (thủ công)${c.budget && Math.abs(amt - c.budget) / c.budget > 0.2 ? ' — thay đổi > 20% có thể làm Google học lại' : ''}` });
+      return budgetChange({ ...base, reason: `Đổi ngân sách ${money(c.budget)} → ${money(amt)}/ngày (thủ công)${c.budget && Math.abs(amt - c.budget) / c.budget > 0.2 ? ' — thay đổi > 20% có thể làm Google học lại' : ''}` }, amt, c.budget, role);
     }
     throw new Error('Thao tác không hợp lệ');
   }

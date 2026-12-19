@@ -47,11 +47,12 @@ import { makeChairman } from './chairman.js';
 import { makeAssets } from './assets.js';
 import { setGroupProvider } from './open.js';
 import { setTelegramActorResolver } from './telegram.js';
+import { setZaloUserLookup } from './zaloapprove.js';
 import { readMatrix, saveMatrix } from './approvals.js';
 import { makeMcc } from './mcc.js';
 import { clickDaysStatus } from './clickdays.js';
 import { sendMail } from './mailer.js';
-import { can } from './roles.js';
+import { can, ROLES } from './roles.js';
 import { trackingSince, fullyTracked, trackedCostBy } from './tracking.js';
 import { METRIC_DEFS, realByCampaign } from './metrics.js';
 import { publicBaseUrl, isHttps } from './auth.js';
@@ -177,6 +178,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
     const u = [auth.getUser(0), ...auth.listUsers()].find((x) => x && x.active !== false && norm(x.tg) && keys.includes(norm(x.tg)));
     return u ? { role: u.role, name: u.name } : null;
   });
+  setZaloUserLookup((uid) => auth.getUser(uid)); // duyệt qua Zalo theo trạng thái / vai trò hiện tại của nhân viên
   // Phòng điều hành tập đoàn (Chủ tịch): gộp mọi dự án theo đơn vị, bản tin sáng qua Telegram agency
   const assets = makeAssets({ rootDb: db, rootSettings, clients, auth }); // kiểm kê tài sản số tập đoàn
   const chairman = makeChairman({ rootDb: db, rootSettings, clients, exec, assets, canSee: team.canSee, notify: (t) => root.run(() => root.telegram.sendAgency(t)) });
@@ -1378,9 +1380,9 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && p === '/account/callouts/remove') { needAds(); const x = await b(); return json(res, 200, await ws.run(() => removeAccountCallout(x.id))); }
           if (req.method === 'POST' && p === '/account/conversions') { needAds(); const x = await b(); return json(res, 200, await ws.run(() => createWebConversion({ name: x.name, category: x.category, value: x.value }))); }
           if (req.method === 'GET' && (m = /^\/(\d+)$/.exec(p))) return json(res, 200, { ...cm.detail(m[1], { days: q.get('days') }), canEdit: !req.user || can(req.user, 'ads.edit') });
-          if (req.method === 'POST' && (m = /^\/(\d+)\/act$/.exec(p))) return json(res, 200, await cm.act(m[1], await b()));
+          if (req.method === 'POST' && (m = /^\/(\d+)\/act$/.exec(p))) return json(res, 200, await cm.act(m[1], await b(), req.user?.role || 'owner'));
           if (req.method === 'POST' && (m = /^\/(\d+)\/ai$/.exec(p))) return json(res, 200, await cm.optimize(m[1], await b()));
-          if (req.method === 'POST' && (m = /^\/ai\/(\d+)\/apply$/.exec(p))) { const x = await b(); return json(res, 200, await cm.apply(m[1], Number(x.index))); }
+          if (req.method === 'POST' && (m = /^\/ai\/(\d+)\/apply$/.exec(p))) { const x = await b(); return json(res, 200, await cm.apply(m[1], Number(x.index), req.user?.role || 'owner')); }
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'Không có' });
       }
@@ -1543,6 +1545,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
       if (req.method === 'GET' && url.pathname === '/connect') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.connect()); }
       if (url.pathname === '/api/open' || url.pathname.startsWith('/api/open/')) {
         const p = url.pathname.slice(9), base = publicBaseUrl(req) + ws.prefix, op = ws.open;
+        // Dự án gốc: khoá MCP có thêm group_overview / group_approvals / group_assets (số liệu MỌI khách hàng, không lọc theo người xem)
+        // → chỉ chủ tài khoản / người có quyền Phòng điều hành tập đoàn với mọi khách được xem / quản lý khoá này
+        if (!ws.id && req.user && !(req.user.role === 'owner' || (can(req.user, 'group.view') && (ROLES[req.user.role]?.allClients || req.user.clients === 'all'))))
+          return json(res, 403, { error: 'Khoá dữ liệu của dự án gốc có số liệu cả tập đoàn — cần quyền Phòng điều hành tập đoàn' });
         try {
           if (req.method === 'GET' && !p) return json(res, 200, op.status(base));
           if (req.method === 'GET' && p === '/wp-plugin.zip') { res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="mms-ads-guard.zip"' }); return res.end(wpPlugin(base + '/t.js')); }

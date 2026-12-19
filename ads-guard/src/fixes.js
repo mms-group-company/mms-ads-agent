@@ -314,7 +314,7 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
         const done = [], errs = [];
         for (const x of sel) { try { const r = await api.setKeywordStatus(x.data.ad_group_id, x.data.criterion_id, 'PAUSED'); if (r.ok) done.push(x.data); else errs.push(r.message); } catch (e) { errs.push(e.message); } }
         // Xoá khỏi số liệu đang có để việc không hiện lại tới lần đồng bộ sau
-        for (const k of done) db.prepare('DELETE FROM qs_daily WHERE ad_group_id = ? AND criterion_id = ?').run(String(k.ad_group_id), String(k.criterion_id));
+        for (const k of done) db.prepare('DELETE FROM qs_daily WHERE ad_group_id = ? AND criterion_id = ? AND date = (SELECT MAX(date) FROM qs_daily)').run(String(k.ad_group_id), String(k.criterion_id));
         return { ok: done.length > 0, message: `Đã tạm dừng ${done.length}/${sel.length} từ khóa.${errs.length ? ' Lỗi: ' + errs[0] : ''}`, undo: { items: done } };
       },
       async undo(u) {
@@ -338,7 +338,7 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
       async apply(sel) {
         const done = [], errs = [];
         for (const x of sel) { try { const r = await api.setKeywordStatus(x.data.ad_group_id, x.data.criterion_id, 'PAUSED'); if (r.ok) done.push(x.data); else errs.push(r.message); } catch (e) { errs.push(e.message); } }
-        for (const k of done) safe(() => db.prepare('DELETE FROM qs_daily WHERE ad_group_id = ? AND criterion_id = ?').run(String(k.ad_group_id), String(k.criterion_id)));
+        for (const k of done) safe(() => db.prepare('DELETE FROM qs_daily WHERE ad_group_id = ? AND criterion_id = ? AND date = (SELECT MAX(date) FROM qs_daily)').run(String(k.ad_group_id), String(k.criterion_id)));
         return { ok: done.length > 0, message: `Đã tạm dừng ${done.length}/${sel.length} từ khóa.${errs.length ? ' Lỗi: ' + errs[0] : ''}`, undo: { items: done } };
       },
       async undo(u) {

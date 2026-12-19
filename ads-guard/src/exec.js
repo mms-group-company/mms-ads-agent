@@ -325,7 +325,7 @@ export function makeExec({ rootDb, rootSettings, clients, auth, billing, tasks, 
   function renderReview(d, { brand: b = brand(), token = '' } = {}) {
     const color = /^#[0-9a-f]{3,8}$/i.test(b.color || '') ? b.color : '#1f5fd1';
     const kpi = (label, v, p, fmt, lowerBetter = false, goal = null) => {
-      const ch = p ? v / p - 1 : null, good = ch == null ? null : lowerBetter ? ch < 0 : ch > 0;
+      const ch = v != null && p ? v / p - 1 : null, good = ch == null ? null : lowerBetter ? ch < 0 : ch > 0;
       return `<div class="k"><div class="kl">${esc(label)}</div><div class="kv">${fmt(v)}</div>
         <div class="kc ${good == null ? '' : good ? 'up' : 'down'}">${ch == null ? '&nbsp;' : `${pct(ch)} so với tháng trước`}</div>${goal ? `<div class="kg">Mục tiêu: ${fmt(goal)}</div>` : ''}</div>`;
     };

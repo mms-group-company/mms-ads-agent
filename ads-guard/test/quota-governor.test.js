@@ -250,6 +250,8 @@ test('T08 — ước tính operation: Search/SearchStream = 1, mutate = số ope
   // Phân loại do máy chủ quyết
   assert.equal(Q.classifyWrite(`${U}:uploadClickConversions`, {}), 'P0');
   assert.equal(Q.classifyWrite(`${U}/customerNegativeCriteria:mutate`, {}), 'P0');
+  assert.equal(Q.classifyWrite(`${U}/customerNegativeCriteria:mutate`, { operations: [{ create: { ipBlock: { ipAddress: '1.2.3.4' } } }, { remove: 'customers/1/customerNegativeCriteria/9' }] }), 'P0');
+  assert.equal(Q.classifyWrite(`${U}/customerNegativeCriteria:mutate`, { operations: [{ create: { placement: { url: 'rac.com' } } }] }), 'P1', 'loại trừ vị trí không dùng phần P0 của chuyển đổi / chặn IP');
   assert.equal(Q.classifyWrite(`${U}/campaignCriteria:mutate`, { operations: [{ create: { ipBlock: { ipAddress: '1.2.3.4' } } }] }), 'P0');
   assert.equal(Q.classifyWrite(`${U}/campaignCriteria:mutate`, { operations: [{ create: { keyword: { text: 'x' } } }] }), 'P1');
   assert.equal(Q.bucketFor({ op: 'read', url: U, ctx: null }), 'P3', 'đọc không rõ mục đích = P3');

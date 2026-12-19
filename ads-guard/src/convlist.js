@@ -3,6 +3,7 @@
 // Không trả tên / SĐT khách — chỉ mã lead, trạng thái và chất lượng.
 import { DUP_MS, orderKey, NO_ORDER } from './convdup.js';
 import { channelOf } from './leads.js';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); // tin Telegram dạng HTML
 
 const UP = { sent: 'Đã đẩy về Ads', pending: 'Chờ đẩy', skipped: 'Không đẩy (có lý do)', error: 'Lỗi đẩy', none: 'Không có mã click Google', retracted: 'Đã rút khỏi Ads' };
 export const UPLOAD_LABELS = UP;
@@ -228,10 +229,10 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
     const L = [`🧾 <b>Chuyển đổi tuần ${dd(vd(since))} – ${dd(vd(until))}</b>`, `Tổng: <b>${S.total}</b>${S.value ? ` · giá trị ${money(S.value)}` : ''} · hợp lệ ${S.valid}${pct(S.valid)}`];
     L.push(`${S.suspicious ? '🔴' : '🟢'} Đáng ngờ (click ảo): <b>${S.suspicious}</b>${pct(S.suspicious)}`);
     if (sus.length) { const byCamp = [...sus.reduce((m, r) => m.set(r.campaign || r.channel, (m.get(r.campaign || r.channel) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).slice(0, 3);
-      L.push(`   nhiều nhất: ${byCamp.map(([k, n]) => `${k} (${n})`).join(', ')}`); }
+      L.push(`   nhiều nhất: ${byCamp.map(([k, n]) => `${esc(k)} (${n})`).join(', ')}`); }
     L.push(`${S.dup ? '🟠' : '🟢'} Trùng: <b>${S.dup}</b>${S.dup ? ` — cùng phiên ${S.dupKind.session}, cùng IP ${S.dupKind.ip}, lead trùng ${S.dupKind.lead}` : ''}`);
     if (S.dupPushed) L.push(`   ⚠️ ${S.dupPushed} chuyển đổi trùng đã lỡ đẩy về Google Ads → số trong Ads đang cao hơn thật`);
-    if (ipTop.length) L.push(`🔁 IP chuyển đổi nhiều lần: ${ipTop.map(([ip, n]) => `${ip} ×${n}`).join(', ')}`);
+    if (ipTop.length) L.push(`🔁 IP chuyển đổi nhiều lần: ${ipTop.map(([ip, n]) => `${esc(ip)} ×${n}`).join(', ')}`);
     L.push(`${S.upload.error ? '🔴' : '🟢'} Lỗi đẩy về Google Ads: <b>${S.upload.error}</b> · đã đẩy ${S.upload.sent}`);
     const base = dashUrl();
     if (base) L.push(`<a href="${base}/conversions?quality=${S.suspicious ? 'suspicious' : 'dup'}">Mở danh sách chuyển đổi</a>`);
@@ -239,16 +240,18 @@ export function makeConvList({ db, settings = null, telegram = null, dashUrl = (
   }
   async function weekly(at = now(), { force = false } = {}) {
     if (!telegram?.enabled?.()) return { ok: false, message: 'Chưa kết nối Telegram (Kết nối → Telegram)' };
+    let key = null;
     if (!force) {
       const vn = new Date(at + 7 * 3600_000);
       if (!opt('conv.weekly') || vn.getUTCDay() !== 1 || vn.getUTCHours() < 9) return { ok: false };
-      const key = `convweekly|${vn.toISOString().slice(0, 10)}`;
+      key = `convweekly|${vn.toISOString().slice(0, 10)}`;
       if (db.prepare('SELECT 1 FROM alerts_sent WHERE key = ?').get(key)) return { ok: false };
-      db.prepare('INSERT INTO alerts_sent (key, at) VALUES (?,?)').run(key, at);
     }
     const text = weeklyText(at);
     if (!text) return { ok: false, message: 'Tuần qua chưa có chuyển đổi nào để báo cáo' };
     await telegram.send(text);
+    // ghi "đã gửi" SAU khi gửi được: Telegram lỗi thì lần chạy sau còn gửi lại, không mất báo cáo cả tuần
+    if (key) db.prepare('INSERT OR IGNORE INTO alerts_sent (key, at) VALUES (?,?)').run(key, at);
     return { ok: true, message: 'Đã gửi báo cáo qua Telegram' };
   }
   const config = () => ({ dedupe: opt('conv.dedupe'), weekly: opt('conv.weekly'), telegram: !!telegram?.enabled?.() });
