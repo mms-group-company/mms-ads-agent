@@ -3,6 +3,7 @@
 import { tenantStore, enabled } from './config.js';
 import { makeAdsChangeLog } from './adschange.js';
 import { makeZalo } from './zalo.js';
+import { makeZaloApprove } from './zaloapprove.js';
 import { makeCollector } from './collector.js';
 import { makeActions } from './actions.js';
 import { makeIpBlocks } from './ipblocks.js';
@@ -90,6 +91,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       company: () => name() || settings.get('agency.name') || '', tag: id ? `${id}~` : '' });
     telegram.setSales(sales);
     zalo = makeZalo({ db, settings, company: () => name() || settings.get('agency.name') || '' });
+    // G5 Duyệt đề xuất qua Zalo OA (link duyệt 1 lần) + G4.2 chẩn đoán webhook Zalo
+    const zaloApprove = makeZaloApprove({ db, settings, zalo, rules, baseUrl: telegram.dashUrl });
     let cro = null;
     const abtest = makeAbTest({ db, send: tgAs('optimize'), dashUrl: telegram.dashUrl, onChange: () => cro?.invalidate() });
     const calls = makeCalls({ db, settings, leads });
@@ -208,6 +211,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(10 * 60_000, () => { try { importLeadForms(db, leads); } catch (e) { console.error('[leadforms]', e.message); } }); // Lead Form Google Ads → Khách hàng
       every(10 * 60_000, () => { try { convList.markDups(); } catch (e) { console.error('[convDup]', e.message); } });
       every(10 * 60_000, () => convCheck.tick().catch((e) => console.error('[convCheck]', e.message)));
+      every(2 * 60_000, () => zaloApprove.flush().catch((e) => console.error('[zaloApprove]', e.message)));
       every(60 * 60_000, () => measureCheck.run().catch((e) => console.error('[measureCheck]', e.message)));
       every(30 * 60_000, () => setup.remind().catch((e) => console.error('[setup]', e.message)));
       every(5 * 60_000, () => Promise.resolve(run(() => withAdsPurpose({ bucket: 'P1', job: 'searchDrafts' }, () => searchDrafts.tick()))).catch((e) => console.error('[searchDrafts]', e.message))); // tạo bản nháp đã duyệt (PAUSED) = P1
@@ -227,7 +231,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     siteAuditRef = siteAudit;
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, zaloAds, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, seoplus, seoserp, seolocal, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, internal, campaigns,
+      coach, convCheck, zaloRot, zaloAds, zaloApprove, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, seoplus, seoserp, seolocal, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, internal, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) { if (t && typeof t.stop === 'function') t.stop(); else clearInterval(t); } if (id) try { db.close(); } catch { /* đã đóng */ } },
     };
