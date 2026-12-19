@@ -143,5 +143,5 @@ Còn lại (không phải code):
 ## 6. Cách kiểm tra
 
 - Mỗi chức năng có test giả lập (như hiện nay) và việc tương ứng ở Việc cần làm.
-- Chạy `npm test` trước khi gộp. Mốc hiện tại: 829 test cũ + 6 test mới.
+- Chạy `npm test` trước khi gộp. Mốc hiện tại (19/12/2026): 853 test, 851 đạt, 2 bỏ qua.
 - Sau mỗi giai đoạn, cập nhật bảng ở mục 2 và bảng so sánh trong `doi-thu-va-ke-hoach.md`.

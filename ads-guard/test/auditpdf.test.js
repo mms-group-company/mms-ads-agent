@@ -44,7 +44,7 @@ test('chưa có số liệu → báo cáo vẫn mở, ghi chú từng phần', (
   const db = openDb(':memory:');
   const html = renderAuditReport(collectAudit({ db, now: NOW }), { name: 'Mới', brand: {} });
   assert.match(html, /Chưa chấm/); assert.match(html, /Chưa có số liệu Google Ads/); assert.match(html, /Chưa kết nối Search Console/);
-  assert.match(html, /class="org">MMS</);
+  assert.match(html, /class="org">Ads Guard</, "G6.2: chưa đặt tên agency → tên sản phẩm trung tính, không hiện MMS");
   assert.doesNotMatch(html, /setTimeout\(\(\)=>print/);
 });
 

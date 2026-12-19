@@ -120,7 +120,7 @@ async function loadLic() {
   $('licSum').innerHTML = `Tháng ${mLabel(L.month)}: <b>${L.clients}</b> khách đang hoạt động / ${L.items.length} dự án → phí <b>${money(L.total)}</b>${L.clients ? ` (bình quân ${money(L.perClient)}/khách)` : ''}${L.total > L.subtotal ? ' — áp mức tối thiểu' : ''}.
     ${L.lines.map((l) => `<div class="muted">Khách ${l.from}–${l.to}: ${l.count} × ${money(l.price)} = ${money(l.amount)}</div>`).join('')}
     ${L.items.length ? `<details><summary>Từng dự án</summary><ul>${L.items.map((x) => `<li>${x.active ? '✅' : '➖'} ${esc(x.name)} — <span class="muted">${esc(x.why)}</span></li>`).join('')}</ul></details>` : ''}`;
-  $('licTiers').innerHTML = `<table class="small"><tr><th>Bậc</th><th>Đến khách thứ</th><th>Giá/khách/tháng</th></tr>${L.config.tiers.map((t, i) => `<tr><td>${i + 1}</td><td>${i === L.config.tiers.length - 1 ? 'trở lên' : `<input data-up="${i}" value="${t.upTo}" inputmode="numeric" style="max-width:70px">`}</td><td><input data-pr="${i}" value="${t.price}" inputmode="numeric" style="max-width:110px"></td></tr>`).join('')}</table>`;
+  $('licTiers').innerHTML = `<table class="small"><tr><th>Bậc</th><th>Đến khách thứ</th><th>Giá/khách/tháng</th></tr>${L.config.tiers.map((t, i) => `<tr><td>${i + 1}</td><td>${i === L.config.tiers.length - 1 ? 'trở lên' : `<input data-up="${i}" aria-label="Bậc ${i + 1}: đến khách thứ" value="${t.upTo}" inputmode="numeric" style="max-width:70px">`}</td><td><input data-pr="${i}" aria-label="Bậc ${i + 1}: giá mỗi khách mỗi tháng" value="${t.price}" inputmode="numeric" style="max-width:110px"></td></tr>`).join('')}</table>`;
   $('licMin').value = L.config.minFee; $('licSes').value = L.config.minSessions;
   quoteLic();
 }
