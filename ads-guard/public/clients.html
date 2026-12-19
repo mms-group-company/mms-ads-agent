@@ -53,6 +53,11 @@
 
   <div id="list"></div>
 
+  <section class="card" id="fraudIdx"><h2>📈 Chỉ số click ảo Việt Nam (theo quý)</h2>
+    <p class="muted small" style="margin:0 0 6px">Báo cáo ẩn danh từ toàn bộ khách đang quản lý: trung vị tỉ lệ click nghi ảo theo ngành, so với quý trước. Chỉ công bố ngành có từ 5 doanh nghiệp, không có tên hay số liệu riêng của ai — dùng làm bài PR / nội dung thu hút khách.</p>
+    <div class="row"><input id="fiQ" aria-label="Quý (vd 2026-Q4)" placeholder="Quý gần nhất, vd 2026-Q4" style="max-width:220px"><a class="btn sm" id="fiOpen" href="/api/clients/fraud-index.html" target="_blank" rel="noopener">Mở báo cáo</a></div>
+  </section>
+
   <section class="card" id="archivedCard" hidden><h2>Đã lưu trữ</h2><div id="archived"></div></section>
   <section class="card" id="trashCard" hidden><h2>Thùng rác <span class="small muted">— dự án đã xóa được giữ 7 ngày, khôi phục được; hết hạn tự xóa hẳn</span></h2><div id="trash"></div></section>
 
@@ -135,6 +140,7 @@ $('#trash').addEventListener('click', (e) => {
 const IND = { 'nha-khoa': 'Nha khoa', 'tham-my': 'Thẩm mỹ / spa', 'y-te': 'Phòng khám / y tế', 'bat-dong-san': 'Bất động sản', 'noi-that': 'Nội thất / xây dựng',
   'giao-duc': 'Giáo dục / đào tạo', 'du-lich': 'Du lịch / khách sạn', 'o-to': 'Ô tô / xe máy', 'tai-chinh': 'Tài chính / bảo hiểm', 'luat': 'Luật / tư vấn',
   'thuong-mai': 'Bán lẻ / thương mại điện tử', 'cong-nghiep': 'Thiết bị / công nghiệp (B2B)', 'dich-vu': 'Dịch vụ khác' };
+document.addEventListener('input', (e) => { if (e.target.id === 'fiQ') { const q = e.target.value.trim().toUpperCase(); document.getElementById('fiOpen').href = '/api/clients/fraud-index.html' + (/^\d{4}-Q[1-4]$/.test(q) ? '?q=' + q : ''); } });
 async function loadBench() {
   let B; try { B = await api('/api/clients/benchmark'); } catch { return; }
   const fv = (k, v) => v == null ? '–' : B.metrics[k].fmt === 'money' ? money(v) : (v * 100).toFixed(v < 0.1 ? 1 : 0).replace('.', ',') + '%';

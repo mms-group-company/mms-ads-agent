@@ -3,6 +3,8 @@
 import { tenantStore, enabled } from './config.js';
 import { makeAdsChangeLog } from './adschange.js';
 import { makeZalo } from './zalo.js';
+import { makeZaloApprove } from './zaloapprove.js';
+import { makeJobLock } from './joblock.js';
 import { makeCollector } from './collector.js';
 import { makeActions } from './actions.js';
 import { makeIpBlocks } from './ipblocks.js';
@@ -90,6 +92,8 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       company: () => name() || settings.get('agency.name') || '', tag: id ? `${id}~` : '' });
     telegram.setSales(sales);
     zalo = makeZalo({ db, settings, company: () => name() || settings.get('agency.name') || '' });
+    // G5 Duyệt đề xuất qua Zalo OA (link duyệt 1 lần) + G4.2 chẩn đoán webhook Zalo
+    const zaloApprove = makeZaloApprove({ db, settings, zalo, rules, baseUrl: telegram.dashUrl });
     let cro = null;
     const abtest = makeAbTest({ db, send: tgAs('optimize'), dashUrl: telegram.dashUrl, onChange: () => cro?.invalidate() });
     const calls = makeCalls({ db, settings, leads });
@@ -165,6 +169,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     // F3.2 Soi Performance Max & AI Max (kênh, cụm từ, thương hiệu, nhóm tài sản)
     const pmax = makePmax({ db, settings });
     today.addSource(() => pmax.todo());
+    today.addSource(() => setup.goalTodo()); // G3.4 đủ dữ liệu cho giá thầu thông minh / mục tiêu chốt đơn
     // F3.3 Thử nghiệm mẫu quảng cáo: mẫu thắng theo khách thật / chuyển đổi / CTR
     const adtest = makeAdTest({ db, settings });
     today.addSource(() => adtest.todo());
@@ -183,7 +188,13 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       onFlag: (ip, kind) => { if (kind === 'auto') actions.pushAutoApproved().catch((e) => console.error('[auto]', e.message)); },
     });
 
-    const every = (ms, fn) => { const h = setInterval(fn, ms); h.unref(); timers.push(h); };
+    // G7.2 MULTI_NODE=1: nhiều máy cùng chạy → mỗi việc nền chỉ 1 máy làm trong mỗi chu kỳ (lease theo thứ tự đăng ký, giống nhau trên mọi máy)
+    const jobs = process.env.MULTI_NODE === '1' ? makeJobLock(db) : null;
+    let jobNo = 0;
+    const every = (ms, fn) => {
+      const name = `job${++jobNo}`;
+      const h = setInterval(jobs ? () => { if (jobs.acquire(name, Math.max(1000, ms - 5000))) fn(); } : fn, ms); h.unref(); timers.push(h);
+    };
     if (background) {
       every(30_000, () => collector.sweep());
       every(10 * 60_000, () => { actions.pushAutoApproved().catch(() => {}); actions.pushNegatives().catch(() => {}); });
@@ -207,6 +218,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
       every(10 * 60_000, () => { try { importLeadForms(db, leads); } catch (e) { console.error('[leadforms]', e.message); } }); // Lead Form Google Ads → Khách hàng
       every(10 * 60_000, () => { try { convList.markDups(); } catch (e) { console.error('[convDup]', e.message); } });
       every(10 * 60_000, () => convCheck.tick().catch((e) => console.error('[convCheck]', e.message)));
+      every(2 * 60_000, () => zaloApprove.flush().catch((e) => console.error('[zaloApprove]', e.message)));
       every(60 * 60_000, () => measureCheck.run().catch((e) => console.error('[measureCheck]', e.message)));
       every(30 * 60_000, () => setup.remind().catch((e) => console.error('[setup]', e.message)));
       every(5 * 60_000, () => Promise.resolve(run(() => withAdsPurpose({ bucket: 'P1', job: 'searchDrafts' }, () => searchDrafts.tick()))).catch((e) => console.error('[searchDrafts]', e.message))); // tạo bản nháp đã duyệt (PAUSED) = P1
@@ -226,7 +238,7 @@ export function makeWorkspace({ id = 0, slug = '', name = () => '', db, settings
     siteAuditRef = siteAudit;
     const ws = {
       id, slug, prefix, db, settings, run, changeLog, get name() { return name(); },
-      coach, convCheck, zaloRot, zaloAds, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, seoplus, seoserp, seolocal, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, internal, campaigns,
+      coach, convCheck, zaloRot, zaloAds, zaloApprove, measureCheck, siteAudit, fixes, pmax, adtest, adsScript, actions, ipBlocks, leads, telegram, monitor, collector, rules, competitors, ai, sales, cro, abtest, calls, lpaudit, seo200, seokw, seoplus, seoserp, seolocal, audience, budget, adHealth, rsa, revenue, changes, anomaly, zalo, insights, business, channels, socialExclude, privacy, kpi, protect, whyCpa, nlRules, open, adsplus, today, convList, setup, searchDrafts, internal, campaigns,
       startSync: () => run(() => timers.push(...startSyncLoop(db))),
       close() { for (const t of timers) { if (t && typeof t.stop === 'function') t.stop(); else clearInterval(t); } if (id) try { db.close(); } catch { /* đã đóng */ } },
     };

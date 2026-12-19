@@ -375,3 +375,24 @@ test('Rà soát 10/12: lộ trình giá thầu bỏ qua PMax kể cả khi chưa
   const ids = S.bidding().items.map((x) => x.id);
   assert.ok(!ids.includes('P'), 'PMax không có bước "Tối đa hoá lượt click"'); assert.ok(ids.includes('S'));
 });
+
+test('G3.4: giá thầu thông minh < 15 chuyển đổi/30 ngày (kể cả PMax) → việc cần làm; đã có chuyển đổi chốt đơn đủ dày mà mục tiêu chính vẫn là form → gợi ý chuyển', () => {
+  const db = openDb(':memory:'), st = mkSettings(), t = Date.now();
+  const S = makeSetup({ db, settings: st, isApi: () => true });
+  const ins = db.prepare("INSERT INTO ads_daily (date, campaign_id, campaign_name, channel, status, impressions, clicks, cost, conversions, conv_value, invalid_clicks, budget) VALUES (?,?,?,?, 'ENABLED', 100, 10, 200000, ?, 0, 0, 300000)");
+  for (let i = 1; i <= 20; i++) { ins.run(vn(t - i * DAY), 'P', 'PMax lead', 'PERFORMANCE_MAX', 0.3); ins.run(vn(t - i * DAY), 'S', 'Tìm kiếm', 'SEARCH', 2); ins.run(vn(t - i * DAY), 'M', 'Thủ công', 'SEARCH', 0.1); }
+  st.set({ 'setup.audit': JSON.stringify({ at: t, campaigns: [{ id: 'P', name: 'PMax lead', type: 'PERFORMANCE_MAX', bidding: 'MAXIMIZE_CONVERSIONS' }, { id: 'S', name: 'Tìm kiếm', type: 'SEARCH', bidding: 'TARGET_CPA' }, { id: 'M', name: 'Thủ công', type: 'SEARCH', bidding: 'MANUAL_CPC' }] }) });
+  const act = db.prepare("INSERT INTO ads_conv_actions (id, name, status, type, category, primary_goal, conv) VALUES (?,?, 'ENABLED', ?, ?, ?, ?)");
+  act.run('1', 'Gửi form', 'WEBPAGE', 'SUBMIT_LEAD_FORM', 1, 120); act.run('2', 'Chốt đơn (Ads Guard)', 'UPLOAD_CLICKS', 'CONVERTED_LEAD', 0, 9);
+  let R = S.goalReadiness();
+  assert.deepEqual(R.thin.map((c) => c.id), ['P'], 'PMax 6 chuyển đổi bị báo; Search 40 không báo; CPC thủ công không xét');
+  assert.equal(R.switchGoal, null, 'chốt đơn mới 9 → chưa đủ để chuyển');
+  db.prepare("UPDATE ads_conv_actions SET conv = 18 WHERE id = '2'").run();
+  R = S.goalReadiness();
+  assert.equal(R.switchGoal.conv30, 18);
+  const todo = S.goalTodo();
+  assert.deepEqual(todo.map((x) => x.key), ['goal_thin', 'goal_deep']);
+  assert.match(todo[0].detail, /PMax lead/); assert.match(todo[1].detail, /Chốt đơn \(Ads Guard\)/);
+  db.prepare("UPDATE ads_conv_actions SET primary_goal = 1 WHERE id = '2'").run();
+  assert.equal(S.goalReadiness().switchGoal, null, 'đã đặt chốt đơn làm mục tiêu chính → không nhắc');
+});

@@ -99,14 +99,36 @@ function shell(html, ag) {
     (ag.agency ? '' : `var s=false;try{s=sessionStorage.getItem('agStartOff:'+B)==='1'}catch(x){}if(!s&&!/\\/start$/.test(location.pathname))P.start=fetch(B+'/api/start');`) +
     `}catch(x){window.AGP={}}})();`;
   const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script src="/core.js?v=${verOf('core.js')}"></script><script>window.AG=${cfg};${pre}(function(h){h.classList.add('ag-wait');setTimeout(function(){h.classList.remove('ag-wait')},4000)})(document.documentElement)</script>`;
-  // Tiêu đề tab thống nhất: "Tên trang — MMS Ads Guard" (trang nào chưa có tên sản phẩm thì thêm)
-  return String(html).replace(/<title>([^<]*)<\/title>/, (m, t) => (/mms ads guard/i.test(t) ? m : `<title>${t} — MMS Ads Guard</title>`))
+  // Tiêu đề tab thống nhất: "Tên trang — <tên ứng dụng>" (trang nào chưa có tên sản phẩm thì thêm).
+  // G6.2 White-label: agency đặt Tên ứng dụng (Khách hàng → Thương hiệu) thì dùng tên đó, không hiện "MMS Ads Guard"
+  const app = String(ag.app || appNameOf() || '').trim() || 'MMS Ads Guard';
+  return String(html).replace(/<title>([^<]*)<\/title>/, (m, t) => (/mms ads guard/i.test(t) && app === 'MMS Ads Guard' ? m
+    : `<title>${t.replace(/\s*[—-]\s*MMS Ads Guard\s*$/i, '').replace(/MMS Ads Guard/gi, () => esc(app))} — ${esc(app)}</title>`))
     .replace('</head>', () => head + '</head>')
     .replace('<body>', () => '<body><div id="agShell">' + (ag.wsName ? `<div class="ag-pre">Khách hàng: <b>${esc(ag.wsName)}</b></div>` : '') + '<span id="agMe"></span></div>')
     .replace('</body>', () => `<script src="/nav.js?v=${verOf('nav.js')}"></script></body>`);
 }
 
 const RT_CACHE = new WeakMap();
+// G5 Trang duyệt đề xuất mở từ tin Zalo OA (không cần đăng nhập: link 1 lần là chìa khoá)
+function zaloApprovePage(v, done) {
+  const e = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const box = (t, cls = '') => `<p class="msg ${cls}">${e(t)}</p>`;
+  let body;
+  if (!v.ok) body = box(v.message, 'bad');
+  else {
+    body = `<h1>${e(v.kind)}</h1><p class="camp">${e(v.campaign)}</p><p>${e(v.reason)}</p>${v.level ? `<p class="note">${e(v.level)}</p>` : ''}${v.need2 ? `<p class="note">Thay đổi lớn: cần 2 người khác nhau duyệt${v.step1 ? ` — ${e(v.step1)} đã duyệt bước 1` : ''}.</p>` : ''}`;
+    if (done) body += box(done.message, done.ok ? 'ok' : 'bad');
+    else if (v.used) body += box(`Link đã dùng. ${v.result}`);
+    else if (v.expired) body += box('Link đã hết hạn — duyệt trên web.', 'bad');
+    else if (v.status !== 'pending') body += box('Đề xuất này đã được xử lý.');
+    else body += `<form method="post"><p class="who">Duyệt với tư cách: <b>${e(v.who)}</b></p><button name="action" value="approve" class="ap">✅ Duyệt</button> <button name="action" value="reject" class="rj">Bỏ qua</button></form>`;
+  }
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Duyệt đề xuất</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:520px;margin:24px auto;padding:0 16px;color:#1d2433}h1{font-size:20px;margin:0 0 4px}.camp{color:#5b6475;margin:0 0 12px}.note{color:#8a5a00}.msg{padding:10px 12px;border-radius:8px;background:#f1f3f7}.ok{background:#e6f6ec}.bad{background:#fdecec}button{font-size:16px;padding:10px 18px;border-radius:8px;border:1px solid #c9ced8;background:#fff;cursor:pointer}.ap{background:#1a7f45;color:#fff;border-color:#1a7f45}</style>
+</head><body>${body}</body></html>`;
+}
+
 export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFetch, webFetch, adsApi, drive, autoSync = false, background = true } = {}) {
   const rootSettings = makeSettings(db);
   const ipGeo = makeIpGeo({ db, settings: rootSettings }); // tra vị trí / nhà mạng / VPN của IP — đệm dùng chung mọi khách
@@ -125,7 +147,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
   const team = makeTeam({ rootDb: db, auth, clients, pages });
   const brandOf = () => ({ name: rootSettings.get('agency.name') || '', color: rootSettings.get('agency.color') || '#1f5fd1', phone: rootSettings.get('agency.phone') || '', website: rootSettings.get('agency.website') || db.prepare('SELECT website FROM clients WHERE id = ?').get(clients.mainId())?.website || '', logo: rootSettings.get('agency.logo') || '' });
   const billing = makeBilling({ rootDb: db, rootSettings, clients, brand: brandOf });
-  const benchmark = makeBenchmark({ clients, canSee: team.canSee });
+  const benchmark = makeBenchmark({ clients, canSee: team.canSee, brand: () => brandOf().name });
   const agency = makeAgency({ rootDb: db, rootSettings, clients, auth, pages, canSee: team.canSee, billing, benchmark, grant: (req, ws) => { if (req.user?.id) auth.grant(req.user.id, ws.id); } });
   appNameOf = () => { try { return agency.brand().appName || ''; } catch { return ''; } };
   if (background && !monitorFetch) agency.start();
@@ -577,14 +599,31 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         const rawBody = await readBody(req, 65_536);
         let body = {}; try { body = JSON.parse(rawBody || '{}'); } catch { return json(res, 400, { error: 'Không phải JSON' }); }
         try {
-          const r = ws.convCheck.zaloWebhook(body, { raw: rawBody, signature: req.headers['x-zevent-signature'] || '' });
+          let r;
+          try { r = ws.convCheck.zaloWebhook(body, { raw: rawBody, signature: req.headers['x-zevent-signature'] || '' }); }
+          catch (e) { ws.zaloApprove.record(body, { ok: false, note: e.message }); throw e; }
           const lk = r._lookup; delete r._lookup;
+          ws.zaloApprove.record(body, { ok: true, note: r.ignored || (r.duplicate ? 'trùng' : r.reply ? 'OA trả lời' : r.confirmed ? 'xác nhận liên hệ' : '') });
           json(res, 200, r);
+          // G5 Người duyệt nhắn mã gắn Zalo / cập nhật lần tương tác gần nhất
+          ws.zaloApprove.onWebhook(body).catch((e) => console.error('[zalo-approve]', e.message));
           // F2.1 Tra hồ sơ Zalo tìm mã click quảng cáo — sau khi đã trả lời Zalo
           if (lk) ws.zaloAds.lookup(lk.userId, lk).catch((e) => console.error('[zalo-ads]', e.message));
           return;
         }
         catch (e) { return json(res, 401, { error: e.message }); }
+      }
+      // G5 Link duyệt đề xuất gửi qua Zalo OA: GET chỉ xem, POST mới làm (link 1 lần, 24 giờ)
+      const zok = /^\/z\/ok\/([A-Za-z0-9_-]{20,64})$/.exec(url.pathname);
+      if (zok) {
+        res.setHeader('cache-control', 'no-store'); res.setHeader('referrer-policy', 'no-referrer');
+        let done = null;
+        if (req.method === 'POST') {
+          const b = new URLSearchParams(await readBody(req, 2048));
+          try { done = await ws.run(() => ws.zaloApprove.decide(zok[1], b.get('action') === 'approve' ? 'approve' : 'reject')); } catch (e) { done = { ok: false, message: e.message }; }
+        } else if (req.method !== 'GET') { res.writeHead(405); return res.end(); }
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        return res.end(zaloApprovePage(ws.zaloApprove.view(zok[1]), done));
       }
       // Tổng đài báo cuộc gọi về (khóa bí mật nằm trong đường dẫn)
       const hk = /^\/hook\/call\/([\w-]{10,})$/.exec(url.pathname);
@@ -844,6 +883,10 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && url.pathname === '/api/zalo') return json(res, 200, zalo.save(JSON.parse(await readBody(req) || '{}')));
           if (req.method === 'POST' && url.pathname === '/api/zalo/disconnect') return json(res, 200, zalo.disconnect());
           if (req.method === 'POST' && url.pathname === '/api/zalo/test') { const b = JSON.parse(await readBody(req) || '{}'); return json(res, 200, await zalo.test(b.kind, b.phone)); }
+          // G5 Người duyệt qua Zalo + G4.2 chẩn đoán webhook
+          if (req.method === 'GET' && url.pathname === '/api/zalo/approvers') return json(res, 200, { ...ws.zaloApprove.state(), diag: ws.zaloApprove.diagnose() });
+          if (req.method === 'POST' && url.pathname === '/api/zalo/approvers/code') return json(res, 200, ws.zaloApprove.linkCode(req.user || { name: 'Quản trị', role: 'owner' }));
+          if (req.method === 'POST' && url.pathname === '/api/zalo/approvers/remove') { const b = JSON.parse(await readBody(req) || '{}'); return json(res, 200, ws.zaloApprove.removeApprover(b.id)); }
         } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 404, { error: 'not found' });
       }
@@ -1320,7 +1363,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         // Trang có số liệu vẽ sẵn ở máy chủ (không qua /api) → tự bắt đăng nhập; quyền vai trò đã kiểm ở team.gateWs
         if (!req.user) { res.writeHead(302, { location: '/login?next=' + encodeURIComponent(ws.prefix + url.pathname) }); return res.end(); }
         const ab = agency.brand(), name = ws.id ? ws.name : (ab.name || 'Website chính');
-        const html = renderAuditReport(collectAudit({ db, siteAudit: ws.siteAudit }), { name, brand: { ...ab, name: ab.name || 'MMS' }, autoPrint: url.searchParams.get('print') === '1' });
+        const html = renderAuditReport(collectAudit({ db, siteAudit: ws.siteAudit }), { name, brand: { ...ab, name: ab.name || ab.appName || 'Ads Guard' }, autoPrint: url.searchParams.get('print') === '1' });
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(html);
       }
       if (url.pathname === '/api/web-audit') {

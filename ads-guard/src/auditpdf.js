@@ -52,7 +52,7 @@ const chg = (a, b, lowerBetter = false) => {
 };
 
 export function renderAuditReport(A, { name = '', brand = {}, autoPrint = false } = {}) {
-  const b = brand || {}, color = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#1f5fd1', org = b.name || 'MMS';
+  const b = brand || {}, color = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#1f5fd1', org = b.name || b.appName || 'Ads Guard';
   const S = A.site, Ad = A.ads, W = A.web, Sk = A.seo;
   const k = (l, v, s = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   const out = [];

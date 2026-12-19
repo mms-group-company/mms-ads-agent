@@ -34,6 +34,92 @@ Mỗi thay đổi đi theo luật hiện có của app:
 - tài khoản Chỉ xem không thấy nút;
 - có test giả lập Google.
 
-## Danh sách RMF hiện hành (dán vào đây ở bước S1)
+## Danh sách RMF hiện hành (S1, đối chiếu 19/12/2026)
 
-_(trống)_
+Nguồn đã đọc:
+
+- RMF: https://developers.google.com/google-ads/api/docs/rmf (bản ngày 06/10/2022, vẫn là bản đang áp dụng).
+- Chính sách nhà phát triển: https://support.google.com/adspolicy/answer/6169371.
+- Cấp quyền truy cập: https://developers.google.com/google-ads/api/docs/api-policy/access-levels.
+
+Từ 09/09/2026 Google bỏ developer token. Cấp quyền giờ tính theo **dự án Google Cloud**:
+
+| Cấp | Hạn mức | Điều kiện |
+|---|---|---|
+| Test | 15.000 thao tác/ngày | Chỉ tài khoản thử |
+| Explorer | 2.880 thao tác/ngày | Tài khoản thật |
+| Basic | 15.000 thao tác/ngày | Phải xác minh thương hiệu |
+| Standard | Không giới hạn | Google duyệt tay khoảng 10 ngày làm việc |
+
+RMF chỉ áp dụng cho dự án Standard. Công cụ toàn phần (full-service) phải có đủ 3 nhóm. Công cụ chỉ báo cáo, hoặc công cụ nội bộ, thì nghĩa vụ hẹp hơn.
+
+Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
+
+### Tạo (Creation)
+
+| Mã | Yêu cầu | App | Ở đâu | Còn thiếu |
+|---|---|---|---|---|
+| C.10 | Tạo chiến dịch | ✓ | `/setup` → `createSearchCampaign` (Tìm kiếm, tạo ở trạng thái tạm dừng) | |
+| C.20 | Nhắm vị trí | ✓ | `/setup` (gợi ý địa bàn `suggestGeo`) | |
+| C.30 | Nhắm ngôn ngữ | ~ | Cố định tiếng Việt | Cho chọn ngôn ngữ |
+| C.65 | Tạo hành động chuyển đổi + lấy mã đo | ~ | `createUploadConversionAction` (chỉ loại tải lên offline) | Tạo chuyển đổi trang web và hiện đoạn mã thẻ |
+| C.75 | Tiện ích chú thích (callout) cấp tài khoản | ~ | `addCampaignAssets` (cấp chiến dịch) | Thêm cấp tài khoản (`customerAssets`) |
+| C.96 | Chọn CPA mục tiêu khi tạo | ✗ | Chỉ đổi được qua thử nghiệm (`setDraftBidding`) | Chọn chiến lược giá thầu khi tạo chiến dịch |
+| C.97 | Chọn ROAS mục tiêu khi tạo | ✗ | Như C.96 | Như C.96 |
+| C.98 | Chọn Tối đa hoá chuyển đổi khi tạo | ✗ | Như C.96 | Như C.96 |
+| C.120 | Ngân sách | ✓ | `/setup`, `setCampaignBudget` | |
+| C.190 | Nhóm quảng cáo | ~ | Chỉ tạo cùng chiến dịch mới | Thêm nhóm vào chiến dịch có sẵn |
+| C.260 | Từ khoá | ✓ | `/setup`, `addKeyword` | |
+| C.270 | Từ khoá phủ định cấp chiến dịch | ✓ | `addCampaignNegatives`, danh sách phủ định dùng chung | |
+| C.300 | Kiểu khớp | ✓ | Chọn được khi thêm | |
+
+### Quản lý (Management)
+
+| Mã | Yêu cầu | App | Ở đâu | Còn thiếu |
+|---|---|---|---|---|
+| M.10 | Sửa cài đặt chiến dịch | ~ | `fixCampaignSetting` (mạng, kiểu vị trí), ngân sách, hậu tố URL | Sửa tên chiến dịch, ngày bắt đầu và kết thúc |
+| M.96/97/98 | Sửa chiến lược giá thầu và mục tiêu | ~ | Qua thử nghiệm; trần giá click sửa trực tiếp (F3.1 `setCpcCeiling`) | Sửa trực tiếp CPA / ROAS mục tiêu |
+| M.110 | Tạm dừng, bật, xoá chiến dịch | ~ | `setCampaignStatus` | Xoá (REMOVE), có hỏi xác nhận |
+| M.130 | Sửa mẫu quảng cáo | ~ | Tạm dừng / bật (`setAdsStatus`); tạo RSA mới | Sửa nội dung RSA (tạo bản mới, dừng bản cũ) |
+| M.140 | Sửa từ khoá | ~ | Tạm dừng / bật (`setKeywordStatus`) | Xoá, đổi giá thầu từ khoá |
+
+### Báo cáo (Reporting)
+
+| Mã | Yêu cầu | App | Ở đâu | Còn thiếu |
+|---|---|---|---|---|
+| R.10 | Báo cáo cấp tài khoản | ~ | Tổng quan, KPI | Bảng cột mặc định: hiển thị, click, CTR, CPC trung bình, chi phí, chuyển đổi |
+| R.20 | Báo cáo chiến dịch | ✓ | `/campaigns` | |
+| R.40 | Báo cáo mẫu quảng cáo | ~ | Thử nghiệm mẫu quảng cáo (`fetchAdTests`) | Bảng mọi mẫu quảng cáo |
+| R.50 | Báo cáo từ khoá, gồm giá đầu trang / vị trí đầu | ~ | Điểm chất lượng (`fetchKeywordQuality`) | Thêm cột `first_page_cpc`, `first_position_cpc`, `top_of_page_cpc` |
+| R.70 | Báo cáo cụm từ tìm kiếm | ✓ | Tối ưu → cụm từ lãng phí | |
+| R.100 | Báo cáo Quảng cáo tìm kiếm động (DSA) | — | App không tạo DSA | |
+| R.130 | Báo cáo chiến lược giá thầu | ✗ | | Bảng chiến lược giá thầu (loại, mục tiêu, trạng thái học) |
+
+### Yêu cầu chung của RMF
+
+| Yêu cầu | App |
+|---|---|
+| Có cột mặc định | ~ (cần thống nhất cho R.10 / R.40 / R.50) |
+| Tải báo cáo về máy | ✓ (CSV chuyển đổi, lead; link xuất `/x/…csv`) |
+| Chọn khoảng ngày tuỳ ý, hoặc tối thiểu 30 ngày gần nhất | ✓ (bộ chọn ngày) |
+| Gắn nhãn đề xuất "Google Ads Recommendations" | ~ Đang ghi "Gợi ý của Google" → thêm dòng phụ "Google Ads Recommendations" |
+| Gửi biểu mẫu Tool Change 2 tuần trước khi thay đổi lớn | Quy trình (S6) |
+
+### Chính sách nhà phát triển: điểm cần xử lý trước khi nộp
+
+1. **⚠️ Máy chủ MCP.** Chính sách hiện hành cấm "MCP server hoặc lớp bọc mở lại khả năng của Google Ads cho chương trình khác (proxy lập trình)". App có MCP (`src/open.js`). Phần đọc số liệu đã tính xong của app nhiều khả năng ổn hơn phần ghi. Còn các công cụ ghi lên Google Ads qua MCP thì rủi ro cao. Trước khi nộp:
+   - (a) Tắt các công cụ ghi qua MCP trên bản dùng quyền Standard, hoặc giới hạn để công cụ chỉ tạo đề xuất chờ người duyệt trong app.
+   - (b) Ghi rõ trong đơn: MCP chỉ đọc số liệu tổng hợp của chính khách, không chuyển tiếp lệnh Google Ads API.
+   - (c) Nếu Google vẫn coi đây là proxy thì tách MCP ra khỏi dự án Cloud xin Standard.
+2. Công khai cách dùng dữ liệu, xin đồng ý bằng văn bản trước khi chia sẻ dữ liệu khách. Đã có trang pháp lý, đồng ý theo Luật 91/2025 (G1) và điều khoản.
+3. Mã hoá token khi lưu: ✓ đã đạt. Refresh token, client secret, token Zalo… được mã hoá AES-256-GCM trước khi ghi vào cơ sở dữ liệu (`src/secrets.js`). Khoá giải mã không nằm trong cơ sở dữ liệu.
+4. Khách yêu cầu ngừng thì xử lý trong 3 ngày làm việc. Có nút ngắt kết nối và thu hồi token (`revokeToken`). Cần ghi quy trình vào điều khoản.
+5. Google có thể yêu cầu demo trực tiếp trong 7 ngày. Chuẩn bị tài khoản demo (S5) và kịch bản demo.
+
+### Việc còn lại theo thứ tự ưu tiên
+
+1. Xử lý rủi ro MCP (mục 1 ở trên).
+2. C.96/97/98: chọn chiến lược giá thầu khi tạo chiến dịch.
+3. R.130: báo cáo chiến lược giá thầu. R.50: thêm cột giá đầu trang. R.40: bảng mẫu quảng cáo.
+4. M.110: xoá chiến dịch. M.140: xoá từ khoá, đổi giá thầu từ khoá. M.10: sửa tên và ngày chiến dịch.
+5. C.65: chuyển đổi trang web kèm đoạn mã. C.75: chú thích cấp tài khoản. C.30: chọn ngôn ngữ. C.190: thêm nhóm quảng cáo vào chiến dịch có sẵn.

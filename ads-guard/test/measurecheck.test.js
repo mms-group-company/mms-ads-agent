@@ -28,7 +28,7 @@ function setup({ html = PAGE_OK, status = 200, diag = null, consent = 'off', upl
 
 test('đọc trang: mã theo dõi của dự án, thẻ Google, Consent Mode', () => {
   const a = scanHtml(PAGE_OK, { base: 'https://nhakhoa.vn/' });
-  assert.deepEqual(a, { tjs: 'ok', delayed: false, aw: ['AW-123456789'], ga: false, gtm: false, gtmIds: [], gcm: true, cmp: false, agConsent: false });
+  assert.deepEqual(a, { tjs: 'ok', delayed: false, aw: ['AW-123456789'], ga: false, gtm: false, gtmIds: [], gcm: true, cmp: false, agConsent: false, tagGateway: false, googleCdn: true });
   assert.equal(scanHtml(PAGE_BAD, { base: 'https://nhakhoa.vn/' }).tjs, 'other');
   assert.equal(scanHtml('<script src="/c/abc/t.js"></script>', { tjsPath: '/c/abc/t.js', base: 'https://x.vn/' }).tjs, 'ok');
   assert.equal(scanHtml('<p>trống</p>').tjs, 'missing');
@@ -42,7 +42,8 @@ test('trang tốt + Google nhận đủ → không có việc; chạy tối đa 
   assert.equal(r.site.url, 'https://nhakhoa.vn/nieng-rang');
   assert.equal(r.site.tjs, 'ok');
   assert.equal(r.google.rate, 0.97);
-  assert.deepEqual(r.issues.filter((x) => !x.key.startsWith('mc_dq_')), []);
+  assert.deepEqual(r.issues.filter((x) => !x.key.startsWith('mc_dq_') && x.level !== 'info'), []);
+  assert.deepEqual(r.issues.filter((x) => x.level === 'info').map((x) => x.key), ['mc_gateway'], 'chỉ còn gợi ý bật Tag Gateway');
   await mc.run();
   assert.equal(calls.length, 1, 'trong ngày không mở lại trang');
   await mc.run({ force: true });
@@ -113,4 +114,18 @@ test('[UI] Đo lường → Chất lượng dữ liệu: kết quả kiểm tra 
     assert.equal(await page.locator('#mc a.btn[href$="/connect"]').count(), 1);
     assert.deepEqual(errs, []);
   });
+});
+
+test('G4.1 Google Tag Gateway: thẻ Google tải từ tên miền website → đã bật; từ googletagmanager.com → gợi ý bật (không tính là lỗi)', async () => {
+  const gw = scanHtml('<script async src="https://nhakhoa.vn/metrics/?id=G-ABC12345"></script><script>gtag("config","AW-123456789")</script>', { base: 'https://www.nhakhoa.vn/' });
+  assert.equal(gw.tagGateway, true); assert.equal(gw.googleCdn, false);
+  assert.equal(scanHtml('<script src="https://evil.vn/x/?id=G-ABC12345"></script>', { base: 'https://nhakhoa.vn/' }).tagGateway, false, 'tên miền khác không tính');
+  assert.equal(scanHtml('<script src="https://nhakhoa.vn/app.js?id=G-ABC12345"></script>', { base: 'https://nhakhoa.vn/' }).tagGateway, false, 'file js thường của website không tính');
+  const { mc } = setup({ html: PAGE_OK.replace('https://guard.example/t.js', '/t.js') });
+  const r = await mc.run({ force: true });
+  const g = r.issues.find((i) => i.key === 'mc_gateway');
+  assert.ok(g, 'gợi ý bật Tag Gateway'); assert.equal(g.level, 'info'); assert.match(g.detail, /14%/);
+  assert.equal(r.ok, !r.issues.some((i) => i.level !== 'info'), 'gợi ý (info) không tính là lỗi');
+  const { mc: mc2 } = setup({ html: PAGE_OK.replace('https://www.googletagmanager.com/gtag/js?id=AW-123456789', 'https://nhakhoa.vn/gt/?id=AW-123456789').replace('https://guard.example/t.js', '/t.js') });
+  assert.ok(!(await mc2.run({ force: true })).issues.some((i) => i.key === 'mc_gateway'));
 });

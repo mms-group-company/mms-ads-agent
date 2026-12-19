@@ -240,7 +240,29 @@ function oa() {
 // ---------- Tin ZNS qua Zalo OA (chuyển từ Cài đặt) ----------
 const ZK = { lead: ['Nhắn xác nhận cho khách vừa để lại thông tin', 'customer_name = {ten}\ncompany = {cong_ty}'], sale: ['Báo lead mới cho sale được chia (cần số Zalo của sale ở tab Số Zalo & cách chia)', 'customer_name = {ten}\nphone = {sdt}\nnote = {nhu_cau}'] };
 let Z = null; // null: chưa tải · false: không có quyền Cài đặt
-async function loadZns() { try { Z = await api('/api/zalo'); } catch (e) { Z = false; } if (TAB === 'oa' && D) render(); }
+async function loadZns() { try { Z = await api('/api/zalo'); } catch (e) { Z = false; } try { ZA = await api('/api/zalo/approvers'); } catch { ZA = false; } if (TAB === 'oa' && D) render(); }
+// ---------- G5 Duyệt đề xuất qua Zalo OA + G4.2 chẩn đoán webhook ----------
+let ZA = null;
+const ROLE_VI = { owner: 'Chủ agency', superadmin: 'Superadmin', manager: 'Quản lý', ads: 'NV quảng cáo', chairman: 'Chủ tịch', client: 'Chủ doanh nghiệp', subscriber: 'Chủ tài khoản' };
+function zApprove() {
+  if (!ZA) return '';
+  let h = `<h3 id="duyet-zalo" class="mt-4">Duyệt đề xuất qua Zalo OA</h3>
+    <p class="small muted">Đề xuất tối ưu cần duyệt (tạm dừng, đổi ngân sách…) được Zalo OA gửi cho người duyệt kèm nút <b>Xem &amp; duyệt</b>: link riêng từng người, dùng 1 lần, hết hạn sau 24 giờ. Vẫn theo đúng cấp duyệt và duyệt 2 bước như trên web. Zalo chỉ cho OA nhắn người đã tương tác trong 7 ngày → mỗi tuần người duyệt nhắn OA 1 tin bất kỳ.</p>`;
+  if (!ZA.ready) h += '<div class="note warn">Cần nối Zalo OA API (ô bên dưới) và có địa chỉ web công khai (Kết nối → Telegram / tên miền) để gửi link duyệt.</div>';
+  h += ZA.approvers.length ? `<div class="tbl"><table><thead><tr><th>Người duyệt</th><th>Vai trò</th><th>Nhắn OA gần nhất</th><th></th></tr></thead><tbody>${ZA.approvers.map((a) => `<tr><td>${esc(a.name)}</td><td>${esc(ROLE_VI[a.role] || a.role)}</td>
+      <td>${a.lastAt ? dt(a.lastAt) : '—'}${a.stale ? ' <b style="color:var(--red)">quá 7 ngày — nhắn OA để mở lại</b>' : ''}${a.lastError && !a.stale ? `<div class="small" style="color:var(--red)">${esc(a.lastError)}</div>` : ''}</td>
+      <td><button class="sm zaRm" data-id="${esc(a.id)}" type="button">Gỡ</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Chưa có người duyệt nào.</p>';
+  h += `<div class="row mt-2"><button class="sm" id="zaCode" type="button">Lấy mã gắn Zalo của tôi</button><span id="zaCodeOut" class="small"></span></div>`;
+  const d = ZA.diag;
+  h += `<details class="mt-2" ${d.ok ? '' : 'open'}><summary class="small">Chẩn đoán Zalo OA ${d.ok ? '✅' : '⚠️'} (thử với tài khoản thật)</summary><ul class="small">${d.checks.map((c) => `<li>${c.ok ? '✅' : '❌'} ${esc(c.text)}${c.ok ? '' : ` — <span class="muted">${esc(c.fix)}</span>`}</li>`).join('')}</ul>
+    ${d.events.length ? `<div class="tbl"><table><thead><tr><th>Lúc</th><th>Sự kiện</th><th>Kết quả</th><th>Dữ liệu (đã che ID)</th></tr></thead><tbody>${d.events.map((e) => `<tr><td>${dt(e.at)}</td><td><code class="k">${esc(e.event)}</code></td><td>${e.ok ? '✅' : '❌'} ${esc(e.note)}</td><td><code class="small">${esc(JSON.stringify(e.sample))}</code></td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Chưa nhận sự kiện webhook nào.</p>'}</details>`;
+  return h;
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('#zaCode, .zaRm'); if (!t) return;
+  if (t.id === 'zaCode') busy(t, async () => { const r = await api('/api/zalo/approvers/code', {}); $('#zaCodeOut').innerHTML = ` Nhắn <b>${esc(r.code)}</b> vào Zalo OA của doanh nghiệp trong 30 phút.`; });
+  else if (await UI.confirm('Gỡ người này khỏi danh sách duyệt qua Zalo? Link đã gửi sẽ hết hiệu lực.')) busy(t, async () => { await api('/api/zalo/approvers/remove', { id: t.dataset.id }); await loadZns(); });
+});
 function zns() {
   let h = `<h3 id="zns">Nhắn tin ZNS qua Zalo OA</h3>
     <p class="small muted">Dùng <b>tin ZNS</b> của Zalo OA doanh nghiệp: tin mẫu được Zalo duyệt, gửi thẳng tới số điện thoại (khách không cần quan tâm OA). Phí do Zalo tính theo từng tin (khoảng 200–300 ₫/tin).</p>`;
@@ -311,7 +333,7 @@ function render() {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === TAB));
   if (TAB === 'cai-dat') { if (!E) E = draft(); rerenderSettings(); return; }
   if (TAB === 'qc') { $('#body').innerHTML = QA ? qc() : '<div class="empty">Đang tải…</div>'; if (!QA) loadQc(); return; }
-  $('#body').innerHTML = TAB === 'gan' ? embed() : TAB === 'oa' ? oa() + zns() : report();
+  $('#body').innerHTML = TAB === 'gan' ? embed() : TAB === 'oa' ? oa() + zns() + zApprove() : report();
 }
 function go(t) { TAB = t; history.replaceState(null, '', '#' + t); render(); }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (b) go(b.dataset.t); });
