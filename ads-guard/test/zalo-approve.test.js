@@ -138,3 +138,25 @@ async function routeAndUi(t) {
     });
   } finally { server.close(); }
 }
+
+test('nhân viên bị khoá / hạ quyền sau khi gắn Zalo → mất quyền duyệt qua Zalo ngay', async () => {
+  const { setZaloUserLookup } = await import('../src/zaloapprove.js');
+  const users = new Map([[3, { id: 3, role: 'manager', active: true }]]);
+  setZaloUserLookup((uid) => users.get(uid) || null);
+  try {
+    const { za, sent, decided, add } = setup();
+    await za.onWebhook(msg('Z1', za.linkCode({ id: 3, name: 'Chị Lan', role: 'manager' }).code));
+    add('lead'); sent.length = 0;
+    await za.flush();
+    const token = sent[0].message.attachment.payload.buttons[0].payload.url.split('/').pop();
+    users.set(3, { id: 3, role: 'manager', active: false }); // bị khoá tài khoản
+    assert.equal((await za.decide(token, 'approve')).ok, false);
+    assert.equal(decided.length, 0);
+    users.set(3, { id: 3, role: 'viewer', active: true }); // hạ xuống chỉ xem
+    assert.equal((await za.decide(token, 'approve')).ok, false);
+    add('lead'); sent.length = 0;
+    assert.deepEqual(await za.flush(), { sent: 0 }, 'không gửi link duyệt cho người không còn quyền');
+    users.set(3, { id: 3, role: 'manager', active: true });
+    assert.equal((await za.decide(token, 'approve')).ok, true);
+  } finally { setZaloUserLookup(null); }
+});
