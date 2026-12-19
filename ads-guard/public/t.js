@@ -7,6 +7,8 @@
  *  Không lấy nội dung form: thêm data-ag-nolead vào thẻ <form>.
  *  Tắt tự bắt form/điện thoại/Zalo: thêm data-auto="0" vào thẻ script.
  *  Đồng ý cookie (khi bật chế độ "Bắt buộc đồng ý"):  adsGuard('consent', true)   — từ chối: adsGuard('consent', false)
+ *  Chế độ "Banner có sẵn" (Luật 91/2025): t.js tự hiện banner Đồng ý / Từ chối. Link "Cài đặt cookie" ở chân trang để khách đổi ý:
+ *    <a href="#" onclick="adsGuard('consentBanner');return false">Cài đặt cookie</a>
  */
 (function () {
   'use strict';
@@ -111,10 +113,12 @@
   // ---- Đồng ý thu thập (consent): chưa đồng ý thì KHÔNG tạo dấu vân tay thiết bị, KHÔNG lấy nội dung / tên ô form ----
   // CFG.priv.c: (không có) = luôn thu thập như trước · 'gcm' = theo Google Consent Mode v2 của website (ad_storage / analytics_storage)
   // · 'required' = chỉ khi website gọi adsGuard('consent', true) (hoặc khách đã đồng ý trước đó)
+  // · 'banner' = t.js tự hiện banner tiếng Việt; lời xin đồng ý đổi (CFG.priv.cv khác) → hỏi lại
   var PRIV = CFG.priv || {};
   function consentOk() {
     var PRIV = CFG.priv || {};
     if (PRIV.c === 'required') return lsGet('_ag_consent') === '1';
+    if (PRIV.c === 'banner') return lsGet('_ag_consent') === '1' && lsGet('_ag_cv') === String(PRIV.cv || '');
     if (PRIV.c === 'gcm') {
       var dl = window.dataLayer || [], st = {};
       for (var i = 0; i < dl.length; i++) { var e = dl[i]; if (e && e[0] === 'consent' && e[2] && typeof e[2] === 'object') for (var k in e[2]) st[k] = e[2][k]; }
@@ -195,6 +199,9 @@
     for (var e in extra || {}) data[e] = extra[e];
     if (clk.length) { data.clk = clk; clk = []; }
     if (fev.length) { data.fev = fev; fev = []; }
+    post(data);
+  }
+  function post(data) {
     var body; try { body = JSON.stringify(data); } catch (x) { return; }
     if (navigator.sendBeacon && navigator.sendBeacon(ENDPOINT, new Blob([body], { type: 'text/plain' }))) return;
     try { fetch(ENDPOINT, { method: 'POST', body: body, keepalive: true, mode: 'cors', headers: { 'content-type': 'text/plain' } }); } catch (x) { }
@@ -573,9 +580,47 @@
   }
   if (CFG.wg && pageMatch(CFG.wg.p)) widget(CFG.wg);
 
+  // ---- Đồng ý / từ chối: lưu lựa chọn, gửi nhật ký đồng ý (bằng chứng: thời điểm + phiên bản lời xin đồng ý) ----
+  function setConsent(ok, src) {
+    lsSet('_ag_consent', ok ? '1' : '0');
+    if (PRIV.cv) lsSet('_ag_cv', String(PRIV.cv));
+    if (internal()) return;
+    var ev = { v: 2, type: 'consent', sid: sid, vid: vid, url: location.href, t: Date.now(), choice: ok ? 1 : 0, src: src || 'api' };
+    if (PRIV.cv) ev.cv = String(PRIV.cv);
+    if (CFG.k) ev.k = CFG.k;
+    post(ev);
+    if (ok) { flushConsent(); send('hb'); }
+    else for (var n in KEEP) { clearCookie(n); } // rút lại đồng ý: xoá cookie lâu dài, chỉ giữ mã trong phiên
+    if (!ok) { pset('_ag_vid', vid); }
+  }
+  // Banner có sẵn: 2 nút ngang nhau, không chọn sẵn, chỉ đặt textContent (không chèn HTML)
+  var BANNER = null;
+  function consentBanner() {
+    if (BANNER || !document.body) return;
+    var b = BANNER = document.createElement('div');
+    b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', 'Đồng ý thu thập dữ liệu'); b.id = 'ag-consent';
+    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483646;max-width:560px;margin:0 auto;background:#fff;color:#222;border-radius:12px;box-shadow:0 6px 28px rgba(0,0,0,.25);padding:14px 16px;font:14px/1.5 system-ui,Arial';
+    var p = document.createElement('div'); p.textContent = PRIV.bt || 'Website dùng cookie và công cụ đo lường. Bạn có đồng ý cho thu thập dữ liệu này không?';
+    b.appendChild(p);
+    if (PRIV.pu) { var a = document.createElement('a'); a.href = PRIV.pu; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Chính sách bảo mật'; a.style.cssText = 'color:#1565c0;text-decoration:underline'; b.appendChild(a); }
+    var row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+    function bt(label, ok) {
+      var x = document.createElement('button'); x.type = 'button'; x.textContent = label;
+      x.style.cssText = 'flex:1;padding:10px;border-radius:8px;border:1px solid #1565c0;font:600 14px system-ui,Arial;cursor:pointer;' + (ok ? 'background:#1565c0;color:#fff' : 'background:#fff;color:#1565c0');
+      x.addEventListener('click', function () { setConsent(ok, 'banner'); if (b.parentNode) b.parentNode.removeChild(b); BANNER = null; });
+      return x;
+    }
+    row.appendChild(bt('Từ chối', false)); row.appendChild(bt('Đồng ý', true));
+    b.appendChild(row); document.body.appendChild(b);
+  }
+  if (PRIV.c === 'banner' && !(lsGet('_ag_cv') === String(PRIV.cv || '') && lsGet('_ag_consent'))) {
+    if (document.body) consentBanner(); else document.addEventListener('DOMContentLoaded', consentBanner);
+  }
+
   var q = (window.adsGuard && window.adsGuard.q) || [];
   window.adsGuard = function (cmd, a, b2) {
-    if (cmd === 'consent') { lsSet('_ag_consent', a ? '1' : '0'); if (a) { flushConsent(); send('hb'); } }
+    if (cmd === 'consent') setConsent(!!a, 'api');
+    else if (cmd === 'consentBanner') consentBanner();
     else if (cmd === 'conversion') conversion(a, b2);
     else if (cmd === 'lead') conversion((a && a.conversion) || 'lead', { value: a && a.value, lead: a || {} });
   };

@@ -368,7 +368,7 @@
 
   <!-- DỮ LIỆU CÁ NHÂN -->
   <section class="card" id="sec-privacy">
-    <h2><span class="num">🔒</span> Dữ liệu cá nhân (Nghị định 13/2023)</h2>
+    <h2><span class="num">🔒</span> Dữ liệu cá nhân (Luật 91/2025/QH15)</h2>
     <p class="desc">Chỉ giữ chi tiết lượt truy cập (IP, trang đã xem, điểm click) trong thời gian cần thiết — số tổng hợp theo ngày vẫn giữ cho báo cáo. Xử lý yêu cầu xoá dữ liệu của khách và xem ai đã xem / tải danh sách khách.</p>
     <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" id="pvOn" style="width:auto"> <span>Tự xoá chi tiết cũ mỗi ngày</span></label>
     <label>Giữ chi tiết lượt truy cập trong</label>
@@ -376,12 +376,20 @@
     <label>Ẩn tên / SĐT / email của lead sau <span class="muted">(vẫn giữ trạng thái, giá trị đơn để báo cáo)</span></label>
     <select id="pvLead" aria-label="Ẩn tên / SĐT / email của lead sau" style="max-width:220px"><option value="0">Không ẩn</option><option value="365">1 năm</option><option value="730">2 năm</option><option value="1095">3 năm</option><option value="1825">5 năm</option></select>
     <label>Đồng ý thu thập (cookie / consent) <span class="muted">— chưa đồng ý: không tạo dấu vân tay thiết bị, không lấy nội dung form (vẫn đếm chuyển đổi)</span></label>
-    <select id="pvConsent" aria-label="Đồng ý thu thập (cookie / consent)" style="max-width:420px"><option value="off">Luôn thu thập (như trước)</option><option value="gcm">Theo Google Consent Mode của website</option><option value="required">Chỉ khi website gọi adsGuard('consent', true)</option></select>
+    <select id="pvConsent" aria-label="Đồng ý thu thập (cookie / consent)" style="max-width:420px"><option value="off">Luôn thu thập (không xin đồng ý — rủi ro theo Luật 91/2025)</option><option value="banner">Hiện banner đồng ý có sẵn của Ads Guard (khuyên dùng)</option><option value="gcm">Theo Google Consent Mode của website</option><option value="required">Chỉ khi website gọi adsGuard('consent', true)</option></select>
+    <div id="pvBannerBox" hidden>
+      <label>Link trang Chính sách bảo mật của website <span class="muted">(hiện trong banner)</span></label>
+      <input id="pvPolicy" aria-label="Link trang Chính sách bảo mật" placeholder="https://www.ten-mien.vn/chinh-sach-bao-mat" style="max-width:420px">
+      <label>Lời xin đồng ý <span class="muted">(để trống: dùng lời mặc định; đổi lời thì khách cũ được hỏi lại)</span></label>
+      <textarea id="pvBanner" aria-label="Lời xin đồng ý" maxlength="400" rows="3" style="max-width:520px"></textarea>
+      <p class="muted t-sm" style="margin:4px 0 0">Banner có 2 nút <b>Từ chối</b> và <b>Đồng ý</b> ngang nhau, không chọn sẵn. Để khách đổi ý, thêm link ở chân trang: <code>&lt;a href="#" onclick="adsGuard('consentBanner');return false"&gt;Cài đặt cookie&lt;/a&gt;</code></p>
+    </div>
     <label>Ô form được lấy thêm <span class="muted">(ngoài tên / SĐT / email / nội dung — để trống: tự lấy tối đa 8 ô; gõ <b>-</b>: không lấy ô nào)</span></label>
     <input id="pvFields" aria-label="Ô form được lấy thêm" placeholder="vd: dich_vu, chi_nhanh" style="max-width:420px">
     <div class="row"><button class="btn primary" id="pvSave">Lưu</button></div>
     <div class="msg" id="pvMsg"></div>
     <div class="muted t-sm" id="pvStat"></div>
+    <div class="t-sm mt-2" id="pvConsentStat"></div>
     <h3 style="font-size:15px;margin:20px 0 6px">Yêu cầu xoá dữ liệu của 1 người</h3>
     <div class="row" style="margin-top:0"><input id="pvQ" aria-label="Tìm dữ liệu cá nhân theo SĐT / email" placeholder="Số điện thoại hoặc email của khách" style="max-width:300px"><button class="btn sm" id="pvFind">Tìm</button></div>
     <div class="mt-2" id="pvFound"></div>
@@ -894,13 +902,19 @@ document.addEventListener('click', async (e) => {
 function renderPrivacy(d) {
   const c = d.config; $('#pvOn').checked = c.on; $('#pvDays').value = String(c.days); $('#pvLead').value = String(c.leadDays);
   $('#pvConsent').value = c.consent || 'off'; $('#pvFields').value = c.formFields || '';
+  $('#pvPolicy').value = c.policyUrl || ''; $('#pvBanner').value = c.bannerText || ''; $('#pvBanner').placeholder = d.consent?.current?.text || '';
+  $('#pvBannerBox').hidden = $('#pvConsent').value !== 'banner';
+  const cs = d.consent;
+  $('#pvConsentStat').innerHTML = !cs ? '' : (c.consent === 'off' ? '<div class="warn">Chưa xin đồng ý trước khi theo dõi. Từ 01/01/2026, Luật 91/2025/QH15 yêu cầu có đồng ý trước khi thu thập dữ liệu để quảng cáo theo hành vi. Chọn <b>Hiện banner đồng ý có sẵn</b>.</div>' : '')
+    + `30 ngày qua: <b>${cs.d30.yes.toLocaleString('vi-VN')}</b> lượt đồng ý · <b>${cs.d30.no.toLocaleString('vi-VN')}</b> lượt từ chối · <a href="${(window.BASE || '')}/api/privacy/consent.csv">Tải nhật ký đồng ý (CSV)</a>`;
   if (![...$('#pvDays').options].some((o) => o.value === String(c.days))) $('#pvDays').insertAdjacentHTML('beforeend', `<option value="${c.days}" selected>${c.days} ngày</option>`);
   $('#pvStat').textContent = `Đang lưu ${d.size.sessions.toLocaleString('vi-VN')} lượt truy cập, ${d.size.leads.toLocaleString('vi-VN')} lead${d.oldest ? ` · cũ nhất từ ${new Date(d.oldest).toLocaleDateString('vi-VN')}` : ''}${c.on ? ` · sẽ xoá chi tiết trước ${d.nextCut.split('-').reverse().join('/')}` : ''}`;
-  const KIND = { view: '👁 Xem', export: '⬇ Tải', erase: '🗑 Xoá', prune: '🧹 Tự xoá' };
+  const KIND = { view: '👁 Xem', export: '⬇ Tải', erase: '🗑 Xoá', prune: '🧹 Tự xoá', consent_export: '⬇ Tải' };
   $('#pvLog').innerHTML = d.log.length ? `<table style="width:100%;border-collapse:collapse">${d.log.map((l) => `<tr><td style="padding:3px 6px;white-space:nowrap">${new Date(l.at).toLocaleString('vi-VN')}</td><td style="padding:3px 6px">${KIND[l.kind] || esc(l.kind)}</td><td style="padding:3px 6px">${esc(l.who)}</td><td style="padding:3px 6px">${esc(l.detail)}</td></tr>`).join('')}</table>` : '<span class="muted">Chưa có</span>';
 }
+$('#pvConsent').onchange = () => { $('#pvBannerBox').hidden = $('#pvConsent').value !== 'banner'; };
 $('#pvSave').onclick = (e) => busy(e.target, async () => {
-  try { await api('/api/privacy/config', { on: $('#pvOn').checked, days: Number($('#pvDays').value), leadDays: Number($('#pvLead').value), consent: $('#pvConsent').value, formFields: $('#pvFields').value }); renderPrivacy(await api('/api/privacy')); msg('#pvMsg', 'ok', 'Đã lưu'); } catch (err) { msg('#pvMsg', 'bad', err.message); }
+  try { await api('/api/privacy/config', { on: $('#pvOn').checked, days: Number($('#pvDays').value), leadDays: Number($('#pvLead').value), consent: $('#pvConsent').value, formFields: $('#pvFields').value, policyUrl: $('#pvPolicy').value, bannerText: $('#pvBanner').value }); renderPrivacy(await api('/api/privacy')); msg('#pvMsg', 'ok', 'Đã lưu'); } catch (err) { msg('#pvMsg', 'bad', err.message); }
 });
 $('#pvFind').onclick = (e) => busy(e.target, async () => {
   try {
