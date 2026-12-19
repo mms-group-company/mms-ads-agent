@@ -133,3 +133,11 @@ test('Trang /campaigns + API: người xem chỉ xem; thao tác / AI cần quy�
   assert.equal(r.status, 400); assert.match((await r.json()).error, /Không tìm thấy/);
   assert.equal(permFor('POST', '/api/campaigns/ai/3/apply'), 'ads.edit'); assert.equal(permFor('GET', '/api/campaigns/11'), 'optimize.view');
 });
+
+test('RMF R.10: tổng tài khoản có hiển thị, CTR, CPC trung bình', () => {
+  const db = openDb(':memory:'); seed(db);
+  const C = makeCampaigns({ db, settings: mkSettings(), rules: {}, actions: {}, now: () => T });
+  const t = C.list({ days: 30 }).total;
+  assert.equal(t.impressions, 30 * 1800); assert.equal(t.clicks, 30 * 90);
+  assert.equal(t.ctr, 90 / 1800); assert.equal(t.cpc, 10000);
+});

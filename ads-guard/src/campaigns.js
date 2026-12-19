@@ -118,8 +118,10 @@ export function makeCampaigns({ db, settings, rules, actions, setup = null, fetc
         prev: p ? { cost: r0(p.cost), conversions: r1(p.conv), cpa: p.conv ? r0(p.cost / p.conv) : null } : null, pending: pend.get(id) || 0, aiAt: lastAi.get(id) || null };
       return { ...row, verdict: verdict(row, T) };
     }).sort((x, y) => (y.status === 'ENABLED') - (x.status === 'ENABLED') || y.cost - x.cost);
-    const tot = items.reduce((o, x) => ({ cost: o.cost + x.cost, clicks: o.clicks + x.clicks, conversions: o.conversions + x.conversions, leads_valid: o.leads_valid + x.leads_valid, won: o.won + x.won }),
-      { cost: 0, clicks: 0, conversions: 0, leads_valid: 0, won: 0 });
+    const tot = items.reduce((o, x) => ({ cost: o.cost + x.cost, clicks: o.clicks + x.clicks, impressions: o.impressions + x.impressions, conversions: o.conversions + x.conversions, leads_valid: o.leads_valid + x.leads_valid, won: o.won + x.won }),
+      { cost: 0, clicks: 0, impressions: 0, conversions: 0, leads_valid: 0, won: 0 });
+    // RMF R.10 cột mặc định cấp tài khoản: hiển thị, click, CTR, CPC trung bình, chi phí, chuyển đổi
+    tot.ctr = tot.impressions ? tot.clicks / tot.impressions : null; tot.cpc = tot.clicks ? r0(tot.cost / tot.clicks) : null;
     return { days, from: a, to: b, items, total: { ...tot, conversions: r1(tot.conversions) }, targets: T, api: !!enabled.ads, ai: !!apiKey(), useLeads: useLeads() };
   }
 

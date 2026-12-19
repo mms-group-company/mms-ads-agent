@@ -2201,3 +2201,264 @@ export async function fetchAdTests(from, to) {
       impressions: Number(m.impressions || 0), clicks: Number(m.clicks || 0), cost: micros(m.costMicros), conversions: Number(m.conversions || 0) };
   });
 }
+
+// ================= RMF bổ sung: R.40 · M.10 · M.110 · M.140 · C.190 · C.75 · C.65 =================
+const campRn = (id) => `customers/${config.ads.customerId}/campaigns/${idNum(id)}`;
+async function campHead(id) {
+  const r = (await adsQuery(`SELECT campaign.id, campaign.name, campaign.status, campaign.start_date_time, campaign.end_date_time FROM campaign WHERE campaign.id = ${idNum(id)}`))[0];
+  if (!r || !inScope(r.campaign.id)) return null;
+  const c = r.campaign;
+  return { id: String(c.id), name: c.name, status: c.status, start: String(c.startDateTime || '').slice(0, 10), end: (String(c.endDateTime || '').slice(0, 10)).replace(/^2037-12-30$/, '') }; // 2037-12-30 = không có ngày kết thúc
+}
+
+// R.40 (mẫu quảng cáo) + M.140 (từ khoá có giá thầu) của 1 chiến dịch, số liệu 30 ngày
+export async function fetchCampaignManage(campaignId) {
+  const id = idNum(campaignId), head = await campHead(id);
+  if (!head) throw new GoogleError('Không tìm thấy chiến dịch');
+  const groups = (await adsQuery(`SELECT ad_group.id, ad_group.name, ad_group.status, ad_group.cpc_bid_micros FROM ad_group WHERE campaign.id = ${id} AND ad_group.status != 'REMOVED'`))
+    .map((r) => ({ id: String(r.adGroup.id), name: r.adGroup.name, status: r.adGroup.status, cpc: micros(r.adGroup.cpcBidMicros) || null }));
+  const m0 = () => ({ impressions: 0, clicks: 0, cost: 0, conversions: 0 });
+  const add = (x, m = {}) => { x.impressions += Number(m.impressions || 0); x.clicks += Number(m.clicks || 0); x.cost += micros(m.costMicros); x.conversions += Number(m.conversions || 0); };
+  const kws = new Map(), ads = new Map();
+  for (const r of await adsQuery(`SELECT ad_group.id, ad_group.name, ad_group_criterion.criterion_id, ad_group_criterion.status, ad_group_criterion.keyword.text,
+      ad_group_criterion.keyword.match_type, ad_group_criterion.cpc_bid_micros, ad_group_criterion.effective_cpc_bid_micros, ad_group_criterion.quality_info.quality_score FROM ad_group_criterion
+      WHERE campaign.id = ${id} AND ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.negative = FALSE AND ad_group_criterion.status != 'REMOVED'`)) {
+    const k = r.adGroupCriterion || {}, key = `${r.adGroup.id}~${k.criterionId}`;
+    kws.set(key, { ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name, criterion_id: String(k.criterionId), text: k.keyword?.text || '', match: k.keyword?.matchType || '',
+      status: k.status || '', bid: micros(k.cpcBidMicros) || null, effective_bid: micros(k.effectiveCpcBidMicros) || null, qs: Number(k.qualityInfo?.qualityScore) || null, ...m0() });
+  }
+  for (const r of await adsQuery(`SELECT ad_group.id, ad_group_criterion.criterion_id, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM keyword_view
+      WHERE campaign.id = ${id} AND segments.date DURING LAST_30_DAYS`)) { const x = kws.get(`${r.adGroup.id}~${r.adGroupCriterion?.criterionId}`); if (x) add(x, r.metrics); }
+  const txt = (a) => (a || []).map((x) => x.text).filter(Boolean);
+  for (const r of await adsQuery(`SELECT ad_group.id, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.status, ad_group_ad.ad_strength, ad_group_ad.ad.final_urls,
+      ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.ad.responsive_search_ad.descriptions, ad_group_ad.policy_summary.approval_status FROM ad_group_ad
+      WHERE campaign.id = ${id} AND ad_group_ad.status != 'REMOVED'`)) {
+    const a = r.adGroupAd || {}, ad = a.ad || {};
+    ads.set(`${r.adGroup.id}~${ad.id}`, { ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name, ad_id: String(ad.id), type: ad.type || '', status: a.status || '',
+      strength: a.adStrength || '', approval: a.policySummary?.approvalStatus || '', final_url: (ad.finalUrls || [])[0] || '',
+      headlines: txt(ad.responsiveSearchAd?.headlines), descriptions: txt(ad.responsiveSearchAd?.descriptions), ...m0() });
+  }
+  for (const r of await adsQuery(`SELECT ad_group.id, ad_group_ad.ad.id, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM ad_group_ad
+      WHERE campaign.id = ${id} AND segments.date DURING LAST_30_DAYS`)) { const x = ads.get(`${r.adGroup.id}~${r.adGroupAd?.ad?.id}`); if (x) add(x, r.metrics); }
+  const fin = (x) => ({ ...x, ctr: x.impressions ? x.clicks / x.impressions : null, cpa: x.conversions ? x.cost / x.conversions : null });
+  return { campaign: head, groups, keywords: [...kws.values()].map(fin).sort((a, b) => b.cost - a.cost), ads: [...ads.values()].map(fin).sort((a, b) => b.impressions - a.impressions) };
+}
+
+// M.10 Sửa tên, ngày bắt đầu, ngày kết thúc (end = '' → bỏ ngày kết thúc)
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+export async function updateCampaignSettings(campaignId, { name, start, end } = {}) {
+  const cur = await campHead(campaignId);
+  if (!cur) return { ok: false, message: 'Không tìm thấy chiến dịch' };
+  const upd = { resourceName: campRn(campaignId) }, mask = [], after = {}, before = {};
+  if (name != null && String(name).trim() !== cur.name) {
+    const n = String(name).trim(); if (!n || n.length > 255) throw new GoogleError('Tên chiến dịch phải có 1–255 ký tự');
+    upd.name = n; mask.push('name'); before.name = cur.name; after.name = n;
+  }
+  if (start != null && start !== cur.start) {
+    if (!DAY.test(start)) throw new GoogleError('Ngày bắt đầu không hợp lệ');
+    upd.startDateTime = `${start} 00:00:00`; mask.push('start_date_time'); before.start = cur.start; after.start = start;
+  }
+  if (end != null && end !== cur.end) {
+    if (end && !DAY.test(end)) throw new GoogleError('Ngày kết thúc không hợp lệ');
+    const s = after.start || cur.start; if (end && s && end < s) throw new GoogleError('Ngày kết thúc phải sau ngày bắt đầu');
+    upd.endDateTime = end ? `${end} 23:59:59` : '2037-12-30 23:59:59'; mask.push('end_date_time'); before.end = cur.end; after.end = end || '(không có)';
+  }
+  if (!mask.length) return { ok: true, unchanged: true, message: 'Không có gì thay đổi' };
+  return logged({ kind: 'settings', campaignId: cur.id, campaignName: cur.name, before, after }, async () => {
+    await gfetch(`${adsBase()}/campaigns:mutate`, { operations: [{ update: upd, updateMask: mask.join(',') }] }, adsHeaders());
+    return { ok: true, message: `Đã cập nhật ${mask.map((m) => ({ name: 'tên', start_date_time: 'ngày bắt đầu', end_date_time: 'ngày kết thúc' }[m])).join(', ')} chiến dịch` };
+  });
+}
+
+// M.110 Xoá chiến dịch (REMOVED — Google không cho khôi phục). Bắt nhập đúng tên để xác nhận.
+export async function removeCampaign(campaignId, confirmName) {
+  const cur = await campHead(campaignId);
+  if (!cur) return { ok: false, message: 'Không tìm thấy chiến dịch' };
+  if (String(confirmName ?? '').trim() !== cur.name) throw new GoogleError('Tên xác nhận không khớp — chưa xoá');
+  return logged({ kind: 'remove', campaignId: cur.id, campaignName: cur.name, before: { status: cur.status }, after: { status: 'REMOVED' } }, async () => {
+    await gfetch(`${adsBase()}/campaigns:mutate`, { operations: [{ remove: campRn(campaignId) }] }, adsHeaders());
+    return { ok: true, message: `Đã xoá chiến dịch "${cur.name}" trên Google Ads` };
+  });
+}
+
+async function kwHead(adGroupId, criterionId) {
+  const ag = idNum(adGroupId), cr = idNum(criterionId);
+  const r = (await adsQuery(`SELECT campaign.id, campaign.name, ad_group_criterion.status, ad_group_criterion.keyword.text, ad_group_criterion.cpc_bid_micros FROM ad_group_criterion
+    WHERE ad_group.id = ${ag} AND ad_group_criterion.criterion_id = ${cr}`))[0];
+  if (!r || !inScope(r.campaign.id)) return null;
+  return { rn: `customers/${config.ads.customerId}/adGroupCriteria/${ag}~${cr}`, campaignId: String(r.campaign.id), campaignName: r.campaign.name,
+    text: r.adGroupCriterion?.keyword?.text || cr, bid: micros(r.adGroupCriterion?.cpcBidMicros) || null };
+}
+// M.140 Đổi giá thầu từ khoá (₫; 0 / rỗng = dùng giá của nhóm) — chỉ có tác dụng với giá thầu thủ công
+export async function setKeywordBid(adGroupId, criterionId, bid) {
+  const k = await kwHead(adGroupId, criterionId);
+  if (!k) return { ok: false, message: 'Không tìm thấy từ khoá' };
+  const v = Math.round(Number(bid || 0) / 100) * 100;
+  if (v && (v < 100 || v > 10_000_000)) throw new GoogleError('Giá thầu phải từ 100 ₫ đến 10.000.000 ₫');
+  return logged({ kind: 'keyword_bid', campaignId: k.campaignId, campaignName: k.campaignName, before: { keyword: k.text, bid: k.bid }, after: { keyword: k.text, bid: v || null } }, async () => {
+    await gfetch(`${adsBase()}/adGroupCriteria:mutate`, { operations: [{ update: { resourceName: k.rn, cpcBidMicros: String(v * 1e6) }, updateMask: 'cpc_bid_micros' }] }, adsHeaders());
+    return { ok: true, message: v ? `Đã đặt giá thầu từ khoá "${k.text}" = ${v.toLocaleString('vi-VN')} ₫` : `Từ khoá "${k.text}" dùng lại giá thầu của nhóm` };
+  });
+}
+// M.140 Xoá từ khoá
+export async function removeKeyword(adGroupId, criterionId) {
+  const k = await kwHead(adGroupId, criterionId);
+  if (!k) return { ok: false, message: 'Không tìm thấy từ khoá (có thể đã bị xoá)' };
+  return logged({ kind: 'keyword_remove', campaignId: k.campaignId, campaignName: k.campaignName, before: { keyword: k.text }, after: { keyword: k.text, status: 'REMOVED' } }, async () => {
+    await gfetch(`${adsBase()}/adGroupCriteria:mutate`, { operations: [{ remove: k.rn }] }, adsHeaders());
+    return { ok: true, message: `Đã xoá từ khoá "${k.text}"` };
+  });
+}
+
+// C.190 Thêm nhóm quảng cáo (kèm từ khoá + mẫu quảng cáo TẠM DỪNG) vào chiến dịch Tìm kiếm có sẵn
+const MATCH = { exact: 'EXACT', phrase: 'PHRASE', broad: 'BROAD' };
+export function parseAdGroupInput(b = {}) {
+  const errs = [], name = String(b.name || '').trim();
+  if (!name || name.length > 255) errs.push('Tên nhóm phải có 1–255 ký tự');
+  const keywords = [];
+  for (const raw of String(b.keywords || '').split(/\n/).map((s) => s.trim()).filter(Boolean)) {
+    let text = raw, match = 'PHRASE';
+    if (/^\[.*\]$/.test(raw)) { text = raw.slice(1, -1); match = 'EXACT'; } else if (/^".*"$/.test(raw)) { text = raw.slice(1, -1); match = 'PHRASE'; } else if (b.match && MATCH[b.match]) match = MATCH[b.match];
+    text = text.trim().toLowerCase(); if (!text) continue;
+    if (text.length > 80 || text.split(/\s+/).length > 10) errs.push(`Từ khoá quá dài: "${text.slice(0, 40)}"`);
+    else if (!keywords.some((k) => k.text === text && k.match === match)) keywords.push({ text, match });
+  }
+  if (!keywords.length) errs.push('Cần ít nhất 1 từ khoá');
+  if (keywords.length > 200) errs.push('Tối đa 200 từ khoá mỗi lần');
+  const lines = (s) => String(s || '').split(/\n/).map((x) => x.trim()).filter(Boolean);
+  const headlines = lines(b.headlines), descriptions = lines(b.descriptions), url = String(b.final_url || '').trim();
+  let ad = null;
+  if (headlines.length || descriptions.length || url) {
+    if (!/^https?:\/\/[^\s]+\.[^\s]+/.test(url)) errs.push('Link trang đích không hợp lệ');
+    if (headlines.length < 3 || headlines.length > 15) errs.push('Cần 3–15 tiêu đề');
+    if (descriptions.length < 2 || descriptions.length > 4) errs.push('Cần 2–4 mô tả');
+    headlines.forEach((h, i) => { if (h.length > 30) errs.push(`Tiêu đề ${i + 1} dài quá 30 ký tự`); });
+    descriptions.forEach((d, i) => { if (d.length > 90) errs.push(`Mô tả ${i + 1} dài quá 90 ký tự`); });
+    ad = { final_url: url, headlines, descriptions };
+  }
+  return { errors: errs, name, keywords, ad };
+}
+export async function addAdGroupToCampaign(campaignId, input) {
+  const p = parseAdGroupInput(input);
+  if (p.errors.length) throw new GoogleError(p.errors.join('; '));
+  const cur = (await adsQuery(`SELECT campaign.id, campaign.name, campaign.advertising_channel_type FROM campaign WHERE campaign.id = ${idNum(campaignId)}`))[0];
+  if (!cur || !inScope(cur.campaign.id)) return { ok: false, message: 'Không tìm thấy chiến dịch' };
+  if (cur.campaign.advertisingChannelType !== 'SEARCH') throw new GoogleError('Chỉ thêm được nhóm quảng cáo vào chiến dịch Tìm kiếm');
+  const cid = config.ads.customerId, ag = `customers/${cid}/adGroups/-1`;
+  const ops = [{ adGroupOperation: { create: { resourceName: ag, campaign: campRn(campaignId), name: p.name, status: 'ENABLED', type: 'SEARCH_STANDARD' } } },
+    ...p.keywords.map((k) => ({ adGroupCriterionOperation: { create: { adGroup: ag, status: 'ENABLED', keyword: { text: k.text, matchType: k.match } } } }))];
+  if (p.ad) ops.push({ adGroupAdOperation: { create: { adGroup: ag, status: 'PAUSED', ad: { finalUrls: [p.ad.final_url], responsiveSearchAd: {
+    headlines: p.ad.headlines.map((text) => ({ text })), descriptions: p.ad.descriptions.map((text) => ({ text })) } } } } });
+  return logged({ kind: 'ad_group', campaignId: String(cur.campaign.id), campaignName: cur.campaign.name, before: {}, after: { ad_group: p.name, keywords: p.keywords.length, ad: !!p.ad } }, async () => {
+    const j = await gfetch(`${adsBase()}/googleAds:mutate`, { mutateOperations: ops }, adsHeaders());
+    const rn = (j.mutateOperationResponses || []).map((x) => x.adGroupResult?.resourceName).find(Boolean) || '';
+    return { ok: true, adGroupId: rn.split('/').pop(), message: `Đã thêm nhóm "${p.name}" với ${p.keywords.length} từ khoá${p.ad ? ' và 1 mẫu quảng cáo (TẠM DỪNG, xem lại rồi bật)' : ''}` };
+  });
+}
+
+// C.75 Chú thích (callout) cấp tài khoản
+export async function listAccountCallouts() {
+  return (await adsQuery(`SELECT asset.id, asset.callout_asset.callout_text, customer_asset.status, customer_asset.resource_name FROM customer_asset
+    WHERE customer_asset.field_type = 'CALLOUT' AND customer_asset.status != 'REMOVED'`))
+    .map((r) => ({ id: String(r.asset?.id || ''), text: r.asset?.calloutAsset?.calloutText || '', status: r.customerAsset?.status || '', rn: r.customerAsset?.resourceName || '' }));
+}
+export async function addAccountCallouts(texts) {
+  const list = [...new Set((texts || []).map((t) => String(t).trim()).filter(Boolean))];
+  if (!list.length) throw new GoogleError('Chưa nhập chú thích nào');
+  if (list.length > 20) throw new GoogleError('Tối đa 20 chú thích mỗi lần');
+  for (const t of list) if (t.length > 25) throw new GoogleError(`Chú thích dài quá 25 ký tự: "${t}"`);
+  const cid = config.ads.customerId, ops = [];
+  list.forEach((t, i) => ops.push({ assetOperation: { create: { resourceName: `customers/${cid}/assets/${-1 - i}`, calloutAsset: { calloutText: t } } } }));
+  list.forEach((_, i) => ops.push({ customerAssetOperation: { create: { asset: `customers/${cid}/assets/${-1 - i}`, fieldType: 'CALLOUT' } } }));
+  return logged({ kind: 'account_callout', campaignId: '', campaignName: 'Tài khoản', before: {}, after: { callouts: list } }, async () => {
+    await gfetch(`${adsBase()}/googleAds:mutate`, { mutateOperations: ops }, adsHeaders());
+    return { ok: true, added: list.length, message: `Đã thêm ${list.length} chú thích cấp tài khoản` };
+  });
+}
+export async function removeAccountCallout(assetId) {
+  const id = idNum(assetId), rn = `customers/${config.ads.customerId}/customerAssets/${id}~CALLOUT`;
+  return logged({ kind: 'account_callout', campaignId: '', campaignName: 'Tài khoản', before: { asset: id }, after: { status: 'REMOVED' } }, async () => {
+    await gfetch(`${adsBase()}/customerAssets:mutate`, { operations: [{ remove: rn }] }, adsHeaders());
+    return { ok: true, message: 'Đã gỡ chú thích khỏi tài khoản' };
+  });
+}
+
+// C.65 Hành động chuyển đổi trang web + đoạn mã thẻ để gắn lên website
+export const CONV_CATEGORIES = { SUBMIT_LEAD_FORM: 'Gửi biểu mẫu', CONTACT: 'Liên hệ', PHONE_CALL_LEAD: 'Gọi điện', PURCHASE: 'Mua hàng', SIGNUP: 'Đăng ký', BOOK_APPOINTMENT: 'Đặt lịch', PAGE_VIEW: 'Xem trang' };
+const snipOf = (ca) => {
+  const s = (ca.tagSnippets || []).find((x) => x.type === 'WEBPAGE' && x.pageFormat === 'HTML') || (ca.tagSnippets || [])[0] || {};
+  return { global_site_tag: s.globalSiteTag || '', event_snippet: s.eventSnippet || '' };
+};
+export async function listWebConversions() {
+  return (await adsQuery(`SELECT conversion_action.id, conversion_action.name, conversion_action.status, conversion_action.category, conversion_action.tag_snippets FROM conversion_action
+    WHERE conversion_action.type = 'WEBPAGE' AND conversion_action.status != 'REMOVED'`))
+    .map((r) => { const c = r.conversionAction || {}; return { id: String(c.id), name: c.name, status: c.status, category: c.category || '', ...snipOf(c) }; });
+}
+export async function createWebConversion({ name, category = 'SUBMIT_LEAD_FORM', value = 0 } = {}) {
+  const n = String(name || '').trim();
+  if (!n || n.length > 100) throw new GoogleError('Tên chuyển đổi phải có 1–100 ký tự');
+  if (!CONV_CATEGORIES[category]) throw new GoogleError('Loại chuyển đổi không hợp lệ');
+  const v = Math.max(0, Math.round(Number(value) || 0));
+  return logged({ kind: 'conversion_action', campaignId: '', campaignName: 'Tài khoản', before: {}, after: { name: n, type: 'WEBPAGE', category } }, async () => {
+    const j = await gfetch(`${adsBase()}/conversionActions:mutate`, { operations: [{ create: { name: n, type: 'WEBPAGE', category, status: 'ENABLED',
+      countingType: category === 'PURCHASE' ? 'MANY_PER_CLICK' : 'ONE_PER_CLICK', valueSettings: { defaultValue: v, alwaysUseDefaultValue: false } } }] }, adsHeaders());
+    const rn = j.results?.[0]?.resourceName || '', id = rn.split('/').pop();
+    let snip = { global_site_tag: '', event_snippet: '' };
+    if (id) { const r = (await adsQuery(`SELECT conversion_action.tag_snippets FROM conversion_action WHERE conversion_action.id = ${idNum(id)}`))[0]; if (r) snip = snipOf(r.conversionAction || {}); }
+    return { ok: true, id, name: n, ...snip, message: `Đã tạo chuyển đổi trang web "${n}". Gắn đoạn mã bên dưới lên website.` };
+  });
+}
+
+// M.96/97/98 Đổi chiến lược giá thầu / mục tiêu ngay trên chiến dịch (không qua thử nghiệm).
+// strategy: maxclicks (target = trần click ₫, tuỳ chọn) · maxconv · tcpa (target ₫) · troas (target = tỉ lệ, 4 = 400%)
+export async function setCampaignBidding(campaignId, { strategy, target } = {}) {
+  const r = (await adsQuery(`SELECT campaign.id, campaign.name, campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.maximize_conversions.target_cpa_micros,
+      campaign.target_cpa.target_cpa_micros, campaign.maximize_conversion_value.target_roas, campaign.target_roas.target_roas, campaign.target_spend.cpc_bid_ceiling_micros
+    FROM campaign WHERE campaign.id = ${idNum(campaignId)}`))[0];
+  if (!r || !inScope(r.campaign.id)) return { ok: false, message: 'Không tìm thấy chiến dịch' };
+  const c = r.campaign, cur = c.biddingStrategyType || '';
+  if (c.biddingStrategy) throw new GoogleError('Chiến dịch dùng chiến lược danh mục (dùng chung) — sửa trong Google Ads để không ảnh hưởng chiến dịch khác');
+  const t = Number(target) || 0, M = (v) => String(Math.round(v) * 1e6);
+  let upd, mask, label;
+  if (strategy === 'tcpa') {
+    if (!(t >= 1000)) throw new GoogleError('CPA mục tiêu phải từ 1.000 ₫');
+    if (cur === 'TARGET_CPA') { upd = { targetCpa: { targetCpaMicros: M(t) } }; mask = 'target_cpa.target_cpa_micros'; } else { upd = { maximizeConversions: { targetCpaMicros: M(t) } }; mask = 'maximize_conversions.target_cpa_micros'; }
+    label = `CPA mục tiêu ${Math.round(t).toLocaleString('vi-VN')} ₫`;
+  } else if (strategy === 'troas') {
+    if (!(t >= 0.1 && t <= 100)) throw new GoogleError('ROAS mục tiêu phải từ 10% đến 10.000%');
+    if (cur === 'TARGET_ROAS') { upd = { targetRoas: { targetRoas: t } }; mask = 'target_roas.target_roas'; } else { upd = { maximizeConversionValue: { targetRoas: t } }; mask = 'maximize_conversion_value.target_roas'; }
+    label = `ROAS mục tiêu ${Math.round(t * 100)}%`;
+  } else if (strategy === 'maxconv') {
+    upd = { maximizeConversions: { targetCpaMicros: '0' } }; mask = 'maximize_conversions.target_cpa_micros'; label = 'Tối đa hoá chuyển đổi (không đặt CPA mục tiêu)';
+  } else if (strategy === 'maxclicks') {
+    if (t && t < 100) throw new GoogleError('Trần giá click phải từ 100 ₫');
+    upd = { targetSpend: { cpcBidCeilingMicros: t ? M(t) : '0' } }; mask = 'target_spend.cpc_bid_ceiling_micros'; label = `Tối đa hoá lượt click${t ? `, trần ${Math.round(t).toLocaleString('vi-VN')} ₫` : ''}`;
+  } else throw new GoogleError('Chiến lược giá thầu không hợp lệ');
+  const before = { strategy: cur, target_cpa: micros(c.maximizeConversions?.targetCpaMicros || c.targetCpa?.targetCpaMicros) || null,
+    target_roas: Number(c.maximizeConversionValue?.targetRoas || c.targetRoas?.targetRoas) || null, cpc_ceiling: micros(c.targetSpend?.cpcBidCeilingMicros) || null };
+  return logged({ kind: 'bidding', campaignId: String(c.id), campaignName: c.name, before, after: { strategy, target: t || null } }, async () => {
+    await gfetch(`${adsBase()}/campaigns:mutate`, { operations: [{ update: { resourceName: campRn(campaignId), ...upd }, updateMask: mask }] }, adsHeaders());
+    return { ok: true, message: `Đã đổi giá thầu "${c.name}": ${label}. Google có thể học lại 1–2 tuần.` };
+  });
+}
+
+// M.130 Sửa nội dung mẫu quảng cáo tìm kiếm thích ứng (tiêu đề, mô tả, link). Google xét duyệt lại sau khi sửa.
+export async function updateResponsiveSearchAd(adGroupId, adId, input = {}) {
+  const ag = idNum(adGroupId), id = idNum(adId);
+  const r = (await adsQuery(`SELECT campaign.id, campaign.name, ad_group_ad.ad.type, ad_group_ad.ad.final_urls, ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.ad.responsive_search_ad.descriptions
+    FROM ad_group_ad WHERE ad_group.id = ${ag} AND ad_group_ad.ad.id = ${id}`))[0];
+  if (!r || !inScope(r.campaign.id)) return { ok: false, message: 'Không tìm thấy mẫu quảng cáo' };
+  if (r.adGroupAd?.ad?.type !== 'RESPONSIVE_SEARCH_AD') throw new GoogleError('Chỉ sửa được mẫu quảng cáo tìm kiếm thích ứng (RSA)');
+  const p = parseAdGroupInput({ name: '-', keywords: '-', final_url: input.final_url, headlines: input.headlines, descriptions: input.descriptions });
+  if (!p.ad) throw new GoogleError('Thiếu nội dung quảng cáo');
+  if (p.errors.length) throw new GoogleError(p.errors.join('; '));
+  const old = r.adGroupAd.ad, txt = (a) => (a || []).map((x) => x.text);
+  return logged({ kind: 'ad_edit', campaignId: String(r.campaign.id), campaignName: r.campaign.name,
+    before: { headlines: txt(old.responsiveSearchAd?.headlines), descriptions: txt(old.responsiveSearchAd?.descriptions), final_url: (old.finalUrls || [])[0] || '' },
+    after: { headlines: p.ad.headlines, descriptions: p.ad.descriptions, final_url: p.ad.final_url } }, async () => {
+    await gfetch(`${adsBase()}/ads:mutate`, { operations: [{ update: { resourceName: `customers/${config.ads.customerId}/ads/${id}`, finalUrls: [p.ad.final_url],
+      responsiveSearchAd: { headlines: p.ad.headlines.map((text) => ({ text })), descriptions: p.ad.descriptions.map((text) => ({ text })) } },
+      updateMask: 'final_urls,responsive_search_ad.headlines,responsive_search_ad.descriptions' }] }, adsHeaders());
+    return { ok: true, message: 'Đã sửa mẫu quảng cáo — Google sẽ xét duyệt lại (thường trong 1 ngày)' };
+  });
+}

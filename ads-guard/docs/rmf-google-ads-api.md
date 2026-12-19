@@ -12,10 +12,10 @@ RMF (Required Minimum Functionality) là danh sách chức năng Google bắt bu
 |---|---|---|---|
 | Tạo chiến dịch (C.10) | ✓ chiến dịch Tìm kiếm, luôn tạo ở trạng thái tạm dừng | Dựng chiến dịch `/setup` → `createSearchCampaign` | Chỉ tạo được loại Tìm kiếm. Cần xem RMF hiện hành có bắt tạo thêm loại khác không |
 | Đặt ngân sách (C.120) | ✓ khi tạo; ✓ sửa ngân sách | `/setup`, `/campaigns` → `setCampaignBudget` | |
-| Tạo nhóm quảng cáo (C.190) | ~ chỉ tạo cùng lúc với chiến dịch mới | `/setup` | **Thêm nhóm quảng cáo vào chiến dịch có sẵn** |
+| Tạo nhóm quảng cáo (C.190) | ✓ cùng chiến dịch mới, hoặc thêm vào chiến dịch có sẵn | `/setup`, `/campaigns` → Từ khoá, mẫu quảng cáo & cài đặt | |
 | Thêm từ khoá + kiểu khớp | ✓ khi tạo chiến dịch; ✓ thêm 1 từ khoá vào nhóm có sẵn | `/setup`, `addKeyword` | **Sửa / tạm dừng / xoá từ khoá, đổi kiểu khớp** |
 | Từ khoá phủ định cấp chiến dịch | ✓ thêm, kèm danh sách phủ định dùng chung | Tối ưu → từ khoá lãng phí, `addCampaignNegatives`, danh sách dùng chung | Xem và xoá phủ định đã có (cần kiểm tra trên giao diện) |
-| Chiến lược giá thầu Tối đa hoá chuyển đổi | ~ đổi được qua thử nghiệm (experiment) theo lộ trình giá thầu | `/setup` → lộ trình giá thầu, `setDraftBidding` | **Chọn chiến lược giá thầu khi tạo chiến dịch** (hiện cố định Tối đa hoá lượt click) và đổi trực tiếp không qua thử nghiệm |
+| Chiến lược giá thầu Tối đa hoá chuyển đổi | ✓ chọn khi tạo, đổi trực tiếp, hoặc qua thử nghiệm | `/setup`, `/campaigns` → Chiến lược giá thầu → Sửa, `setDraftBidding` | |
 | Tạo mẫu quảng cáo (RSA) | ✓ khi tạo chiến dịch; ✓ AI viết RSA, đẩy lên ở trạng thái tạm dừng | `/setup`, Ads nâng cao → RSA | **Sửa / tạm dừng / bật mẫu quảng cáo** |
 | Bật / tạm dừng chiến dịch | ✓ | `/campaigns` → `setCampaignStatus` | |
 | Vị trí, ngôn ngữ, lịch chạy, thiết bị | ✓ vị trí, ngôn ngữ khi tạo; ✓ loại trừ vị trí, lịch chạy, điều chỉnh giá thầu thiết bị | `/setup`, Tối ưu | |
@@ -62,13 +62,13 @@ Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
 | C.10 | Tạo chiến dịch | ✓ | `/setup` → `createSearchCampaign` (Tìm kiếm, tạo ở trạng thái tạm dừng) | |
 | C.20 | Nhắm vị trí | ✓ | `/setup` (gợi ý địa bàn `suggestGeo`) | |
 | C.30 | Nhắm ngôn ngữ | ✓ | Chọn Tiếng Việt / Tiếng Anh / cả hai khi tạo (`LANGS` trong `src/setup.js`) | |
-| C.65 | Tạo hành động chuyển đổi + lấy mã đo | ~ | `createUploadConversionAction` (chỉ loại tải lên offline) | Tạo chuyển đổi trang web và hiện đoạn mã thẻ |
-| C.75 | Tiện ích chú thích (callout) cấp tài khoản | ~ | `addCampaignAssets` (cấp chiến dịch) | Thêm cấp tài khoản (`customerAssets`) |
+| C.65 | Tạo hành động chuyển đổi + lấy mã đo | ✓ | Chiến dịch → thẻ Tài khoản: tạo chuyển đổi trang web, hiện thẻ toàn trang + đoạn mã sự kiện (`createWebConversion`, `listWebConversions`) | |
+| C.75 | Tiện ích chú thích (callout) cấp tài khoản | ✓ | Chiến dịch → thẻ Tài khoản: thêm / gỡ chú thích cấp tài khoản (`addAccountCallouts`, `removeAccountCallout`) | |
 | C.96 | Chọn CPA mục tiêu khi tạo | ✓ | Bước tạo chiến dịch có ô "Chiến lược giá thầu" + CPA mục tiêu (`buildSearchOps`) | |
 | C.97 | Chọn ROAS mục tiêu khi tạo | ✓ | Như C.96, ROAS mục tiêu tính bằng % | |
 | C.98 | Chọn Tối đa hoá chuyển đổi khi tạo | ✓ | Như C.96 | |
 | C.120 | Ngân sách | ✓ | `/setup`, `setCampaignBudget` | |
-| C.190 | Nhóm quảng cáo | ~ | Chỉ tạo cùng chiến dịch mới | Thêm nhóm vào chiến dịch có sẵn |
+| C.190 | Nhóm quảng cáo | ✓ | Tạo cùng chiến dịch mới, hoặc thêm vào chiến dịch Tìm kiếm có sẵn kèm từ khoá + mẫu quảng cáo tạm dừng (`addAdGroupToCampaign`) | |
 | C.260 | Từ khoá | ✓ | `/setup`, `addKeyword` | |
 | C.270 | Từ khoá phủ định cấp chiến dịch | ✓ | `addCampaignNegatives`, danh sách phủ định dùng chung | |
 | C.300 | Kiểu khớp | ✓ | Chọn được khi thêm | |
@@ -77,19 +77,19 @@ Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
 
 | Mã | Yêu cầu | App | Ở đâu | Còn thiếu |
 |---|---|---|---|---|
-| M.10 | Sửa cài đặt chiến dịch | ~ | `fixCampaignSetting` (mạng, kiểu vị trí), ngân sách, hậu tố URL | Sửa tên chiến dịch, ngày bắt đầu và kết thúc |
-| M.96/97/98 | Sửa chiến lược giá thầu và mục tiêu | ~ | Qua thử nghiệm; trần giá click sửa trực tiếp (F3.1 `setCpcCeiling`) | Sửa trực tiếp CPA / ROAS mục tiêu |
-| M.110 | Tạm dừng, bật, xoá chiến dịch | ~ | `setCampaignStatus` | Xoá (REMOVE), có hỏi xác nhận |
-| M.130 | Sửa mẫu quảng cáo | ~ | Tạm dừng / bật (`setAdsStatus`); tạo RSA mới | Sửa nội dung RSA (tạo bản mới, dừng bản cũ) |
-| M.140 | Sửa từ khoá | ~ | Tạm dừng / bật (`setKeywordStatus`) | Xoá, đổi giá thầu từ khoá |
+| M.10 | Sửa cài đặt chiến dịch | ✓ | `fixCampaignSetting` (mạng, kiểu vị trí), ngân sách, hậu tố URL, tên + ngày bắt đầu / kết thúc (`updateCampaignSettings`) | |
+| M.96/97/98 | Sửa chiến lược giá thầu và mục tiêu | ✓ | Bảng chiến lược giá thầu → Sửa: đổi chiến lược, CPA / ROAS mục tiêu, trần click trực tiếp (`setCampaignBidding`); vẫn có cách qua thử nghiệm | |
+| M.110 | Tạm dừng, bật, xoá chiến dịch | ✓ | `setCampaignStatus`; xoá phải gõ đúng tên chiến dịch (`removeCampaign`) | |
+| M.130 | Sửa mẫu quảng cáo | ✓ | Tạm dừng / bật (`setAdsStatus`); tạo RSA mới; sửa tiêu đề / mô tả / link RSA (`updateResponsiveSearchAd`) | |
+| M.140 | Sửa từ khoá | ✓ | Tạm dừng / bật (`setKeywordStatus`), đổi giá thầu (`setKeywordBid`), xoá (`removeKeyword`) | |
 
 ### Báo cáo (Reporting)
 
 | Mã | Yêu cầu | App | Ở đâu | Còn thiếu |
 |---|---|---|---|---|
-| R.10 | Báo cáo cấp tài khoản | ~ | Tổng quan, KPI | Bảng cột mặc định: hiển thị, click, CTR, CPC trung bình, chi phí, chuyển đổi |
+| R.10 | Báo cáo cấp tài khoản | ✓ | Trang Chiến dịch: tổng tài khoản đủ cột mặc định hiển thị, click, CTR, CPC trung bình, chi phí, chuyển đổi, CPA | |
 | R.20 | Báo cáo chiến dịch | ✓ | `/campaigns` | |
-| R.40 | Báo cáo mẫu quảng cáo | ~ | Thử nghiệm mẫu quảng cáo (`fetchAdTests`) | Bảng mọi mẫu quảng cáo |
+| R.40 | Báo cáo mẫu quảng cáo | ✓ | Bảng mọi mẫu quảng cáo của chiến dịch: trạng thái, duyệt, sức mạnh, hiển thị, click, CTR, chi phí, chuyển đổi, CPA; tải CSV (`fetchCampaignManage`) | |
 | R.50 | Báo cáo từ khoá, gồm giá đầu trang / vị trí đầu | ✓ | Bảng điểm chất lượng có cột giá trang đầu · đầu trang · vị trí 1 (bảng `kw_bid_estimates`) | |
 | R.70 | Báo cáo cụm từ tìm kiếm | ✓ | Tối ưu → cụm từ lãng phí | |
 | R.100 | Báo cáo Quảng cáo tìm kiếm động (DSA) | — | App không tạo DSA | |
@@ -99,7 +99,7 @@ Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
 
 | Yêu cầu | App |
 |---|---|
-| Có cột mặc định | ~ (cần thống nhất cho R.10 / R.40 / R.50) |
+| Có cột mặc định | ✓ R.10 / R.40 / R.50 đều có hiển thị, click, chi phí, chuyển đổi |
 | Tải báo cáo về máy | ✓ (CSV chuyển đổi, lead; link xuất `/x/…csv`) |
 | Chọn khoảng ngày tuỳ ý, hoặc tối thiểu 30 ngày gần nhất | ✓ (bộ chọn ngày) |
 | Gắn nhãn đề xuất "Google Ads Recommendations" | ✓ Tab và tiêu đề ghi "Gợi ý của Google (Google Ads Recommendations)" |
@@ -119,8 +119,6 @@ Ký hiệu: ✓ có, ~ có một phần, ✗ chưa có, — không áp dụng.
 
 ### Việc còn lại theo thứ tự ưu tiên
 
-Đã xong: rủi ro MCP (chế độ tuân thủ), C.96/97/98, C.30, R.130, R.50, nhãn Recommendations.
+Đã xong toàn bộ các mục RMF trong bảng trên: rủi ro MCP (chế độ tuân thủ), C.30, C.65, C.75, C.96/97/98, C.190, M.10, M.96/97/98, M.110, M.130, M.140, R.10, R.40, R.50, R.130, nhãn Recommendations.
 
-1. R.40: bảng mẫu quảng cáo.
-2. M.110: xoá chiến dịch. M.140: xoá từ khoá, đổi giá thầu từ khoá. M.10: sửa tên và ngày chiến dịch.
-3. C.65: chuyển đổi trang web kèm đoạn mã. C.75: chú thích cấp tài khoản. C.190: thêm nhóm quảng cáo vào chiến dịch có sẵn.
+Còn lại: đối chiếu lại với danh sách RMF hiện hành của Google ngay trước khi nộp, và chuẩn bị tài khoản + kịch bản demo (S5).
