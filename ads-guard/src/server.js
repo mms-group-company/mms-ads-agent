@@ -20,7 +20,7 @@ import { makeAdsMore } from './adsmore.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
-import { onAdsVersionDetected, adsQuotaStatus, adsQuotaKey, adsGovernor, setAdsGovernor, onAdsQuota, gateError, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime } from './google.js';
+import { onAdsVersionDetected, adsQuotaStatus, adsQuotaKey, adsGovernor, setAdsGovernor, onAdsQuota, gateError, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime, fetchBiddingReport } from './google.js';
 import { adsCtx, isGateError, gateHttpStatus, openGovernor } from './adsquota.js';
 import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
@@ -1349,6 +1349,13 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (!enabled.ads) throw new Error('Cần kết nối Google Ads API (Kết nối → Google Ads) để lấy số liệu Performance Max / AI Max');
             return json(res, 200, { message: await ws.pmax.sync(Date.now(), { force: true }) });
           }
+          // RMF R.130 Báo cáo chiến lược giá thầu (đọc Google Ads, nhớ 15 phút / dự án)
+          if (req.method === 'GET' && p === '/bidding') {
+            if (!enabled.ads) return json(res, 200, { on: false, campaigns: [], portfolios: [] });
+            let c = null; try { c = JSON.parse(ws.settings.get('_bidReport') || 'null'); } catch { c = null; }
+            if (!c || q.get('refresh') === '1' || Date.now() - c.at > 15 * 60_000) { c = await ws.run(() => fetchBiddingReport()); ws.settings.set({ _bidReport: JSON.stringify(c) }); }
+            return json(res, 200, { on: true, ...c });
+          }
           if (req.method === 'GET' && (m = /^\/(\d+)$/.exec(p))) return json(res, 200, { ...cm.detail(m[1], { days: q.get('days') }), canEdit: !req.user || can(req.user, 'ads.edit') });
           if (req.method === 'POST' && (m = /^\/(\d+)\/act$/.exec(p))) return json(res, 200, await cm.act(m[1], await b()));
           if (req.method === 'POST' && (m = /^\/(\d+)\/ai$/.exec(p))) return json(res, 200, await cm.optimize(m[1], await b()));
@@ -1526,6 +1533,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           // Khoá sửa cho trợ lý AI: bật / đổi = tạo khoá mới (đường dẫn cũ hết hiệu lực), tắt = AI chỉ còn xem
           if (req.method === 'POST' && (p === '/write/enable' || p === '/write/rotate')) { op.enableWrite(); return json(res, 200, op.status(base)); }
           if (req.method === 'POST' && p === '/write/disable') { op.disableWrite(); return json(res, 200, op.status(base)); }
+          // Chế độ tuân thủ Google Ads API: yêu cầu của trợ lý AI chờ người thật duyệt (mặc định) / AI sửa trực tiếp (bản tự cài)
+          if (req.method === 'POST' && p === '/write/mode') { const b = JSON.parse(await readBody(req) || '{}'); op.setDirect(b.direct === true); return json(res, 200, op.status(base)); }
+          if (req.method === 'GET' && p === '/requests') return json(res, 200, { items: op.requests({ all: url.searchParams.get('all') === '1' }), direct: op.direct() });
+          const rq = /^\/requests\/(\d+)$/.exec(p);
+          if (req.method === 'POST' && rq) {
+            if (req.user && !can(req.user, 'ads.edit')) return json(res, 403, { error: 'Cần quyền Thao tác Google Ads' });
+            const b = JSON.parse(await readBody(req) || '{}');
+            return json(res, 200, await op.decideRequest(Number(rq[1]), b.action === 'approve' ? 'approve' : 'reject', req.user?.name || req.user?.username || 'Quản trị'));
+          }
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }
       }

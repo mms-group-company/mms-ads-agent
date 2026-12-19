@@ -266,6 +266,48 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
   const writeKey = () => settings.get('openWriteKey') || '';
   const enableWrite = () => { ensureKey(); settings.set({ openWriteKey: crypto.randomBytes(24).toString('base64url') }); return writeKey(); };
   const disableWrite = () => settings.set({ openWriteKey: '' });
+  // Chế độ tuân thủ chính sách Google Ads API (mặc định BẬT): chính sách cấm MCP làm "proxy lập trình" ghi vào Google Ads.
+  // Khi bật, apply_fix / undo_fix qua MCP KHÔNG đổi gì trên Google Ads — chỉ tạo YÊU CẦU; người có quyền "Thao tác Google Ads"
+  // xem và bấm duyệt trong Ads Guard (Kết nối → Trợ lý AI) thì app mới thực hiện, ghi người duyệt là người thật.
+  // Bản tự cài dùng dự án Google Cloud riêng có thể tắt (mcp.direct = 1) để AI sửa trực tiếp như trước.
+  const direct = () => settings.get('mcp.direct') === '1';
+  const setDirect = (on) => settings.set({ 'mcp.direct': on ? '1' : '0' });
+  db.exec(`CREATE TABLE IF NOT EXISTS mcp_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, key TEXT, ids TEXT, params TEXT, fix_id INTEGER,
+    summary TEXT, status TEXT DEFAULT 'pending', created_at INTEGER, decided_at INTEGER, decided_by TEXT, result TEXT)`);
+  const REQ_TTL = 7 * 86400_000;
+  function request(kind, o, now = Date.now()) {
+    db.prepare("UPDATE mcp_requests SET status = 'expired' WHERE status = 'pending' AND created_at < ?").run(now - REQ_TTL);
+    const id = Number(db.prepare('INSERT INTO mcp_requests (kind, key, ids, params, fix_id, summary, created_at) VALUES (?,?,?,?,?,?,?)')
+      .run(kind, o.key || null, JSON.stringify(o.ids || []), JSON.stringify(o.params || {}), o.fix_id ?? null, String(o.summary || '').slice(0, 1000), now).lastInsertRowid);
+    return id;
+  }
+  function requests({ all = false } = {}, now = Date.now()) {
+    db.prepare("UPDATE mcp_requests SET status = 'expired' WHERE status = 'pending' AND created_at < ?").run(now - REQ_TTL);
+    return db.prepare(`SELECT * FROM mcp_requests ${all ? '' : "WHERE status = 'pending'"} ORDER BY id DESC LIMIT 50`).all()
+      .map((r) => ({ ...r, ids: JSON.parse(r.ids || '[]'), params: JSON.parse(r.params || '{}') }));
+  }
+  // Người thật duyệt / bỏ qua yêu cầu của trợ lý AI (who = tên người duyệt, đã kiểm quyền ở máy chủ)
+  async function decideRequest(id, action, who, now = Date.now()) {
+    const r = requests({ all: true }, now).find((x) => x.id === Number(id));
+    if (!r) throw new Error('Không tìm thấy yêu cầu');
+    if (r.status !== 'pending') return { ok: false, status: r.status, message: 'Yêu cầu này đã được xử lý hoặc hết hạn' };
+    const claim = db.prepare("UPDATE mcp_requests SET status = 'running', decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'").run(now, String(who || '').slice(0, 80), r.id);
+    if (!claim.changes) return { ok: false, message: 'Yêu cầu vừa được người khác xử lý' };
+    if (action !== 'approve') { db.prepare("UPDATE mcp_requests SET status = 'rejected', result = 'Đã bỏ qua' WHERE id = ?").run(r.id); return { ok: true, status: 'rejected', message: 'Đã bỏ qua yêu cầu của trợ lý AI' }; }
+    let out;
+    try {
+      const by = `${String(who || 'Người duyệt').slice(0, 60)} (duyệt yêu cầu của Trợ lý AI)`;
+      out = r.kind === 'undo' ? await fixes.undo(r.fix_id, by) : await fixes.apply(r.key, r.ids, by, now, r.params);
+    } catch (e) { out = { ok: false, message: e.message }; }
+    db.prepare('UPDATE mcp_requests SET status = ?, result = ?, fix_id = COALESCE(?, fix_id) WHERE id = ?').run(out.ok === false ? 'failed' : 'done', String(out.message || '').slice(0, 500), out.id ?? null, r.id);
+    return { ok: out.ok !== false, status: out.ok === false ? 'failed' : 'done', message: out.message, fix_id: out.id ?? r.fix_id };
+  }
+  function requestTodo() {
+    const n = requests().length;
+    return n ? [{ key: 'mcp_req', level: 'warning', perm: 'ads.edit', n, title: `${n} yêu cầu sửa Google Ads từ trợ lý AI đang chờ duyệt`,
+      detail: 'Trợ lý AI (MCP) không tự sửa Google Ads. Xem bảng thay đổi và bấm Duyệt nếu đồng ý.', href: '/optimize#quy-tac', cta: 'Xem & duyệt' }] : [];
+  }
+
   // 'write' | 'read' | null — MCP nhận cả 2 khoá; CSV chỉ nhận khoá dữ liệu
   const level = (k) => (writeKey() && same(writeKey(), k) ? 'write' : check(k) ? 'read' : null);
   const thr = () => config.fraudThreshold;
@@ -319,7 +361,7 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
   function status(base) {
     const k = key();
     const w = writeKey();
-    return { on: !!k, mcpUrl: k ? `${base}/mcp/${k}` : '', write: { on: !!w, mcpUrl: w ? `${base}/mcp/${w}` : '', available: !!fixes }, datasets: Object.entries(DATASETS).map(([id, d]) => ({ id, label: d.label, url: k ? `${base}/x/${k}/${id}.csv?days=90` : '' })),
+    return { on: !!k, mcpUrl: k ? `${base}/mcp/${k}` : '', write: { on: !!w, mcpUrl: w ? `${base}/mcp/${w}` : '', available: !!fixes, direct: direct(), pending: fixes ? requests().length : 0 }, datasets: Object.entries(DATASETS).map(([id, d]) => ({ id, label: d.label, url: k ? `${base}/x/${k}/${id}.csv?days=90` : '' })),
       scriptUrl: `${base}/t.js` };
   }
 
@@ -641,12 +683,27 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
         const items = fixes.preview(k, Date.now(), params).items || [];
         const ids = items.filter((x) => want.has(hid(k, x.id))).map((x) => x.id);
         if (!ids.length) return { error: 'Các dòng này không còn trong bản xem trước (đã được xử lý hoặc số liệu đã đổi). Gọi lại preview_fix.' };
+        if (!direct()) {
+          const summary = items.filter((x) => ids.includes(x.id)).map((x) => (isIp(x.text) ? maskIp(x.text) : x.text)).slice(0, 20).join(' · ');
+          const rid = request('apply', { key: k, ids, params, summary: `${fixes.preview(k, Date.now(), params).label}: ${summary}` });
+          return { pending: true, request_id: rid, applied: 0, queued: ids.length, skipped: want.size - ids.length,
+            message: 'Chưa đổi gì trên Google Ads. Đã gửi yêu cầu vào Ads Guard (Kết nối → Trợ lý AI → Yêu cầu chờ duyệt); người có quyền bấm Duyệt thì thay đổi mới được thực hiện. Báo người dùng mở Ads Guard để duyệt.' };
+        }
         const r = await fixes.apply(k, ids, AI_BY, Date.now(), params);
         return { fix_id: r.id, ok: r.ok, message: maskText(r.message), applied: ids.length, skipped: want.size - ids.length, can_undo: r.canUndo };
       } },
     { name: 'undo_fix', description: 'Hoàn tác 1 lần sửa (trong 30 ngày) theo fix_id từ apply_fix hoặc fix_history. Chỉ gọi khi người dùng yêu cầu.',
       input: { fix_id: { type: 'integer', description: 'Mã lần sửa' } }, write: true,
-      async run(a) { const r = await fixes.undo(Number(a?.fix_id), AI_BY); return { ...r, message: maskText(r.message) }; } },
+      async run(a) {
+        if (!direct()) {
+          const h = fixes.history(100).find((x) => x.id === Number(a?.fix_id));
+          if (!h) return { error: 'Không tìm thấy lần sửa này' };
+          if (!h.canUndo) return { error: 'Lần sửa này không còn hoàn tác được' };
+          const rid = request('undo', { fix_id: h.id, summary: `Hoàn tác: ${h.title}` });
+          return { pending: true, request_id: rid, message: 'Chưa hoàn tác. Đã gửi yêu cầu hoàn tác vào Ads Guard để người có quyền duyệt.' };
+        }
+        const r = await fixes.undo(Number(a?.fix_id), AI_BY); return { ...r, message: maskText(r.message) };
+      } },
     { name: 'fix_history', description: 'Nhật ký các lần sửa nhanh gần đây (cả trong Ads Guard lẫn qua trợ lý AI): ai sửa, lúc nào, đổi gì, kết quả, đã hoàn tác chưa, còn hoàn tác được không.',
       input: { limit: { type: 'integer', description: 'Tối đa (1–100)' } },
       async run(a) {
@@ -695,7 +752,7 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
         return { jsonrpc: '2.0', id: m.id, result: { protocolVersion: MCP_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : MCP_VERSIONS[0],
           capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'mms-ads-guard', title: 'MMS Ads Guard', version: '1.2.0' },
           instructions: lvl === 'write'
-            ? 'Số liệu quảng cáo Google Ads, click ảo, danh sách chuyển đổi và khách tiềm năng của Ads Guard, và sửa Google Ads. Mọi thay đổi: preview_fix → đưa bảng cho người dùng → chỉ apply_fix khi người dùng đồng ý rõ ràng. Tiền là VND. Trả lời người dùng bằng tiếng Việt.'
+            ? 'Số liệu quảng cáo Google Ads, click ảo, danh sách chuyển đổi và khách tiềm năng của Ads Guard, và sửa Google Ads. Mọi thay đổi: preview_fix → đưa bảng cho người dùng → chỉ apply_fix khi người dùng đồng ý rõ ràng.' + (direct() ? '' : ' apply_fix / undo_fix chỉ gửi YÊU CẦU vào Ads Guard, chưa đổi gì trên Google Ads: báo người dùng mở Ads Guard (Kết nối → Trợ lý AI) để bấm Duyệt.') + ' Tiền là VND. Trả lời người dùng bằng tiếng Việt.'
             : 'Số liệu quảng cáo Google Ads, click ảo, danh sách chuyển đổi và khách tiềm năng của Ads Guard. Chỉ đọc. Tiền là VND. Trả lời người dùng bằng tiếng Việt.' } };
       case 'ping': return { jsonrpc: '2.0', id: m.id, result: {} };
       case 'tools/list':
@@ -721,5 +778,6 @@ export function makeOpen({ db, settings, whyCpa, convList, convCheck = null, set
     return { status: out ? 200 : 202, body: out };
   }
 
-  return { key, ensureKey, rotateKey, disable, check, level, enableWrite, disableWrite, status, csv, DATASETS, mcp, tools: TOOLS, writeTools: WRITE_TOOLS };
+  return { key, ensureKey, rotateKey, disable, check, level, enableWrite, disableWrite, status, csv, DATASETS, mcp, tools: TOOLS, writeTools: WRITE_TOOLS,
+    direct, setDirect, requests, decideRequest, requestTodo };
 }

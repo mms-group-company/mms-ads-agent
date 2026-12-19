@@ -97,6 +97,12 @@
       <div id="pending" data-more="5"></div>
     </div>
 
+    <div class="card mt-4" id="ai-requests" hidden>
+      <h2 style="margin:0">Yêu cầu sửa từ trợ lý AI</h2>
+      <p class="muted small" style="margin:6px 0 10px">Trợ lý AI (Claude, ChatGPT… qua MCP) không tự sửa Google Ads — theo chính sách Google Ads API, mỗi thay đổi cần người thật duyệt tại đây. Bấm Duyệt thì Ads Guard mới thực hiện và ghi tên bạn là người duyệt.</p>
+      <div id="aiReq"></div>
+    </div>
+
     <div class="card mt-4" id="nlCard">
       <h2>Viết quy tắc bằng lời</h2>
       <p class="muted small" style="margin-top:-4px">Gõ điều bạn muốn, AI đổi thành cài đặt quy tắc bên dưới. <b>Chưa có gì thay đổi</b> cho tới khi bạn xem bảng "trước → sau" và bấm <b>Áp dụng</b>. Cần API key Claude trong tab Trợ lý AI.</p>
@@ -495,6 +501,18 @@ function renderRules(d) {
   $('#fraudNow').textContent = f.n ? `Hiện tại: ${nf.format(f.bad)}/${nf.format(f.n)} click quảng cáo nghi ảo (${pct(f.rate)}) trong ${d.config.fraud.days} ngày.` : 'Chưa có dữ liệu click quảng cáo trên web.';
 }
 async function loadRules() { renderRules(await api('/api/rules')); }
+// Yêu cầu sửa của trợ lý AI (MCP) chờ người duyệt
+async function loadAiReq() {
+  let r; try { r = await api('/api/open/requests'); } catch { return; }
+  $('#ai-requests').hidden = !r.items.length;
+  $('#aiReq').innerHTML = r.items.map((x) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><div><b>${esc(x.kind === 'undo' ? 'Hoàn tác' : 'Sửa Google Ads')}</b> · <span class="muted small">${new Date(x.created_at).toLocaleString('vi-VN')}</span><div class="small">${esc(x.summary)}</div></div>
+    <div class="row" style="margin:0;gap:4px"><button class="sm primary" data-aireq="${x.id}" data-a="approve">Duyệt</button><button class="sm" data-aireq="${x.id}" data-a="reject">Bỏ qua</button></div></div>`).join('');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-aireq]'); if (!b) return;
+  busy(b, async () => { const r = await api(`/api/open/requests/${b.dataset.aireq}`, { action: b.dataset.a }); toast(r.message); loadAiReq(); });
+});
+loadAiReq();
 function reviewHtml(a) {
   const r = a.review; if (!r) return '';
   const cpa = (v) => (v == null ? '–' : nf.format(Math.round(v)) + ' ₫');

@@ -156,6 +156,7 @@
           <button id="wRotate" class="sm" hidden>🔄 Đổi đường dẫn</button>
           <button id="wOff" class="sm" hidden>Tắt quyền sửa</button>
         </div>
+        <label class="small mt-2" style="display:flex;gap:6px;align-items:flex-start"><input type="checkbox" id="wDirect"> <span>Cho AI sửa trực tiếp, không chờ duyệt. <b>Chỉ dùng cho bản tự cài với dự án Google Cloud riêng.</b> Mặc định tắt: chính sách Google Ads API cấm MCP làm "proxy" ghi vào Google Ads, nên yêu cầu của AI phải được người thật duyệt ở trang Tối ưu (<span id="wPending">0</span> yêu cầu đang chờ).</span></label>
       </div>
       <p class="muted small">Các công cụ: tổng quan, theo ngày, chiến dịch, vì sao CPA tăng, IP click ảo, từ khóa lãng phí, khách tiềm năng (chỉ số đếm), danh sách chuyển đổi (tổng hợp + từng dòng, có mã lead), trợ lý dựng chiến dịch (ngân sách, đo lường, giai đoạn học, lộ trình giá thầu, việc hôm nay), việc chờ duyệt. Connector đã thêm trước đây tự có công cụ mới — chỉ cần mở cuộc trò chuyện mới.</p>
     </div>
@@ -191,6 +192,7 @@ function render() {
   $('#wState').innerHTML = W.on ? '<span class="badge b-amber">AI được sửa</span>' : '<span class="badge b-muted">AI chỉ xem</span>';
   $('#wOn').hidden = $('#wRotate').hidden = $('#wOff').hidden = !W.on; $('#wEnable').hidden = !!W.on;
   $('#wUrl').textContent = W.mcpUrl || '';
+  $('#wDirect').checked = !!W.direct; $('#wPending').textContent = W.pending || 0;
   $('#dsTbl').innerHTML = '<tr><th>Bảng</th><th>Công thức dán vào ô A1</th><th></th></tr>' + S.datasets.map((d, i) =>
     `<tr><td>${esc(d.label)}</td><td class="wrap"><code id="ds${i}">=IMPORTDATA("${esc(d.url)}")</code></td><td><button class="sm" data-copy="#ds${i}">Sao chép</button></td></tr>`).join('');
 }
@@ -205,6 +207,7 @@ $('#kRotate').addEventListener('click', (e) => busy(e.target, async () => { if (
 $('#kOff').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Tắt khoá dữ liệu? Trợ lý AI và Google Sheets sẽ ngừng lấy được số liệu.')) return; S = await api('/api/open/disable', {}); render(); toast('Đã tắt.'); }));
 $('#wEnable').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Cho trợ lý AI sửa Google Ads? AI luôn phải đưa bảng xem trước để Bạn đồng ý, và mọi thay đổi hoàn tác được trong 30 ngày.')) return; S = await api('/api/open/write/enable', {}); render(); toast('Đã bật. Thêm đường dẫn mới làm connector (thay connector chỉ xem nếu muốn).'); }));
 $('#wRotate').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Đổi đường dẫn sửa? Connector đang dùng đường dẫn cũ sẽ mất quyền ngay.')) return; S = await api('/api/open/write/rotate', {}); render(); toast('Đã đổi đường dẫn sửa.'); }));
+$('#wDirect').addEventListener('change', async (e) => { if (e.target.checked && !await UI.confirm('Cho trợ lý AI sửa Google Ads trực tiếp, không chờ người duyệt? Chỉ nên bật khi dùng dự án Google Cloud riêng — với dự án đã xin quyền Standard, việc này có thể vi phạm chính sách Google Ads API.')) { e.target.checked = false; return; } S = await api('/api/open/write/mode', { direct: e.target.checked }); render(); });
 $('#wOff').addEventListener('click', (e) => busy(e.target, async () => { if (!await UI.confirm('Tắt quyền sửa? Connector dùng đường dẫn sửa sẽ ngừng hoạt động; đường dẫn chỉ xem vẫn dùng được.')) return; S = await api('/api/open/write/disable', {}); render(); toast('Đã tắt quyền sửa.'); }));
 load().catch((e) => { if (e.message !== 'login') toast(e.message); });
 </script>

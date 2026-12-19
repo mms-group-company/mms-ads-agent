@@ -151,6 +151,8 @@ body.nolead .lc{display:none}
     <th class="num lc">Lead thật</th><th class="num lc">Chi phí / lead</th><th class="num lc">Đơn chốt</th><th class="num">Tỷ lệ hiển thị</th></tr></thead><tbody id="rows"></tbody></table></div>
     <p class="hint" id="tgt"></p></section>
   <section class="card" id="det" hidden></section>
+  <section class="card" id="bidRep"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chiến lược giá thầu</h2><button class="sm" id="bidRefresh">Làm mới</button></div>
+    <p class="small muted" style="margin:4px 0 8px">Từng chiến dịch đang chạy: chiến lược giá thầu, mục tiêu, trạng thái học của Google và kết quả 30 ngày.</p><div id="bidBody"><p class="muted">Đang tải…</p></div></section>
   <section class="card" id="pmax"><div class="pm-head"><h2 style="margin:0">Performance Max &amp; AI Max</h2><div class="row"><span class="small muted" id="pmSync"></span><button class="sm" id="pmRefresh" hidden>↻ Lấy số liệu mới</button></div></div>
     <p class="small muted" style="margin:0">Google tự quyết tiền PMax chạy ở đâu, AI Max tự mở rộng từ khóa. Phần này soi lại: tiền vào kênh nào, cụm tìm kiếm nào, có "ăn" tên thương hiệu không, nhóm tài sản nào yếu — 30 ngày gần nhất.</p>
     <div id="pmBody"><p class="muted">Đang tải…</p></div></section>
@@ -292,6 +294,26 @@ document.addEventListener('click', async (e) => {
 const PM_COL = { SEARCH: 'var(--accent)', SEARCH_PARTNERS: '#7aa7ff', CONTENT: 'var(--amber)', YOUTUBE: 'var(--red)', GMAIL: '#8a5cf6', DISCOVER: 'var(--blue)', MAPS: 'var(--green)', GOOGLE_TV: '#d9468f', GOOGLE_OWNED_CHANNELS: '#999', MIXED: 'var(--muted)' };
 const STR_B = { EXCELLENT: 'b-green', GOOD: 'b-green', AVERAGE: 'b-amber', POOR: 'b-red' };
 let PM = null, PM_TAB = 'kenh';
+// RMF R.130 Báo cáo chiến lược giá thầu
+const BIDV = { TARGET_SPEND: 'Tối đa hoá lượt click', MAXIMIZE_CONVERSIONS: 'Tối đa hoá chuyển đổi', MAXIMIZE_CONVERSION_VALUE: 'Tối đa hoá giá trị chuyển đổi', TARGET_CPA: 'CPA mục tiêu', TARGET_ROAS: 'ROAS mục tiêu', MANUAL_CPC: 'CPC thủ công', ENHANCED_CPC: 'CPC nâng cao', TARGET_IMPRESSION_SHARE: 'Tỷ lệ hiển thị mục tiêu' };
+const LEARNV = { LEARNING_NEW: 'Đang học (mới)', LEARNING_SETTING_CHANGE: 'Đang học (vừa đổi cài đặt)', LEARNING_BUDGET_CHANGE: 'Đang học (vừa đổi ngân sách)', LEARNING_COMPOSITION_CHANGE: 'Đang học (đổi chiến dịch)', LEARNING_CONVERSION_TYPE_CHANGE: 'Đang học (đổi chuyển đổi)', LEARNING_CONVERSION_SETTING_CHANGE: 'Đang học (đổi chuyển đổi)', ENABLED: 'Ổn định', LIMITED_BY_BUDGET: 'Bị giới hạn ngân sách', LIMITED_BY_DATA: 'Thiếu dữ liệu', MISCONFIGURED_CONVERSION_TYPES: 'Lỗi chuyển đổi', PAUSED: 'Tạm dừng' };
+async function loadBid(refresh) {
+  let r; try { r = await api('/api/campaigns/bidding' + (refresh ? '?refresh=1' : '')); } catch (e) { $('#bidBody').innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+  if (!r.on) { $('#bidBody').innerHTML = '<p class="muted">Cần kết nối Google Ads API (Kết nối → Google Ads) để xem chiến lược giá thầu.</p>'; return; }
+  const tgt = (c) => c.target_cpa ? 'CPA ' + money(c.target_cpa) : c.target_roas ? 'ROAS ' + Math.round(c.target_roas * 100) + '%' : c.cpc_ceiling ? 'Trần click ' + money(c.cpc_ceiling) : '–';
+  $('#bidBody').innerHTML = `<div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Chiến lược</th><th>Mục tiêu</th><th>Trạng thái học</th><th class="num">Chi phí 30n</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th></tr></thead><tbody>
+    ${r.campaigns.map((c) => `<tr><td>${esc(c.name)}${c.portfolio ? ' <span class="badge">danh mục</span>' : ''}</td><td>${esc(BIDV[c.strategy] || c.strategy)}</td><td>${tgt(c)}</td><td>${esc(LEARNV[c.status] || c.status || '–')}</td>
+      <td class="num">${money(c.cost)}</td><td class="num">${nf.format(Math.round(c.conversions * 10) / 10)}</td><td class="num">${money(c.cpa)}</td><td class="num">${c.roas == null || !c.value ? '–' : Math.round(c.roas * 100) + '%'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Không có chiến dịch đang chạy.</td></tr>'}</tbody></table></div>
+    ${r.portfolios.length ? `<h3 class="mt-3">Chiến lược danh mục (dùng chung nhiều chiến dịch)</h3><ul class="small">${r.portfolios.map((p) => `<li>${esc(p.name)} — ${esc(BIDV[p.type] || p.type)} · ${p.campaigns} chiến dịch · ${esc(p.status)}</li>`).join('')}</ul>` : ''}
+    <p class="small muted">Cập nhật ${new Date(r.at).toLocaleString('vi-VN')} · Có thể tải về bằng nút Tải CSV.</p> <button class="sm" id="bidCsv">Tải CSV</button>`;
+  $('#bidCsv').onclick = () => {
+    const rows = [['campaign', 'strategy', 'target_cpa', 'target_roas', 'cpc_ceiling', 'learning_status', 'cost_30d', 'conversions', 'cpa', 'roas'], ...r.campaigns.map((c) => [c.name, c.strategy, c.target_cpa ?? '', c.target_roas ?? '', c.cpc_ceiling ?? '', c.status, Math.round(c.cost), c.conversions, c.cpa == null ? '' : Math.round(c.cpa), c.roas == null ? '' : c.roas.toFixed(2)])];
+    const blob = new Blob(['\ufeff' + rows.map((x) => x.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'chien-luoc-gia-thau.csv'; a.click();
+  };
+}
+document.addEventListener('click', (e) => { if (e.target.id === 'bidRefresh') loadBid(true); });
+loadBid();
 async function loadPmax() {
   try { PM = await api('/api/campaigns/pmax'); } catch (e) { $('#pmBody').innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
   renderPmax();

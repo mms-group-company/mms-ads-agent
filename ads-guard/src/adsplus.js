@@ -68,6 +68,7 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
       keyword TEXT, match_type TEXT, qs INTEGER, ctr INTEGER, rel INTEGER, lp INTEGER, impressions INTEGER, clicks INTEGER, cost REAL, conversions REAL,
       PRIMARY KEY (date, ad_group_id, criterion_id));
     CREATE INDEX IF NOT EXISTS idx_qs_crit ON qs_daily(ad_group_id, criterion_id);
+    CREATE TABLE IF NOT EXISTS kw_bid_estimates (ad_group_id TEXT, criterion_id TEXT, first_page REAL, top_page REAL, first_pos REAL, at TEXT, PRIMARY KEY (ad_group_id, criterion_id));
     CREATE TABLE IF NOT EXISTS asset_perf (ad_id TEXT, field TEXT, text TEXT, campaign_id TEXT, campaign_name TEXT, ad_group_id TEXT, ad_group_name TEXT, final_url TEXT,
       label TEXT, impressions INTEGER, clicks INTEGER, conversions REAL, seen_at INTEGER, PRIMARY KEY (ad_id, field, text));
     CREATE TABLE IF NOT EXISTS cm_sent (lead_id INTEGER PRIMARY KEY, at INTEGER);
@@ -100,6 +101,8 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
       db.prepare('DELETE FROM qs_daily WHERE date = ?').run(date);
       for (const r of rows) st.run(date, r.campaign_id, r.campaign_name || '', r.ad_group_id, r.ad_group_name || '', r.criterion_id, String(r.keyword || '').slice(0, 300),
         r.match_type || '', r.qs ?? null, r.ctr || 0, r.rel || 0, r.lp || 0, r.impressions || 0, r.clicks || 0, r.cost || 0, r.conversions || 0);
+      const be = db.prepare('INSERT OR REPLACE INTO kw_bid_estimates (ad_group_id, criterion_id, first_page, top_page, first_pos, at) VALUES (?,?,?,?,?,?)');
+      for (const r of rows) if (r.first_page_cpc != null || r.top_of_page_cpc != null || r.first_position_cpc != null) be.run(r.ad_group_id, r.criterion_id, r.first_page_cpc ?? null, r.top_of_page_cpc ?? null, r.first_position_cpc ?? null, date);
       db.prepare('DELETE FROM qs_daily WHERE date < ?').run(vnDate(now() - 400 * DAY));
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -130,7 +133,8 @@ export function makeAdsPlus({ db, settings, rsa = null, send = null, dashUrl = (
   function qsView() {
     const ds = dates(), latest = ds[0];
     if (!latest) return { latest: null, rows: [], summary: null, trend: [], drops: [] };
-    const rows = db.prepare('SELECT * FROM qs_daily WHERE date = ? ORDER BY cost DESC').all(latest).filter((r) => inScope(r.campaign_id));
+    const rows = db.prepare(`SELECT q.*, b.first_page AS first_page_cpc, b.top_page AS top_of_page_cpc, b.first_pos AS first_position_cpc FROM qs_daily q
+      LEFT JOIN kw_bid_estimates b ON b.ad_group_id = q.ad_group_id AND b.criterion_id = q.criterion_id WHERE q.date = ? ORDER BY q.cost DESC`).all(latest).filter((r) => inScope(r.campaign_id));
     const rated = rows.filter((r) => r.qs != null);
     const wImp = rated.reduce((s, r) => s + (r.impressions || 1), 0);
     const avg = rated.length ? rated.reduce((s, r) => s + r.qs * (r.impressions || 1), 0) / wImp : null;
