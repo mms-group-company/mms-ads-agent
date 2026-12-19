@@ -1226,6 +1226,27 @@ export async function setCampaignStatus(campaignId, status) {
   });
 }
 
+// F3.1 Trần giá mỗi click của chiến dịch "Tối đa hoá lượt click" (TARGET_SPEND): đọc / đặt lại (có ghi nhật ký thay đổi)
+export async function getCpcCeiling(campaignId) {
+  const r = (await adsQuery(`SELECT campaign.name, campaign.bidding_strategy_type, campaign.target_spend.cpc_bid_ceiling_micros FROM campaign WHERE campaign.id = ${Number(campaignId)}`))[0];
+  if (!r) return null;
+  return { name: r.campaign.name, bidding: r.campaign.biddingStrategyType || '', micros: Number(r.campaign.targetSpend?.cpcBidCeilingMicros || 0) };
+}
+export async function setCpcCeiling(campaignId, ceilingMicros) {
+  const v = Math.round(Number(ceilingMicros) / 10_000) * 10_000;
+  if (!(v > 0)) throw new GoogleError('Trần giá click không hợp lệ');
+  const cur = await getCpcCeiling(campaignId);
+  if (!cur) return { ok: false, message: 'Không tìm thấy chiến dịch' };
+  if (cur.bidding !== 'TARGET_SPEND') return { ok: false, message: `${cur.name}: không còn dùng "Tối đa hoá lượt click" — bỏ qua` };
+  if (cur.micros === v) return { ok: true, unchanged: true, before: cur.micros, message: 'Trần giá click đã đúng mức này' };
+  return logged({ kind: 'cpc_ceiling', campaignId: String(Number(campaignId)), campaignName: cur.name, before: { cpcCeiling: micros(cur.micros) }, after: { cpcCeiling: micros(v) } }, async () => {
+    await gfetch(`${adsBase()}/campaigns:mutate`, {
+      operations: [{ update: { resourceName: `customers/${config.ads.customerId}/campaigns/${Number(campaignId)}`, targetSpend: { cpcBidCeilingMicros: String(v) } }, updateMask: 'target_spend.cpc_bid_ceiling_micros' }],
+    }, adsHeaders());
+    return { ok: true, before: cur.micros, message: `Đã đặt trần giá click ${cur.name}: ${Math.round(micros(cur.micros)).toLocaleString('vi')} ₫ → ${Math.round(micros(v)).toLocaleString('vi')} ₫` };
+  });
+}
+
 const DEVICE_IDS = { DESKTOP: 30000, MOBILE: 30001, TABLET: 30002 };
 const BID_TYPES = ['SEARCH', 'DISPLAY'];
 

@@ -35,6 +35,43 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
     return { list, bar };
   }
 
+  // ---------- F3.1 Từ khóa tụt Điểm chất lượng xuống thấp (≤ 4) mà không ra khách → tạm dừng ----------
+  function realLeadMap(now) {
+    return new Map(safe(() => db.prepare(`SELECT lower(m.keyword) k, COUNT(*) n FROM leads l JOIN gclid_map m ON m.gclid = l.gclid
+      WHERE l.created_at > ? AND l.quality != 'spam' AND l.status != 'junk' GROUP BY 1`).all(now - 30 * DAY), []).map((r) => [r.k, r.n]));
+  }
+  function qsLowKeywords(now = Date.now()) {
+    const drops = safe(() => adsplus?.qsDrops() || [], []);
+    if (!drops.length) return [];
+    const leads = realLeadMap(now);
+    return drops.filter((k) => k.qs != null && k.qs <= 4 && !(k.conversions > 0) && (k.cost || 0) > 0 && !leads.get(String(k.keyword).toLowerCase())).slice(0, 30);
+  }
+
+  // ---------- F3.1 "Tối đa hoá lượt click" bị trần giá click chặn: mất nhiều hiển thị do xếp hạng mà chi phí/khách vẫn tốt → nâng trần 20% ----------
+  const CPC_STEP = 1.2;
+  function cpcCapped(now = Date.now()) {
+    const au = safe(() => JSON.parse(settings.get('setup.audit') || 'null'), null);
+    const ts = (au?.campaigns || []).filter((c) => c.bidding === 'TARGET_SPEND');
+    if (!ts.length) return [];
+    const since14 = vnDate(now - 14 * DAY), since30 = vnDate(now - 30 * DAY);
+    const C = safe(() => setup?.calc(), null);
+    const acc = safe(() => db.prepare('SELECT COALESCE(SUM(cost),0) c, COALESCE(SUM(conversions),0) v FROM ads_daily WHERE date >= ?').get(since30), { c: 0, v: 0 });
+    const bar = C?.maxCpa > 0 ? C.maxCpa : acc.v >= 5 ? acc.c / acc.v : 0;
+    if (!bar) return [];
+    const out = [];
+    for (const c of ts) {
+      const is = safe(() => db.prepare(`SELECT SUM(impressions) imp, SUM(rank_lost * impressions) / NULLIF(SUM(impressions), 0) lr, SUM(budget_lost * impressions) / NULLIF(SUM(impressions), 0) lb
+        FROM ads_is_daily WHERE campaign_id = ? AND date >= ?`).get(String(c.id), since14), null);
+      const a = safe(() => db.prepare('SELECT COALESCE(SUM(cost),0) cost, COALESCE(SUM(conversions),0) conv FROM ads_daily WHERE campaign_id = ? AND date >= ?').get(String(c.id), since30), { cost: 0, conv: 0 });
+      if (!is || !(is.imp >= 300) || !(is.lr >= 0.3) || (is.lb || 0) >= 0.1) continue; // thiếu ngân sách thì nâng giá không giúp
+      if (a.conv < 3) continue;
+      const cpa = a.cost / a.conv;
+      if (cpa > bar * 0.8) continue; // chỉ nâng khi chi phí/khách còn dư địa ≥ 20%
+      out.push({ id: String(c.id), name: c.name, rankLost: is.lr, budgetLost: is.lb || 0, cpa, bar, conv: a.conv });
+    }
+    return out.sort((x, y) => y.rankLost - x.rankLost);
+  }
+
   // Phủ định chính xác cho 1 danh sách cụm từ (dùng chung: cụm từ lãng phí, PMax, AI Max)
   function negFix(list, intro) {
     return {
@@ -286,6 +323,59 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
       },
     },
 
+    // F3.1 Điểm chất lượng tụt xuống ≤ 4 mà từ khóa không ra chuyển đổi / khách thật → tạm dừng (bật lại khi đã sửa quảng cáo, trang đích)
+    qs_drop: {
+      label: 'Tạm dừng từ khóa điểm thấp',
+      needApi: true,
+      preview(now) {
+        const list = qsLowKeywords(now);
+        return { intro: 'Tạm dừng các từ khóa vừa tụt Điểm chất lượng xuống 4 trở xuống mà chưa ra chuyển đổi hay khách thật nào. Điểm thấp = mỗi click đắt hơn. Từ khóa còn ra khách hoặc điểm từ 5 trở lên không nằm trong danh sách — sửa theo gợi ý ở trang Từ khóa.',
+          items: list.map((k) => ({ id: `${k.ad_group_id}|${k.criterion_id}`, text: `${k.keyword} (${String(k.match_type || '').toLowerCase()})`,
+            sub: `Điểm ${k.old_qs} → ${k.qs}${k.why?.length ? ' · ' + k.why.join(', ') : ''} · ${k.clicks || 0} click, ${money(k.cost)}`,
+            data: { ad_group_id: k.ad_group_id, criterion_id: k.criterion_id, keyword: k.keyword } })),
+          undo: 'yes', undoNote: 'Hoàn tác: bật lại các từ khóa vừa tạm dừng.' };
+      },
+      async apply(sel) {
+        const done = [], errs = [];
+        for (const x of sel) { try { const r = await api.setKeywordStatus(x.data.ad_group_id, x.data.criterion_id, 'PAUSED'); if (r.ok) done.push(x.data); else errs.push(r.message); } catch (e) { errs.push(e.message); } }
+        for (const k of done) safe(() => db.prepare('DELETE FROM qs_daily WHERE ad_group_id = ? AND criterion_id = ?').run(String(k.ad_group_id), String(k.criterion_id)));
+        return { ok: done.length > 0, message: `Đã tạm dừng ${done.length}/${sel.length} từ khóa.${errs.length ? ' Lỗi: ' + errs[0] : ''}`, undo: { items: done } };
+      },
+      async undo(u) {
+        let n = 0; for (const k of u.items || []) { const r = await api.setKeywordStatus(k.ad_group_id, k.criterion_id, 'ENABLED'); if (r.ok) n++; }
+        return { ok: n > 0, message: `Đã bật lại ${n} từ khóa` };
+      },
+    },
+
+    // F3.1 Chiến dịch "Tối đa hoá lượt click" mất hiển thị do xếp hạng mà chi phí/khách còn tốt → nâng trần giá click 20%
+    cpc_cap: {
+      label: 'Nâng trần giá click 20%',
+      needApi: true,
+      preview(now) {
+        const list = cpcCapped(now);
+        return { intro: 'Các chiến dịch "Tối đa hoá lượt click" dưới đây mất nhiều lượt hiển thị vì xếp hạng thấp (không phải vì thiếu ngân sách) trong khi chi phí mỗi khách vẫn thấp hơn mức chịu được. Nâng trần giá mỗi click thêm 20% để thắng thêm phiên đấu giá. Chiến dịch chưa đặt trần sẽ được bỏ qua.',
+          items: list.map((c) => ({ id: c.id, text: c.name, sub: `Mất ${Math.round(c.rankLost * 100)}% hiển thị do xếp hạng (14 ngày) · chi phí/khách ${money(c.cpa)} / mức chịu được ${money(c.bar)} · ${Math.round(c.conv)} chuyển đổi 30 ngày`, data: { id: c.id } })),
+          undo: 'yes', undoNote: 'Hoàn tác: trả trần giá click về đúng mức cũ.' };
+      },
+      async apply(sel) {
+        const done = [], errs = [], skip = [];
+        for (const x of sel) {
+          try {
+            const cur = await api.getCpcCeiling(x.data.id);
+            if (!cur || cur.bidding !== 'TARGET_SPEND') { skip.push(x.text); continue; }
+            if (!(cur.micros > 0)) { skip.push(`${x.text} (chưa đặt trần)`); continue; }
+            const r = await api.setCpcCeiling(x.data.id, cur.micros * CPC_STEP);
+            if (r.ok) done.push({ id: x.data.id, micros: cur.micros }); else errs.push(r.message);
+          } catch (e) { errs.push(e.message); }
+        }
+        return { ok: done.length > 0, message: `Đã nâng trần giá click ${done.length}/${sel.length} chiến dịch.${skip.length ? ' Bỏ qua: ' + skip.join(', ') + '.' : ''}${errs.length ? ' Lỗi: ' + errs[0] : ''}`, undo: { items: done } };
+      },
+      async undo(u) {
+        let n = 0; for (const c of u.items || []) { const r = await api.setCpcCeiling(c.id, c.micros); if (r.ok) n++; }
+        return { ok: n > 0, message: `Đã trả trần giá click cho ${n} chiến dịch` };
+      },
+    },
+
     // Link quảng cáo lỗi → tạm dừng các quảng cáo trỏ vào link đó (bật lại sau khi sửa trang)
     broken_url: {
       label: 'Tạm dừng quảng cáo lỗi link',
@@ -493,10 +583,15 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
 
   // Việc mới do bộ sửa nhanh tìm ra (hiện ở Việc cần làm)
   function todo(now = Date.now()) {
+    const out = [];
+    const cap = cpcCapped(now);
+    if (cap.length) out.push({ key: 'cpc_cap', level: 'info', perm: 'optimize.view', n: cap.length, title: `${cap.length} chiến dịch "Tối đa hoá lượt click" đang bị trần giá click giữ lại`,
+      detail: `${cap[0].name}: mất ${Math.round(cap[0].rankLost * 100)}% hiển thị do xếp hạng trong khi chi phí mỗi khách ${money(cap[0].cpa)} vẫn dưới mức chịu được. Nâng trần 20% để lấy thêm khách.`,
+      href: '/setup#bidding', cta: 'Xem chiến dịch' });
     const { list } = costlyKeywords(now);
-    if (!list.length) return [];
+    if (!list.length) return out;
     const tot = list.reduce((a, k) => a + k.cost, 0);
-    return [{ key: 'kw_costly', level: 'warning', perm: 'optimize.view', n: list.length, title: `${list.length} từ khóa tốn ${money(tot)} trong 30 ngày mà không ra khách nào`,
+    return [...out, { key: 'kw_costly', level: 'warning', perm: 'optimize.view', n: list.length, title: `${list.length} từ khóa tốn ${money(tot)} trong 30 ngày mà không ra khách nào`,
       detail: `Đắt nhất: "${list[0].keyword}" (${money(list[0].cost)}, ${list[0].clicks} click). Không có chuyển đổi Google lẫn khách thật trên website. Tạm dừng để dồn tiền sang từ khóa đang ra khách.`,
       loss: Math.round(tot), lossKind: 'loss', lossNote: 'tiền vào từ khóa không ra khách / 30 ngày', href: '/adsplus#qs', cta: 'Xem từ khóa' }];
   }
@@ -509,5 +604,5 @@ export function makeFixes({ db, settings, rules = null, actions = null, ipBlocks
   }
 
   const custom = () => Object.entries(FIX).filter(([, f]) => f.custom).map(([key, f]) => ({ key, label: f.label, params: f.params }));
-  return { kinds, custom, has, preview, apply, undo, history, todo, decorate, costlyKeywords };
+  return { kinds, custom, has, preview, apply, undo, history, todo, decorate, costlyKeywords, qsLowKeywords, cpcCapped };
 }
