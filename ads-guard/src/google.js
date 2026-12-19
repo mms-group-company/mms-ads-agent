@@ -1560,13 +1560,19 @@ export async function fetchKeywordQuality() {
   const rows = await adsQuery(`SELECT campaign.id, campaign.name, ad_group.id, ad_group.name, ad_group_criterion.criterion_id, ad_group_criterion.keyword.text,
       ad_group_criterion.keyword.match_type, ad_group_criterion.quality_info.quality_score, ad_group_criterion.quality_info.search_predicted_ctr,
       ad_group_criterion.quality_info.creative_quality_score, ad_group_criterion.quality_info.post_click_quality_score,
+      ad_group_criterion.position_estimates.first_page_cpc_micros, ad_group_criterion.position_estimates.top_of_page_cpc_micros,
+      ad_group_criterion.position_estimates.first_position_cpc_micros,
       metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
     FROM keyword_view WHERE segments.date DURING LAST_30_DAYS AND ad_group_criterion.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`);
   return rows.filter((r) => inScope(r.campaign.id)).map((r) => { const k = r.adGroupCriterion, q = k.qualityInfo || {}, m = r.metrics || {};
     return { campaign_id: String(r.campaign.id), campaign_name: r.campaign.name, ad_group_id: String(r.adGroup.id), ad_group_name: r.adGroup.name, criterion_id: String(k.criterionId),
       keyword: k.keyword?.text || '', match_type: k.keyword?.matchType || '', qs: q.qualityScore == null ? null : Number(q.qualityScore),
       ctr: QS_LEVEL[q.searchPredictedCtr] || 0, rel: QS_LEVEL[q.creativeQualityScore] || 0, lp: QS_LEVEL[q.postClickQualityScore] || 0,
-      impressions: Number(m.impressions || 0), clicks: Number(m.clicks || 0), cost: micros(m.costMicros), conversions: Number(m.conversions || 0) }; });
+      impressions: Number(m.impressions || 0), clicks: Number(m.clicks || 0), cost: micros(m.costMicros), conversions: Number(m.conversions || 0),
+      // RMF R.50: giá ước tính để lên trang đầu / đầu trang / vị trí số 1
+      first_page_cpc: k.positionEstimates?.firstPageCpcMicros != null ? micros(k.positionEstimates.firstPageCpcMicros) : null,
+      top_of_page_cpc: k.positionEstimates?.topOfPageCpcMicros != null ? micros(k.positionEstimates.topOfPageCpcMicros) : null,
+      first_position_cpc: k.positionEstimates?.firstPositionCpcMicros != null ? micros(k.positionEstimates.firstPositionCpcMicros) : null }; });
 }
 
 // 2. Hiệu quả từng tiêu đề / mô tả của quảng cáo thích ứng (Google chấm Tốt nhất / Tốt / Thấp)
@@ -1848,6 +1854,33 @@ export async function setCampaignUrlSuffixes(items) {
 
 // ---------------- 🧭 Trợ lý dựng chiến dịch (setup.js) ----------------
 // Đọc cài đặt các chiến dịch đang chạy để soát "bẫy mặc định" của Google. Mỗi truy vấn phụ lỗi → bỏ qua phần đó (không chặn cả trang).
+// RMF R.130 Báo cáo chiến lược giá thầu: mỗi chiến dịch đang chạy — loại, mục tiêu, trạng thái học, kết quả 30 ngày; kèm chiến lược danh mục (portfolio)
+export async function fetchBiddingReport() {
+  const rows = (await adsQuery(`SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign.bidding_strategy_type,
+      campaign.bidding_strategy_system_status, campaign.bidding_strategy, campaign.maximize_conversions.target_cpa_micros, campaign.maximize_conversion_value.target_roas,
+      campaign.target_cpa.target_cpa_micros, campaign.target_roas.target_roas, campaign.target_spend.cpc_bid_ceiling_micros,
+      metrics.cost_micros, metrics.clicks, metrics.conversions, metrics.conversions_value
+    FROM campaign WHERE campaign.status = 'ENABLED' AND segments.date DURING LAST_30_DAYS`)).filter((r) => inScope(r.campaign.id));
+  const by = new Map();
+  for (const r of rows) {
+    const c = r.campaign, m = r.metrics || {}, id = String(c.id);
+    const x = by.get(id) || { id, name: c.name, type: c.advertisingChannelType || '', strategy: c.biddingStrategyType || '', status: c.biddingStrategySystemStatus || '',
+      portfolio: c.biddingStrategy || null,
+      target_cpa: micros(c.maximizeConversions?.targetCpaMicros || c.targetCpa?.targetCpaMicros) || null,
+      target_roas: Number(c.maximizeConversionValue?.targetRoas || c.targetRoas?.targetRoas) || null,
+      cpc_ceiling: micros(c.targetSpend?.cpcBidCeilingMicros) || null, cost: 0, clicks: 0, conversions: 0, value: 0 };
+    x.cost += micros(m.costMicros); x.clicks += Number(m.clicks || 0); x.conversions += Number(m.conversions || 0); x.value += Number(m.conversionsValue || 0);
+    by.set(id, x);
+  }
+  let portfolios = [];
+  try {
+    portfolios = (await adsQuery('SELECT bidding_strategy.id, bidding_strategy.name, bidding_strategy.type, bidding_strategy.status, bidding_strategy.campaign_count FROM bidding_strategy'))
+      .map((r) => ({ id: String(r.biddingStrategy.id), name: r.biddingStrategy.name, type: r.biddingStrategy.type || '', status: r.biddingStrategy.status || '', campaigns: Number(r.biddingStrategy.campaignCount || 0) }));
+  } catch { portfolios = []; }
+  const campaigns = [...by.values()].map((x) => ({ ...x, cpa: x.conversions ? x.cost / x.conversions : null, roas: x.cost ? x.value / x.cost : null })).sort((a, b) => b.cost - a.cost);
+  return { campaigns, portfolios, at: Date.now() };
+}
+
 export async function fetchCampaignSetup() {
   const camps = (await adsQuery(`SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign.bidding_strategy_type,
       campaign.network_settings.target_google_search, campaign.network_settings.target_search_network, campaign.network_settings.target_content_network,

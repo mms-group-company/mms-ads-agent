@@ -20,7 +20,7 @@ import { makeAdsMore } from './adsmore.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
-import { onAdsVersionDetected, adsQuotaStatus, adsQuotaKey, adsGovernor, setAdsGovernor, onAdsQuota, gateError, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime } from './google.js';
+import { onAdsVersionDetected, adsQuotaStatus, adsQuotaKey, adsGovernor, setAdsGovernor, onAdsQuota, gateError, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime, fetchBiddingReport } from './google.js';
 import { adsCtx, isGateError, gateHttpStatus, openGovernor } from './adsquota.js';
 import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
@@ -1348,6 +1348,13 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           if (req.method === 'POST' && p === '/pmax/refresh') {
             if (!enabled.ads) throw new Error('Cần kết nối Google Ads API (Kết nối → Google Ads) để lấy số liệu Performance Max / AI Max');
             return json(res, 200, { message: await ws.pmax.sync(Date.now(), { force: true }) });
+          }
+          // RMF R.130 Báo cáo chiến lược giá thầu (đọc Google Ads, nhớ 15 phút / dự án)
+          if (req.method === 'GET' && p === '/bidding') {
+            if (!enabled.ads) return json(res, 200, { on: false, campaigns: [], portfolios: [] });
+            let c = null; try { c = JSON.parse(ws.settings.get('_bidReport') || 'null'); } catch { c = null; }
+            if (!c || q.get('refresh') === '1' || Date.now() - c.at > 15 * 60_000) { c = await ws.run(() => fetchBiddingReport()); ws.settings.set({ _bidReport: JSON.stringify(c) }); }
+            return json(res, 200, { on: true, ...c });
           }
           if (req.method === 'GET' && (m = /^\/(\d+)$/.exec(p))) return json(res, 200, { ...cm.detail(m[1], { days: q.get('days') }), canEdit: !req.user || can(req.user, 'ads.edit') });
           if (req.method === 'POST' && (m = /^\/(\d+)\/act$/.exec(p))) return json(res, 200, await cm.act(m[1], await b()));

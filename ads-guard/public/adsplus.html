@@ -231,10 +231,10 @@ async function loadQs() {
     <div class="kpi"><div class="l">Chi phí 30 ngày ở từ khóa điểm thấp</div><div class="v">${money(s.lowCost)}</div></div></div>${main}${drops}${trend}
     <h3 class="mt-3">Chi tiết (ngày ${esc(R.latest)}) <span class="muted small">— chấm màu: <span class="dot d1"></span>dưới TB <span class="dot d2"></span>TB <span class="dot d3"></span>trên TB, theo thứ tự ${Object.values(COMP).join(' · ')}</span></h3>
     <div class="row small my-2"><input id="qsFilter" placeholder="Lọc từ khóa / chiến dịch…"><label><input type="checkbox" id="qsLow"> Chỉ điểm ≤ 6</label></div>
-    <div class="tbl"><table id="qsTbl"><tr><th>Từ khóa</th><th>Nhóm / chiến dịch</th><th class="num">Điểm</th><th>3 phần</th><th class="num">Click</th><th class="num">Chi phí 30n</th><th>Nên làm</th></tr>
+    <div class="tbl"><table id="qsTbl"><tr><th>Từ khóa</th><th>Nhóm / chiến dịch</th><th class="num">Điểm</th><th>3 phần</th><th class="num">Click</th><th class="num">Chi phí 30n</th><th class="num" title="Giá thầu ước tính Google báo để quảng cáo lên trang đầu / đầu trang / vị trí số 1">Giá trang đầu · đầu trang · vị trí 1</th><th>Nên làm</th></tr>
     ${R.rows.map((r) => `<tr data-q="${esc((r.keyword + ' ' + r.campaign_name + ' ' + r.ad_group_name).toLowerCase())}" data-s="${r.qs ?? 99}"><td><b>${esc(r.keyword)}</b><div class="muted small">${MT[r.match_type] || esc(r.match_type)}</div></td>
       <td class="small">${esc(r.ad_group_name)}<div class="muted">${esc(r.campaign_name)}</div></td><td class="num"><span class="qs ${qsCls(r.qs)}">${r.qs ?? '–'}</span></td>
-      <td style="white-space:nowrap">${dot(r.ctr, 'ctr')}${dot(r.rel, 'rel')}${dot(r.lp, 'lp')}</td><td class="num">${num(r.clicks)}</td><td class="num">${money(r.cost)}</td><td class="small">${esc(r.advice)}</td></tr>`).join('')}</table></div>`;
+      <td style="white-space:nowrap">${dot(r.ctr, 'ctr')}${dot(r.rel, 'rel')}${dot(r.lp, 'lp')}</td><td class="num">${num(r.clicks)}</td><td class="num">${money(r.cost)}</td><td class="num small">${[r.first_page_cpc, r.top_of_page_cpc, r.first_position_cpc].map((v) => (v == null ? '–' : money(v))).join(' · ')}</td><td class="small">${esc(r.advice)}</td></tr>`).join('')}</table></div>`;
   const f = () => { const q = $('#qsFilter').value.trim().toLowerCase(), lo = $('#qsLow').checked; document.querySelectorAll('#qsTbl tr[data-q]').forEach((tr) => { tr.hidden = (q && !tr.dataset.q.includes(q)) || (lo && Number(tr.dataset.s) > 6); }); };
   $('#qsFilter').addEventListener('input', f); $('#qsLow').addEventListener('change', f);
 }
