@@ -127,14 +127,18 @@ export function makeBenchmark({ clients, canSee = () => true, brand = () => '' }
   // Mỗi doanh nghiệp = 1 điểm (tỉ lệ click nghi ảo cả quý); chỉ công bố ngành có ≥ 5 doanh nghiệp đủ dữ liệu, không có tên / số riêng của ai.
   function invalidRateOf(entry, r) {
     const t = entry.ws.run(() => totals(entry.ws.db, { from: r.from, to: r.to, start: startOf(r.from), end: startOf(r.to) + DAY }));
-    if (t.adSessions >= 100) return { rate: t.badSessions / t.adSessions, clicks: t.clicks + t.invalid };
-    if (t.clicks + t.invalid >= 100) return { rate: t.invalid / (t.clicks + t.invalid), clicks: t.clicks + t.invalid };
+    const cpl = t.trackedCost > 0 && t.valid >= 3 ? t.trackedCost / t.valid : null;
+    if (t.adSessions >= 100) return { rate: t.badSessions / t.adSessions, clicks: t.clicks + t.invalid, cpl };
+    if (t.clicks + t.invalid >= 100) return { rate: t.invalid / (t.clicks + t.invalid), clicks: t.clicks + t.invalid, cpl };
     return null;
   }
   function stat(list) {
     const s = list.map((x) => x.rate).sort((a, b) => a - b);
+    const cpls = list.map((x) => x.cpl).filter((v) => v != null).sort((a, b) => a - b);
     return { n: s.length, median: quantile(s, 0.5), p25: quantile(s, 0.25), p75: quantile(s, 0.75), over10: s.filter((v) => v > 0.1).length / s.length,
-      clicks: Math.round(list.reduce((a, x) => a + x.clicks, 0) / 1000) * 1000 };
+      clicks: Math.round(list.reduce((a, x) => a + x.clicks, 0) / 1000) * 1000,
+      // CPL (chi phí mỗi khách tiềm năng) chỉ công bố khi đủ ngưỡng doanh nghiệp có đo khách
+      cpl: cpls.length >= MIN_INDEX_PEERS ? quantile(cpls, 0.5) : null, cplN: cpls.length };
   }
   function fraudIndex(q, now = Date.now()) {
     const r = quarterRange(q, now);
@@ -154,14 +158,14 @@ export function makeBenchmark({ clients, canSee = () => true, brand = () => '' }
     const pct = (v) => (v == null ? '–' : `${nf(v * 100, 1)}%`);
     const diff = (a, p) => (a == null || p == null ? '' : ` <span style="color:${a > p ? '#b42318' : '#1f9d55'};font-size:12px">${a > p ? '▲' : '▼'} ${nf(Math.abs(a - p) * 100, 1)} điểm so với quý trước</span>`);
     const prevOf = (k) => prev.industries.find((i) => i.key === k)?.median ?? null;
-    const rows = x.industries.map((i) => `<tr><td>${esc(i.label)}</td><td class="n">${i.n}</td><td class="n"><b>${pct(i.median)}</b>${diff(i.median, prevOf(i.key))}</td><td class="n">${pct(i.p25)} – ${pct(i.p75)}</td><td class="n">${pct(i.over10)}</td></tr>`).join('');
+    const rows = x.industries.map((i) => `<tr><td>${esc(i.label)}</td><td class="n">${i.n}</td><td class="n"><b>${pct(i.median)}</b>${diff(i.median, prevOf(i.key))}</td><td class="n">${pct(i.p25)} – ${pct(i.p75)}</td><td class="n">${pct(i.over10)}</td><td class="n">${i.cpl == null ? '–' : `${nf(Math.round(i.cpl / 1000) * 1000)} ₫`}</td></tr>`).join('');
     return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chỉ số click ảo Việt Nam — ${esc(x.quarter.label)}</title>
 <style>body{font:15px/1.55 system-ui,sans-serif;max-width:860px;margin:32px auto;padding:0 18px;color:#1d2433}h1{font-size:26px;margin:0}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:8px 6px;border-bottom:1px solid #e5e8ee;text-align:left}.n{text-align:right}.big{font-size:40px;font-weight:700}.muted{color:#5f6b7a}</style></head><body>
 <p class="muted">${b} · ${esc(x.quarter.label)} (${x.quarter.from} → ${x.quarter.to})</p><h1>Chỉ số click ảo Việt Nam</h1>
 ${x.overall ? `<p><span class="big">${pct(x.overall.median)}</span> <span class="muted">trung vị tỉ lệ click quảng cáo Google nghi ảo / không hợp lệ</span>${diff(x.overall.median, prev.overall?.median)}</p>
 <p>Dựa trên ${x.overall.n} doanh nghiệp, khoảng ${nf(x.overall.clicks)} click quảng cáo. Một nửa số doanh nghiệp nằm trong khoảng ${pct(x.overall.p25)} – ${pct(x.overall.p75)}; ${pct(x.overall.over10)} doanh nghiệp có trên 10% click nghi ảo.</p>`
   : `<p>Chưa đủ ${x.minPeers} doanh nghiệp có dữ liệu trong quý để công bố.</p>`}
-${rows ? `<h2>Theo ngành</h2><table><thead><tr><th>Ngành</th><th class="n">Số DN</th><th class="n">Trung vị</th><th class="n">Khoảng phổ biến (25–75%)</th><th class="n">DN trên 10%</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+${rows ? `<h2>Theo ngành</h2><table><thead><tr><th>Ngành</th><th class="n">Số DN</th><th class="n">Trung vị</th><th class="n">Khoảng phổ biến (25–75%)</th><th class="n">DN trên 10%</th><th class="n">CPL trung vị</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
 ${x.hiddenIndustries ? `<p class="muted">${x.hiddenIndustries} ngành chưa đủ ${x.minPeers} doanh nghiệp nên không công bố riêng (vẫn tính vào số chung).</p>` : ''}
 <h2>Cách tính</h2><p class="muted">Mỗi doanh nghiệp được tính 1 lần: tỉ lệ lượt truy cập từ quảng cáo bị chấm là nghi ảo (bot, click lặp, thời gian ở trang bất thường…) trên tổng lượt từ quảng cáo; doanh nghiệp chưa gắn mã theo dõi dùng tỉ lệ click không hợp lệ Google báo. Chỉ tính doanh nghiệp có ≥ 100 lượt trong quý. Số liệu ẩn danh, không có tên hay số liệu riêng của bất kỳ doanh nghiệp nào; ngành dưới ${x.minPeers} doanh nghiệp không công bố riêng.</p>
 </body></html>`;

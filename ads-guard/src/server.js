@@ -99,8 +99,11 @@ function shell(html, ag) {
     (ag.agency ? '' : `var s=false;try{s=sessionStorage.getItem('agStartOff:'+B)==='1'}catch(x){}if(!s&&!/\\/start$/.test(location.pathname))P.start=fetch(B+'/api/start');`) +
     `}catch(x){window.AGP={}}})();`;
   const head = `<link rel="stylesheet" href="/ui.css?v=${verOf('ui.css')}"><script src="/core.js?v=${verOf('core.js')}"></script><script>window.AG=${cfg};${pre}(function(h){h.classList.add('ag-wait');setTimeout(function(){h.classList.remove('ag-wait')},4000)})(document.documentElement)</script>`;
-  // Tiêu đề tab thống nhất: "Tên trang — MMS Ads Guard" (trang nào chưa có tên sản phẩm thì thêm)
-  return String(html).replace(/<title>([^<]*)<\/title>/, (m, t) => (/mms ads guard/i.test(t) ? m : `<title>${t} — MMS Ads Guard</title>`))
+  // Tiêu đề tab thống nhất: "Tên trang — <tên ứng dụng>" (trang nào chưa có tên sản phẩm thì thêm).
+  // G6.2 White-label: agency đặt Tên ứng dụng (Khách hàng → Thương hiệu) thì dùng tên đó, không hiện "MMS Ads Guard"
+  const app = String(ag.app || appNameOf() || '').trim() || 'MMS Ads Guard';
+  return String(html).replace(/<title>([^<]*)<\/title>/, (m, t) => (/mms ads guard/i.test(t) && app === 'MMS Ads Guard' ? m
+    : `<title>${t.replace(/\s*[—-]\s*MMS Ads Guard\s*$/i, '').replace(/MMS Ads Guard/gi, () => esc(app))} — ${esc(app)}</title>`))
     .replace('</head>', () => head + '</head>')
     .replace('<body>', () => '<body><div id="agShell">' + (ag.wsName ? `<div class="ag-pre">Khách hàng: <b>${esc(ag.wsName)}</b></div>` : '') + '<span id="agMe"></span></div>')
     .replace('</body>', () => `<script src="/nav.js?v=${verOf('nav.js')}"></script></body>`);
@@ -1360,7 +1363,7 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
         // Trang có số liệu vẽ sẵn ở máy chủ (không qua /api) → tự bắt đăng nhập; quyền vai trò đã kiểm ở team.gateWs
         if (!req.user) { res.writeHead(302, { location: '/login?next=' + encodeURIComponent(ws.prefix + url.pathname) }); return res.end(); }
         const ab = agency.brand(), name = ws.id ? ws.name : (ab.name || 'Website chính');
-        const html = renderAuditReport(collectAudit({ db, siteAudit: ws.siteAudit }), { name, brand: { ...ab, name: ab.name || 'MMS' }, autoPrint: url.searchParams.get('print') === '1' });
+        const html = renderAuditReport(collectAudit({ db, siteAudit: ws.siteAudit }), { name, brand: { ...ab, name: ab.name || ab.appName || 'Ads Guard' }, autoPrint: url.searchParams.get('print') === '1' });
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(html);
       }
       if (url.pathname === '/api/web-audit') {

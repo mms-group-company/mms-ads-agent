@@ -23,7 +23,10 @@ export function calcFee(plan, spend) {
   return Math.round(fee);
 }
 
+import { makeLicence } from './licence.js';
+
 export function makeBilling({ rootDb, rootSettings, clients, brand = () => ({}) }) {
+  const licence = makeLicence({ rootSettings, clients });
   rootDb.exec(`CREATE TABLE IF NOT EXISTS billing_plans (
       client_id INTEGER PRIMARY KEY, mode TEXT DEFAULT 'fixed', fixed REAL DEFAULT 0, percent REAL DEFAULT 0, min_fee REAL DEFAULT 0,
       vat REAL DEFAULT 0, bill_spend INTEGER DEFAULT 0, attach INTEGER DEFAULT 1, bill_to TEXT, note TEXT, updated_at INTEGER);
@@ -287,9 +290,16 @@ ${c.account ? `<div style="margin-top:8px">Chuyển khoản: <b>${esc(BANKS[c.bi
         const mk = monthOk(url.searchParams.get('month')) ? url.searchParams.get('month') : prevMonth();
         return json(res, 200, list(mk)), true;
       }
+      // G6.1 Gói Agency: phí theo số khách đang hoạt động trong tháng
+      if (p === '/api/billing/licence' && req.method === 'GET') {
+        const mk = monthOk(url.searchParams.get('month')) ? url.searchParams.get('month') : prevMonth();
+        const n = url.searchParams.get('quote');
+        return json(res, 200, n != null ? licence.quote(Number(n)) : licence.usage(mk)), true;
+      }
       if (req.method !== 'POST') return json(res, 404, { error: 'not found' }), true;
       const b = await readJson(req);
       if (p === '/api/billing/config') return json(res, 200, { config: saveConfig(b) }), true;
+      if (p === '/api/billing/licence') return json(res, 200, { config: licence.saveConfig(b) }), true;
       let m = /^\/api\/billing\/plan\/(\d+)$/.exec(p);
       if (m) return json(res, 200, { plan: savePlan(Number(m[1]), b) }), true;
       if (p === '/api/billing/generate') return json(res, 200, { invoices: generateAll(monthOk(b.month) ? b.month : prevMonth()) }), true;
@@ -299,5 +309,5 @@ ${c.account ? `<div style="margin-top:8px">Chuyển khoản: <b>${esc(BANKS[c.bi
     return json(res, 404, { error: 'not found' }), true;
   }
 
-  return { handle, reportBlock, config, saveConfig, planOf, savePlan, generate, generateAll, update, list, forMonthlyReport, invoicePage, calcFee, overdue, remindDebts, reminderMail };
+  return { handle, reportBlock, config, saveConfig, planOf, savePlan, generate, generateAll, update, list, forMonthlyReport, invoicePage, calcFee, overdue, remindDebts, reminderMail, licence };
 }

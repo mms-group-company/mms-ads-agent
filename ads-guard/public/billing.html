@@ -75,6 +75,17 @@
     <div id="plans"></div>
   </section>
 
+  <section class="card" id="licBox">
+    <h2>Gói Agency — phí theo số khách đang hoạt động</h2>
+    <p class="muted small" style="margin:0 0 6px">Dùng khi bán Ads Guard cho agency khác: tính phí theo số dự án thật sự chạy trong tháng (có chi phí quảng cáo, hoặc mã theo dõi thu từ số lượt tối thiểu). Giá luỹ tiến theo bậc, có mức tối thiểu mỗi tháng.</p>
+    <div id="licSum" class="small"></div>
+    <details class="mt-2"><summary class="small">Bậc giá &amp; báo giá nhanh</summary>
+      <div id="licTiers" class="small"></div>
+      <div class="row mt-2"><label class="small">Mức tối thiểu/tháng <input id="licMin" inputmode="numeric" style="max-width:140px"></label><label class="small">Lượt tối thiểu để tính "đang hoạt động" <input id="licSes" inputmode="numeric" style="max-width:90px"></label><button class="btn sm primary" id="licSave" type="button">Lưu bậc giá</button></div>
+      <div class="row mt-2"><label class="small">Báo giá cho <input id="licN" inputmode="numeric" value="20" style="max-width:80px"> khách</label><span id="licQuote" class="small"></span></div>
+    </details>
+  </section>
+
   <section class="card">
     <h2>Tài khoản nhận tiền</h2>
     <p class="muted small" style="margin:0">Dùng để tạo mã QR chuyển khoản (VietQR) trên đề nghị thanh toán — khách quét bằng app ngân hàng, số tiền và nội dung tự điền.</p>
@@ -103,7 +114,25 @@ const ST = { draft: '', sent: 'b-amber', paid: 'b-green' };
 const how = (p) => !p ? '<span class="muted">Chưa cài</span>' : p.mode === 'fixed' ? money(p.fixed) + '/tháng'
   : p.mode === 'percent' ? p.percent + '% chi phí' + (p.min_fee ? ` (tối thiểu ${money(p.min_fee)})` : '') : money(p.fixed) + ' + ' + p.percent + '%';
 
+// ---------- G6.1 Gói Agency ----------
+async function loadLic() {
+  let L; try { L = await api('/api/billing/licence' + ($('month').value ? '?month=' + $('month').value : '')); } catch { $('licBox').hidden = true; return; }
+  $('licSum').innerHTML = `Tháng ${mLabel(L.month)}: <b>${L.clients}</b> khách đang hoạt động / ${L.items.length} dự án → phí <b>${money(L.total)}</b>${L.clients ? ` (bình quân ${money(L.perClient)}/khách)` : ''}${L.total > L.subtotal ? ' — áp mức tối thiểu' : ''}.
+    ${L.lines.map((l) => `<div class="muted">Khách ${l.from}–${l.to}: ${l.count} × ${money(l.price)} = ${money(l.amount)}</div>`).join('')}
+    ${L.items.length ? `<details><summary>Từng dự án</summary><ul>${L.items.map((x) => `<li>${x.active ? '✅' : '➖'} ${esc(x.name)} — <span class="muted">${esc(x.why)}</span></li>`).join('')}</ul></details>` : ''}`;
+  $('licTiers').innerHTML = `<table class="small"><tr><th>Bậc</th><th>Đến khách thứ</th><th>Giá/khách/tháng</th></tr>${L.config.tiers.map((t, i) => `<tr><td>${i + 1}</td><td>${i === L.config.tiers.length - 1 ? 'trở lên' : `<input data-up="${i}" value="${t.upTo}" inputmode="numeric" style="max-width:70px">`}</td><td><input data-pr="${i}" value="${t.price}" inputmode="numeric" style="max-width:110px"></td></tr>`).join('')}</table>`;
+  $('licMin').value = L.config.minFee; $('licSes').value = L.config.minSessions;
+  quoteLic();
+}
+async function quoteLic() { try { const q = await api('/api/billing/licence?quote=' + encodeURIComponent($('licN').value || 0)); $('licQuote').textContent = `→ ${money(q.total)}/tháng (bình quân ${money(q.perClient)}/khách)`; } catch (e) { $('licQuote').textContent = e.message; } }
+document.addEventListener('input', (e) => { if (e.target.id === 'licN') quoteLic(); });
+document.addEventListener('click', async (e) => {
+  if (e.target.id !== 'licSave') return;
+  const rows = [...document.querySelectorAll('[data-pr]')].map((x) => { const i = x.dataset.pr, up = document.querySelector(`[data-up="${i}"]`); return { upTo: up ? Number(up.value) : 0, price: Number(x.value) }; });
+  try { await api('/api/billing/licence', { tiers: rows, minFee: Number($('licMin').value), minSessions: Number($('licSes').value) }); toast('Đã lưu bậc giá'); loadLic(); } catch (err) { toast(err.message); }
+});
 async function load() {
+  loadLic();
   D = await api('/api/billing' + ($('month').value ? '?month=' + $('month').value : ''));
   if (!$('month').value) $('month').value = D.month;
   render();
