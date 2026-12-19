@@ -43,7 +43,14 @@ export function scanHtml(html, { tjsPath = '/t.js', base = 'https://x/' } = {}) 
   const gcm = /gtag\(\s*['"]consent['"]\s*,\s*['"]default['"]/.test(html) || /['"]consent['"]\s*,\s*['"]default['"]/.test(html);
   const cmp = /cookiebot|onetrust|cookieyes|iubenda|usercentrics|cookie-?law-?info|complianz|termly/i.test(html);
   const agConsent = /adsGuard\(\s*['"]consent['"]/.test(html);
-  return { tjs: mine ? 'ok' : copied ? 'copied' : tj.length ? 'other' : 'missing', delayed: !!hit && DELAY_TAG.test(hit.tag), aw, ga, gtm, gtmIds, gcm, cmp, agConsent };
+  // Google Tag Gateway: thẻ Google tải từ chính tên miền website (…/đường-dẫn/?id=G-…) thay vì googletagmanager.com
+  // → trình chặn quảng cáo / Safari ít chặn hơn. Google báo trung bình +14% chuyển đổi khi bật (GML On Air SEA 2026).
+  let site = ''; try { site = new URL(base).hostname.replace(/^www\./, ''); } catch { /* bỏ */ }
+  const tagId = (u) => /^(G|AW|GT|GTM|DC)-[A-Z0-9]{4,14}$/.test(u.searchParams.get('id') || '');
+  const firstParty = (u) => !!site && (u.hostname.replace(/^www\./, '') === site || u.hostname.endsWith('.' + site)) && !/googletagmanager\.com$/.test(u.hostname);
+  const tagGateway = tags.some((t) => firstParty(t.url) && tagId(t.url) && /gtag|gtm|\/$/.test(t.url.pathname));
+  const googleCdn = tags.some((t) => /(^|\.)googletagmanager\.com$/.test(t.url.hostname));
+  return { tjs: mine ? 'ok' : copied ? 'copied' : tj.length ? 'other' : 'missing', delayed: !!hit && DELAY_TAG.test(hit.tag), aw, ga, gtm, gtmIds, gcm, cmp, agConsent, tagGateway, googleCdn };
 }
 
 // Mã theo dõi gắn qua Google Tag Manager không có trong HTML trang → đọc container GTM (công khai) tìm …/t.js
@@ -98,6 +105,8 @@ export function makeMeasureCheck({ db, settings, tjsPath = () => '/t.js', fetchI
         else if (s.tjs === 'ok' && s.delayed) add({ key: 'mc_tjs', level: 'warning', title: 'Mã theo dõi bị trì hoãn tới khi khách chạm trang', detail: `${url} — plugin tăng tốc chỉ chạy t.js khi khách chạm/cuộn → khách và bot vào rồi thoát ngay không được ghi nhận, chống click ảo bỏ sót.`, fix: 'Loại trừ tên máy chủ Ads Guard và adsGuard khỏi mục trì hoãn JavaScript (WP Rocket: Delay JavaScript execution; LiteSpeed: JS Delayed), rồi xoá cache.', href: '/connect', cta: 'Xem mã theo dõi' });
         else if (s.tjs === 'other') add({ key: 'mc_tjs', level: 'critical', title: 'Trang đích đang gắn mã theo dõi của dự án khác', detail: `${url} có t.js nhưng không phải của dự án này — dữ liệu đang chảy sang nơi khác.`, fix: 'Thay bằng mã theo dõi của dự án này (Kết nối → Gắn mã theo dõi).', href: '/connect', cta: 'Lấy đúng mã' });
         if (!s.aw.length && !s.gtm && !s.ga) add({ key: 'mc_gtag', level: 'warning', title: 'Trang đích không có thẻ Google (gtag / Tag Manager)', detail: `${url} — thiếu thẻ Google thì không có danh sách remarketing, Enhanced Conversions trên web và chuyển đổi do Google tự đo.`, fix: 'Thêm thẻ Google (Google Ads → Công cụ → Trình quản lý thẻ Google) hoặc dùng Google Tag Manager. Chuyển đổi do Ads Guard đẩy vẫn hoạt động.', href: '/measure#cai-dat', cta: 'Xem hướng dẫn' });
+        // G4.1 Có thẻ Google nhưng tải từ googletagmanager.com → gợi ý bật Google Tag Gateway (miễn phí)
+        if ((s.aw.length || s.gtm || s.ga) && s.googleCdn && !s.tagGateway) add({ key: 'mc_gateway', level: 'info', title: 'Chưa bật Google Tag Gateway: thẻ Google dễ bị trình duyệt / chặn quảng cáo chặn', detail: `${url} — thẻ Google đang tải từ googletagmanager.com. Google Tag Gateway phục vụ thẻ từ chính tên miền website, đỡ mất tín hiệu ở Safari và trình chặn quảng cáo; Google báo nhà quảng cáo bật tính năng này có thêm trung bình 14% chuyển đổi (số nội bộ của Google).`, fix: 'Nếu website chạy qua Cloudflare: Google Tag Manager hoặc Google Ads → Quản trị → Google tag → Quản lý → Cài đặt Google Tag Gateway → chọn Cloudflare, bấm bật (miễn phí). Hosting khác: làm theo hướng dẫn "Google tag gateway for advertisers" của Google (cấu hình đường dẫn chuyển tiếp trên máy chủ / CDN). Sau khi bật, bấm Kiểm tra lại.', href: '/measure#cai-dat', cta: 'Xem cách bật' });
         const cm = consentMode();
         if (cm === 'banner' && ['ok', 'gtm'].includes(s.tjs)) site.agBanner = true; // banner nằm trong t.js, không thấy trong HTML
         if (cm === 'off' && !s.gcm && !s.cmp && !s.agConsent) add({ key: 'mc_consent', level: 'warning', title: 'Website chưa xin đồng ý trước khi theo dõi khách (Luật 91/2025)', detail: `${url} — không thấy banner đồng ý cookie hay Consent Mode. Từ 01/01/2026, Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 yêu cầu có đồng ý trước khi thu thập dữ liệu qua theo dõi website để quảng cáo; Nghị định 330/2026 phạt tới 50 triệu đồng mỗi hành vi.`, fix: 'Bật banner đồng ý có sẵn: Cài đặt → Dữ liệu cá nhân → "Hiện banner đồng ý có sẵn của Ads Guard". Không cần sửa website.', href: '/settings#sec-privacy', cta: 'Bật banner đồng ý' });
@@ -146,7 +155,7 @@ export function makeMeasureCheck({ db, settings, tjsPath = () => '/t.js', fetchI
       add({ key: 'mc_dq_' + i.key, level: i.status === 'bad' ? 'critical' : 'warning', title: i.label + (i.status === 'bad' ? ': có vấn đề' : ': cần xem'), detail: i.detail, fix, href, cta: 'Xem cách sửa' });
     }
 
-    const out = { at, site, google, issues, ok: !issues.length };
+    const out = { at, site, google, issues, ok: !issues.some((i) => i.level !== 'info') }; // gợi ý (info) không làm "có lỗi"
     settings.set({ _measureCheck: JSON.stringify(out) });
     return out;
   }
