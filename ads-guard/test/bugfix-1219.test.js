@@ -206,3 +206,61 @@ test('Google Ads Script: đơn chốt gửi theo cách tính đã chọn (lãi g
   assert.ok(it, JSON.stringify(r));
   assert.equal(it.value, 4_000_000);
 });
+
+test('Tin Telegram (HTML): tên công ty đăng ký / tên chiến dịch từ link quảng cáo được escape', async () => {
+  const { makeSaas } = await import('../src/saas.js');
+  const { makeConvList } = await import('../src/convlist.js');
+  const t = openDb(':memory:'), st = makeSettings(t), sent = [];
+  const saas = makeSaas({ rootDb: t, rootSettings: st, clients: { create: () => ({ id: 9, settings: { set() {} } }), update() {} }, auth: { createUser: () => ({ id: 1 }) }, notify: (m) => sent.push(m) });
+  saas.saveCfg({ on: true });
+  saas.signup({ company: 'ACME <a href="https://evil">Bấm</a>', name: 'An <b', phone: '0912000111', email: 'a@b.vn', password: 'matkhau-123', agree: true });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(sent[0], 'có báo đăng ký');
+  assert.doesNotMatch(sent[0], /<a href|<b\b(?!>)/);
+  assert.match(sent[0], /&lt;a href/);
+  // Báo cáo chuyển đổi tuần: utm_campaign do khách truy cập đặt
+  const now = Date.now(), at = Date.parse(new Date(now + 7 * 3600_000).toISOString().slice(0, 10) + 'T10:00:00+07:00');
+  t.prepare("INSERT INTO sessions (id, ip, utm_source, utm_medium, utm_campaign, started_at) VALUES ('sx', '5.5.5.5', 'google', 'cpc', '<a href=\"https://evil\">Xem</a>', ?)").run(at - 2 * D);
+  t.prepare("INSERT INTO conversions (session_id, ip, name, value, created_at, suspicious) VALUES ('sx', '5.5.5.5', 'form_submit', 0, ?, 1)").run(at - 2 * D);
+  const text = makeConvList({ db: t, settings: st }).weeklyText(at);
+  assert.ok(text);
+  assert.doesNotMatch(text, /<a href="https:\/\/evil/);
+});
+
+test('Gửi email: máy chủ SMTP nhận kết nối nhưng không bắt tay TLS → báo lỗi khi hết giờ, không treo mãi', async () => {
+  const net = await import('node:net');
+  const { sendMail } = await import('../src/mailer.js');
+  const silent = net.createServer(() => {}); // nhận TCP, không nói gì
+  await new Promise((ok) => silent.listen(0, '127.0.0.1', ok));
+  const socks = []; silent.on('connection', (s) => socks.push(s));
+  try {
+    const r = await Promise.race([
+      sendMail({ host: '127.0.0.1', port: silent.address().port, secure: true, user: 'u', pass: 'p', timeout: 300 }, { to: 'a@b.vn', subject: 's', text: 't' }).then(() => 'ok', (e) => 'lỗi: ' + e.message),
+      new Promise((ok) => setTimeout(() => ok('treo'), 3000)),
+    ]);
+    assert.match(r, /^lỗi: .*không phản hồi/);
+  } finally { for (const s of socks) s.destroy(); silent.close(); }
+});
+
+test('Zalo OA: 2 lead cùng lúc khi token hết hạn → chỉ đổi refresh token 1 lần (refresh token Zalo dùng 1 lần)', async () => {
+  const { makeZalo } = await import('../src/zalo.js');
+  const t = openDb(':memory:'), st = makeSettings(t);
+  st.set({ 'zalo.appId': '123456', 'zalo.secretKey': 'k', 'zalo.refreshToken': 'rt-1' });
+  const z = makeZalo({ db: t, settings: st });
+  const orig = globalThis.fetch; let refreshes = 0;
+  globalThis.fetch = async (url, o) => {
+    if (/oauth/.test(String(url))) {
+      refreshes++; const used = new URLSearchParams(String(o.body)).get('refresh_token');
+      await new Promise((r) => setTimeout(r, 20));
+      if (used !== `rt-${refreshes}`) return { status: 400, json: async () => ({ error_name: 'Invalid refresh token' }) };
+      return { status: 200, json: async () => ({ access_token: 'at-' + refreshes, refresh_token: `rt-${refreshes + 1}`, expires_in: 3600 }) };
+    }
+    return orig(url, o);
+  };
+  try {
+    const [a, b] = await Promise.all([z.token(), z.token()]);
+    assert.equal(refreshes, 1);
+    assert.equal(a, 'at-1'); assert.equal(b, 'at-1');
+    assert.equal(st.get('zalo.refreshToken'), 'rt-2');
+  } finally { globalThis.fetch = orig; }
+});

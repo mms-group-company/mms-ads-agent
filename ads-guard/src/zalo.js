@@ -56,11 +56,18 @@ export function makeZalo({ db, settings, company = () => '' }) {
   function disconnect() { settings.set({ 'zalo.appId': null, 'zalo.secretKey': null, 'zalo.refreshToken': null, _zaloAccess: null }); return state(); }
 
   // Lấy access token (còn hạn thì dùng lại; hết thì đổi bằng refresh token và LƯU refresh token mới)
+  // Refresh token của Zalo chỉ dùng được 1 lần → nhiều lead cùng lúc phải dùng CHUNG 1 lượt đổi đang chạy,
+  // không thì lượt thứ 2 gửi refresh token đã bị đổi → Zalo từ chối → tin ZNS của lead đó mất hẳn
+  let refreshing = null;
   async function token(force = false) {
     let a = null; try { a = JSON.parse(settings.get('_zaloAccess') || 'null'); } catch { /* bỏ */ }
     if (!force && a?.token && a.exp > Date.now() + 60_000) return a.token;
+    if (!refreshing) refreshing = refresh().finally(() => { refreshing = null; });
+    return refreshing;
+  }
+  async function refresh() {
     const body = new URLSearchParams({ refresh_token: settings.get('zalo.refreshToken') || '', app_id: settings.get('zalo.appId') || '', grant_type: 'refresh_token' });
-    const r = await fetch(OAUTH, { method: 'POST', headers: { secret_key: settings.get('zalo.secretKey') || '', 'content-type': 'application/x-www-form-urlencoded' }, body });
+    const r = await fetch(OAUTH, { method: 'POST', signal: AbortSignal.timeout(20_000), headers: { secret_key: settings.get('zalo.secretKey') || '', 'content-type': 'application/x-www-form-urlencoded' }, body });
     const j = await r.json().catch(() => ({}));
     if (!j.access_token) throw new Error(`Zalo không cấp quyền: ${j.error_description || j.error_name || j.message || r.status} — tạo lại Refresh token trong Zalo for Developers`);
     settings.set({ _zaloAccess: JSON.stringify({ token: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 }), ...(j.refresh_token ? { 'zalo.refreshToken': j.refresh_token } : {}) });
@@ -70,7 +77,7 @@ export function makeZalo({ db, settings, company = () => '' }) {
   async function sendZns(phone, template, data, tracking) {
     const to = toZaloPhone(phone); if (!to) throw new Error('Số điện thoại không hợp lệ');
     const call = async (tk) => {
-      const r = await fetch(ZNS, { method: 'POST', headers: { access_token: tk, 'content-type': 'application/json' }, body: JSON.stringify({ phone: to, template_id: template, template_data: data, tracking_id: tracking }) });
+      const r = await fetch(ZNS, { method: 'POST', signal: AbortSignal.timeout(20_000), headers: { access_token: tk, 'content-type': 'application/json' }, body: JSON.stringify({ phone: to, template_id: template, template_data: data, tracking_id: tracking }) });
       return r.json().catch(() => ({ error: r.status, message: 'Phản hồi lạ từ Zalo' }));
     };
     let j = await call(await token());

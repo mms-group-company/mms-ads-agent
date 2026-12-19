@@ -127,3 +127,13 @@ test('[UI] t.js: tải lại trang có gclid giữ nguyên phiên; click quảng
     assert.notEqual(pvs[3].sid, pvs[0].sid, 'click quảng cáo mới → phiên mới');
   });
 });
+
+test('CSV hồ sơ hoàn tiền: ô bắt đầu bằng + / = không bị Excel hiểu là công thức (lý do "+30 …", gclid do khách đặt)', () => {
+  const db = openDb(':memory:'), now = Date.now();
+  raw(db, 'x1', { ip: '8.8.8.8', gclid: '=HYPERLINK("https://evil","x")', at: now - 3600_000, score: 90, reasons: ['+30 Click quảng cáo rời trang ngay'] });
+  db.prepare("INSERT INTO ads_daily (date, campaign_id, campaign_name, clicks, cost, invalid_clicks) VALUES (?, '1', 'C', 10, 1000000, 0)").run(vnDate(now));
+  const p = makeProtect({ db, settings: makeSettings(db), ipBlocks: null, adsScript: null });
+  const csv = p.refundCsv(makeRange(vnDate(now - 30 * D), vnDate(now)));
+  assert.doesNotMatch(csv, /(^|,)"[=+@]/m, csv);
+  assert.match(csv, /"'\+30 Click quảng cáo/);
+});

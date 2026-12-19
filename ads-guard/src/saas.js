@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { safeEqual } from './safeeq.js';
 import { BANKS, vietqrPayload, plain } from './vietqr.js';
 import { qrSvg } from './qr.js';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); // tin Telegram dạng HTML
 
 const DAY = 86400_000;
 export const VNPAY_URL = { sandbox: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', live: 'https://pay.vnpay.vn/vpcpay.html' };
@@ -111,7 +112,7 @@ export function makeSaas({ rootDb, rootSettings, clients, auth, notify = () => {
     catch (e) { clients.update(ws.id, { archived: true }); throw e; }
     rootDb.prepare('INSERT INTO saas_subs (client_id, user_id, company, contact, email, phone, website, plan, trial_until, paid_until, created_at, signup_ip) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(ws.id, user.id, company, contact, email, phone, s(b.website, 200), plan, now + c.trialDays * DAY, 0, now, ip);
-    Promise.resolve().then(() => notify(`🆕 Khách tự đăng ký dùng thử: <b>${company}</b> (${contact}) — gói ${planOf(plan).name}, ${c.trialDays} ngày.`)).catch(() => {});
+    Promise.resolve().then(() => notify(`🆕 Khách tự đăng ký dùng thử: <b>${esc(company)}</b> (${esc(contact)}) — gói ${esc(planOf(plan).name)}, ${c.trialDays} ngày.`)).catch(() => {});
     return { ws, user };
   }
 
@@ -175,7 +176,7 @@ export function makeSaas({ rootDb, rootSettings, clients, auth, notify = () => {
       rootDb.prepare('UPDATE saas_subs SET paid_until = ?, plan = ? WHERE client_id = ?').run(until, o.plan, o.client_id);
       rootDb.exec('COMMIT');
     } catch (e) { rootDb.exec('ROLLBACK'); throw e; }
-    Promise.resolve().then(() => notify(`💰 <b>${s?.company || 'Khách'}</b> đã thanh toán ${money(o.amount)} (${o.method.toUpperCase()}) — gói ${planOf(o.plan)?.name || o.plan} ${o.months} tháng.`)).catch(() => {});
+    Promise.resolve().then(() => notify(`💰 <b>${esc(s?.company || 'Khách')}</b> đã thanh toán ${money(o.amount)} (${esc(o.method.toUpperCase())}) — gói ${esc(planOf(o.plan)?.name || o.plan)} ${o.months} tháng.`)).catch(() => {});
     return 'ok';
   }
 

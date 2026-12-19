@@ -47,6 +47,10 @@ export const PRESETS = {
   local: { label: 'Dịch vụ tại nhà (sửa chữa, vận chuyển, cứu hộ)', threshold: 60, auto: 90, ranges: false, expiry: 30, why: 'Khách gấp hay bấm lại nhiều lần từ 4G → không chặn cả dải IP.' },
 };
 
+// Ô CSV: ô bắt đầu bằng = + - @ (không phải số) thêm ' để Excel / Sheets không hiểu là công thức
+// (lý do "+30 …" luôn bắt đầu bằng +; gclid lấy nguyên từ link nên khách truy cập đặt được "=HYPERLINK(…)")
+const csvCell = (v) => { let x = String(v ?? ''); if (/^[=+\-@\t\r]/.test(x) && !/^-?\d+(\.\d+)?$/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
+
 export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }) {
   db.exec(`CREATE TABLE IF NOT EXISTS fraud_marks (vid TEXT PRIMARY KEY, at INTEGER, reason TEXT);
     CREATE TABLE IF NOT EXISTS acct_ip_ours (ip TEXT PRIMARY KEY, id TEXT, added_at INTEGER);
@@ -265,7 +269,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
       byDay: [...byDay].map(([d, n]) => ({ d, n })), top: [...rows.reduce((m, r) => m.set(r.ip, (m.get(r.ip) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([ip, n]) => ({ ip, n })), text };
   }
   function refundCsv(R) {
-    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const q = csvCell;
     const out = [['Thời gian (giờ VN)', 'IP', 'GCLID', 'Chiến dịch', 'Từ khóa', 'Thiết bị', 'Ở lại (giây)', 'Điểm nghi ngờ', 'Lý do'].map(q).join(',')];
     for (const r of refundRows(R)) {
       let why = ''; try { why = JSON.parse(r.fraud_reasons || '[]').join('; '); } catch { why = ''; }
@@ -317,7 +321,7 @@ export function makeProtect({ db, settings, ipBlocks, adsScript, notify = null }
   function channelIpsCsv(ch, R) {
     const m = new Map();
     for (const r of channelRows(R)) if (r.ch === ch && r.bad) { const x = m.get(r.ip) || { n: 0, last: 0, max: 0 }; x.n++; x.last = Math.max(x.last, r.started_at); x.max = Math.max(x.max, r.fraud_score); m.set(r.ip, x); }
-    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const q = csvCell;
     return '\ufeff' + [['IP', 'Số lượt click nghi ảo', 'Điểm cao nhất', 'Lần cuối (giờ VN)'].map(q).join(','),
       ...[...m].sort((a, b) => b[1].n - a[1].n).map(([ip, x]) => [ip, x.n, x.max, new Date(x.last + 7 * 3600_000).toISOString().replace('T', ' ').slice(0, 16)].map(q).join(','))].join('\n') + '\n';
   }

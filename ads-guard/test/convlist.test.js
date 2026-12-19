@@ -185,3 +185,17 @@ test('API cài đặt: chủ đổi được, gửi thử báo lỗi rõ khi ch�
   const t = await fetch(base + pre + '/api/conversions/weekly-test', { method: 'POST', headers: { cookie: owner } });
   assert.equal(t.status, 400); assert.match((await t.json()).error, /Telegram/);
 });
+
+test('báo cáo tuần: Telegram lỗi → lần chạy sau gửi lại (không đánh dấu "đã gửi" trước khi gửi được)', async () => {
+  const db = openDb(':memory:'), store = { 'conv.weekly': '1' }, sent = [];
+  const settings = { get: (k) => store[k], set: (o) => Object.assign(store, o) };
+  const mon9 = Date.parse('2026-12-07T09:30:00+07:00');
+  db.prepare("INSERT INTO conversions (session_id, ip, name, gclid, created_at, suspicious, uploaded_to_ads) VALUES ('a','7.7.7.7','form_submit','G',?,0,1)").run(mon9 - 2 * 86400_000);
+  let down = true;
+  const telegram = { enabled: () => true, send: async (t) => { if (down) throw new Error("Bad Request: can't parse entities"); sent.push(t); } };
+  const C = makeConvList({ db, settings, telegram });
+  await assert.rejects(C.weekly(mon9));
+  down = false;
+  assert.equal((await C.weekly(mon9 + HOUR)).ok, true);
+  assert.equal(sent.length, 1);
+});
