@@ -70,6 +70,38 @@ test('Khoá dữ liệu (chỉ xem) không có công cụ sửa; bật quyền s
   assert.equal(permFor('POST', '/api/open/write/enable'), 'settings');
 });
 
+test('Chế độ tuân thủ (mặc định): apply_fix / undo_fix qua MCP chỉ tạo yêu cầu; người thật duyệt mới thực hiện', async () => {
+  assert.equal((await req('/api/open')).j.write.direct, false, 'mặc định không cho AI sửa trực tiếp');
+  const init = await rpc(writeUrl, 'initialize', {});
+  assert.match(init.j.result.instructions, /chỉ gửi YÊU CẦU/);
+  const params = { campaign: 'search dịch vụ', terms: ['khoá học online'], match_type: 'PHRASE' };
+  const P = await call(writeUrl, 'preview_fix', { key: 'negatives', params });
+  const A = await call(writeUrl, 'apply_fix', { key: 'negatives', params, ids: [P.items[0].id], user_confirmed: true });
+  assert.equal(A.pending, true); assert.equal(A.applied, 0); assert.match(A.message, /Chưa đổi gì trên Google Ads/);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM neg_queue').get().n, 0, 'chưa có thay đổi nào');
+  const { permFor } = await import('../src/roles.js');
+  assert.equal(permFor('POST', '/api/open/requests/1'), 'ads.edit'); assert.equal(permFor('GET', '/api/open/requests'), 'optimize.view');
+  const R = (await req('/api/open/requests')).j;
+  assert.equal(R.items.length, 1); assert.match(R.items[0].summary, /khoá học online/);
+  const t = (await req('/api/today')).j;
+  assert.ok(JSON.stringify(t).includes('yêu cầu sửa Google Ads từ trợ lý AI'));
+  const D = (await req(`/api/open/requests/${A.request_id}`, { method: 'POST', body: { action: 'approve' } })).j;
+  assert.equal(D.ok, true);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM neg_queue WHERE status = 'approved' AND text = 'khoá học online'").get().n, 1);
+  assert.equal((await req(`/api/open/requests/${A.request_id}`, { method: 'POST', body: { action: 'approve' } })).j.ok, false, 'không chạy 2 lần');
+  const H = await call(writeUrl, 'fix_history', {});
+  assert.match(H.rows[0].by, /duyệt yêu cầu của Trợ lý AI/);
+  // Hoàn tác qua MCP cũng chỉ là yêu cầu
+  const U = await call(writeUrl, 'undo_fix', { fix_id: D.fix_id });
+  assert.equal(U.pending, true);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM neg_queue WHERE status = 'approved' AND text = 'khoá học online'").get().n, 1);
+  const rj = (await req(`/api/open/requests/${U.request_id}`, { method: 'POST', body: { action: 'reject' } })).j;
+  assert.equal(rj.status, 'rejected');
+  // Bản tự cài: bật sửa trực tiếp cho các test bên dưới
+  await req('/api/open/write/mode', { method: 'POST', body: { direct: true } });
+  db.prepare("DELETE FROM neg_queue").run();
+});
+
 test('list_fixes: việc Ads Guard tìm ra + việc theo yêu cầu kèm tham số', async () => {
   const L = await call(writeUrl, 'list_fixes');
   assert.ok(L.found_by_ads_guard.some((x) => x.key === 'ip_flags' && x.items === 1));

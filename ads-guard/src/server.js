@@ -1526,6 +1526,15 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
           // Khoá sửa cho trợ lý AI: bật / đổi = tạo khoá mới (đường dẫn cũ hết hiệu lực), tắt = AI chỉ còn xem
           if (req.method === 'POST' && (p === '/write/enable' || p === '/write/rotate')) { op.enableWrite(); return json(res, 200, op.status(base)); }
           if (req.method === 'POST' && p === '/write/disable') { op.disableWrite(); return json(res, 200, op.status(base)); }
+          // Chế độ tuân thủ Google Ads API: yêu cầu của trợ lý AI chờ người thật duyệt (mặc định) / AI sửa trực tiếp (bản tự cài)
+          if (req.method === 'POST' && p === '/write/mode') { const b = JSON.parse(await readBody(req) || '{}'); op.setDirect(b.direct === true); return json(res, 200, op.status(base)); }
+          if (req.method === 'GET' && p === '/requests') return json(res, 200, { items: op.requests({ all: url.searchParams.get('all') === '1' }), direct: op.direct() });
+          const rq = /^\/requests\/(\d+)$/.exec(p);
+          if (req.method === 'POST' && rq) {
+            if (req.user && !can(req.user, 'ads.edit')) return json(res, 403, { error: 'Cần quyền Thao tác Google Ads' });
+            const b = JSON.parse(await readBody(req) || '{}');
+            return json(res, 200, await op.decideRequest(Number(rq[1]), b.action === 'approve' ? 'approve' : 'reject', req.user?.name || req.user?.username || 'Quản trị'));
+          }
           return json(res, 404, { error: 'not found' });
         } catch (e) { return json(res, 400, { error: e.message }); }
       }

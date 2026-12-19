@@ -92,6 +92,7 @@ export function permFor(method, p, wsId = 0) {
   if (p === '/api/campaigns' || p.startsWith('/api/campaigns/')) return GET ? 'optimize.view' : 'ads.edit';
   if (p === '/api/adsplus/settings') return 'settings';
   if (p === '/api/adsplus' || p.startsWith('/api/adsplus/')) return GET ? 'optimize.view' : 'ads.edit';
+  if (p === '/api/open/requests' || p.startsWith('/api/open/requests/')) return GET ? 'optimize.view' : 'ads.edit'; // yêu cầu sửa của trợ lý AI chờ người duyệt
   if (p === '/api/open' || p.startsWith('/api/open/')) return 'settings';
   if (p.startsWith('/api/channels/')) return 'settings';
   if (p === '/api/privacy' || p.startsWith('/api/privacy/')) return 'settings';
