@@ -20,7 +20,9 @@ import { makeAdsMore } from './adsmore.js';
 import { makeAnalytics } from './analytics.js';
 import { makeTodo } from './todo.js';
 import { summary } from './api.js';
-import { onAdsVersionDetected, adsQuotaStatus, adsQuotaKey, adsGovernor, setAdsGovernor, onAdsQuota, gateError, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime, fetchBiddingReport } from './google.js';
+import { onAdsVersionDetected, adsQuotaStatus, adsQuotaKey, adsGovernor, setAdsGovernor, onAdsQuota, gateError, fetchTrackingTemplates, setAccountTrackingTemplate, inspectUrl, fetchGa4Realtime, fetchBiddingReport,
+  fetchCampaignManage, updateCampaignSettings, removeCampaign, setKeywordBid, removeKeyword, addAdGroupToCampaign, listAccountCallouts, addAccountCallouts, removeAccountCallout,
+  listWebConversions, createWebConversion, CONV_CATEGORIES, setCampaignBidding, updateResponsiveSearchAd } from './google.js';
 import { adsCtx, isGateError, gateHttpStatus, openGovernor } from './adsquota.js';
 import { runSync } from './sync.js';
 import { makeSettings } from './settings.js';
@@ -1354,8 +1356,27 @@ export function createServer(db = openDb(), { sync = runSync, monitorFetch, aiFe
             if (!enabled.ads) return json(res, 200, { on: false, campaigns: [], portfolios: [] });
             let c = null; try { c = JSON.parse(ws.settings.get('_bidReport') || 'null'); } catch { c = null; }
             if (!c || q.get('refresh') === '1' || Date.now() - c.at > 15 * 60_000) { c = await ws.run(() => fetchBiddingReport()); ws.settings.set({ _bidReport: JSON.stringify(c) }); }
-            return json(res, 200, { on: true, ...c });
+            return json(res, 200, { on: true, ...c, canEdit: !req.user || can(req.user, 'ads.edit') });
           }
+          // RMF bổ sung: R.40 mẫu quảng cáo · M.10 sửa tên / ngày · M.110 xoá · M.140 từ khoá · C.190 thêm nhóm · C.75 chú thích tài khoản · C.65 chuyển đổi trang web
+          const needAds = () => { if (!enabled.ads) throw new Error('Cần kết nối Google Ads API (Kết nối → Google Ads)'); };
+          const done = (r) => { ws.settings.set({ _bidReport: '' }); return r; };
+          if (req.method === 'GET' && (m = /^\/(\d+)\/manage$/.exec(p))) { needAds(); return json(res, 200, { ...(await ws.run(() => fetchCampaignManage(m[1]))), canEdit: !req.user || can(req.user, 'ads.edit') }); }
+          if (req.method === 'POST' && (m = /^\/(\d+)\/settings$/.exec(p))) { needAds(); const x = await b(); return json(res, 200, done(await ws.run(() => updateCampaignSettings(m[1], { name: x.name, start: x.start, end: x.end })))); }
+          if (req.method === 'POST' && (m = /^\/(\d+)\/remove$/.exec(p))) { needAds(); const x = await b(); return json(res, 200, done(await ws.run(() => removeCampaign(m[1], x.confirm)))); }
+          if (req.method === 'POST' && (m = /^\/(\d+)\/adgroups$/.exec(p))) { needAds(); const x = await b(); return json(res, 200, await ws.run(() => addAdGroupToCampaign(m[1], x))); }
+          if (req.method === 'POST' && (m = /^\/(\d+)\/bidding$/.exec(p))) { needAds(); const x = await b(); return json(res, 200, done(await ws.run(() => setCampaignBidding(m[1], { strategy: x.strategy, target: x.strategy === 'troas' ? Number(x.target) / 100 : x.target })))); }
+          if (req.method === 'POST' && p === '/ads/edit') { needAds(); const x = await b(); return json(res, 200, await ws.run(() => updateResponsiveSearchAd(x.ad_group_id, x.ad_id, x))); }
+          if (req.method === 'POST' && p === '/keywords/bid') { needAds(); const x = await b(); return json(res, 200, await ws.run(() => setKeywordBid(x.ad_group_id, x.criterion_id, x.bid))); }
+          if (req.method === 'POST' && p === '/keywords/remove') { needAds(); const x = await b(); return json(res, 200, await ws.run(() => removeKeyword(x.ad_group_id, x.criterion_id))); }
+          if (req.method === 'GET' && p === '/account') {
+            if (!enabled.ads) return json(res, 200, { on: false, callouts: [], conversions: [], categories: CONV_CATEGORIES });
+            const warn = [], opt = async (f) => { try { return await ws.run(f); } catch (e) { warn.push(e.message); return []; } };
+            return json(res, 200, { on: true, callouts: await opt(() => listAccountCallouts()), conversions: await opt(() => listWebConversions()), categories: CONV_CATEGORIES, warnings: warn, canEdit: !req.user || can(req.user, 'ads.edit') });
+          }
+          if (req.method === 'POST' && p === '/account/callouts') { needAds(); const x = await b(); return json(res, 200, await ws.run(() => addAccountCallouts(Array.isArray(x.texts) ? x.texts : String(x.texts || '').split('\n')))); }
+          if (req.method === 'POST' && p === '/account/callouts/remove') { needAds(); const x = await b(); return json(res, 200, await ws.run(() => removeAccountCallout(x.id))); }
+          if (req.method === 'POST' && p === '/account/conversions') { needAds(); const x = await b(); return json(res, 200, await ws.run(() => createWebConversion({ name: x.name, category: x.category, value: x.value }))); }
           if (req.method === 'GET' && (m = /^\/(\d+)$/.exec(p))) return json(res, 200, { ...cm.detail(m[1], { days: q.get('days') }), canEdit: !req.user || can(req.user, 'ads.edit') });
           if (req.method === 'POST' && (m = /^\/(\d+)\/act$/.exec(p))) return json(res, 200, await cm.act(m[1], await b()));
           if (req.method === 'POST' && (m = /^\/(\d+)\/ai$/.exec(p))) return json(res, 200, await cm.optimize(m[1], await b()));

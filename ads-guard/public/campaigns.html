@@ -153,6 +153,8 @@ body.nolead .lc{display:none}
   <section class="card" id="det" hidden></section>
   <section class="card" id="bidRep"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chiến lược giá thầu</h2><button class="sm" id="bidRefresh">Làm mới</button></div>
     <p class="small muted" style="margin:4px 0 8px">Từng chiến dịch đang chạy: chiến lược giá thầu, mục tiêu, trạng thái học của Google và kết quả 30 ngày.</p><div id="bidBody"><p class="muted">Đang tải…</p></div></section>
+  <section class="card" id="acct"><h2 style="margin:0">Tài khoản: chú thích &amp; chuyển đổi trang web</h2>
+    <p class="small muted" style="margin:4px 0 8px">Chú thích cấp tài khoản hiện cho mọi chiến dịch chưa có chú thích riêng. Chuyển đổi trang web kèm đoạn mã để gắn lên website.</p><div id="acBody"><p class="muted">Đang tải…</p></div></section>
   <section class="card" id="pmax"><div class="pm-head"><h2 style="margin:0">Performance Max &amp; AI Max</h2><div class="row"><span class="small muted" id="pmSync"></span><button class="sm" id="pmRefresh" hidden>↻ Lấy số liệu mới</button></div></div>
     <p class="small muted" style="margin:0">Google tự quyết tiền PMax chạy ở đâu, AI Max tự mở rộng từ khóa. Phần này soi lại: tiền vào kênh nào, cụm tìm kiếm nào, có "ăn" tên thương hiệu không, nhóm tài sản nào yếu — 30 ngày gần nhất.</p>
     <div id="pmBody"><p class="muted">Đang tải…</p></div></section>
@@ -177,7 +179,7 @@ async function load() {
   $('#rangeTag').textContent = `${L.from.split('-').reverse().join('/')} – ${L.to.split('-').reverse().join('/')}`;
   const T = L.total;
   document.body.classList.toggle('nolead', !L.useLeads);
-  $('#tot').innerHTML = [['Chi phí', money(T.cost)], ['Click', nf.format(T.clicks)], ['Chuyển đổi (Google)', nf.format(T.conversions)], ['CPA', T.conversions ? money(T.cost / T.conversions) : '–'],
+  $('#tot').innerHTML = [['Hiển thị', nf.format(T.impressions || 0)], ['Click', nf.format(T.clicks)], ['CTR', pct(T.ctr, 2)], ['CPC trung bình', money(T.cpc)], ['Chi phí', money(T.cost)], ['Chuyển đổi (Google)', nf.format(T.conversions)], ['CPA', T.conversions ? money(T.cost / T.conversions) : '–'],
     ...(L.useLeads ? [['Lead thật', nf.format(T.leads_valid)], ['Chi phí / lead thật', T.leads_valid ? money(T.cost / T.leads_valid) : '–'], ['Đơn chốt', nf.format(T.won)]] : [])].map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
   $('#rows').innerHTML = L.items.length ? L.items.map((c) => `<tr data-id="${c.id}" class="${c.id === SEL ? 'sel' : ''}"><td class="n"><b>${esc(c.name)}</b><span class="badge ${(ST[c.status] || ['', 'b-muted'])[1]}">${(ST[c.status] || [c.status || '?'])[0]}</span> <span class="small muted">${esc(TYPE[c.type] || c.type)}</span>${c.pending ? ` <span class="badge b-blue">${c.pending} việc chờ</span>` : ''}<div class="vd"><span class="badge ${BADGE[c.verdict.level]}">${esc(c.verdict.text)}</span></div></td>
       <td class="num">${money(c.budget)}${c.budget_use != null ? `<div class="small muted">dùng ${pct(c.budget_use)}</div>` : ''}</td>
@@ -218,7 +220,8 @@ function renderDetail() {
     <div class="grid2 sect"><div><h3>Thiết bị</h3>${tbl(D.devices, [['device', 'Thiết bị'], ['cost', 'Chi phí', 'm'], ['conv', 'Chuyển đổi', 'n'], ['cpa', 'CPA', 'm']])}</div>
       <div class="lc"><h3>Từ khóa ra lead thật</h3>${tbl(D.kwLeads, [['keyword', 'Từ khóa'], ['ok', 'Lead thật', 'n'], ['won', 'Đơn', 'n']])}</div></div>
     ${D.pending.length || D.recent.length ? `<div class="sect"><h3>Việc đang chờ / vừa làm</h3>${[...D.pending, ...D.recent].map((x) => `<div class="small">${{ pending: '🕓 Chờ duyệt', approved: '⏳ Đang thực hiện', done: '✅', failed: '❌' }[x.status] || ''} <b>${esc(x.label)}</b> — ${esc(x.reason)}${x.result ? ` <span class="muted">(${esc(x.result)})</span>` : ''}</div>`).join('')}
-      <a class="small" href="${B()}/optimize">Duyệt ở Tối ưu tự động →</a></div>` : ''}`;
+      <a class="small" href="${B()}/optimize">Duyệt ở Tối ưu tự động →</a></div>` : ''}
+    <div class="sect" id="mg">${D.api ? '<button class="sm" id="mgOpen">📋 Từ khoá, mẫu quảng cáo &amp; cài đặt chiến dịch</button> <span class="hint">Đọc trực tiếp từ Google Ads</span>' : '<p class="hint">Kết nối Google Ads API để sửa từ khoá, mẫu quảng cáo, tên / ngày chiến dịch ngay tại đây.</p>'}</div>`;
   if (D.history[0]) renderAi(D.history[0]);
 }
 // Cụm từ tốn tiền, 0 chuyển đổi: chặn (thêm từ khóa phủ định) ngay tại đây — cùng API /api/negatives với Tổng quan & Số liệu chi tiết
@@ -290,6 +293,120 @@ document.addEventListener('click', async (e) => {
     busy(ap, async () => { const r = await api(`/api/campaigns/ai/${RUN.id}/apply`, { index: +ap.dataset.apply }); toast(r.message); renderAi(r.run); D.history[D.history.findIndex((h) => h.id === r.run.id)] = r.run; }); }
   const h = e.target.closest('[data-run]'); if (h) { e.preventDefault(); renderAi(D.history.find((x) => x.id === +h.dataset.run)); }
 });
+// ---------- RMF R.40 · M.10 · M.110 · M.140 · C.190: quản lý trong chiến dịch ----------
+const MT = { EXACT: '[chính xác]', PHRASE: '"cụm từ"', BROAD: 'rộng' };
+const APV = { APPROVED: ['Đã duyệt', 'b-green'], APPROVED_LIMITED: ['Duyệt có giới hạn', 'b-amber'], DISAPPROVED: ['Bị từ chối', 'b-red'], AREA_OF_INTEREST_ONLY: ['Hạn chế', 'b-amber'], UNKNOWN: ['Đang xét', 'b-muted'] };
+let MG = null;
+const csvDl = (name, rows) => { const b = new Blob(['\ufeff' + rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+async function loadMg() { MG = await api(`/api/campaigns/${D.campaign.id}/manage`); renderMg(); }
+function renderMg() {
+  const c = MG.campaign, ed = MG.canEdit, search = D.campaign.type === 'SEARCH';
+  const set = `<h3>Cài đặt chiến dịch</h3><div class="actbar">
+      <label class="small">Tên <input id="mgName" value="${esc(c.name)}" style="min-width:220px"></label>
+      <label class="small">Bắt đầu <input id="mgStart" type="date" value="${esc(c.start)}"></label>
+      <label class="small">Kết thúc <input id="mgEnd" type="date" value="${esc(c.end)}"></label>
+      ${ed ? '<button class="sm primary" id="mgSave">Lưu cài đặt</button>' : ''}</div>
+    <p class="hint">Ngày bắt đầu chỉ đổi được khi chiến dịch chưa chạy. Để trống ngày kết thúc = chạy không giới hạn.</p>
+    ${ed ? `<details class="small"><summary>🗑 Xoá chiến dịch</summary><p>Xoá trên Google Ads là vĩnh viễn: không bật lại được. Muốn ngừng tạm thời thì dùng nút Tạm dừng.</p>
+      <div class="actbar"><input id="mgDel" placeholder="Gõ đúng tên chiến dịch để xác nhận" aria-label="Gõ tên chiến dịch để xác nhận xoá" style="min-width:260px"><button class="sm danger" id="mgRemove">Xoá vĩnh viễn</button></div></details>` : ''}`;
+  const kw = `<h3>Từ khoá (${MG.keywords.length}) <span class="hint">30 ngày</span></h3>${MG.keywords.length ? `<div class="tbl"><table class="mini"><thead><tr><th>Từ khoá</th><th>Nhóm</th><th>Trạng thái</th><th class="num">Điểm CL</th><th class="num">Click</th><th class="num">Chi phí</th><th class="num">Chuyển đổi</th><th class="num">Giá thầu (₫)</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
+    ${MG.keywords.map((k, i) => `<tr><td class="wrap">${esc(k.text)} <span class="small muted">${MT[k.match] || k.match}</span></td><td class="wrap small">${esc(k.ad_group_name)}</td>
+      <td><span class="badge ${(ST[k.status] || ['', 'b-muted'])[1]}">${(ST[k.status] || [k.status])[0]}</span></td><td class="num">${k.qs ?? '–'}</td><td class="num">${nf.format(k.clicks)}</td><td class="num">${money(k.cost)}</td><td class="num">${nf.format(k.conversions)}</td>
+      <td class="num">${ed ? `<input class="kwBid" data-i="${i}" inputmode="numeric" aria-label="Giá thầu từ khoá ${esc(k.text)}" placeholder="${k.effective_bid ? nf.format(k.effective_bid) : 'theo nhóm'}" value="${k.bid || ''}" style="width:90px">` : money(k.bid)}</td>
+      ${ed ? `<td class="num"><button class="sm" data-kwbid="${i}">Lưu giá</button> <button class="sm" data-kwdel="${i}" title="Xoá từ khoá trên Google Ads">Xoá</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
+    <p class="hint">Giá thầu từ khoá chỉ có tác dụng khi chiến dịch dùng giá thầu thủ công (CPC). Với chiến lược tự động, Google bỏ qua giá này. Để trống = dùng giá của nhóm.</p>` : '<p class="empty">Chưa có từ khoá</p>'}`;
+  const ads = `<div class="row" style="justify-content:space-between"><h3>Mẫu quảng cáo (${MG.ads.length}) <span class="hint">30 ngày</span></h3>${MG.ads.length ? '<button class="sm" id="adCsv">Tải CSV</button>' : ''}</div>
+    ${MG.ads.length ? `<div class="tbl"><table class="mini"><thead><tr><th>Mẫu quảng cáo</th><th>Nhóm</th><th>Trạng thái</th><th>Duyệt</th><th>Sức mạnh</th><th class="num">Hiển thị</th><th class="num">Click</th><th class="num">CTR</th><th class="num">Chi phí</th><th class="num">Chuyển đổi</th><th class="num">CPA</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
+    ${MG.ads.map((a, i) => `<tr><td class="wrap"><b>${esc(a.headlines.slice(0, 3).join(' | ') || a.type)}</b><div class="small muted">${esc(a.descriptions[0] || '')}</div><div class="small"><a href="${esc(a.final_url)}" target="_blank" rel="noopener">${esc(a.final_url)}</a></div></td>
+      <td class="wrap small">${esc(a.ad_group_name)}</td><td><span class="badge ${(ST[a.status] || ['', 'b-muted'])[1]}">${(ST[a.status] || [a.status])[0]}</span></td>
+      <td><span class="badge ${(APV[a.approval] || ['', 'b-muted'])[1]}">${(APV[a.approval] || [a.approval || '–'])[0]}</span></td><td><span class="badge ${STR_B[a.strength] || 'b-muted'}">${esc(a.strength || '–')}</span></td>
+      <td class="num">${nf.format(a.impressions)}</td><td class="num">${nf.format(a.clicks)}</td><td class="num">${pct(a.ctr, 1)}</td><td class="num">${money(a.cost)}</td><td class="num">${nf.format(a.conversions)}</td><td class="num">${money(a.cpa)}</td>
+      ${ed ? `<td>${a.type === 'RESPONSIVE_SEARCH_AD' ? `<button class="sm" data-adedit="${i}">Sửa</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div><div id="adEdit"></div>` : '<p class="empty">Chưa có mẫu quảng cáo</p>'}`;
+  const addG = ed && search ? `<details class="sect"><summary><b>➕ Thêm nhóm quảng cáo vào chiến dịch này</b></summary>
+      <div class="grid2"><div><label class="small">Tên nhóm<br><input id="agName" style="width:100%"></label>
+        <label class="small">Từ khoá (mỗi dòng 1 từ; [từ] = chính xác, "từ" = cụm từ)<br><textarea id="agKw" rows="6" style="width:100%"></textarea></label>
+        <label class="small">Kiểu khớp mặc định <select id="agMatch"><option value="phrase">Cụm từ</option><option value="exact">Chính xác</option><option value="broad">Rộng</option></select></label></div>
+      <div><label class="small">Link trang đích (để trống nếu chưa tạo quảng cáo)<br><input id="agUrl" placeholder="https://" style="width:100%"></label>
+        <label class="small">Tiêu đề (3–15 dòng, mỗi dòng ≤ 30 ký tự)<br><textarea id="agH" rows="5" style="width:100%"></textarea></label>
+        <label class="small">Mô tả (2–4 dòng, mỗi dòng ≤ 90 ký tự)<br><textarea id="agD" rows="3" style="width:100%"></textarea></label></div></div>
+      <div class="actbar"><button class="sm primary" id="agAdd">Thêm nhóm</button><span class="hint">Mẫu quảng cáo tạo ở trạng thái TẠM DỪNG để xem lại rồi bật.</span></div></details>` : '';
+  $('#mg').innerHTML = set + `<div class="sect">${kw}</div><div class="sect">${ads}</div>` + addG;
+}
+async function mgClick(e) {
+  const t = e.target, c = D?.campaign; if (!c) return;
+  if (t.id === 'mgOpen') return busy(t, loadMg);
+  if (t.id === 'mgSave') {
+    const body = { name: $('#mgName').value, start: $('#mgStart').value, end: $('#mgEnd').value };
+    if (!await UI.confirm(`Lưu cài đặt chiến dịch "${c.name}" trên Google Ads?\nTên: ${body.name}\nBắt đầu: ${body.start || '–'} · Kết thúc: ${body.end || 'không giới hạn'}`)) return;
+    return busy(t, async () => { const r = await api(`/api/campaigns/${c.id}/settings`, body); toast(r.message, { kind: r.ok === false ? 'bad' : 'ok' }); await load(); await open(c.id); await loadMg(); });
+  }
+  if (t.id === 'mgRemove') {
+    const name = $('#mgDel').value.trim();
+    if (name !== MG.campaign.name) return toast('Tên xác nhận chưa khớp với tên chiến dịch', { kind: 'bad' });
+    if (!await UI.confirm(`Xoá vĩnh viễn chiến dịch "${name}" trên Google Ads?\nKhông hoàn tác được. Số liệu cũ vẫn còn trong báo cáo.`, { danger: true, undo: false, ok: 'Xoá vĩnh viễn' })) return;
+    return busy(t, async () => { const r = await api(`/api/campaigns/${c.id}/remove`, { confirm: name }); toast(r.message, { kind: r.ok === false ? 'bad' : 'ok' }); $('#det').hidden = true; SEL = null; await load(); });
+  }
+  const kb = t.closest('[data-kwbid]');
+  if (kb) { const k = MG.keywords[+kb.dataset.kwbid], v = +String(document.querySelector(`.kwBid[data-i="${kb.dataset.kwbid}"]`).value).replace(/\D/g, '');
+    if (!await UI.confirm(`Đổi giá thầu từ khoá "${k.text}" trên Google Ads thành ${v ? money(v) : 'giá của nhóm'}?`)) return;
+    return busy(kb, async () => { const r = await api('/api/campaigns/keywords/bid', { ad_group_id: k.ad_group_id, criterion_id: k.criterion_id, bid: v }); toast(r.message, { kind: r.ok === false ? 'bad' : 'ok' }); await loadMg(); }); }
+  const kd = t.closest('[data-kwdel]');
+  if (kd) { const k = MG.keywords[+kd.dataset.kwdel];
+    if (!await UI.confirm(`Xoá từ khoá "${k.text}" khỏi nhóm "${k.ad_group_name}" trên Google Ads?\nKhông hoàn tác được — muốn ngừng tạm thời thì tạm dừng từ khoá.`, { danger: true, undo: false, ok: 'Xoá' })) return;
+    return busy(kd, async () => { const r = await api('/api/campaigns/keywords/remove', { ad_group_id: k.ad_group_id, criterion_id: k.criterion_id }); toast(r.message, { kind: r.ok === false ? 'bad' : 'ok' }); await loadMg(); }); }
+  if (t.id === 'adCsv') return csvDl(`mau-quang-cao-${MG.campaign.id}.csv`, [['ad_group', 'ad_id', 'type', 'status', 'approval', 'strength', 'headlines', 'descriptions', 'final_url', 'impressions', 'clicks', 'ctr', 'cost', 'conversions', 'cpa'],
+    ...MG.ads.map((a) => [a.ad_group_name, a.ad_id, a.type, a.status, a.approval, a.strength, a.headlines.join(' | '), a.descriptions.join(' | '), a.final_url, a.impressions, a.clicks, a.ctr == null ? '' : a.ctr.toFixed(4), Math.round(a.cost), a.conversions, a.cpa == null ? '' : Math.round(a.cpa)])]);
+  const ae = t.closest('[data-adedit]');
+  if (ae) { const a = MG.ads[+ae.dataset.adedit];
+    $('#adEdit').innerHTML = `<div class="sect" data-i="${ae.dataset.adedit}"><h3>Sửa mẫu quảng cáo · ${esc(a.ad_group_name)}</h3><div class="grid2">
+      <div><label class="small">Tiêu đề (3–15 dòng, ≤ 30 ký tự)<br><textarea id="aeH" rows="8" style="width:100%">${esc(a.headlines.join('\n'))}</textarea></label></div>
+      <div><label class="small">Mô tả (2–4 dòng, ≤ 90 ký tự)<br><textarea id="aeD" rows="4" style="width:100%">${esc(a.descriptions.join('\n'))}</textarea></label>
+        <label class="small">Link trang đích<br><input id="aeU" value="${esc(a.final_url)}" style="width:100%"></label></div></div>
+      <div class="actbar"><button class="sm primary" id="aeSave">Lưu mẫu quảng cáo</button><button class="sm" id="aeCancel">Huỷ</button><span class="hint">Sửa xong Google xét duyệt lại; số liệu cũ vẫn giữ.</span></div></div>`;
+    return; }
+  if (t.id === 'aeCancel') { $('#adEdit').innerHTML = ''; return; }
+  if (t.id === 'aeSave') { const a = MG.ads[+t.closest('[data-i]').dataset.i];
+    if (!await UI.confirm(`Sửa mẫu quảng cáo trong nhóm "${a.ad_group_name}" trên Google Ads?\nGoogle sẽ xét duyệt lại.`)) return;
+    return busy(t, async () => { const r = await api('/api/campaigns/ads/edit', { ad_group_id: a.ad_group_id, ad_id: a.ad_id, headlines: $('#aeH').value, descriptions: $('#aeD').value, final_url: $('#aeU').value }); toast(r.message, { kind: r.ok === false ? 'bad' : 'ok' }); await loadMg(); }); }
+  if (t.id === 'agAdd') {
+    const body = { name: $('#agName').value, keywords: $('#agKw').value, match: $('#agMatch').value, final_url: $('#agUrl').value, headlines: $('#agH').value, descriptions: $('#agD').value };
+    if (!await UI.confirm(`Thêm nhóm quảng cáo "${body.name}" vào chiến dịch "${c.name}" trên Google Ads?`)) return;
+    return busy(t, async () => { const r = await api(`/api/campaigns/${c.id}/adgroups`, body); toast(r.message, { kind: r.ok === false ? 'bad' : 'ok' }); await loadMg(); });
+  }
+}
+document.addEventListener('click', (e) => { if (e.target.closest('#mg')) mgClick(e).catch((er) => toast(er.message, { kind: 'bad' })); });
+// ---------- RMF C.75 chú thích cấp tài khoản · C.65 chuyển đổi trang web + đoạn mã ----------
+let AC = null;
+async function loadAcct() {
+  AC = await api('/api/campaigns/account');
+  if (!AC.on) { $('#acBody').innerHTML = `<p class="hint">Cần kết nối Google Ads API ở <a href="${B()}/start#sec-ads">Bắt đầu</a>.</p>`; return; }
+  const ed = AC.canEdit;
+  $('#acBody').innerHTML = `<div class="grid2"><div><h3>Chú thích cấp tài khoản (${AC.callouts.length})</h3>
+      ${AC.callouts.length ? `<div class="chips">${AC.callouts.map((x) => `<span>${esc(x.text)}${ed ? ` <button class="sm" data-codel="${esc(x.id)}" aria-label="Gỡ chú thích ${esc(x.text)}">✕</button>` : ''}</span>`).join('')}</div>` : '<p class="empty">Chưa có chú thích cấp tài khoản</p>'}
+      ${ed ? `<label class="small">Thêm chú thích (mỗi dòng 1, ≤ 25 ký tự)<br><textarea id="coNew" rows="3" style="width:100%" placeholder="Tư vấn miễn phí&#10;Bảo hành 5 năm"></textarea></label><button class="sm primary" id="coAdd">Thêm chú thích</button>` : ''}</div>
+    <div><h3>Chuyển đổi trang web (${AC.conversions.length})</h3>
+      ${AC.conversions.length ? `<div class="tbl"><table class="mini"><thead><tr><th>Tên</th><th>Loại</th><th>Trạng thái</th><th></th></tr></thead><tbody>${AC.conversions.map((x, i) => `<tr><td class="wrap">${esc(x.name)}</td><td class="small">${esc(AC.categories[x.category] || x.category)}</td><td class="small">${esc(x.status)}</td><td><button class="sm" data-cvsnip="${i}">Lấy mã</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Chưa có chuyển đổi trang web</p>'}
+      ${ed ? `<div class="actbar"><input id="cvName" placeholder="Tên, vd Gửi form tư vấn" aria-label="Tên chuyển đổi"><select id="cvCat" aria-label="Loại chuyển đổi">${Object.entries(AC.categories).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
+        <input id="cvVal" inputmode="numeric" placeholder="Giá trị (₫)" aria-label="Giá trị mặc định" style="width:110px"><button class="sm primary" id="cvAdd">Tạo chuyển đổi</button></div>` : ''}</div></div>
+    <div id="cvSnip"></div>${AC.warnings?.length ? `<p class="hint">${AC.warnings.map(esc).join(' · ')}</p>` : ''}`;
+}
+const showSnip = (x) => { $('#cvSnip').innerHTML = `<div class="sect"><h3>Đoạn mã cho "${esc(x.name)}"</h3>
+  <p class="small">1) Thẻ toàn trang: dán vào &lt;head&gt; của <b>mọi trang</b> (chỉ cần 1 lần cho cả tài khoản).</p><textarea readonly rows="6" style="width:100%" aria-label="Thẻ toàn trang">${esc(x.global_site_tag || '(Google chưa trả mã — thử lại sau vài phút)')}</textarea>
+  <p class="small">2) Đoạn mã sự kiện: dán vào trang cảm ơn sau khi khách gửi form / mua hàng.</p><textarea readonly rows="6" style="width:100%" aria-label="Đoạn mã sự kiện">${esc(x.event_snippet || '')}</textarea>
+  <p class="hint">Đang dùng Google Tag Manager? Dùng thẻ "Google Ads Conversion Tracking" với mã chuyển đổi và nhãn trong đoạn mã sự kiện.</p></div>`; };
+document.addEventListener('click', (e) => {
+  const t = e.target; if (!t.closest('#acct')) return;
+  const run = (fn) => busy(t, fn).catch?.((er) => toast(er.message, { kind: 'bad' }));
+  if (t.id === 'coAdd') { const texts = $('#coNew').value.split('\n').map((s) => s.trim()).filter(Boolean); if (!texts.length) return;
+    UI.confirm(`Thêm ${texts.length} chú thích cấp tài khoản trên Google Ads?\n${texts.join('\n')}`).then((ok) => ok && run(async () => { const r = await api('/api/campaigns/account/callouts', { texts }); toast(r.message, { kind: 'ok' }); await loadAcct(); })); }
+  const d = t.closest('[data-codel]');
+  if (d) UI.confirm('Gỡ chú thích này khỏi tài khoản trên Google Ads?').then((ok) => ok && busy(d, async () => { const r = await api('/api/campaigns/account/callouts/remove', { id: d.dataset.codel }); toast(r.message, { kind: 'ok' }); await loadAcct(); }));
+  if (t.id === 'cvAdd') { const body = { name: $('#cvName').value, category: $('#cvCat').value, value: +String($('#cvVal').value).replace(/\D/g, '') };
+    UI.confirm(`Tạo chuyển đổi trang web "${body.name}" trên Google Ads?`).then((ok) => ok && run(async () => { const r = await api('/api/campaigns/account/conversions', body); toast(r.message, { kind: 'ok' }); await loadAcct(); showSnip(r); })); }
+  const sn = t.closest('[data-cvsnip]'); if (sn) showSnip(AC.conversions[+sn.dataset.cvsnip]);
+});
+loadAcct().catch((e) => { $('#acBody').innerHTML = `<p class="hint">${esc(e.message)}</p>`; });
 // ---------- F3.2 Soi Performance Max & AI Max ----------
 const PM_COL = { SEARCH: 'var(--accent)', SEARCH_PARTNERS: '#7aa7ff', CONTENT: 'var(--amber)', YOUTUBE: 'var(--red)', GMAIL: '#8a5cf6', DISCOVER: 'var(--blue)', MAPS: 'var(--green)', GOOGLE_TV: '#d9468f', GOOGLE_OWNED_CHANNELS: '#999', MIXED: 'var(--muted)' };
 const STR_B = { EXCELLENT: 'b-green', GOOD: 'b-green', AVERAGE: 'b-amber', POOR: 'b-red' };
@@ -297,13 +414,16 @@ let PM = null, PM_TAB = 'kenh';
 // RMF R.130 Báo cáo chiến lược giá thầu
 const BIDV = { TARGET_SPEND: 'Tối đa hoá lượt click', MAXIMIZE_CONVERSIONS: 'Tối đa hoá chuyển đổi', MAXIMIZE_CONVERSION_VALUE: 'Tối đa hoá giá trị chuyển đổi', TARGET_CPA: 'CPA mục tiêu', TARGET_ROAS: 'ROAS mục tiêu', MANUAL_CPC: 'CPC thủ công', ENHANCED_CPC: 'CPC nâng cao', TARGET_IMPRESSION_SHARE: 'Tỷ lệ hiển thị mục tiêu' };
 const LEARNV = { LEARNING_NEW: 'Đang học (mới)', LEARNING_SETTING_CHANGE: 'Đang học (vừa đổi cài đặt)', LEARNING_BUDGET_CHANGE: 'Đang học (vừa đổi ngân sách)', LEARNING_COMPOSITION_CHANGE: 'Đang học (đổi chiến dịch)', LEARNING_CONVERSION_TYPE_CHANGE: 'Đang học (đổi chuyển đổi)', LEARNING_CONVERSION_SETTING_CHANGE: 'Đang học (đổi chuyển đổi)', ENABLED: 'Ổn định', LIMITED_BY_BUDGET: 'Bị giới hạn ngân sách', LIMITED_BY_DATA: 'Thiếu dữ liệu', MISCONFIGURED_CONVERSION_TYPES: 'Lỗi chuyển đổi', PAUSED: 'Tạm dừng' };
+let BR = null;
 async function loadBid(refresh) {
   let r; try { r = await api('/api/campaigns/bidding' + (refresh ? '?refresh=1' : '')); } catch (e) { $('#bidBody').innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+  BR = r;
   if (!r.on) { $('#bidBody').innerHTML = '<p class="muted">Cần kết nối Google Ads API (Kết nối → Google Ads) để xem chiến lược giá thầu.</p>'; return; }
   const tgt = (c) => c.target_cpa ? 'CPA ' + money(c.target_cpa) : c.target_roas ? 'ROAS ' + Math.round(c.target_roas * 100) + '%' : c.cpc_ceiling ? 'Trần click ' + money(c.cpc_ceiling) : '–';
-  $('#bidBody').innerHTML = `<div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Chiến lược</th><th>Mục tiêu</th><th>Trạng thái học</th><th class="num">Chi phí 30n</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th></tr></thead><tbody>
-    ${r.campaigns.map((c) => `<tr><td>${esc(c.name)}${c.portfolio ? ' <span class="badge">danh mục</span>' : ''}</td><td>${esc(BIDV[c.strategy] || c.strategy)}</td><td>${tgt(c)}</td><td>${esc(LEARNV[c.status] || c.status || '–')}</td>
-      <td class="num">${money(c.cost)}</td><td class="num">${nf.format(Math.round(c.conversions * 10) / 10)}</td><td class="num">${money(c.cpa)}</td><td class="num">${c.roas == null || !c.value ? '–' : Math.round(c.roas * 100) + '%'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Không có chiến dịch đang chạy.</td></tr>'}</tbody></table></div>
+  $('#bidBody').innerHTML = `<div class="tbl"><table><thead><tr><th>Chiến dịch</th><th>Chiến lược</th><th>Mục tiêu</th><th>Trạng thái học</th><th class="num">Chi phí 30n</th><th class="num">Chuyển đổi</th><th class="num">CPA</th><th class="num">ROAS</th>${r.canEdit ? '<th></th>' : ''}</tr></thead><tbody>
+    ${r.campaigns.map((c, i) => `<tr><td>${esc(c.name)}${c.portfolio ? ' <span class="badge">danh mục</span>' : ''}</td><td>${esc(BIDV[c.strategy] || c.strategy)}</td><td>${tgt(c)}</td><td>${esc(LEARNV[c.status] || c.status || '–')}</td>
+      <td class="num">${money(c.cost)}</td><td class="num">${nf.format(Math.round(c.conversions * 10) / 10)}</td><td class="num">${money(c.cpa)}</td><td class="num">${c.roas == null || !c.value ? '–' : Math.round(c.roas * 100) + '%'}</td>${r.canEdit ? `<td>${c.portfolio ? '<span class="small muted" title="Chiến lược dùng chung — sửa trong Google Ads">–</span>' : `<button class="sm" data-bidedit="${i}">Sửa</button>`}</td>` : ''}</tr>`).join('') || '<tr><td colspan="9" class="muted">Không có chiến dịch đang chạy.</td></tr>'}</tbody></table></div>
+    <div id="bidEdit"></div>
     ${r.portfolios.length ? `<h3 class="mt-3">Chiến lược danh mục (dùng chung nhiều chiến dịch)</h3><ul class="small">${r.portfolios.map((p) => `<li>${esc(p.name)} — ${esc(BIDV[p.type] || p.type)} · ${p.campaigns} chiến dịch · ${esc(p.status)}</li>`).join('')}</ul>` : ''}
     <p class="small muted">Cập nhật ${new Date(r.at).toLocaleString('vi-VN')} · Có thể tải về bằng nút Tải CSV.</p> <button class="sm" id="bidCsv">Tải CSV</button>`;
   $('#bidCsv').onclick = () => {
@@ -312,7 +432,28 @@ async function loadBid(refresh) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'chien-luoc-gia-thau.csv'; a.click();
   };
 }
-document.addEventListener('click', (e) => { if (e.target.id === 'bidRefresh') loadBid(true); });
+// M.96/97/98 Sửa chiến lược / mục tiêu giá thầu trực tiếp
+const BIDSEL = { maxclicks: ['Tối đa hoá lượt click', 'Trần giá click (₫, tuỳ chọn)'], maxconv: ['Tối đa hoá chuyển đổi', ''], tcpa: ['CPA mục tiêu', 'CPA mục tiêu (₫)'], troas: ['ROAS mục tiêu', 'ROAS mục tiêu (%)'] };
+const bidKey = (c) => c.target_roas ? 'troas' : c.target_cpa ? 'tcpa' : /MAXIMIZE_CONVERSIONS|TARGET_CPA/.test(c.strategy) ? 'maxconv' : 'maxclicks';
+function bidEdit(i) {
+  const c = BR.campaigns[i], k = bidKey(c), v = k === 'troas' ? Math.round(c.target_roas * 100) : k === 'tcpa' ? c.target_cpa : c.cpc_ceiling || '';
+  $('#bidEdit').innerHTML = `<div class="sect actbar" data-i="${i}"><b>${esc(c.name)}</b>
+    <select id="beS" aria-label="Chiến lược giá thầu">${Object.entries(BIDSEL).map(([x, [l]]) => `<option value="${x}" ${x === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <input id="beT" inputmode="numeric" aria-label="Mục tiêu giá thầu" value="${v ?? ''}" style="width:120px"><span class="small muted" id="beL">${BIDSEL[k][1]}</span>
+    <button class="sm primary" id="beSave">Lưu</button><button class="sm" id="beCancel">Huỷ</button></div>
+    <p class="hint">Đổi chiến lược hoặc mục tiêu lớn (> 20%) làm Google học lại 1–2 tuần. Nên đổi từng bước nhỏ.</p>`;
+  const sync = () => { const s2 = $('#beS').value; $('#beL').textContent = BIDSEL[s2][1]; $('#beT').hidden = s2 === 'maxconv'; }; $('#beS').onchange = sync; sync();
+}
+document.addEventListener('click', async (e) => {
+  if (e.target.id === 'bidRefresh') return loadBid(true);
+  const be = e.target.closest('[data-bidedit]'); if (be) return bidEdit(+be.dataset.bidedit);
+  if (e.target.id === 'beCancel') { $('#bidEdit').innerHTML = ''; return; }
+  if (e.target.id === 'beSave') {
+    const c = BR.campaigns[+e.target.closest('[data-i]').dataset.i], strategy = $('#beS').value, target = +String($('#beT').value).replace(/[^\d]/g, '');
+    if (!await UI.confirm(`Đổi giá thầu chiến dịch "${c.name}" trên Google Ads thành: ${BIDSEL[strategy][0]}${strategy !== 'maxconv' && target ? ` — ${strategy === 'troas' ? target + '%' : money(target)}` : ''}?\nGoogle có thể học lại 1–2 tuần.`)) return;
+    busy(e.target, async () => { const r = await api(`/api/campaigns/${c.id}/bidding`, { strategy, target }); toast(r.message, { kind: r.ok === false ? 'bad' : 'ok' }); await loadBid(true); });
+  }
+});
 loadBid();
 async function loadPmax() {
   try { PM = await api('/api/campaigns/pmax'); } catch (e) { $('#pmBody').innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
